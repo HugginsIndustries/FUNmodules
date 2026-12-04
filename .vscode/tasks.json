@@ -1,17 +1,24 @@
 {
 	"version": "2.0.0",
+	// Linux/macOS: tasks run in the default shell; the Makefile reads RACK_DIR from .env.
 	"options": {
-	  "cwd": "${workspaceFolder}",
-	  "env": {
-		"MSYSTEM": "MINGW64",
-		"CHERE_INVOKING": "1",
-		"RACK_DIR": "${env:RACK_SDK}",
-		"RACK_SDK": "${env:RACK_SDK}",
-		"RACK_USER_DIR": "${env:RACK_USER_DIR}"
-	  },
-	  "shell": {
-		"executable": "C:\\msys64\\usr\\bin\\bash.exe",
-		"args": ["-lc"]
+	  "cwd": "${workspaceFolder}"
+	},
+	// Windows only: run tasks in MSYS2 MINGW64 bash with the SDK env vars.
+	"windows": {
+	  "options": {
+		"cwd": "${workspaceFolder}",
+		"env": {
+		  "MSYSTEM": "MINGW64",
+		  "CHERE_INVOKING": "1",
+		  "RACK_DIR": "${env:RACK_SDK}",
+		  "RACK_SDK": "${env:RACK_SDK}",
+		  "RACK_USER_DIR": "${env:RACK_USER_DIR}"
+		},
+		"shell": {
+		  "executable": "C:\\msys64\\usr\\bin\\bash.exe",
+		  "args": ["-lc"]
+		}
 	  }
 	},
 	"tasks": [
@@ -34,7 +41,7 @@
 			}
 		  ]
 		},
-		"detail": "Build plugin with MSYS2 MinGW-w64 toolchain"
+		"detail": "Build plugin against the Rack SDK (RACK_DIR from .env)"
 	  },
 	  {
 		"label": "Install",
@@ -81,7 +88,8 @@
 	  {
 		"label": "Generate module.cpp from SVG",
 		"type": "shell",
-		"command": "python3 \"$RACK_SDK/helper.py\" createmodule ${input:ModuleName} res/${input:ModuleName}.svg src/${input:ModuleName}.cpp",
+		// Load .env (KEY=value lines are valid shell too) so the SDK path matches the Makefile's
+		"command": "set -a; [ -f .env ] && . ./.env; set +a; [ -n \"$RACK_SDK\" ] || RACK_SDK=\"$RACK_DIR\"; python3 \"$RACK_SDK/helper.py\" createmodule ${input:ModuleName} res/${input:ModuleName}.svg src/${input:ModuleName}.cpp",
 		"options": { "cwd": "${workspaceFolder}" },
 		"detail": "Generate src/<name>.cpp from res/<name>.svg"
 	  },

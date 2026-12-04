@@ -40,19 +40,63 @@ All tasks also work headlessly in the integrated terminal, so assistant tools ca
 
 ---
 
+## TL;DR (Linux)
+
+Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent packages.
+
+1. **Install the toolchain**:
+
+   ```bash
+   sudo pacman -S --needed base-devel git jq zip unzip zstd
+   ```
+
+2. **Get the official Rack SDK** (match your Rack version; see [vcvrack.com/downloads](https://vcvrack.com/downloads)):
+
+   ```bash
+   mkdir -p ~/dev && cd ~/dev
+   curl -L -o rack-sdk.zip "https://vcvrack.com/downloads/Rack-SDK-2.6.6-lin-x64.zip"
+   unzip rack-sdk.zip   # creates ~/dev/Rack-SDK
+   ```
+
+3. **Clone and point the build at the SDK**:
+
+   ```bash
+   git clone https://github.com/HugginsIndustries/FUNmodules.git
+   cd FUNmodules
+   cp .env.example .env   # then set RACK_DIR/RACK_SDK to your SDK's absolute path
+   ```
+
+4. **Build, test and install**:
+
+   ```bash
+   make quick
+   make core_tests
+   make install   # installs to ~/.local/share/Rack2/plugins-lin-x64
+   ```
+
+5. **Run Rack** and add the module from the browser.
+
+VS Code/Cursor users get the same tasks as on Windows (**Ctrl+Shift+B**); on Linux they run in your normal shell.
+
+---
+
 ## Prerequisites
 
-* **VCV Rack 2 SDK** (unzip to something like `C:\dev\Rack-SDK`)
+* **VCV Rack 2 SDK** (unzip to something like `C:\dev\Rack-SDK` on Windows or `~/dev/Rack-SDK` on Linux)
 
-* **MSYS2** with **MINGW64** toolchain
+* **Windows:** **MSYS2** with **MINGW64** toolchain
 
   ```bash
   pacman -S --needed base-devel make zip unzip mingw-w64-x86_64-toolchain
   ```
 
+* **Linux:** `gcc`/`g++`, `make`, `jq`, `zip`, `unzip`, `zstd` (e.g. `base-devel` on Arch)
+
 * **Git** (MSYS2 includes one)
 
-* **Windsurf / VS Code** (recommended)
+* **Windsurf / VS Code / Cursor** (recommended)
+
+* *(optional)* **Bear**, for `make compiledb` (generates `compile_commands.json` for clangd)
 
 ### Recommended editor extensions
 
@@ -76,18 +120,27 @@ The build expects:
 
 > On Windows, we also configure the terminal to use **MSYS2 MINGW64** so `make`, `gcc`, and friends are on `PATH`.
 
+**Linux (or any platform): `.env` file.** The `Makefile` includes `.env` from the repo root, so you set the SDK path once instead of per shell. Copy `.env.example` to `.env` and set absolute paths (Make syntax: no `~`, no quotes):
+
+```bash
+RACK_DIR=/home/YOU/dev/Rack-SDK
+RACK_SDK=/home/YOU/dev/Rack-SDK
+```
+
+Values in `.env` override the shell environment; `make RACK_DIR=...` on the command line overrides both. `RACK_USER_DIR` is optional and defaults to `~/.local/share/Rack2` on Linux. `.env` is git-ignored.
+
 ---
 
 ## Building & Installing
 
-From an **MSYS2 MINGW64** shell in the repo root:
+From an **MSYS2 MINGW64** shell (Windows) or any shell (Linux) in the repo root:
 
 ```bash
 make -j"$(nproc)"
-make install RACK_USER_DIR="$RACK_USER_DIR"
+make install RACK_USER_DIR="$RACK_USER_DIR"   # Linux: plain `make install` uses ~/.local/share/Rack2
 ```
 
-The library (`plugin.dll`) lands in `dist/`, and installing copies it to your Rack user plugins dir.
+The library (`plugin.dll` on Windows, `plugin.so` on Linux) is built in the repo root; installing packages it into `dist/` and copies it to your Rack user plugins dir.
 
 ---
 
@@ -150,8 +203,9 @@ Unit tests live under `tests/` and core test hooks reside in `src/core/*`.
 
 If something doesn’t build:
 
-* Confirm you are in **MSYS2 MINGW64** (`uname -s` shows `MINGW64_NT-...`).
+* Windows: confirm you are in **MSYS2 MINGW64** (`uname -s` shows `MINGW64_NT-...`).
 * Verify `RACK_SDK`, `RACK_USER_DIR`, and `RACK_EXE` are set correctly.
+* Linux: check which SDK make picks up with `make -pn | grep '^RACK_DIR'` (should be your `.env` path).
 * Try a clean rebuild: `make clean && make -j"$(nproc)"`.
 * Open an issue with the failing task output and your environment details.
 

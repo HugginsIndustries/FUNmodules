@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Unified Scale Selection System**: Redesigned scale selection interface with unified submenu system for all scales. Removed confusing "Use custom scale" toggle and eliminated workflow confusion between preset and custom scales.
 - **Automatic Scale Mask Preservation**: Made scale mask preservation the default behavior when changing EDO systems. Scales are automatically resampled to preserve musical structure across different tuning systems.
 - **Enhanced MOS Presets Menu**: Redesigned MOS presets menu with comprehensive access to all available scales. Shows generators as submenus with mode sizes and L/S patterns, with best options marked with stars (★). Fixed incorrect generators for all EDOs 5-120 to use proper coprime generators.
+- **Linux development setup**: Linux is now the main development platform. The Rack SDK location is read from a per-machine `.env` file, editor settings no longer assume Windows, the contributor and agent guides cover Linux, and `make quick` no longer hangs when the SDK can't be found. Windows instructions remain for contributors.
 
 ### Fixed
 - **PolyQuanta sync randomization precision**: Promoted the clock/multiplication timekeeping to double precision so long-running subdivisions keep firing on schedule.

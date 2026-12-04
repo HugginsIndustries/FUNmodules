@@ -1,3 +1,8 @@
+# Per-machine settings (e.g. RACK_DIR=/abs/path/to/Rack-SDK); see .env.example.
+# Assignments here override the environment (which may hold a stale RACK_DIR),
+# while a command-line `make RACK_DIR=...` still overrides both.
+-include .env
+
 # If RACK_DIR is not defined when calling the Makefile, default to two directories above
 RACK_DIR ?= ../..
 
@@ -34,12 +39,14 @@ endif
 # Convenience targets usable from any terminal (and by Cascade)
 
 
-.PHONY: quick core_tests
+.PHONY: quick core_tests compiledb
 
 # Parallel build (defers to the plugin’s default build)
 NPROC ?= $(shell nproc 2>/dev/null || echo 4)
+# Name `all` explicitly: without plugin.mk, `quick` is the default goal and a bare
+# $(MAKE) would recurse into itself forever.
 quick:
-	@$(MAKE) -j$(NPROC)
+	@$(MAKE) -j$(NPROC) all
 
 # Headless unit tests (build via the standalone tests Makefile)
 build/core_tests:
@@ -48,5 +55,9 @@ build/core_tests:
 core_tests:
 	@$(MAKE) -C tests run
 
+# Regenerate compile_commands.json for clangd (untracked; needs `bear`).
+# Bear only records compilers it sees run, so drop the objects first to capture every
+# source file. Only build/ is removed; `make clean` would also delete a packaged dist/.
 compiledb:
-	compiledb -n -o compile_commands.json $(MAKE)
+	rm -rf build
+	bear --output compile_commands.json -- $(MAKE) -j$(NPROC) all

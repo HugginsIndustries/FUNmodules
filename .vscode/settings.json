@@ -5,8 +5,8 @@
   "C_Cpp.configurationWarnings": "disabled",
   "C_Cpp.intelliSenseEngine": "disabled",
 
-  // Point cpptools (if present) at the same toolchain/headers so it doesn't fight us
-  "C_Cpp.default.compilerPath": "C:/msys64/mingw64/bin/g++.exe",
+  // Point cpptools (if present) at the same toolchain/headers so it doesn't fight us.
+  // Compiler and Rack SDK include paths come from compile_commands.json (`make compiledb`).
   "C_Cpp.default.intelliSenseMode": "gcc-x64",
   "C_Cpp.default.cppStandard": "c++11",
   "C_Cpp.default.cStandard": "c11",
@@ -15,9 +15,7 @@
     "NOMINMAX"
   ],
   "C_Cpp.default.includePath": [
-    "${workspaceFolder}/src",
-    "C:/dev/Rack-SDK/include",
-    "C:/dev/Rack-SDK/dep/include"
+    "${workspaceFolder}/src"
   ],
   "C_Cpp.default.compileCommands": "${workspaceFolder}/compile_commands.json",
   "C_Cpp.default.forcedInclude": [
@@ -30,28 +28,23 @@
   "--header-insertion=never",
   "--limit-results=500",
   "--compile-commands-dir=${workspaceFolder}",
-  "--query-driver=C:/msys64/mingw64/bin/g++.exe;C:/msys64/mingw64/bin/**;**/x86_64-w64-mingw32-*.exe",
-  "--offset-encoding=utf-16",
   "--log=verbose"
 ],
 
+// Only used for files missing from compile_commands.json; host target and SDK
+// paths come from the database, so no platform target or absolute paths here.
 "clangd.fallbackFlags": [
   "-std=c++11",
-  "-IC:/dev/Rack-SDK/include",
-  "-IC:/dev/Rack-SDK/dep/include",
+  "-I${workspaceFolder}/src",
   "-D_USE_MATH_DEFINES",
-  "-DNOMINMAX",
-  "--target=x86_64-w64-windows-gnu"
+  "-DNOMINMAX"
 ],
-
-  // Windows VS Code clients sometimes need UTF-16 offsets
-  "clangd.offsetEncoding": "utf-16",
 
   // (Optional) make clangd the default formatter
   // "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
   // "editor.formatOnSave": true,
 
-  // ── Terminal env for MSYS2 shells ────────────────────────────────────────────
+  // ── Terminal env for MSYS2 shells (Windows-only keys; ignored on Linux) ─────
   "terminal.integrated.env.windows": {
     "MSYSTEM": "MINGW64",
     "CHERE_INVOKING": "1",
@@ -66,8 +59,6 @@
   }
   },
   "terminal.integrated.defaultProfile.windows": "MSYS2 MINGW64",
-
-  "makefile.makePath": "C:/msys64/usr/bin/make.exe",
 
   // ── Header associations (kept + a few common C++ std headers for ergonomics) ─
   "files.associations": {

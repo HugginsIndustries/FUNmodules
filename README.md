@@ -86,7 +86,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for release history and upcoming changes.
 * **VCV Rack 2 SDK** (unzip somewhere simple)
 * **Git** (any recent version is fine)
 
-**Windows:** MSYS2 with the **MINGW64** toolchain. **Linux:** `gcc`/`g++`, `make`, `jq`, `zip`, `unzip` (tested on Arch-based distros; other distros may need equivalent packages).
+**Windows:** MSYS2 with the **MINGW64** toolchain. **Linux:** `gcc`/`g++`, `make`, `jq`, `zip`, `unzip`, `zstd` (tested on Arch-based distros; other distros may need equivalent packages).
 
 ## Quick start (Windows / MSYS2)
 
@@ -126,7 +126,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for release history and upcoming changes.
 1. **Install deps** (Arch / pacman):
 
    ```bash
-   sudo pacman -S --needed base-devel jq zip unzip git
+   sudo pacman -S --needed base-devel jq zip unzip zstd git
    ```
 
 2. **Download & extract the Rack SDK** (use [vcvrack.com/downloads](https://vcvrack.com/downloads) for the current version):
@@ -134,7 +134,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for release history and upcoming changes.
    ```bash
    mkdir -p ~/dev
    cd ~/dev
-   curl -L -o rack-sdk.zip "https://vcvrack.com/downloads/Rack-SDK-2.6.4-lin-x64.zip"
+   curl -L -o rack-sdk.zip "https://vcvrack.com/downloads/Rack-SDK-2.6.6-lin-x64.zip"
    unzip rack-sdk.zip
    # Adjust path below if your SDK extracted elsewhere
    ```
@@ -146,14 +146,15 @@ See **[CHANGELOG.md](CHANGELOG.md)** for release history and upcoming changes.
    cd FUNmodules
    ```
 
-4. **Point builds at the Rack SDK** (use **absolute paths**—`~` is not expanded by Make):
+4. **Point builds at the Rack SDK** by copying `.env.example` to `.env` (the `Makefile` reads it automatically):
 
    ```bash
-   export RACK_DIR=/home/YOURNAME/dev/Rack-SDK
-   export RACK_SDK=/home/YOURNAME/dev/Rack-SDK
+   cp .env.example .env
+   # then edit .env: set RACK_DIR and RACK_SDK to your SDK's absolute path, e.g.
+   # RACK_DIR=/home/YOURNAME/dev/Rack-SDK   (no ~ and no quotes: Make doesn't expand them)
    ```
 
-   Or create a `.env` in the repo root with those lines (source it or use a dotenv-capable shell).
+   `.env` overrides any `RACK_DIR` already in your environment; `make RACK_DIR=...` still overrides `.env`.
 
 5. **Build & install**:
 
@@ -219,14 +220,15 @@ You should see `All core tests passed.` on success.
 * **IntelliSense / clangd:** the repo can generate `compile_commands.json`
 
   ```bash
-  # Generates compile_commands.json with all current build flags
+  # Clean rebuild under Bear; writes compile_commands.json with all current build flags.
+  # Needs `bear` installed. The file is machine-specific and git-ignored.
   make compiledb
   ```
 
   Open the folder in Windsurf/VS Code with the **clangd** and **Makefile Tools** extensions for accurate navigation, go-to-def, etc.
 
 * **Recommended extensions:**
-  `llvm-vs-code-extensions.vscode-clangd`, `eamodio.gitlens`, `mikehstech.dotenv`, `github.vscode-pull-request-github`, `github.vscode-github-actions`, `vadimcn.vscode-lldb`, `Gruntfuggly.todo-tree` (see `.vscode/extensions.json`).
+  `llvm-vs-code-extensions.vscode-clangd`, `eamodio.gitlens`, `mikestead.dotenv`, `github.vscode-pull-request-github`, `github.vscode-github-actions`, `vadimcn.vscode-lldb`, `Gruntfuggly.todo-tree` (see `.vscode/extensions.json`).
 
 ## Project layout
 

@@ -7,7 +7,9 @@
 !.vscode/
 !.github/
 !.clangd
-!.env.example   # document env vars; see .env below
+# document env vars; see .env below (comment on its own line: a trailing
+# comment would become part of the pattern and stop the negation matching)
+!.env.example
 
 # -----------------------------
 # VS Code: keep portable config, ignore caches
@@ -32,6 +34,8 @@
 /build/
 /dist/
 plugin.*.map
+# clangd compilation database: machine-specific, regenerate with `make compiledb`
+compile_commands.json
 
 # Linker/obj/debug cruft (anywhere)
 *.exp

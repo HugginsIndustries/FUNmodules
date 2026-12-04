@@ -1,6 +1,6 @@
 # AGENTS.md — FUNmodules (VCV Rack 2)
 
-This document is the single source of truth for how AI agents (Codex) should operate in this repo.
+This document is the single source of truth for how AI agents should operate in this repo.
 
 ---
 
@@ -24,20 +24,21 @@ After any code edit, always:
 
 ---
 
-## 2) TL;DR bootstrap (Windows + MSYS2, Local runner)
+## 2) TL;DR bootstrap (Linux, local build)
 
-Codex: run this **at the start of a session** to ensure a clean env:
+Run this **at the start of a session** to ensure a clean env:
 
-```powershell
-# Ensure correct SDK env for Rack 2 (forward slashes!)
-$env:RACK_SDK = 'C:/dev/Rack-SDK'
-$env:RACK_DIR =  $env:RACK_SDK
+```bash
+# The Makefile reads RACK_DIR from .env, which overrides any (possibly stale)
+# RACK_DIR in the environment. If .env is missing, ask the user for their SDK
+# path rather than guessing; .env.example shows the format.
+test -f .env || echo "No .env: copy .env.example to .env and set RACK_DIR"
 
-# Use MSYS2 make explicitly (fail fast if missing)
-& 'C:/msys64/usr/bin/make.exe' -v | Out-Null
+# Confirm which SDK make will use (expect the official Rack SDK, e.g. ~/dev/Rack-SDK)
+make -pn | grep '^RACK_DIR'
 ```
 
-**Never** use a container for builds in this repo. Use **Local** runner only.
+**Never** use a container for builds in this repo; build locally against the official Rack SDK.
 
 ---
 
@@ -49,32 +50,31 @@ $env:RACK_DIR =  $env:RACK_SDK
 
 ## 5) Build & Test
 
-**Fast dev build**
+**Fast dev build** (parallel across all cores)
 
-```powershell
-& 'C:/msys64/usr/bin/make.exe' -j $env:NUMBER_OF_PROCESSORS quick
+```bash
+make quick
 ```
 
 **Full build**
 
-```powershell
-& 'C:/msys64/usr/bin/make.exe' -j $env:NUMBER_OF_PROCESSORS all
+```bash
+make -j"$(nproc)" all
 ```
 
 **Core tests** (two routes):
 
 1. **Standalone core test binary** (preferred for headless):
 
-```powershell
-"C:\msys64\usr\bin\bash.exe" -lc "make -C tests"
+```bash
+make -C tests
 ./build/core_tests
 ```
 
-2. **Rack-aware target** (requires Rack-SDK):
+2. **Top-level target** (builds and runs the same binary; works without the Rack SDK):
 
-```powershell
-& 'C:/msys64/usr/bin/make.exe' core_tests
-./build/core_tests
+```bash
+make core_tests
 ```
 
 **Success:** output includes `All core tests passed.`
