@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **Scale Converter Tool**: Added a utility program in `/helpers` that converts scale masks between any N-EDO systems using closest pitch matching. Enables accurate bidirectional conversion between any EDO values (e.g., 24-EDO to 53-EDO). Features startup menu for file input or manual entry, error handling, debug logging, and output formatted for ScaleDefs.cpp integration. Added modern web-based GUI with real-time preview, visual progress bars, and one-click actions. Works offline in any browser with no dependencies.
 - **Module Template**: Complete template package for creating new VCV Rack 2 modules based on PolyQuanta architecture.
+- **PolyQuanta test harness**: Added a developer tool that runs PolyQuanta outside Rack to check its pitch output and measure CPU use with 16 channels.
 
 ### Changed
 - **Simplified EDO Scale Functions**: Replaced 120-case switch statements with elegant arrays of lambda functions. Reduced both functions from 100+ lines to 8 lines while maintaining functionality.
