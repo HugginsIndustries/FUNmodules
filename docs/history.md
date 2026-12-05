@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Chore: Add the version command and set the first dev version of v2.1.0
+
+- `scripts/set-version.sh` sets the version in `.version`, the standard's version file, and without the `v` in `plugin.json`, which Rack reads, so a test build shows which build is installed (the developer's: "I want dev versions while testing, so I can tell which build is installed").
+- The version is `2.1.0-dev.1`, the first dev version of v2.1.0, and the developer's test on 2026-12-05 found it in PolyQuanta's right-click menu in VCV Rack Pro 2.6.6.
+
 ### Docs: Convert the completed milestones into a dated history and start the design doc
 
 - `MILESTONES-COMPLETED.md` became this history, and `docs/design.md` took the product's lasting decisions: the quantizer rules from `CLAUDE.md`, and the product decisions of the active milestones, which now cite them by name.
