@@ -566,7 +566,6 @@
             
             for (let targetEDO = startEDO; targetEDO <= endEDO; targetEDO++) {
                 result += `// ${targetEDO}-EDO scales\n`;
-                result += `const int NUM_SCALES_${targetEDO}EDO = ${currentScales.length};\n`;
                 result += `static const Scale SCALES_${targetEDO}EDO[] = {\n`;
                 result += generateForEDO(targetEDO);
                 result += '\n};\n\n';
@@ -582,7 +581,6 @@
             
             for (const targetEDO of edos) {
                 result += `// ${targetEDO}-EDO scales\n`;
-                result += `const int NUM_SCALES_${targetEDO}EDO = ${currentScales.length};\n`;
                 result += `static const Scale SCALES_${targetEDO}EDO[] = {\n`;
                 result += generateForEDO(targetEDO);
                 result += '\n};\n\n';

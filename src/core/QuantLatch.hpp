@@ -15,12 +15,11 @@ inline float clampf(float x, float a, float b) {
     return std::fmax(std::fmin(x, b), a);
 }
 
-// Build the QuantConfig for the module's tuning, root and scale; the latch, quantizeToScale()
-// and the status line all use it. Inline on purpose: out of line, GCC's -funsafe-math
-// reciprocal pass turns Post's divisions by N into one reciprocal and changes some outputs by
-// 1 ulp.
+// Build the QuantConfig for the module's tuning, root and scale; the latch and the status line
+// use it. Inline on purpose: out of line, GCC's -funsafe-math reciprocal pass turns Post's
+// divisions by N into one reciprocal and changes some outputs by 1 ulp.
 inline QuantConfig makeQuantConfig(int tuningMode, int edo, int tetSteps, float tetPeriodOct,
-                                   int rootNote, bool useCustomScale, int scaleIndex,
+                                   int rootNote, bool useCustomScale,
                                    const std::vector<uint8_t>& customMaskGeneric) {
     // Configure quantizer with current module settings
     hi::dsp::QuantConfig qc;
@@ -38,11 +37,8 @@ inline QuantConfig makeQuantConfig(int tuningMode, int edo, int tetSteps, float 
     
     // Configure scale and root settings
     qc.root = rootNote;                      // Current root note (scale degree 0)
-    qc.useCustom = useCustomScale;           // Use custom mask vs. preset scales
-    qc.customFollowsRoot = true;             // Custom scales always follow root transposition
-    qc.scaleIndex = scaleIndex;              // Preset scale selection index
     // Handle custom masks for all EDO sizes using unified vector system
-    if (qc.useCustom) {
+    if (useCustomScale) {
         // Validate mask size matches current EDO
         if ((int)customMaskGeneric.size() == qc.edo) {
             qc.customMaskGeneric = customMaskGeneric.data();    // Provide mask data pointer

@@ -11,16 +11,19 @@
 #include <iostream>
 #include "../src/core/PolyQuantaCore.hpp"
 
-// QuantLatch unit tests (tests/QuantLatchTests.cpp) and latch trajectory goldens
-// (tests/LatchTrajectoryTests.cpp); each returns 0 on success.
-namespace pqtests { int run_quant_latch_tests(); int run_latch_trajectory_tests(); }
+// Scale data tests (tests/ScaleTests.cpp), QuantLatch unit tests (tests/QuantLatchTests.cpp), latch
+// trajectory goldens (tests/LatchTrajectoryTests.cpp) and slew stage tests (tests/SlewTests.cpp); each
+// returns 0 on success.
+namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_slew_tests(); }
 
 int main() {
     // Delegate to the core test harness; returns 0 on success.
     int rc = pqtests::run_core_tests();
-    // Then the latch's unit tests, and the trajectory goldens replayed through the core latch.
+    // Then the scale data, the latch's unit tests, and the trajectory goldens replayed through the core latch.
+    if (rc == 0) rc = pqtests::run_scale_tests();
     if (rc == 0) rc = pqtests::run_quant_latch_tests();
     if (rc == 0) rc = pqtests::run_latch_trajectory_tests();
+    if (rc == 0) rc = pqtests::run_slew_tests();
     // Emit a single success line (kept minimal for CI/log parsing).
     if (rc == 0) {
         std::cout << "All core tests passed.\n";

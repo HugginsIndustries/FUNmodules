@@ -4,20 +4,20 @@
 #include <rack.hpp> // ensure rack::string & clamp available
 using namespace rack;
 namespace hi { namespace ui {
-    std::string ExpTimeQuantity::getDisplayValueString() {
-        float sec = knobToSec(getValue());
+    std::string SlewTimeQuantity::getDisplayValueString() {
+        float sec = hi::dsp::glide::knobToSec(getValue());
         if (sec < 1.f) return rack::string::f("%.1f ms", sec * 1000.f);
         if (sec < 10.f) return rack::string::f("%.2f s", sec);
         return rack::string::f("%.1f s", sec);
     }
-    void ExpTimeQuantity::setDisplayValueString(std::string s) {
+    void SlewTimeQuantity::setDisplayValueString(std::string s) {
         std::string t = s; for (auto& c : t) c = (char)std::tolower((unsigned char)c);
         while (!t.empty() && std::isspace((unsigned char)t.front())) t.erase(t.begin());
         while (!t.empty() && std::isspace((unsigned char)t.back())) t.pop_back();
         bool isMs = (t.find('m') != std::string::npos);
-        float v = knobToSec(getValue());
+        float v = hi::dsp::glide::knobToSec(getValue());
         try { v = std::stof(t); } catch (...) {}
-        float sec = isMs ? v / 1000.f : v; setValue(secToKnob(sec));
+        float sec = isMs ? v / 1000.f : v; setValue(hi::dsp::glide::secToKnob(sec));
     }
     std::string ShapeQuantity::getDisplayValueString() {
         float v = getValue(); float a = std::fabs(v);

@@ -159,6 +159,7 @@
 #include <vector>        // For dynamic arrays
 #include <atomic>        // For the scale revision shared with process()
 #include <string>        // For string manipulation
+#include <functional>    // For std::function in the menu helpers
 #include <algorithm>     // For algorithms like min_element, sort, unique
 #include <cstdint>       // For fixed-width integer types like uint32_t
 
@@ -169,12 +170,6 @@
 // MOS (Moment of Symmetry) helper functions for musical scale analysis
 // These functions detect and build scales that have rotational symmetry properties
 namespace hi { namespace music { namespace mos {
-    // Build a custom scale mask from a cycle of pitch classes
-    // mod: pointer to module instance to modify
-    // N: number of divisions in the tuning system (EDO steps)
-    // pcs: vector of pitch class indices that form the scale
-    void buildMaskFromCycle(PolyQuanta* mod, int N, const std::vector<int>& pcs);
-    
     // Detect if the current custom scale is a Moment of Symmetry (MOS) scale
     // MOS scales have special mathematical properties and sound balanced
     // mod: pointer to module instance to analyze
@@ -184,19 +179,69 @@ namespace hi { namespace music { namespace mos {
     bool detectCurrentMOS(PolyQuanta* mod, int& mOut, int& gOut);
 } } }
 
-// Scale detection utilities
-namespace hi { namespace music { namespace scale {
-    // Detect if a custom scale matches any predefined scale for the given EDO
-    // customMask: the custom scale mask to check
-    // edo: the EDO system (1-120)
-    // Returns: pointer to matching scale, or nullptr if no match found
-    const Scale* detectMatchingScale(const std::vector<uint8_t>& customMask, int edo);
-    
-    // Check if two scale masks are equivalent (accounting for root note rotation)
-    // mask1, mask2: scale masks to compare
-    // Returns: true if masks represent the same scale (possibly rotated)
-    bool masksEqual(const std::vector<uint8_t>& mask1, const std::vector<uint8_t>& mask2);
-} } }
+
+// 12-EDO note names and labels for tuning steps, shared by the Root menu, the Degrees menu and the
+// status line.
+namespace hi { namespace ui { namespace notes {
+static const char* const kNames[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+
+// How a root step lines up with 12-EDO: on a note, within 5 cents of one, or farther.
+struct RootAlignment {
+    enum Kind { Exact, Near, Far } kind;
+    int pitchClass; // the nearest note, 0 = C
+    int cents;      // the offset from it, rounded to whole cents
+};
+static RootAlignment rootAlignment(int step, int N, int tuningMode, float periodOct) {
+    const hi::music::NearestNote nn = hi::music::nearestNote(step, N, periodOct);
+    const float err = std::fabs(nn.offsetSemis);
+    // In an EDO divisible by 12, exactly every (N / 12)-th step is a 12-EDO note.
+    const bool exact = (tuningMode == 0 && N % 12 == 0) ? (step % (N / 12)) == 0 : err <= 1e-6f;
+    RootAlignment a;
+    a.kind = exact ? RootAlignment::Exact : (err <= 0.05f ? RootAlignment::Near : RootAlignment::Far);
+    a.pitchClass = nn.pitchClass;
+    a.cents = (int)std::round(nn.offsetSemis * 100.f);
+    return a;
+}
+
+// Degrees row label: its number, counting the root's row as 1, then the note it names, with its
+// offset in cents, if that note is within 5 cents of a 12-EDO note.
+static std::string degreeLabel(int row, int root, int N, float periodOct) {
+    const hi::music::NearestNote nn = hi::music::degreeNote(row, root, N, periodOct);
+    const float cents = nn.offsetSemis * 100.f;
+    if (std::fabs(cents) > 5.f) return rack::string::f("%d", row + 1);
+    if (std::fabs(cents) < 0.1f) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
+    return rack::string::f("%d (%s %+.0f¢)", row + 1, kNames[nn.pitchClass], cents);
+}
+}}} // namespace hi::ui::notes
+
+// Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
+// submenus for up to 72, and in three above that. Each submenu is titled with its first and last
+// row's numbers, the rows counted from firstNumber, as the rows label themselves.
+namespace hi { namespace ui { namespace menu {
+static void addRowsInSubmenus(rack::ui::Menu* menu, int N, int firstNumber,
+                              const std::function<void(rack::ui::Menu*, int, int)>& addRows) {
+    auto addSubmenu = [&](int first, int last) {
+        menu->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", first + firstNumber, last + firstNumber), "",
+            [addRows, first, last](rack::ui::Menu* sub){ addRows(sub, first, last); }));
+    };
+    if (N > 72) {
+        // Thirds, the first ones taking the remainder
+        const int base = N / 3, rem = N % 3;
+        const int size1 = base + (rem > 0 ? 1 : 0);
+        const int size2 = base + (rem > 1 ? 1 : 0);
+        addSubmenu(0, size1 - 1);
+        addSubmenu(size1, size1 + size2 - 1);
+        addSubmenu(size1 + size2, N - 1);
+    } else if (N > 36) {
+        // Halves, the lower one taking the odd row
+        const int halfLo = (N + 1) / 2;
+        addSubmenu(0, halfLo - 1);
+        addSubmenu(halfLo, N - 1);
+    } else {
+        addRows(menu, 0, N - 1);
+    }
+}
+}}} // namespace hi::ui::menu
 
 // LED control utilities for bipolar (green/red) channel activity indicators
 namespace hi { namespace ui { namespace led {
@@ -314,7 +359,6 @@ struct State {
     int pendingOutN = 0;        // Target number of output channels
     float polyRamp = 1.f;       // Fade multiplier (0.0 = silent, 1.0 = full volume)
     Phase transPhase = TRANS_STABLE;  // Current transition phase
-    bool initToTargetsOnSwitch = false;  // Flag to reinitialize on channel switch
 };
 }}} // namespace hi::dsp::polytrans
 // Import VCV Rack namespaces for convenience
@@ -374,9 +418,9 @@ for all DSP processing, user interface, and persistence operations.
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ DSP STATE VARIABLES ───────────────────────────────────────────────────────┐
-│ • Per-channel slew limiters: 16 independent smooth transition processors    │
-│ • Step tracking arrays: direction and magnitude detection for strum timing  │
-│ • Performance optimization: cached slew rates and last outputs              │
+│ • Per-channel slew stages: 16 independent smooth transition processors      │
+│ • Strum state: each channel's last target and remaining delay               │
+│ • Last outputs: each channel's previous output voltage                      │
 │ • Trigger detection: randomization button and external gate processing      │
 └─────────────────────────────────────────────────────────────────────────────┘
 
@@ -427,7 +471,6 @@ for all DSP processing, user interface, and persistence operations.
 └──────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ UTILITY METHODS & HELPERS ──────────────────────────────────────────────────┐
-│ • quantizeToScale(): Musical voltage quantizer with full configuration       │
 │ • currentClipLimit(): Voltage range mapper for consistent limiting           │
 │ • MOS detection cache: performance optimization for UI menu generation       │
 │ • Hash fingerprinting: efficient scale configuration change detection        │
@@ -511,21 +554,18 @@ struct PolyQuanta : Module {
     // DSP STATE VARIABLES - Runtime processing state for audio computation
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Per-channel slew limiting units for smooth voltage transitions
-    dsp::SlewLimiter slews[16];
+    // Per-channel slew stages (src/core/Slew.hpp)
+    hi::dsp::glide::Slew slews[16];
     
-    // Per-channel step tracking for shape-aware slew processing
-    float stepNorm[16] = {10.f};  // Current step magnitude in volts (defaults to 10V)
-    int   stepSign[16] = {0};     // Direction of current voltage change (+1=rising, -1=falling, 0=stable)
     
     // Trigger detection for randomization controls
     dsp::BooleanTrigger rndBtnTrig;  // Detects front-panel randomize button presses
     dsp::SchmittTrigger rndGateTrig; // Detects external randomization trigger/clock signals
 
-    // Performance optimization: cache slew rates to avoid redundant calculations
-    float prevRiseRate[16] = {0};  // Previously calculated rise slew rates
-    float prevFallRate[16] = {0};  // Previously calculated fall slew rates
     float lastOut[16]      = {0};  // Last output voltage per channel for continuity
+    // Set by seedChannelsFromTargets() after a width change: the channel's next pass starts its last
+    // output, strum change detector and slew from its target instead of from stale values
+    bool seedFromTarget[16] = {false};
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODULE CONFIGURATION OPTIONS - User-configurable behavior settings
@@ -590,7 +630,7 @@ struct PolyQuanta : Module {
     // MODE TRACKING AND MIGRATION FLAGS - State change detection and compatibility
     // ═══════════════════════════════════════════════════════════════════════════
     
-    bool prevPitchSafeGlide = false;     // Track pitch-safe glide mode changes for step recalc
+    bool prevPitchSafeGlide = false;     // Track pitch-safe glide mode changes, which reassign strum delays
     bool migratedQZ = false;             // One-time migration flag from old button params
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -679,6 +719,39 @@ struct PolyQuanta : Module {
         scaleRevision.fetch_add(1, std::memory_order_release);
     }
     
+    // The tuning's period in octaves, with the quantizer's fallback for an unset TET period.
+    float periodOct() const {
+        return (tuningMode == 0) ? 1.f : ((tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f));
+    }
+
+    // The tuning's steps per period as the scale menus use it, 12 when unset.
+    int scaleSteps() const {
+        const int N = (tuningMode == 0) ? edo : tetSteps;
+        return N > 0 ? N : 12;
+    }
+
+    // Stores a mask from the Scale menu's writers and turns the custom scale on. The mask is
+    // copy-assigned, as the writers always did, so one no longer than the current mask keeps its buffer.
+    void setScaleMask(const std::vector<uint8_t>& mask) {
+        customMaskGeneric = mask;
+        useCustomScale = true;
+        scaleChanged();
+    }
+
+    // Switches to EDO `e`, moving the root and, with a custom scale, each of its steps to the nearest
+    // step of the new EDO.
+    void changeEdo(int e) {
+        const int oldEdo = std::max(1, edo);
+        tuningMode = 0;
+        rootNote = hi::music::mask::resampledRoot(rootNote, oldEdo, e);
+        if (useCustomScale) {
+            const std::vector<uint8_t> dst = hi::music::mask::resampled(customMaskGeneric, oldEdo, e);
+            customMaskGeneric = dst;
+        }
+        edo = e;
+        scaleChanged();
+    }
+
     // Generate stable hash fingerprint for current scale mask configuration
     // Used to detect when cache needs refreshing due to scale changes
     uint64_t hashMask(int N) const {
@@ -806,7 +879,7 @@ struct PolyQuanta : Module {
     int rootNote = 0;                        // Index: 0..(edo-1). For 12-EDO: 0=C, 1=C#, ..., 11=B
     
     // Preset scale selection index for current EDO
-    int scaleIndex = 0;                      // Index into scales table (ignored when useCustomScale=true)
+    int scaleIndex = 0;                      // The preset last picked, in its EDO's table; it only names the scale (see ScaleDefs.hpp)
 
     // Note: Preset scale data tables are defined in hi::music::scales12()/scales24()
 
@@ -832,32 +905,16 @@ struct PolyQuanta : Module {
 
     /*
     -------------------------------------------------------------------
-        quantizeToScale(): Musical voltage quantizer utility
-        - Snaps input voltage (1V/oct standard) to active EDO/TET scale
-        - Supports both preset scales and custom scale masks
-        - Optional voltage bounds limiting for range control
-        
         currentClipLimit(): Range voltage mapper
         - Maps clipVppIndex selection to ±limit voltage values
         - Used by range processing for consistent voltage limiting
     -------------------------------------------------------------------
     */
-    
-    // Musical quantizer: snap voltage to current scale configuration
-    // Parameters:
-    //   v: Input voltage in 1V/oct format
-    //   shiftSteps: Additional step offset (for octave shifts, etc.)
-    //   boundLimit: Maximum voltage limit (±volts)
-    //   boundToLimit: Whether to enforce voltage bounds on output
-    float quantizeToScale(float v, int shiftSteps = 0, float boundLimit = 10.f, bool boundToLimit = false) const {
-        // Configure quantizer with current module settings (construction moved to core so the
-        // latch builds the identical config)
-        hi::dsp::QuantConfig qc = hi::dsp::makeQuantConfig(tuningMode, edo, tetSteps, tetPeriodOct,
-                                                           rootNote, useCustomScale, scaleIndex,
-                                                           customMaskGeneric);
 
-        // Perform quantization using configured parameters
-        return hi::dsp::snapEDO(v, qc, boundLimit, boundToLimit, shiftSteps);
+    // A width change switched the channel count: channels from..to-1 start from their targets on
+    // their next pass
+    void seedChannelsFromTargets(int from, int to) {
+        for (int c = std::max(from, 0); c < std::min(to, 16); ++c) seedFromTarget[c] = true;
     }
 
     // Settings the core latch reads on each call (hi::dsp::QuantLatch); clipLimit is the
@@ -892,7 +949,7 @@ struct PolyQuanta : Module {
     //
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
     // │ • 16 offset parameters: ±10V range with custom OffsetQuantity for semitone/cent display         │
-    // │ • 16 slew parameters: exponential time scaling (0ms-10s) with ExpTimeQuantity                   │
+    // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
     // │ • Per-channel quantizer enable states managed via context menu (not front-panel)                │
     // │ • Quantizer latching state initialization for all channels                                      │
     // │ • Per-channel pre-processing transform defaults (scale=1.0x, offset=0V)                         │
@@ -942,14 +999,12 @@ struct PolyQuanta : Module {
     //
     // ┌─ RUNTIME STATE INITIALIZATION ──────────────────────────────────────────────────────────────────┐
     // │ • Dual-mode bank seeding: sensible defaults for both modes of global controls                   │
-    // │ • Per-channel step tracking: direction, magnitude, and rate change detection                    │
     // │ • Quantizer state management: latching initialization and configuration change detection        │
-    // │ • Processing optimization: rate change caching to prevent zipper noise                          │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
     // │ • OffsetQuantity: semitone/cent/volt display with EDO-aware formatting                          │
-    // │ • ExpTimeQuantity: exponential time scaling with ms/s unit conversion                           │
+    // │ • SlewTimeQuantity: slew time (0, then exponential 0.1ms-10s) with ms/s unit conversion         │
     // │ • ShapeQuantity: curve type display (log/linear/exp) with intuitive controls                    │
     // │ • GlobalSlewDualQuantity: context-sensitive display and parsing for dual-mode operation         │
     // │ • GlobalOffsetDualQuantity: mode-aware voltage/semitone formatting and input handling           │
@@ -977,8 +1032,8 @@ struct PolyQuanta : Module {
             pq->edoPtr = &edo;                             // Link to current EDO for semitone display
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
-            // Range: 0.0 to 1.0 (mapped exponentially to ~0ms to ~10s), default: 0.0 (instant)
-            configParam<hi::ui::ExpTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
+            // Range: 0.0 to 1.0 (0 is no glide, then exponential from 0.1 ms to 10 s), default: 0.0 (instant)
+            configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
             
             // Note: Per-channel quantization enable is now controlled via context menu (qzEnabled[])
             // rather than front-panel buttons for cleaner UI
@@ -1005,7 +1060,7 @@ struct PolyQuanta : Module {
         
         // Custom parameter quantity for the dual-function global slew control
         // Provides mode-aware display formatting and input parsing
-        struct GlobalSlewDualQuantity : hi::ui::ExpTimeQuantity {
+        struct GlobalSlewDualQuantity : hi::ui::SlewTimeQuantity {
             
             // Dynamic display string based on current knob mode
             std::string getDisplayValueString() override {
@@ -1019,16 +1074,13 @@ struct PolyQuanta : Module {
                     return rack::string::f("Attenuverter: %+.2fx", g);
                 }
                 
-                // Mode A: Slew-add mode - display as additional time duration
-                // Use exponential time mapping from base class for musical timing
-                float sec = hi::ui::ExpTimeQuantity::knobToSec(raw);
-                if (sec < 1.f) return rack::string::f("Slew add: %.0f ms", sec * 1000.f);
-                return rack::string::f("Slew add: %.2f s", sec);
+                // Mode A: Slew-add mode - the added time, shown as the channel slew fields show theirs
+                return "Slew add: " + hi::ui::SlewTimeQuantity::getDisplayValueString();
             }
             
             void setValue(float v) override {
                 // Preserve standard parameter behavior - no special handling needed
-                hi::ui::ExpTimeQuantity::setValue(v);
+                hi::ui::SlewTimeQuantity::setValue(v);
             }
             
             // Parse user text input with mode-aware format recognition
@@ -1054,8 +1106,8 @@ struct PolyQuanta : Module {
                     return;
                 }
                 
-                // Mode A: Slew-add mode - use base class time parsing (ms/s formats)
-                ParamQuantity::setDisplayValueString(s);
+                // Mode A: Slew-add mode - parse a time as the channel slew fields do (ms/s formats)
+                hi::ui::SlewTimeQuantity::setDisplayValueString(s);
             }
             
             float getDefaultValue() override {
@@ -1387,16 +1439,6 @@ struct PolyQuanta : Module {
         configParam<PercentQuantity>(RND_AMT_PARAM, 0.f, 1.f, 1.f, "Amount");        // Randomization strength (0-100%)
         configParam(RND_AUTO_PARAM, 0.f, 1.f, 0.f, "Auto (On/Off)");                 // Enable/disable auto-randomization
         configParam(RND_SYNC_PARAM, 0.f, 1.f, 0.f, "Sync (Sync/Trig)");      // Sync mode toggle (clock sync vs trigger)
-        
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        // Per-Channel Step Tracking Initialization
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        for (int i = 0; i < 16; ++i) {
-            stepNorm[i] = 10.f;                                         // Initialize step normalization to safe default
-            stepSign[i] = 0;                                            // Initialize step direction to neutral
-            prevRiseRate[i] = -1.f;                                     // Mark rise rate as uninitialized
-            prevFallRate[i] = -1.f;                                     // Mark fall rate as uninitialized
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1823,17 +1865,13 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Module Lifecycle: onReset() - Clear Runtime State
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Clears per-channel step tracking, cached rates, LEDs, and strum delay state. 
+    // Clears last outputs, LEDs, and strum delay state.
     // Does not modify user options or saved parameters.
     void onReset() override {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel State Reset
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         for (int i = 0; i < 16; ++i) {
-            stepNorm[i] = 10.f;                                         // Reset step normalization to safe default
-            stepSign[i] = 0;                                            // Reset step direction to neutral
-            prevRiseRate[i] = -1.f;                                     // Mark rise rate as uninitialized
-            prevFallRate[i] = -1.f;                                     // Mark fall rate as uninitialized
             lastOut[i] = 0.f;                                           // Clear last output value
             lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
@@ -1954,11 +1992,11 @@ struct PolyQuanta : Module {
     // │ • Input processing with polyphonic handling and global attenuverter                            │
     // │ • Per-channel and global offset combination with optional quantization                         │
     // │ • Per-channel pre-range scaling and offset transforms                                          │
-    // │ • Step change detection (direction and magnitude) for strum timing                             │
+    // │ • Target change detection for strum timing                                                     │
     // │ • Strum delay assignment: up/down/random patterns with time-stretch or start-delay modes       │
     // │                                                                                                │
     // │ Pass 2: Slew, Range, and Quantization Processing                                               │
-    // │ • Shape-aware slew processing with rise/fall curve modulation                                  │
+    // │ • Slew stage per channel, its rate scaled by the rise and fall shape knobs                     │
     // │ • Strum timing: time-stretch (extends slew) or start-delay (holds previous output)             │
     // │ • Pre-quantization range limiting (clip/scale around 0V) and range offset application          │
     // │ • Per-channel octave shifting before quantizer                                                 │
@@ -1976,11 +2014,10 @@ struct PolyQuanta : Module {
     // └────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ SLEW PROCESSING & CURVE SHAPING ──────────────────────────────────────────────────────────────┐
-    // │ • Shape-aware slew rates: logarithmic to exponential curve control for rise and fall           │
+    // │ • Rise and fall shape knobs scale the slew rate in their direction, changing the glide time    │
     // │ • Dynamic rate calculation based on remaining distance and target time                         │
     // │ • Per-channel slew time controls with global slew-add contribution                             │
-    // │ • Pitch-safe mode: semitone-aware error calculation for musical slewing                        │
-    // │ • Rate change optimization: updates only when rates change significantly (anti-zipper)         │
+    // │ • Slew value in double, so long glides land exactly on their target                            │
     // └────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ OUTPUT PROCESSING & SAFETY ───────────────────────────────────────────────────────────────────┐
@@ -2018,6 +2055,9 @@ struct PolyQuanta : Module {
 
         // Initialize current counts on first process() call
         if (polyTrans.curProcN <= 0 && polyTrans.curOutN <= 0) {
+            // As at a width change, the channels this adds start from their targets, so a patch loads
+            // without gliding up from 0 V
+            seedChannelsFromTargets(0, desiredProcN);
             polyTrans.curProcN = desiredProcN;                          // Set initial processing channel count
             polyTrans.curOutN = desiredOutN;                            // Set initial output channel count
             outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);         // Configure output port channels
@@ -2036,10 +2076,12 @@ struct PolyQuanta : Module {
                 polyTrans.transPhase = TRANS_FADE_OUT;                  // Begin fade-out transition
             } else {
                 // Immediate switch (no fade time configured)
+                // Only the channels it adds start from their targets: the playing ones carry on, since
+                // no fade hides a jump
+                seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN);
                 polyTrans.curProcN = polyTrans.pendingProcN;           // Apply new processing count immediately
                 polyTrans.curOutN = polyTrans.pendingOutN;             // Apply new output count immediately
                 outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);    // Update output port channels
-                polyTrans.initToTargetsOnSwitch = true;                // Flag for target initialization
                 polyTrans.transPhase = TRANS_STABLE;                   // Return to stable state
                 polyTrans.polyRamp = 1.f;                              // Full volume (no fade needed)
             }
@@ -2224,11 +2266,10 @@ struct PolyQuanta : Module {
             // GLOBAL PARAMETER PREPARATION - Extract and precompute shared values
             // ═══════════════════════════════════════════════════════════════════════════
             
-            // Extract global slew curve shape parameters and precompute coefficients
-            const float riseShape = params[RISE_SHAPE_PARAM].getValue(); // [-1,1]: log to exp curve
-            const float fallShape = params[FALL_SHAPE_PARAM].getValue(); // [-1,1]: log to exp curve
-            auto riseParams = hi::dsp::glide::makeShape(riseShape);      // Precomputed curve coefficients
-            auto fallParams = hi::dsp::glide::makeShape(fallShape);      // Precomputed curve coefficients
+            // Rise and fall shape knobs: each scales the glide's rate in its direction, so it changes
+            // the glide time
+            const float riseMul = hi::dsp::glide::shapeRateMul(params[RISE_SHAPE_PARAM].getValue());
+            const float fallMul = hi::dsp::glide::shapeRateMul(params[FALL_SHAPE_PARAM].getValue());
 
             // Calculate voltage range limit for pre-quantization clipping/scaling
             float clipLimit = currentClipLimit();                       // Get current range limit setting
@@ -2266,7 +2307,7 @@ struct PolyQuanta : Module {
         if (useSlewAdd) {
             // Use the banked value for slew-add when knob is currently set to attenuverter
             float rawSlew = gSlew.mode ? gSlew.a : params[GLOBAL_SLEW_PARAM].getValue();
-            gsecAdd = hi::ui::ExpTimeQuantity::knobToSec(rawSlew); // Convert to seconds
+            gsecAdd = hi::dsp::glide::knobToSec(rawSlew);         // Convert to seconds
         }
         if (useAttv) {
             float rawAttv = gSlew.mode ? params[GLOBAL_SLEW_PARAM].getValue() : gSlew.b;
@@ -2304,11 +2345,9 @@ struct PolyQuanta : Module {
         float outVals[16] = {0};                                       // Final output values per channel
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Pass 1: Compute Target Values and Detect Step Changes for Strum Timing
+        // Pass 1: Compute Target Values and Detect Target Changes for Strum Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         float targetArr[16] = {0};                                     // Target values after processing
-        float aerrNArr[16] = {0};                                      // Normalized step error for strum
-        int signArr[16] = {0};                                         // Step direction for strum ordering
         bool targetChangedArr[16] = {false};                           // Tracks raw target changes for strum detection
         
         // Track whether start-delay is active so we tick once per block
@@ -2364,6 +2403,12 @@ struct PolyQuanta : Module {
             targetArr[c] = targetArr[c] * preScale[c] + preOffset[c];  // Apply per-channel transform
             float targetProcessed = targetArr[c];                      // Cache processed target for reuse
 
+            // A channel that starts playing isn't a target change: start the strum change detector here
+            if (seedFromTarget[c]) {
+                strumPrevTarget[c] = targetProcessed;
+                strumPrevInit[c] = true;
+            }
+
             // Detect actual target changes for strum handling (skip noise-level moves)
             bool targetChanged = false;
             if (strumPrevInit[c]) {
@@ -2372,17 +2417,6 @@ struct PolyQuanta : Module {
             strumPrevTarget[c] = targetProcessed;                      // Update history for next block
             strumPrevInit[c] = true;                                   // Mark history initialized
             targetChangedArr[c] = targetChanged;                       // Remember change flag for assignment
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Step Detection: Calculate Error and Direction for Strum Timing
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yPrev = lastOut[c];                                  // Previous output value
-            float err = targetProcessed - yPrev;                       // Raw voltage error based on processed target
-            int sign = (err > 0.f) - (err < 0.f);                     // Step direction: +1, 0, or -1
-            float aerrV = std::fabs(err);                              // Absolute error in volts
-            float aerrN = pitchSafeGlide ? hi::dsp::glide::voltsToSemitones(aerrV) : aerrV; // Normalized error
-            signArr[c] = sign;                                         // Store direction for strum ordering
-            aerrNArr[c] = aerrN;                                       // Store normalized error for strum
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2404,11 +2438,12 @@ struct PolyQuanta : Module {
             strumDelayLeft[ch] = tmp[ch];                              // Initialize remaining delay
         };
         
-        // Trigger strum delay assignment when step changes are detected
+        // Trigger strum delay assignment on real target changes only, so a held output that falls
+        // behind a moving input doesn't restart its own delay
         if (strumEnabled && strumMs > 0.f && polyTrans.curProcN > 1) {
             for (int c = 0; c < polyTrans.curProcN; ++c) {
-                // Assign new delays when: mode changed, target changed, direction flipped, or step jumped
-                if (modeChanged || targetChangedArr[c] || signArr[c] != stepSign[c] || aerrNArr[c] > stepNorm[c])
+                // Assign new delays when: mode changed or target changed
+                if (modeChanged || targetChangedArr[c])
                     assignDelayFor(c);
             }
         }
@@ -2422,19 +2457,12 @@ struct PolyQuanta : Module {
     for (int c = 0; c < polyTrans.curProcN; ++c) {
             float target = targetArr[c];                               // Get pre-computed target value
             
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Step Analysis: Recalculate Error and Direction for Current Channel
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yPrev = lastOut[c];                                  // Previous output value
-            float err = target - yPrev;                                // Current error
-            float aerrV = std::fabs(err);                              // Absolute error in volts
-            float aerrN = pitchSafeGlide ? hi::dsp::glide::voltsToSemitones(aerrV) : aerrV; // Normalized error
-            int sign = (err > 0.f) - (err < 0.f);                     // Step direction
+            float yPrev = lastOut[c];                                  // Previous output, held during a strum start delay
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Slew Rate Calculation: Combine Per-Channel, Global, and Strum Timing
+            // Slew Time: Combine Per-Channel, Global, and Strum Timing
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            float sec = hi::ui::ExpTimeQuantity::knobToSec(params[SL_PARAM[c]].getValue()); // Per-channel slew time
+            float sec = hi::dsp::glide::knobToSec(params[SL_PARAM[c]].getValue()); // Per-channel slew time
             float gsec = gsecAdd;                                      // Global slew addition from dual-mode
             float assignedDelay = (strumEnabled && polyTrans.curProcN > 1) ? strumDelayAssigned[c] : 0.f;
             
@@ -2446,44 +2474,18 @@ struct PolyQuanta : Module {
                 sec += gsec;
             }
             
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Slew Processing Gate: Check Time Threshold and Per-Channel Enable State
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            bool chSlewDisabled = !slewEnabled[c];                    // Per-channel slew disable flag
-            bool noSlew = (sec <= hconst::MIN_SEC) || chSlewDisabled;  // Skip slew if time too short or disabled
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Step Change Detection: Update Tracking State When New Steps Are Detected
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            if (modeChanged || sign != stepSign[c] || aerrN > stepNorm[c]) {
-                stepSign[c] = sign;                                    // Update step direction
-                stepNorm[c] = std::max(aerrN, hconst::EPS_ERR);        // Update step magnitude (with minimum)
-            }
+            // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
+            const float slewSec = slewEnabled[c] ? sec : 0.f;
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Start Delay Processing: Handle Strum Timing in Start-Delay Mode
             // ───────────────────────────────────────────────────────────────────────────────────────────
             float yRaw = target;                                       // Initialize with target value
             bool inStartDelay = (strumEnabled && strumType == 1 && strumDelayLeft[c] > 0.f);
-            if (!inStartDelay && !noSlew && quantizerPos == QuantizerPos::Post) {
+            if (quantizerPos == QuantizerPos::Post) {
+                if (seedFromTarget[c]) slews[c].reset(target);         // After a width change, start at the target
                 // Slew BEFORE the quantizer only when the voice is not being held by start-delay
-                float remainingV = aerrV;                              // Distance remaining to target
-                float totalJumpV = remainingV;                         // Total jump distance
-                float baseRateV = totalJumpV / sec;                    // Base rate: equal-time distance over seconds
-                float u = clamp(remainingV / std::max(totalJumpV, hconst::EPS_ERR), 0.f, 1.f); // Progress ratio
-
-                // Apply curve shaping to rise and fall rates
-                float rateRise = baseRateV * hi::dsp::glide::shapeMul(u, riseParams, hconst::EPS_ERR);
-                float rateFall = baseRateV * hi::dsp::glide::shapeMul(u, fallParams, hconst::EPS_ERR);
-
-                // Update slew processor only when rates change significantly (avoid zipper noise)
-                if (std::fabs(rateRise - prevRiseRate[c]) > hconst::RATE_EPS ||
-                    std::fabs(rateFall - prevFallRate[c]) > hconst::RATE_EPS) {
-                    slews[c].setRiseFall(rateRise, rateFall);          // Configure slew processor
-                    prevRiseRate[c] = rateRise;                        // Cache for comparison
-                    prevFallRate[c] = rateFall;                        // Cache for comparison
-                }
-                yRaw = slews[c].process(args.sampleTime, target);      // Apply slew processing
+                if (!inStartDelay) yRaw = slews[c].process(target, slewSec, riseMul, fallMul, args.sampleTime);
             }
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -2523,25 +2525,9 @@ struct PolyQuanta : Module {
                 // Post-Quantization Slew Processing (Pre Mode): Apply Slew AFTER Quantization
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 float yPost = yMix;                                        // Initialize with blended value
-                if (!noSlew && !inStartDelay) {
-                    // Calculate shape-aware slew rates targeting the quantized blend
-                    float remainingV = std::fabs(yMix - lastOut[c]);       // Distance to blended target
-                    float totalJumpV = remainingV;                         // Total jump distance
-                    float baseRateV = totalJumpV / sec;                    // Base rate: distance over time
-                    float u = clamp(remainingV / std::max(totalJumpV, hconst::EPS_ERR), 0.f, 1.f); // Progress ratio
-                    
-                    // Apply curve shaping to rise and fall rates
-                    float rateRise = baseRateV * hi::dsp::glide::shapeMul(u, riseParams, hconst::EPS_ERR);
-                    float rateFall = baseRateV * hi::dsp::glide::shapeMul(u, fallParams, hconst::EPS_ERR);
-                    
-                    // Update slew processor only when rates change significantly
-                    if (std::fabs(rateRise - prevRiseRate[c]) > hconst::RATE_EPS || 
-                        std::fabs(rateFall - prevFallRate[c]) > hconst::RATE_EPS) { 
-                        slews[c].setRiseFall(rateRise, rateFall); 
-                        prevRiseRate[c] = rateRise; 
-                        prevFallRate[c] = rateFall; 
-                    }
-                    yPost = slews[c].process(args.sampleTime, yMix);   // Apply slew to blended signal
+                if (seedFromTarget[c]) slews[c].reset(yMix);               // After a width change, start at the blend
+                if (!inStartDelay) {
+                    yPost = slews[c].process(yMix, slewSec, riseMul, fallMul, args.sampleTime); // Slew the blend
                 }
                 yFinal = yPost;                                            // Set final output for Pre mode
             } else {
@@ -2577,7 +2563,8 @@ struct PolyQuanta : Module {
             // Apply output voltage limiting with soft or hard clipping
             // Hold the previously latched output while start-delay counts down so the quantizer
             // can still track the incoming gesture (prevents Directional Snap from chasing late).
-            float yOut = inStartDelay ? yPrev : yFinal;
+            // A channel seeded on this pass has no output of its own yet, so it plays its chain's value.
+            float yOut = (inStartDelay && !seedFromTarget[c]) ? yPrev : yFinal;
 
             if (softClipOut)
                 yOut = hi::dsp::clip::soft(yOut, hconst::MAX_VOLT_CLAMP);  // Smooth saturation curve
@@ -2586,6 +2573,7 @@ struct PolyQuanta : Module {
 
             outVals[c] = yOut;                                         // Store final output for this channel
             lastOut[c] = yOut;                                         // Update last output for next frame
+            seedFromTarget[c] = false;                                 // Seeded on this pass, if it was due
             hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], yOut, args.sampleTime);
         }
 
@@ -2641,66 +2629,11 @@ struct PolyQuanta : Module {
             polyTrans.curProcN = polyTrans.pendingProcN;              // Update processing channel count
             polyTrans.curOutN  = polyTrans.pendingOutN;               // Update output channel count
             outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);       // Set VCV Rack output channels
-            polyTrans.initToTargetsOnSwitch = true;                   // Flag for target reinitialization
+            seedChannelsFromTargets(0, 16);                           // Every channel is silent: all start from their targets
+            polyTrans.polyRamp = 0.f;                                 // Fade in from silence
             polyTrans.transPhase = TRANS_FADE_IN;                     // Begin fade-in phase
-            // Prepare to fade in with new channel configuration
         }
     } else if (polyTrans.transPhase == TRANS_FADE_IN) {
-        // Fade-in phase: reinitialize targets and gradually increase volume
-        if (polyTrans.initToTargetsOnSwitch) {
-            // Recompute target voltages with current settings to avoid output jumps
-            for (int c = 0; c < polyTrans.curProcN; ++c) {
-                // Recreate minimal target calculation (input + offsets), matching main processing
-                float in = 0.f;
-                    // Get input voltage for this channel
-                if (inConn) {
-                    if (inCh <= 1) 
-                        in = inputs[IN_INPUT].getVoltage(0);              // Mono input
-                    else if (c < inCh) 
-                        in = inputs[IN_INPUT].getVoltage(c);              // Polyphonic input
-                }
-                
-                // Apply global attenuverter/gain if enabled
-                if ((params[GLOBAL_SLEW_MODE_PARAM].getValue() > 0.5f) || attenuverterAlwaysOn) {
-                    float rawAttv = gSlew.mode ? params[GLOBAL_SLEW_PARAM].getValue() : gSlew.b;
-                    rawAttv = rack::math::clamp(rawAttv, 0.f, 1.f);       // Clamp to valid range
-                    float gGain2 = -10.f + 20.f * rawAttv;               // Map to -10V to +10V gain
-                    in *= gGain2;                                         // Apply gain to input
-                }
-                
-                // Calculate total offset (per-channel + global)
-                float offCh = params[OFF_PARAM[c]].getValue();            // Per-channel offset
-                float offTot = offCh + (gOffset.mode ? gOffset.a : params[GLOBAL_OFFSET_PARAM].getValue());
-                
-                // Apply offset quantization if enabled
-                int qm = snapOffsetModeCh[c];                             // Offset snap mode for this channel
-                if (qm == 1) {                                            // Snap to scale steps
-                    int Nsteps = (tuningMode == 0 ? ((edo <= 0) ? 12 : edo) : (tetSteps > 0 ? tetSteps : 9));
-                    float period = (tuningMode == 0) ? 1.f : ((tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f));
-                    float stepsPerOct = (float)Nsteps / period;           // Steps per octave
-                    offTot = std::round(offTot * stepsPerOct) / stepsPerOct; // Quantize to scale steps
-                } else if (qm == 2) {                                     // Snap to cents
-                    offTot = std::round(offTot * 1200.f) / 1200.f;        // Quantize to cent boundaries
-                }
-                
-                float target = in + offTot;                               // Calculate target voltage
-
-                // ────────────────────────────────────────────────────────────────────────────────
-                // Per-Channel Pre-Range Transform Application
-                // ────────────────────────────────────────────────────────────────────────────────
-                // Apply per-channel scaling and offset during fade reinitialization
-                target = target * preScale[c] + preOffset[c];             // Scale and offset transform
-
-                // Initialize slew processors and output states to current targets
-                lastOut[c] = target;                                      // Set last output to target
-                slews[c].reset();                                         // Reset slew processor state
-                strumPrevTarget[c] = target;                              // Seed strum change detector with current target
-                strumPrevInit[c] = true;                                  // Mark detector initialized after poly switch
-            }
-            polyTrans.initToTargetsOnSwitch = false;                      // Clear reinitialization flag
-            polyTrans.polyRamp = 0.f;                                    // Start from silence
-        }
-        
         // ───────────────────────────────────────────────────────────────────────────────────────
         // Fade-In Progression
         // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2887,30 +2820,6 @@ const int PolyQuanta::QZ_PARAM[16] = {
 
 namespace hi { namespace music { namespace mos {
     /**
-     * @brief Builds a custom scale mask from a pitch class cycle
-     * @param mod Target PolyQuanta module to configure
-     * @param N Number of steps in the tuning system (EDO)
-     * @param pcs Vector of pitch classes to include in the scale
-     * @note Updates the appropriate custom mask (12-EDO, 24-EDO, or generic) based on N.
-     */
-    void buildMaskFromCycle(PolyQuanta* mod, int N, const std::vector<int>& pcs){
-        if(!mod || N <= 0) return;                                    // Validate inputs
-        
-        // Initialize mask for all EDO sizes using unified vector system
-        mod->customMaskGeneric.assign(N, 0);                          // Clear mask array
-        
-        // Set bits for each pitch class in the scale
-        for(int p : pcs){
-            if(p < 0 || p >= N) continue;                             // Skip invalid pitch classes
-            int bit = p;                                              // Root-relative pitch class
-            // Set the bit in the unified vector mask
-            if((int)mod->customMaskGeneric.size() != N) 
-                mod->customMaskGeneric.assign(N, 0);                      // Ensure correct size
-            mod->customMaskGeneric[(size_t)bit] = 1;                      // Set bit in mask
-        }
-    }
-    
-    /**
      * @brief Detects if the current custom scale is a MOS (Moment of Symmetry) pattern
      * @param mod Source PolyQuanta module to analyze
      * @param mOut Output parameter for number of scale steps (if MOS detected)
@@ -2922,9 +2831,9 @@ namespace hi { namespace music { namespace mos {
         if(!mod) return false;                                            // Validate input
         // Determine tuning system parameters
         int N = (mod->tuningMode == 0 ? mod->edo : mod->tetSteps);        // Get division count
-        if(N < 2 || N > 24) { 
+        if(N < 2) { 
             mod->mosCache.valid = false; 
-            return false;                                                 // Invalid range for MOS detection
+            return false;                                                 // No MOS in fewer than 2 steps
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2965,130 +2874,15 @@ namespace hi { namespace music { namespace mos {
         mod->mosCache.g = 0;                                             // Initialize MOS parameters
         if(!mod->useCustomScale){ return false; }                       // Only analyze custom scales
         
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Pitch Class Collection and Validation
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        std::vector<int> pcs;                                            // Pitch class collection
-        pcs.reserve(32);                                                 // Reserve space for efficiency
-        
-        // Extract pitch classes from appropriate mask based on tuning system
-        // Extract pitch classes from unified vector mask
-        if((int)mod->customMaskGeneric.size() != N) return false;        // Validate mask size
-        for(int i = 0; i < N; ++i) 
-            if(mod->customMaskGeneric[(size_t)i]) pcs.push_back(i);      // Extract from mask
-        
-        // Validate pitch class count (must be reasonable for MOS detection)
-        if(pcs.size() < 2 || pcs.size() > 24) return false;
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Scale Normalization for MOS Analysis
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        int rotateBy = 0;                                                // Root-relative scales need no rotation
-
-        // Apply rotation (no-op) and clean up duplicates
-        for(int& p : pcs){ p = (p + rotateBy) % N; }                    // Rotate each pitch class
-
-        std::sort(pcs.begin(), pcs.end());                              // Sort for analysis
-        pcs.erase(std::unique(pcs.begin(), pcs.end()), pcs.end());     // Remove duplicates
-        if(pcs.size() < 2 || pcs.size() > 24) return false;            // Revalidate after cleanup
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // MOS Pattern Detection Algorithm
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        int m = (int)pcs.size();                                         // Number of scale steps
-        
-        // Test all possible coprime generators for MOS pattern
-        for(int g = 1; g < N; ++g){
-            if(gcdInt(g, N) != 1) continue;                              // Skip non-coprime generators
-            auto cyc = generateCycle(N, g, m);                           // Generate cycle with this generator
-            if((int)cyc.size() != m) continue;                           // Skip if wrong size
-            if(cyc == pcs){
-                // Found matching MOS pattern - cache and return results
-                mod->mosCache.found = true; 
-                mod->mosCache.m = m; 
-                mod->mosCache.g = g;
-                mOut = m; 
-                gOut = g; 
-                return true;
-            }
-        }
-        // No MOS pattern found - return false (cache already updated)
-        return false;
-    }
-} } }
-
-// Scale detection function implementations
-namespace hi { namespace music { namespace scale {
-    /**
-     * @brief Check if two scale masks are equivalent (accounting for root note rotation)
-     * @param mask1 First scale mask to compare
-     * @param mask2 Second scale mask to compare
-     * @return true if masks represent the same scale (possibly rotated), false otherwise
-     */
-    bool masksEqual(const std::vector<uint8_t>& mask1, const std::vector<uint8_t>& mask2) {
-        if (mask1.size() != mask2.size()) return false;
-        if (mask1.empty()) return true;
-        
-        int N = (int)mask1.size();
-        
-        // Normalize both masks to canonical form (root at position 0)
-        auto normalizeMask = [N](const std::vector<uint8_t>& mask) -> std::vector<uint8_t> {
-            std::vector<uint8_t> normalized(N, 0);
-            
-            // Find the first active note (root) in the mask
-            int rootOffset = 0;
-            for (int i = 0; i < N; ++i) {
-                if (mask[i] != 0) {
-                    rootOffset = i;
-                    break;
-                }
-            }
-            
-            // Rotate the mask so that the root is at position 0
-            for (int i = 0; i < N; ++i) {
-                int sourceIndex = (i + rootOffset) % N;
-                normalized[i] = mask[sourceIndex];
-            }
-            
-            return normalized;
-        };
-        
-        std::vector<uint8_t> norm1 = normalizeMask(mask1);
-        std::vector<uint8_t> norm2 = normalizeMask(mask2);
-        
-        // Compare normalized masks
-        for (int i = 0; i < N; ++i) {
-            if (norm1[i] != norm2[i]) {
-                return false;
-            }
-        }
-        
+        // Any mode of a MOS scale, with its note count and generator
+        int m = 0, g = 0;
+        if(!findMOS(mod->customMaskGeneric, N, m, g)) return false;      // Not a MOS (cache already updated)
+        mod->mosCache.found = true; 
+        mod->mosCache.m = m; 
+        mod->mosCache.g = g;
+        mOut = m; 
+        gOut = g; 
         return true;
-    }
-    
-    /**
-     * @brief Detect if a custom scale matches any predefined scale for the given EDO
-     * @param customMask The custom scale mask to check
-     * @param edo The EDO system (1-120)
-     * @return Pointer to matching scale, or nullptr if no match found
-     */
-    const Scale* detectMatchingScale(const std::vector<uint8_t>& customMask, int edo) {
-        if (customMask.empty() || edo < 1 || edo > 120) return nullptr;
-        
-        // Get the predefined scales for this EDO
-        const Scale* scales = scalesEDO(edo);
-        int numScales = numScalesEDO(edo);
-        
-        if (!scales || numScales <= 0) return nullptr;
-        
-        // Check each predefined scale for a match
-        for (int i = 0; i < numScales; ++i) {
-            if (masksEqual(customMask, scales[i].mask)) {
-                return &scales[i];
-            }
-        }
-        
-        return nullptr;
     }
 } } }
 
@@ -3847,64 +3641,31 @@ struct PolyQuantaWidget : ModuleWidget {
                 std::string rootStr;
                 if (m->tuningMode == 0 && steps == 12) {
                     // 12-EDO: use standard note names
-                    static const char* noteNames[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-                    int rn = (m->rootNote % 12 + 12) % 12;
-                    rootStr = noteNames[rn];
+                    rootStr = hi::ui::notes::kNames[(m->rootNote % 12 + 12) % 12];
                 } else {
-                    // Other tuning systems: use numeric step notation with 12-EDO approximations when close
-                    static const char* noteNames[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+                    // Other tunings: the nearest 12-EDO note when within 5 cents, otherwise the step number
                     int root = (m->rootNote % std::max(1, steps) + std::max(1, steps)) % std::max(1, steps);
-                    
-                    // Calculate 12-EDO pitch class approximation (same logic as root menu)
-                    float period = (m->tuningMode == 0) ? 1.f : 
-                        ((m->tetPeriodOct > 0.f) ? m->tetPeriodOct : std::log2(3.f/2.f));
-                    float semis = (float)root * 12.f * period / (float)steps;
-                    int nearestPc = (int)std::round(semis);
-                    float delta = semis - (float)nearestPc;
-                    float err = std::fabs(delta);
-                    
-                    // Check for exact match (EDO systems divisible by 12)
-                    bool exact = false;
-                    if (m->tuningMode == 0 && (steps % 12) == 0) {
-                        int stepPerSemi = steps / 12;
-                        exact = (root % stepPerSemi) == 0;
-                    } else {
-                        exact = err <= 1e-6f;
-                    }
-                    
-                    // Generate label based on pitch-class proximity (5-cent tolerance)
-                    int pc12 = ((nearestPc % 12) + 12) % 12;
-                    if (exact) {
-                        // Exact match: show note name only
-                        rootStr = noteNames[pc12];
-                    } else if (err <= 0.05f) {
-                        // Close approximation (within 5 cents): show note name with cents
-                        int cents = (int)std::round(delta * 100.f);
-                        if (cents != 0) 
-                            rootStr = rack::string::f("%s %+d¢", noteNames[pc12], cents);
-                        else 
-                            rootStr = noteNames[pc12];
-                    } else {
-                        // Distant approximation: show only step number
+                    const hi::ui::notes::RootAlignment a = hi::ui::notes::rootAlignment(root, steps, m->tuningMode, m->periodOct());
+                    const char* name = hi::ui::notes::kNames[a.pitchClass];
+                    if (a.kind == hi::ui::notes::RootAlignment::Exact || (a.kind == hi::ui::notes::RootAlignment::Near && a.cents == 0))
+                        rootStr = name;
+                    else if (a.kind == hi::ui::notes::RootAlignment::Near)
+                        rootStr = rack::string::f("%s %+d¢", name, a.cents);
+                    else
                         rootStr = rack::string::f("%d", root);
-                    }
                 }
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Scale Name Label Generation
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 std::string scaleStr;
-                if (m->tuningMode == 0 && steps == 12 && !m->useCustomScale) {
-                    // 12-EDO preset scales
-                    int idx = (m->scaleIndex >= 0 && m->scaleIndex < hi::music::NUM_SCALES_12EDO) ? m->scaleIndex : 0;
-                    scaleStr = hi::music::scales12EDO()[idx].name;
-                } else if (m->tuningMode == 0 && steps == 24 && !m->useCustomScale) {
-                    // 24-EDO preset scales
-                    int idx = (m->scaleIndex >= 0 && m->scaleIndex < hi::music::NUM_SCALES_24EDO) ? m->scaleIndex : 0;
-                    scaleStr = hi::music::scales24EDO()[idx].name;
+                if (m->tuningMode == 0 && (steps == 12 || steps == 24) && !m->useCustomScale) {
+                    // 12- and 24-EDO preset scales
+                    int idx = (m->scaleIndex >= 0 && m->scaleIndex < hi::music::numScalesEDO(steps)) ? m->scaleIndex : 0;
+                    scaleStr = hi::music::scalesEDO(steps)[idx].name;
                 } else if (m->useCustomScale) {
                     // Custom scale - try to detect if it matches a predefined scale
-                    const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, steps);
+                    const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, steps, m->scaleIndex);
                     if (matchingScale) {
                         scaleStr = matchingScale->name;
                     } else {
@@ -3921,7 +3682,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 int pct = (int)std::round(clamp(m->quantStrength, 0.f, 1.f) * 100.f);  // Strength percentage
                 // Stickiness cap from the quantizer's own step count and period (same fallbacks)
                 hi::dsp::QuantConfig qc = hi::dsp::makeQuantConfig(m->tuningMode, m->edo, m->tetSteps, m->tetPeriodOct,
-                                                                   m->rootNote, m->useCustomScale, m->scaleIndex,
+                                                                   m->rootNote, m->useCustomScale,
                                                                    m->customMaskGeneric);
                 float maxStick = std::floor(hi::dsp::stickinessCapCents(qc.edo, qc.periodOct));
                 
@@ -3967,38 +3728,6 @@ struct PolyQuantaWidget : ModuleWidget {
             // Provides curated quick picks with descriptions plus full range (1-120 EDO) navigator (labels show cents/step)
             menu->addChild(rack::createSubmenuItem("EDO", "", [m](rack::ui::Menu* sm){
                 
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Helper Functions - Custom Scale Mask Preservation
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // These functions preserve the current custom scale mask when changing EDO divisions
-                auto readMask = [m](int Nsrc) {
-                    std::vector<uint8_t> out;
-                    // All EDOs now use the generic vector-based mask system
-                    out = m->customMaskGeneric;
-                    if ((int)out.size() != Nsrc) {
-                        out.assign((size_t)Nsrc, 0);
-                    }
-                    return out;
-                };
-                
-                auto writeMask = [m](int Ndst, const std::vector<uint8_t>& in) {
-                    // All EDOs now use the generic vector-based mask system
-                    m->customMaskGeneric = in;
-                    m->customMaskGeneric.resize((size_t)Ndst, 0);
-                };
-                auto resampleMask = [](const std::vector<uint8_t>& src, int Ndst) {
-                    std::vector<uint8_t> dst((size_t)Ndst, 0);
-                    int Nsrc = (int)src.size();
-                    if (Nsrc <= 0 || Ndst <= 0) return dst;
-                    // Resample custom scale mask from source EDO to destination EDO
-                    for (int i = 0; i < Nsrc; ++i) if (src[(size_t)i]) {
-                        int j = (int)std::round((double)i * (double)Ndst / (double)Nsrc);
-                        if (j >= Ndst) j = Ndst - 1;
-                        dst[(size_t)j] = 1;
-                    }
-                    return dst;
-                };
-
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Curated EDO Quick Selection List
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -4056,33 +3785,7 @@ struct PolyQuantaWidget : ModuleWidget {
                     sm->addChild(rack::createCheckMenuItem(
                         rack::string::f("%d-EDO (%.2f¢)", e, cents), q.desc,
                         [m, e]{ return m->tuningMode == 0 && m->edo == e; },
-                        [m, e, readMask, writeMask, resampleMask]{
-                            // ───────────────────────────────────────────────────────────────────────────────────────
-                            // EDO Change Handler - Preserves Root Note and Custom Scale
-                            // ───────────────────────────────────────────────────────────────────────────────────────
-                            // Preserve root note by pitch (proportional scaling)
-                            int oldEDO  = std::max(1, m->edo);
-                            int oldRoot = (m->rootNote % oldEDO + oldEDO) % oldEDO;
-                            
-                            // Always preserve custom scale mask when changing EDO
-                            std::vector<uint8_t> src;
-                            if (m->useCustomScale) src = readMask(oldEDO);
-                            
-                            // Apply EDO change
-                            m->tuningMode = 0;
-                            m->edo = e;
-                            
-                            // Scale root note proportionally to new EDO
-                            int newRoot = (int)std::round((double)oldRoot * (double)e / (double)oldEDO);
-                            m->rootNote = (newRoot % e + e) % e;
-                            
-                            // Resample and restore custom scale mask if needed
-                            if (!src.empty()) {
-                                auto dst = resampleMask(src, e);
-                                writeMask(e, dst);
-                            }
-                            m->scaleChanged();
-                        }
+                        [m, e]{ m->changeEdo(e); }   // keeps the root and the custom scale
                     ));
                 }
                 
@@ -4092,28 +3795,13 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Full Range (1-120 EDO) Navigator - Complete N-EDO Selection
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 sm->addChild(rack::createMenuLabel("N-EDO"));
-                auto addRange = [m, readMask, writeMask, resampleMask](rack::ui::Menu* dst, int a, int b){
+                auto addRange = [m](rack::ui::Menu* dst, int a, int b){
                     for (int e = a; e <= b; ++e) {
                         float cents = 1200.f / (float)e;                        // Calculate cents per step
                         dst->addChild(rack::createCheckMenuItem(
                             rack::string::f("%d-EDO (%.2f¢)", e, cents), "",
                             [m, e]{ return m->tuningMode == 0 && m->edo == e; },
-                            [m, e, readMask, writeMask, resampleMask]{
-                                // Same preservation logic as quick picks
-                                int oldEDO  = std::max(1, m->edo);
-                                int oldRoot = (m->rootNote % oldEDO + oldEDO) % oldEDO;
-                                std::vector<uint8_t> src;
-                                if (m->useCustomScale) src = readMask(oldEDO);
-                                m->tuningMode = 0;
-                                m->edo = e;
-                                int newRoot = (int)std::round((double)oldRoot * (double)e / (double)oldEDO);
-                                m->rootNote = (newRoot % e + e) % e;
-                                if (!src.empty()) {
-                                    auto dst = resampleMask(src, e);
-                                    writeMask(e, dst);
-                                }
-                                m->scaleChanged();
-                            }
+                            [m, e]{ m->changeEdo(e); }   // keeps the root and the custom scale
                         ));
                     }
                 };
@@ -4132,94 +3820,28 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C)
             menu->addChild(rack::createSubmenuItem("Root", "", [m](rack::ui::Menu* sm) {
-                int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                if (N <= 0) N = 12;                                             // Default to 12 if invalid
-                float period = (m->tuningMode == 0) ? 1.f : 
-                    ((m->tetPeriodOct > 0.f) ? m->tetPeriodOct : std::log2(3.f/2.f));
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Root Note Range Helper Function
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Capture N and period by value so submenu population works after lambda returns
-                auto addRange = [m, N, period](rack::ui::Menu* menuDest, int start, int end){
-                    static const char* noteNames[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-                    for (int n = start; n <= end && n < N; ++n) {
-                        // ───────────────────────────────────────────────────────────────────────────────────────
-                        // Pitch-Class Mapping and Label Generation
-                        // ───────────────────────────────────────────────────────────────────────────────────────
-                        float semis = (float)n * 12.f * period / (float)N;         // Convert to semitones
-                        int nearestPc = (int)std::round(semis);                     // Nearest 12-EDO pitch class
-                        float delta = semis - (float)nearestPc;                     // Deviation from 12-EDO
-                        float err = std::fabs(delta);                               // Absolute error
-                        
-                        // Determine if this step exactly matches a 12-EDO pitch class
-                        bool exact = false;
-                        if (m->tuningMode == 0 && (N % 12) == 0) {
-                            // For EDO systems divisible by 12, check exact alignment
-                            int stepPerSemi = N / 12;
-                            exact = (n % stepPerSemi) == 0;
-                        } else {
-                            // For other systems, use floating-point tolerance
-                            exact = err <= 1e-6f;
-                        }
-                        
-                        // Generate appropriate label based on pitch-class proximity
-                        int pc12 = ((nearestPc % 12) + 12) % 12;
+                const int N = m->scaleSteps();
+                const float period = m->periodOct();
+                const int tuningMode = m->tuningMode;
+                // Each step: its number, then the nearest 12-EDO note when it is on one or within 5 cents
+                hi::ui::menu::addRowsInSubmenus(sm, N, 0, [m, N, period, tuningMode](rack::ui::Menu* dst, int first, int last) {
+                    for (int n = first; n <= last; ++n) {
+                        const hi::ui::notes::RootAlignment a = hi::ui::notes::rootAlignment(n, N, tuningMode, period);
+                        const char* name = hi::ui::notes::kNames[a.pitchClass];
                         std::string label;
-                        if (exact) {
-                            // Exact match: show step number and note name
-                            label = rack::string::f("%d (%s)", n, noteNames[pc12]);
-                        } else if (err <= 0.05f) {
-                            // Close approximation: show cents deviation
-                            int cents = (int)std::round(delta * 100.f);
-                            if (cents != 0) 
-                                label = rack::string::f("%d (≈%s %+d¢)", n, noteNames[pc12], cents);
-                            else 
-                                label = rack::string::f("%d (≈%s)", n, noteNames[pc12]);
-                        } else {
-                            // Distant approximation: show only step number
+                        if (a.kind == hi::ui::notes::RootAlignment::Exact)
+                            label = rack::string::f("%d (%s)", n, name);
+                        else if (a.kind == hi::ui::notes::RootAlignment::Near && a.cents != 0)
+                            label = rack::string::f("%d (≈%s %+d¢)", n, name, a.cents);
+                        else if (a.kind == hi::ui::notes::RootAlignment::Near)
+                            label = rack::string::f("%d (≈%s)", n, name);
+                        else
                             label = rack::string::f("%d", n);
-                        }
-                        
-                        // Create menu item for this root note option
-                        menuDest->addChild(rack::createCheckMenuItem(label, "", 
-                            [m, n]{ return m->rootNote == n; }, 
+                        dst->addChild(rack::createCheckMenuItem(label, "",
+                            [m, n]{ return m->rootNote == n; },
                             [m, n]{ m->rootNote = n; m->scaleChanged(); }));
                     }
-                };
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Root Note Range Organization
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (N > 72) {
-                    // For large tuning systems, split into thirds with remainder distribution
-                    int base = N / 3;
-                    int rem = N % 3;
-                    int size1 = base + (rem > 0 ? 1 : 0);
-                    int size2 = base + (rem > 1 ? 1 : 0);
-                    // Third size is implied by remainder; no variable needed
-                    int s1 = 0;            int e1 = size1 - 1;
-                    int s2 = e1 + 1;       int e2 = s2 + size2 - 1;
-                    int s3 = e2 + 1;       int e3 = N - 1;
-                    sm->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s1, e1), "", 
-                        [addRange, s1, e1](rack::ui::Menu* sm2){ addRange(sm2, s1, e1); }));
-                    sm->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s2, e2), "", 
-                        [addRange, s2, e2](rack::ui::Menu* sm2){ addRange(sm2, s2, e2); }));
-                    sm->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s3, e3), "", 
-                        [addRange, s3, e3](rack::ui::Menu* sm2){ addRange(sm2, s3, e3); }));
-                } else if (N > 36) {
-                    // For medium systems, split into halves (lower gets extra when odd)
-                    int halfLo = (N % 2 == 1) ? ((N + 1) / 2) : (N / 2);
-                    int loStart = 0;           int loEnd = halfLo - 1;
-                    int hiStart = halfLo;      int hiEnd = N - 1;
-                    sm->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", loStart, loEnd), "", 
-                        [addRange, loStart, loEnd](rack::ui::Menu* sm2){ addRange(sm2, loStart, loEnd); }));
-                    sm->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", hiStart, hiEnd), "", 
-                        [addRange, hiStart, hiEnd](rack::ui::Menu* sm2){ addRange(sm2, hiStart, hiEnd); }));
-                } else {
-                    // For small systems, show all root notes directly
-                    addRange(sm, 0, N-1);
-                }
+                });
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -4230,34 +3852,21 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Helper function to select a preset scale and enable custom mode
                 auto selectPresetScale = [m](const hi::music::Scale* scales, int scaleIndex, int scaleCount) {
                     if (scaleIndex >= 0 && scaleIndex < scaleCount) {
-                        // Set the scale index
                         m->scaleIndex = scaleIndex;
-                        
-                        // Enable custom mode and seed with the selected scale
-                        m->useCustomScale = true;
-                        
-                        // Seed custom scale from selected preset
-                                int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                                if (N <= 0) N = 12;
-                        
-                        // Use vector mask directly for all EDO sizes
-                        // The core quantization logic handles root note transformation
-                        m->customMaskGeneric = scales[scaleIndex].mask;
-                        if ((int)m->customMaskGeneric.size() != N) {
-                            m->customMaskGeneric.resize((size_t)N, 0);
-                        }
-                        m->scaleChanged();
+                        m->setScaleMask(hi::music::mask::fromPreset(scales[scaleIndex], m->scaleSteps()));
                     }
                 };
                 
                 // Helper function to add scale submenu with checkmarks for matching scales
-                auto addScaleSubmenu = [&](const char* category, const hi::music::Scale* scales, int count) {
+                auto addScaleSubmenu = [&](const char* category, int scaleEdo) {
+                    const hi::music::Scale* scales = hi::music::scalesEDO(scaleEdo);
+                    int count = hi::music::numScalesEDO(scaleEdo);
                     sm->addChild(rack::createSubmenuItem(category, "", [m, scales, count, selectPresetScale](rack::ui::Menu* smScales) {
                         for (int i = 0; i < count; ++i) {
                             // Check if this scale matches the current custom scale
                             bool isMatching = false;
                             if (m->useCustomScale) {
-                                const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, m->tuningMode == 0 ? m->edo : m->tetSteps);
+                                const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, m->scaleSteps(), m->scaleIndex);
                                 isMatching = (matchingScale == &scales[i]);
                             }
                             
@@ -4276,50 +3885,25 @@ struct PolyQuantaWidget : ModuleWidget {
                     int edo = m->edo;
                     
                     if (edo >= 1 && edo <= 120) {
-                        // All other EDOs 1-120 get chromatic scales
+                        // Each EDO lists its own chords and scales
                         std::string label = rack::string::f("%d-EDO Chords & Scales", edo);
-                        addScaleSubmenu(label.c_str(), hi::music::scalesEDO(edo), hi::music::numScalesEDO(edo));
+                        addScaleSubmenu(label.c_str(), edo);
                     }
                 } else {
-                    // TET tuning systems
-                    int steps = m->tetSteps;
-                    float period = m->tetPeriodOct;
-                    
-                    if (std::fabs(period - 1.0f) < 1e-6f) {
-                        // Octave-based systems
-                        if (steps == 12) {
-                            addScaleSubmenu("12-EDO Scales", hi::music::scales12EDO(), hi::music::NUM_SCALES_12EDO);
-                        } else if (steps == 24) {
-                            addScaleSubmenu("24-EDO Scales", hi::music::scales24EDO(), hi::music::NUM_SCALES_24EDO);
-                        } else if (steps == 7) {
-                            addScaleSubmenu("Just Intonation", hi::music::scales7EDO(), hi::music::NUM_SCALES_7EDO);
-                        } else if (steps == 22 || steps == 17 || steps == 5) {
-                            addScaleSubmenu("World Music", hi::music::scales5EDO(), hi::music::NUM_SCALES_5EDO);
-                        } else if (steps == 13 || steps == 16 || steps == 32) {
-                            addScaleSubmenu("Experimental", hi::music::scalesEDO(steps), hi::music::numScalesEDO(steps));
-                        }
-                    } else if (std::fabs(period - std::log2(3.f)) < 1e-6f) {
-                        // Bohlen-Pierce (tritave-based)
-                        addScaleSubmenu("Bohlen-Pierce", hi::music::scalesEDO(steps), hi::music::numScalesEDO(steps));
-                    } else if (std::fabs(period - std::log2(1.618f)) < 1e-6f) {
-                        // Golden Ratio based systems
-                        if (steps == 12) {
-                            addScaleSubmenu("Golden Ratio Scales", hi::music::scales12EDO(), hi::music::NUM_SCALES_12EDO);
-                        } else if (steps == 5 || steps == 8) {
-                            addScaleSubmenu("Fibonacci Scales", hi::music::scales5EDO(), hi::music::NUM_SCALES_5EDO);
-                } else {
-                            addScaleSubmenu("Golden Ratio Scales", hi::music::scalesEDO(steps), hi::music::numScalesEDO(steps));
-                        }
-                    } else {
-                        // Other TET systems
-                        addScaleSubmenu("Experimental", hi::music::scalesEDO(steps), hi::music::numScalesEDO(steps));
-                    }
+                    // TET tunings list the scales for their own step count, grouped by their period
+                    const int steps = m->tetSteps;
+                    const float period = m->tetPeriodOct;
+                    const char* category = "Experimental";
+                    if (std::fabs(period - std::log2(3.f)) < 1e-6f)
+                        category = "Bohlen-Pierce";                                   // tritave-based
+                    else if (std::fabs(period - std::log2(1.618f)) < 1e-6f)
+                        category = (steps == 5 || steps == 8) ? "Fibonacci Scales" : "Golden Ratio Scales";
+                    addScaleSubmenu(category, steps);
                 }
                 
                 // MOS (Moment of Symmetry) Presets
                     sm->addChild(rack::createSubmenuItem("MOS presets (current EDO)", "", [m](rack::ui::Menu* smMos){
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
+                    const int N = m->scaleSteps();
                     
                     // Get MOS generators for current EDO
                         auto it = hi::music::mos::curated.find(N);
@@ -4342,23 +3926,9 @@ struct PolyQuantaWidget : ModuleWidget {
                                             modeSize, pattern.c_str(), isBest ? " ★" : "");
                                         
                                         smGen->addChild(rack::createMenuItem(label, "", [m, N, g, modeSize]{
-                                            // Generate MOS scale with this generator and mode size
+                                            // The generator's cycle from the root, as a root-relative mask
                                             auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                            if (cyc.size() >= 2) {
-                                                // Convert to custom mask (stored in root-relative space)
-                                                m->customMaskGeneric.assign((size_t)N, 0);
-                                                
-                                                // The generateCycle creates a pattern starting from 0, which is perfect
-                                                // for root-relative storage. The core quantization logic will handle
-                                                // the root note transformation during quantization.
-                                                for (int pc : cyc) {
-                                                    if (pc >= 0 && pc < N) {
-                                                        m->customMaskGeneric[pc] = 1;
-                                                    }
-                                                }
-                                                m->useCustomScale = true;
-                                                m->scaleChanged();
-                                            }
+                                            if (cyc.size() >= 2) m->setScaleMask(hi::music::mask::fromSteps(cyc, N));
                                         }));
                                     }
                                 }
@@ -4373,266 +3943,52 @@ struct PolyQuantaWidget : ModuleWidget {
                         }
                     }));
 
-                // Helper function to get current custom mask
+                // The mask as the Degrees editor shows it; a mask of the wrong length is stored as all off first.
                 auto getCurrentMask = [m]() -> std::vector<uint8_t> {
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
-                    
-                    // Use unified vector mask for all EDO sizes
+                    const int N = m->scaleSteps();
                     if ((int)m->customMaskGeneric.size() != N) {
                         m->customMaskGeneric.assign((size_t)N, 0);
                     }
                     return m->customMaskGeneric;
                 };
                 
-                // Helper function to set custom mask
-                auto setCurrentMask = [m](const std::vector<uint8_t>& mask) {
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
-                    
-                    // Use vector mask directly for all EDO sizes
-                    m->customMaskGeneric = mask;
-                    if ((int)m->customMaskGeneric.size() != N) {
-                        m->customMaskGeneric.resize((size_t)N, 0);
-                    }
-                    m->useCustomScale = true;
-                        m->scaleChanged();
-                };
-                
                 // Custom Scale Editor - Direct menu items
-                sm->addChild(rack::createMenuItem("Select All Notes", "", [m, setCurrentMask]{
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
-                    std::vector<uint8_t> mask((size_t)N, 1);
-                    setCurrentMask(mask);
+                sm->addChild(rack::createMenuItem("Select All Notes", "", [m]{
+                    m->setScaleMask(hi::music::mask::filled(m->scaleSteps(), true));
                 }));
                 
-                sm->addChild(rack::createMenuItem("Clear All Notes", "", [m, setCurrentMask]{
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
-                    std::vector<uint8_t> mask((size_t)N, 0);
-                    setCurrentMask(mask);
+                sm->addChild(rack::createMenuItem("Clear All Notes", "", [m]{
+                    m->setScaleMask(hi::music::mask::filled(m->scaleSteps(), false));
                 }));
                 
-                sm->addChild(rack::createMenuItem("Invert Selection", "", [getCurrentMask, setCurrentMask]{
-                    auto mask = getCurrentMask();
-                    for (auto& bit : mask) {
-                        bit = 1 - bit;
-                    }
-                    setCurrentMask(mask);
+                sm->addChild(rack::createMenuItem("Invert Selection", "", [m]{
+                    m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
                 }));
                 
-                    // 12-EDO Alignment Helper (EDO Mode Only)
-                    if (m->tuningMode == 0) {
+                // 12-EDO Alignment Helper (EDO Mode Only)
+                if (m->tuningMode == 0) {
                     sm->addChild(rack::createMenuItem("Select aligned 12-EDO notes", "", [m]{
-                            int N = std::max(1, m->edo);
-                            
-                            // Helper function to set degree state in root-relative mask
-                            auto setDeg = [&](int degAbs, bool on){
-                            int bit = (((degAbs - m->rootNote) % N + N) % N);
-                                // Use unified vector mask for all EDO sizes
-                                if ((int)m->customMaskGeneric.size() != N) m->customMaskGeneric.assign((size_t)N, 0);
-                                m->customMaskGeneric[(size_t)bit] = on ? 1 : 0;
-                            };
-                            
-                            // Apply alignment logic based on EDO type
-                            if (N % 12 == 0) {
-                                int stepPerSemi = N / 12;
-                                for (int d = 0; d < N; ++d) {
-                                    int n = ((m->rootNote + d) % N + N) % N;
-                                    bool aligned = (d % stepPerSemi) == 0;
-                                    setDeg(n, aligned);
-                                }
-                            } else {
-                                for (int d = 0; d < N; ++d) {
-                                    int n = ((m->rootNote + d) % N + N) % N;
-                                float cents = 1200.0f * (float)d / (float)N;
-                                float semitoneCents = 100.0f * std::round(cents / 100.0f);
-                                bool aligned = std::fabs(cents - semitoneCents) < 5.0f;
-                                    setDeg(n, aligned);
-                                }
-                            }
-                        m->useCustomScale = true;
-                            m->scaleChanged();
-                        }));
-                    }
+                        m->setScaleMask(hi::music::mask::aligned12(std::max(1, m->edo)));
+                    }));
+                }
                     
                 // Individual Degree Editor with proper division
-                sm->addChild(rack::createSubmenuItem("Degrees", "", [m, getCurrentMask, setCurrentMask](rack::ui::Menu* smDeg){
-                    int N = (m->tuningMode == 0 ? m->edo : m->tetSteps);
-                    if (N <= 0) N = 12;
+                sm->addChild(rack::createSubmenuItem("Degrees", "", [m, getCurrentMask](rack::ui::Menu* smDeg){
+                    const int N = m->scaleSteps();
+                    getCurrentMask();
                     
-                    auto mask = getCurrentMask();
-                    if ((int)mask.size() != N) {
-                        mask.assign((size_t)N, 0);
-                        setCurrentMask(mask);
-                    }
-                    
-                    // Helper function to get note name for degree
-                    auto getNoteName = [](int deg, int root, int N, int displayIndex) -> std::string {
-                        const char* noteNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-                        // Calculate the actual pitch class relative to root
-                        int actualPC = (deg + root) % N;
-                        // Convert to 12-EDO equivalent for display
-                        float note12Float = (actualPC * 12.0f) / N;
-                        int note12 = (int)std::round(note12Float);
-                        if (note12 < 0) note12 += 12;
-                        note12 = note12 % 12;
-                        
-                        // Calculate cents deviation from 12-EDO
-                        float cents = (note12Float - note12) * 100.0f;
-                        if (cents > 50.0f) cents -= 100.0f;
-                        if (cents < -50.0f) cents += 100.0f;
-                        
-                        // Only show notes within ±5 cents of 12-EDO
-                        if (std::abs(cents) <= 5.0f) {
-                            if (std::abs(cents) < 0.1f) {
-                                return rack::string::f("%d (%s)", displayIndex + 1, noteNames[note12]);
-                            } else {
-                                return rack::string::f("%d (%s %+.0f¢)", displayIndex + 1, noteNames[note12], cents);
-                            }
-                        } else {
-                            // Show as microtonal degree without note name
-                            return rack::string::f("%d", displayIndex + 1);
-                        }
-                    };
-                    
-                    // Apply proper degree division logic
-                    if (N > 72) {
-                        // For large tuning systems, split into thirds with remainder distribution
-                        int base = N / 3;
-                        int rem = N % 3;
-                        int size1 = base + (rem > 0 ? 1 : 0);
-                        int size2 = base + (rem > 1 ? 1 : 0);
-                        int s1 = 0;            int e1 = size1 - 1;
-                        int s2 = e1 + 1;       int e2 = s2 + size2 - 1;
-                        int s3 = e2 + 1;       int e3 = N - 1;
-                        
-                        smDeg->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s1, e1), "", 
-                            [m, N, getCurrentMask, setCurrentMask, getNoteName, s1, e1](rack::ui::Menu* sm2){
-                                auto mask = getCurrentMask();
-                                for (int i = s1; i <= e1; ++i) {
-                                    int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                                    int displayIndex = i - s1; // Display index relative to this submenu
-                                    std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
-                                    bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                                    
-                                    sm2->addChild(rack::createCheckMenuItem(label, "", 
-                                        [enabled]{ return enabled; }, 
-                                        [i, getCurrentMask, setCurrentMask]{
-                                            auto mask = getCurrentMask();
-                                            if (i < (int)mask.size()) {
-                                                mask[i] = 1 - mask[i]; // toggle
-                                                setCurrentMask(mask);
-                                            }
-                                        }));
-                                }
-                            }));
-                        smDeg->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s2, e2), "", 
-                            [m, N, getCurrentMask, setCurrentMask, getNoteName, s2, e2](rack::ui::Menu* sm2){
-                                auto mask = getCurrentMask();
-                                for (int i = s2; i <= e2; ++i) {
-                                    int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                                    int displayIndex = i - s2; // Display index relative to this submenu
-                                    std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
-                                    bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                                    
-                                    sm2->addChild(rack::createCheckMenuItem(label, "", 
-                                        [enabled]{ return enabled; }, 
-                                        [i, getCurrentMask, setCurrentMask]{
-                                            auto mask = getCurrentMask();
-                                            if (i < (int)mask.size()) {
-                                                mask[i] = 1 - mask[i]; // toggle
-                                                setCurrentMask(mask);
-                                            }
-                                        }));
-                                }
-                            }));
-                        smDeg->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", s3, e3), "", 
-                            [m, N, getCurrentMask, setCurrentMask, getNoteName, s3, e3](rack::ui::Menu* sm2){
-                                auto mask = getCurrentMask();
-                                for (int i = s3; i <= e3; ++i) {
-                                    int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                                    int displayIndex = i - s3; // Display index relative to this submenu
-                                    std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
-                                    bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                                    
-                                    sm2->addChild(rack::createCheckMenuItem(label, "", 
-                                        [enabled]{ return enabled; }, 
-                                        [i, getCurrentMask, setCurrentMask]{
-                                            auto mask = getCurrentMask();
-                                            if (i < (int)mask.size()) {
-                                                mask[i] = 1 - mask[i]; // toggle
-                                                setCurrentMask(mask);
-                                            }
-                                        }));
-                                }
-                            }));
-                    } else if (N > 36) {
-                        // For medium systems, split into halves (lower gets extra when odd)
-                        int halfLo = (N % 2 == 1) ? ((N + 1) / 2) : (N / 2);
-                        int loStart = 0;           int loEnd = halfLo - 1;
-                        int hiStart = halfLo;      int hiEnd = N - 1;
-                        
-                        smDeg->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", loStart, loEnd), "", 
-                            [m, N, getCurrentMask, setCurrentMask, getNoteName, loStart, loEnd](rack::ui::Menu* sm2){
-                                auto mask = getCurrentMask();
-                                for (int i = loStart; i <= loEnd; ++i) {
-                                    int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                                    int displayIndex = i - loStart; // Display index relative to this submenu
-                                    std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
-                                    bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                                    
-                                    sm2->addChild(rack::createCheckMenuItem(label, "", 
-                                        [enabled]{ return enabled; }, 
-                                        [i, getCurrentMask, setCurrentMask]{
-                                            auto mask = getCurrentMask();
-                                            if (i < (int)mask.size()) {
-                                                mask[i] = 1 - mask[i]; // toggle
-                                                setCurrentMask(mask);
-                                            }
-                                        }));
-                                }
-                            }));
-                        smDeg->addChild(rack::createSubmenuItem(rack::string::f("%d..%d", hiStart, hiEnd), "", 
-                            [m, N, getCurrentMask, setCurrentMask, getNoteName, hiStart, hiEnd](rack::ui::Menu* sm2){
-                                auto mask = getCurrentMask();
-                                for (int i = hiStart; i <= hiEnd; ++i) {
-                                    int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                                    int displayIndex = i - hiStart; // Display index relative to this submenu
-                                    std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
-                                    bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                                    
-                                    sm2->addChild(rack::createCheckMenuItem(label, "", 
-                                        [enabled]{ return enabled; }, 
-                                        [i, getCurrentMask, setCurrentMask]{
-                                            auto mask = getCurrentMask();
-                                            if (i < (int)mask.size()) {
-                                                mask[i] = 1 - mask[i]; // toggle
-                                                setCurrentMask(mask);
-                                            }
-                                        }));
-                                }
-                            }));
-                    } else {
-                        // For small systems, show all degrees directly
-                        for (int i = 0; i < N; ++i) {
-                            int deg = (i - m->rootNote + N) % N; // Rotate degrees so root appears first
-                            int displayIndex = i; // Display index is just the loop index for small systems
-                            std::string label = getNoteName(deg, 0, N, displayIndex); // Use 0 as root for display since we already rotated
+                    // Row i toggles mask entry i, the step i steps above the root, and names that note
+                    const float period = m->periodOct();
+                    hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period, getCurrentMask](rack::ui::Menu* dst, int first, int last) {
+                        auto mask = getCurrentMask();
+                        for (int i = first; i <= last; ++i) {
+                            std::string label = hi::ui::notes::degreeLabel(i, m->rootNote, N, period);
                             bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                            
-                            smDeg->addChild(rack::createCheckMenuItem(label, "", 
-                                [enabled]{ return enabled; }, 
-                                [i, getCurrentMask, setCurrentMask]{
-                                    auto mask = getCurrentMask();
-                                    if (i < (int)mask.size()) {
-                                        mask[i] = 1 - mask[i]; // toggle
-                                        setCurrentMask(mask);
-                                    }
-                            }));
-                    }
-                }
+                            dst->addChild(rack::createCheckMenuItem(label, "",
+                                [enabled]{ return enabled; },
+                                [m, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, m->scaleSteps(), i)); }));
+                        }
+                    });
                 }));
             }));
             

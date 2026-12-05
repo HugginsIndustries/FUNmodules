@@ -14,8 +14,8 @@ int   __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int, int, const 
 int   __wrap__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int a, int b, const hi::dsp::QuantConfig& q) { ++cNext; return __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(a, b, q); }
 bool  __real__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(int, const hi::dsp::QuantConfig&);
 bool  __wrap__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(int a, const hi::dsp::QuantConfig& q) { ++cIsAllowed; return __real__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(a, q); }
-float __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi(float, const hi::dsp::QuantConfig&, float, bool, int);
-float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi(float a, const hi::dsp::QuantConfig& q, float b, bool c, int d) { ++cSnap; return __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi(a, q, b, c, d); }
+float __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float, const hi::dsp::QuantConfig&, float, bool);
+float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float a, const hi::dsp::QuantConfig& q, float b, bool c) { ++cSnap; return __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(a, q, b, c); }
 }
 #endif
 
@@ -51,7 +51,10 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     H h; std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
     h.cfgEDO(k.N, 0, mk); h.mode(k.pos, k.rm, 5.f);
     for (int c = 0; c < 16; ++c) h.m->qzEnabled[c] = k.qz;
-    if (!k.slew) h.noSlew();
+    // Slew on: each channel's knob at a 0.2 ms glide, which every knob at 0 gave before a knob at 0
+    // meant no glide, so builds from before and after that do the same work.
+    if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(2e-4f));
+    else h.noSlew();
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     auto& port = h.m->inputs[PolyQuanta::IN_INPUT];
     // warm-up 0.25 s
@@ -84,7 +87,7 @@ static void micro() {
     for (int N : {12, 31, 53, 120}) {
         std::vector<uint8_t> mk = makeMask(N, 1), ch = allOn(N);
         for (int which = 0; which < 2; ++which) {
-            hi::dsp::QuantConfig qc; qc.edo = N; qc.periodOct = 1.f; qc.root = 3 % N; qc.useCustom = true;
+            hi::dsp::QuantConfig qc; qc.edo = N; qc.periodOct = 1.f; qc.root = 3 % N;
             const std::vector<uint8_t>& m = which ? mk : ch; qc.customMaskGeneric = m.data(); qc.customMaskLen = N;
             std::mt19937 rng(7); std::uniform_real_distribution<float> U(-2.f * N, 2.f * N);
             const int K = 2000000; std::vector<float> fs((size_t)K); for (auto& f : fs) f = U(rng);
@@ -97,12 +100,12 @@ static void micro() {
             T("nextAllowedStep(+1)", [&](float f) { sink = sink + hi::dsp::nextAllowedStep((int)std::round(f), +1, qc); });
             T("isAllowedStep", [&](float f) { sink = sink + hi::dsp::isAllowedStep((int)std::round(f), qc); });
             T("snapEDO", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc); });
-            T("snapEDO bound=true", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc, 10.f, true, 0); });
+            T("snapEDO bound=true", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc, 10.f, true); });
         }
     }
     {
         const int K = 2000000; std::vector<float> x((size_t)K); for (int i = 0; i < K; ++i) x[(size_t)i] = (i % 1000) / 1000.f; volatile float s = 0;
-        auto t0 = std::chrono::steady_clock::now(); for (int i = 0; i < K; ++i) s = s + hi::ui::ExpTimeQuantity::knobToSec(x[(size_t)i]); auto t1 = std::chrono::steady_clock::now();
+        auto t0 = std::chrono::steady_clock::now(); for (int i = 0; i < K; ++i) s = s + hi::dsp::glide::knobToSec(x[(size_t)i]); auto t1 = std::chrono::steady_clock::now();
         std::printf("  knobToSec (powf)                      %7.1f ns\n", std::chrono::duration<double, std::nano>(t1 - t0).count() / K);
     }
 }

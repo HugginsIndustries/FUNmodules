@@ -11,9 +11,11 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - `src/core/`: the module's logic that `core_tests` builds and tests without Rack.
   - `PolyQuantaCore`: the quantizer's pure functions (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`, `isAllowedStep`), MOS helpers, poly width, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
-  - `ScaleDefs`: the built-in scale tables for each EDO. `EdoTetPresets`: the TET presets.
+  - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
+  - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call; the 12-EDO notes its degrees name, which the Degrees and Root menus and the status line show; and the preset a mask is named after.
+  - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
-  - `src/core/ui/`: shared menu helpers and parameter quantities, such as the exponential slew-time quantity. These use Rack.
+  - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
 - `res/`: panel SVGs and images.
 - `template/`: a starting point for a new module, with its own README. `helpers/`: the scale converter tool, with its own README.
 
@@ -23,10 +25,25 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - Up to 16 channels, with the width forced or following the input. Width changes fade to avoid clicks.
 - `process()` allocates nothing and takes no locks.
 
+## Slew
+
+- Each channel's slew, `glide::Slew`, is an exponential approach: each sample moves the distance left times dt over the glide time, so the rate comes from the slew's own value.
+  - Post slews the target before the quantizer; Pre slews the quantized blend after it.
+  - Its value is a double, so a long glide lands exactly on its target instead of stopping where a sample's step falls below half a float ulp.
+- The glide time is the channel's knob plus the global slew add, plus the strum delay in time-stretch mode.
+  - `knobToSec` maps a knob at 0 to 0 s, which implements **Zero slew** in `docs/design.md`, and above 0 runs exponentially from 0.1 ms to 10 s.
+  - At or below 0.1 ms, or with the channel's slew turned off, there is no glide, and the slew follows its target, so a glide turned on later starts from the current value.
+- The rise and fall shape knobs scale the rate in their direction by `shapeRateMul`, so they change the glide time, not its curve.
+- Strum assigns a channel a delay only when its target moves more than 1e-4 V from the previous sample's, or the pitch-safe flag that patches carry changes, which implements **Strum on note changes** in `docs/design.md`. During a start delay the slew isn't advanced, and the output holds.
+- A channel that starts playing is seeded from its target on its next pass, through its `seedFromTarget` flag, instead of gliding from stale values:
+  - the channels a width change without a fade adds, every channel after a faded width change, since all are silent then, and every channel on the first call, as when a patch loads;
+  - its strum change detector starts from the target that pass computes, so joining isn't a target change, and its slew from the value its chain slews: the target in Post, the quantized blend in Pre;
+  - in a strum start delay, the seeded pass plays its chain's value, which the delay then holds.
+
 ## Quantizer
 
 - A tuning is an EDO, or a TET of N steps per period of `tetPeriodOct` octaves, with a root and a scale mask.
-- Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer stores them that way and every lookup reads them that way.
+- Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer, each a pure function in `ScaleMask` that the menus call, stores them that way, and every lookup reads them that way.
 - A mask whose length doesn't match the tuning's step count is treated as chromatic.
 - `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post, which implements **Stickiness** in `docs/design.md`:
   - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched step.
@@ -50,9 +67,11 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 ## Tests
 
-- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`.
+- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`.
 - The latch trajectory tests replay recorded input through `QuantLatch` and compare each sample with `tests/golden/latch_trajectories.txt`: the step exactly and the output within 1e-5 V.
   - The scenarios are in `tests/golden/latch_scenarios.hpp`.
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.
-- `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. It holds the golden recorder and the CPU benchmark. Linux x64 only.
+- The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.
+  - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `make -C tests/harness golden-check` records both golden files again and fails on any difference.
+- `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. It holds the golden recorders and the CPU benchmark. Linux x64 only.
 - CI (`.github/workflows/build.yml`) runs `make core_tests`, then builds the plugin for Windows, Linux, and macOS.

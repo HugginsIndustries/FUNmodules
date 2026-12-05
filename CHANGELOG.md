@@ -42,6 +42,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Stickiness with Quantize → Slew**: With Quantize → Slew (Q→S), stickiness now holds a note at every scale boundary, also between scale notes more than one step apart, and in non-octave tunings it is the number of cents set. With Directional Snap, slow inputs now move through the scale instead of staying on one note.
 - **Large jumps land at once**: A large jump in the input now lands on its new note straight away instead of stepping through the notes in between, which in large EDOs sounded like a short glide.
 - **Stickiness limit in the status line**: The status line now shows the real stickiness limit: 20¢, or less in large EDOs.
+- **MOS detection finds every mode**: The status line now shows MOS for every mode of a MOS scale, such as both major and natural minor, and in tunings with more than 24 steps.
+- **Slew knobs at 0 don't glide**: With every slew knob at 0, notes now change at once instead of gliding for a fraction of a millisecond, which with Quantize → Slew passed through notes off the scale. A slew knob at 0 now reads 0.0 ms.
+- **Glides land on their note**: Glides now end exactly on their target. Long glides no longer stop short, by more than a semitone for a 10-second glide to a high note, and with Slew → Quantize a held note's glide now reaches the note, so lowering the quantize strength or changing the rounding or scale no longer pulls a held note off pitch.
+- **Turning slew on keeps the note**: Turning a channel's slew back on, or changing the number of channels, now continues from the note that is playing, and a patch with slew turned up now loads on its notes. Before, the output jumped to an old voltage, often 0 V, and glided from there.
+- **Typing a Slew add time**: The global Slew knob's Slew add field now takes times in milliseconds, such as "5 ms", as the channel slew fields do; before, it ignored them. It also shows its time as they do, so a knob just above 0 reads 0.1 ms instead of 0 ms.
 
 
 ### Removed

@@ -4,6 +4,27 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### M1c - Slew Fixes
+
+- With every slew knob at 0 notes change at once, and every glide lands exactly on its note: Post's slew took its rate from the quantized output and stopped short of held notes, and a float slew stalled long glides up to 130 cents away.
+- Turning a channel's slew on, changing the channel count, or loading a patch starts the slew from its note instead of gliding from an old voltage, often 0 V; loading a patch was added after review (the developer's).
+- Strum starts a delay only when a channel's target changes, which fixes a freeze on slowly moving strummed channels that exact landings made common (the developer's).
+- Typed times in the global "Slew add" field now parse like the channel fields; before, "5 ms" was ignored and a bare "5" set 5 s.
+- The Rise and Fall shape knobs only scale the glide time, as they did in v2.0.2; that's recorded in `ISSUES.md` rather than fixed here (the developer's).
+- Two review rounds found the width-change seeding incomplete before the test, so slew goldens recorded from the real `process()`, checked by `make -C tests/harness golden-check`, now pin how the slew is wired.
+- It was tested together with Scale Data Fixes and lands with it as one commit (the developer's: "change the workflow so multiple milestones can land as one commit if they're tested together").
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6, in one build with Scale Data Fixes, v2.1.0-dev.2.
+
+### M1b - Scale Data Fixes
+
+- Every scale menu, Degrees label and status-line name is right for every EDO and root, and the quantizer's dead code is gone; the broken tables and labels came after v2.0.2 and never shipped.
+- The repaired presets hold their scales' notes: 53-EDO 5-limit Major and Minor, Pythagorean Major, Harmonic Series, Bhairavi, Shruti and Saba, 24-EDO Saba, and 31-EDO Raga Yaman and Raga Bhairav.
+- 7-limit Major keeps every major-scale note and adds 7/4 as an eighth note, so it stays a major scale (the developer's).
+- Komal re is 16/15 in the six 53-EDO ragas that used a natural second for it: Bhairavi, Bhairav, Ahir Bhairav, Marwa, Poorvi and Todi (the developer's).
+- Each TET's Scale menu lists the scales for its own step count, so "Fibonacci (8-tone)" no longer offers 5-EDO presets that leave 3 of its steps silent (the developer's).
+- MOS detection finds every mode of a MOS scale and requires two step sizes, also above 24 steps, and when two presets share a mask the one last picked names it.
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6, in one build with Slew Fixes, v2.1.0-dev.2.
+
 ### Docs: Give branches tested together one dev version
 
 - Branches tested together share one dev number, set on their testing branch, instead of one each (the developer's: "when multiple branches are working side-by-side and will be tested together they shouldn't take up multiple versions").

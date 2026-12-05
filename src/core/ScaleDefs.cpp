@@ -1,53 +1,43 @@
 #include "ScaleDefs.hpp"
+#include <cstddef>
 /*
- * ScaleDefs.cpp — Defines the immutable 12-EDO and 24-EDO preset scale tables.
- * Index within each array == stable scale ID used throughout code & JSON.
- * Bit 0 corresponds to the root (0 semitones / 0 quarter-tones). For 12-EDO
- * masks, bits 0..11 = semitone degrees. For 24-EDO, bits 0..23 = quarter-tones.
- * Existing comments from original locations are preserved.
+ * ScaleDefs.cpp — the built-in scale tables for every EDO from 1 to 120 (see ScaleDefs.hpp).
+ * Masks are root-relative: entry i is the step i steps above the root, and each mask has one
+ * entry per step of its EDO.
  */
 namespace hi { namespace music {
 
-// scales for EDOs 1-120 (WIP)
-
 // 1-EDO scales
-const int NUM_SCALES_1EDO = 1;
 static const Scale SCALES_1EDO[] = {
-    {"1-EDO Chromatic", 1}
+    {"1-EDO Chromatic", {1}}
 };
 
 // 2-EDO scales
-const int NUM_SCALES_2EDO = 1;
 static const Scale SCALES_2EDO[] = {
     {"2-EDO Chromatic", {1,1}}
 };
 
 // 3-EDO scales
-const int NUM_SCALES_3EDO = 1;
 static const Scale SCALES_3EDO[] = {
     {"3-EDO Chromatic", {1,1,1}}
 };
 
 // 4-EDO scales
-const int NUM_SCALES_4EDO = 1;
 static const Scale SCALES_4EDO[] = {
     {"4-EDO Chromatic", {1,1,1,1}}
 };
 
 // 5-EDO scales
-const int NUM_SCALES_5EDO = 1;
 static const Scale SCALES_5EDO[] = {
     {"5-EDO Chromatic", {1,1,1,1,1}}
 };
 
 // 6-EDO scales
-const int NUM_SCALES_6EDO = 1;
 static const Scale SCALES_6EDO[] = {
     {"6-EDO Chromatic", {1,1,1,1,1,1}}
 };
 
 // 7-EDO scales
-const int NUM_SCALES_7EDO = 16;
 static const Scale SCALES_7EDO[] = {
     {"7-EDO Chromatic", {1,1,1,1,1,1,1}},
     {"Scale: 7-EDO Pentatonic (omit 2,3)", {1,0,0,1,1,1,1}},
@@ -71,31 +61,26 @@ static const Scale SCALES_7EDO[] = {
 };
 
 // 8-EDO scales
-const int NUM_SCALES_8EDO = 1;
 static const Scale SCALES_8EDO[] = {
     {"8-EDO Chromatic", {1,1,1,1,1,1,1,1}}
 };
 
 // 9-EDO scales
-const int NUM_SCALES_9EDO = 1;
 static const Scale SCALES_9EDO[] = {
     {"9-EDO Chromatic", {1,1,1,1,1,1,1,1,1}}
 };
 
 // 10-EDO scales
-const int NUM_SCALES_10EDO = 1;
 static const Scale SCALES_10EDO[] = {
     {"10-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 11-EDO scales
-const int NUM_SCALES_11EDO = 1;
 static const Scale SCALES_11EDO[] = {
     {"11-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 12-EDO scales (bit 0 = root degree)
-const int NUM_SCALES_12EDO = 54;
 static const Scale SCALES_12EDO[] = {
     // Chords
     {"Chord: 7sus4",                           {1,0,0,0,0,1,0,1,0,0,1,0}},
@@ -156,73 +141,61 @@ static const Scale SCALES_12EDO[] = {
 };
 
 // 13-EDO scales
-const int NUM_SCALES_13EDO = 1;
 static const Scale SCALES_13EDO[] = {
     {"13-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 14-EDO scales
-const int NUM_SCALES_14EDO = 1;
 static const Scale SCALES_14EDO[] = {
     {"14-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 15-EDO scales
-const int NUM_SCALES_15EDO = 1;
 static const Scale SCALES_15EDO[] = {
     {"15-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 16-EDO scales
-const int NUM_SCALES_16EDO = 1;
 static const Scale SCALES_16EDO[] = {
     {"16-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 17-EDO scales
-const int NUM_SCALES_17EDO = 6;
 static const Scale SCALES_17EDO[] = {
     {"17-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 18-EDO scales
-const int NUM_SCALES_18EDO = 1;
 static const Scale SCALES_18EDO[] = {
     {"18-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 19-EDO scales
-const int NUM_SCALES_19EDO = 1;
 static const Scale SCALES_19EDO[] = {
     {"19-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 20-EDO scales
-const int NUM_SCALES_20EDO = 1;
 static const Scale SCALES_20EDO[] = {
     {"20-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 21-EDO scales
-const int NUM_SCALES_21EDO = 1;
 static const Scale SCALES_21EDO[] = {
     {"21-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 22-EDO scales
-const int NUM_SCALES_22EDO = 1;
 static const Scale SCALES_22EDO[] = {
     {"22-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 23-EDO scales
-const int NUM_SCALES_23EDO = 1;
 static const Scale SCALES_23EDO[] = {
     {"23-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 24-EDO preset scales (bit 0 = root; masks are musical approximations)
-const int NUM_SCALES_24EDO = 21;
 static const Scale SCALES_24EDO[] = {
     {"24-EDO Chromatic",             {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}},
     {"Neutral 3rd Pentatonic (Maj)", {1,0,0,0,1,0,0,1,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0}},
@@ -233,325 +206,277 @@ static const Scale SCALES_24EDO[] = {
     {"Maqām: Bayati", {1,0,0,1,0,0,1,0,0,0,1,0,0,0,1,0,0,1,0,0,0,1,0,0}},
     {"Maqām: Hijaz", {1,0,1,0,0,0,0,0,1,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0}},
     {"Maqām: Hijazkar", {1,0,1,0,0,0,0,0,1,0,1,0,0,0,1,0,1,0,0,0,0,0,1,0}},
-    {"Maqām: Saba", {1,0,0,1,1,0,0,0,0,0,1,0,0,0,1,0,1,0,0,0,0,0,1,0}},
+    {"Maqām: Saba", {1,0,0,1,0,0,1,0,1,0,0,0,0,0,1,0,1,0,0,0,1,0,0,0}},
     {"Maqām: Kurd", {1,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0}},
     {"Maqām: Nahawand", {1,0,0,0,1,0,1,0,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0}},
     {"Maqām: Ajam", {1,0,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0}}
 };
 
 // 25-EDO scales
-const int NUM_SCALES_25EDO = 1;
 static const Scale SCALES_25EDO[] = {
     {"25-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 26-EDO scales
-const int NUM_SCALES_26EDO = 1;
 static const Scale SCALES_26EDO[] = {
     {"26-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 27-EDO scales
-const int NUM_SCALES_27EDO = 1;
 static const Scale SCALES_27EDO[] = {
     {"27-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 28-EDO scales
-const int NUM_SCALES_28EDO = 1;
 static const Scale SCALES_28EDO[] = {
     {"28-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 29-EDO scales
-const int NUM_SCALES_29EDO = 1;
 static const Scale SCALES_29EDO[] = {
     {"29-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 30-EDO scales
-const int NUM_SCALES_30EDO = 1;
 static const Scale SCALES_30EDO[] = {
     {"30-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 31-EDO scales
-const int NUM_SCALES_31EDO = 3;
 static const Scale SCALES_31EDO[] = {
     {"31-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}},
-    {"Raga Yaman",       {1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0}},
-    {"Raga Bhairav",     {1,0,1,1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1}}
+    {"Raga Yaman",       {1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0}},
+    {"Raga Bhairav",     {1,0,0,1,0,0,0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0,0,0,0,0,1,0,0}}
 };
 
 // 32-EDO scales
-const int NUM_SCALES_32EDO = 1;
 static const Scale SCALES_32EDO[] = {
     {"32-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 33-EDO scales
-const int NUM_SCALES_33EDO = 1;
 static const Scale SCALES_33EDO[] = {
     {"33-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 34-EDO scales
-const int NUM_SCALES_34EDO = 1;
 static const Scale SCALES_34EDO[] = {
     {"34-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 35-EDO scales
-const int NUM_SCALES_35EDO = 1;
 static const Scale SCALES_35EDO[] = {
     {"35-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 36-EDO scales
-const int NUM_SCALES_36EDO = 1;
 static const Scale SCALES_36EDO[] = {
     {"36-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 37-EDO scales
-const int NUM_SCALES_37EDO = 1;
 static const Scale SCALES_37EDO[] = {
     {"37-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 38-EDO scales
-const int NUM_SCALES_38EDO = 1;
 static const Scale SCALES_38EDO[] = {
     {"38-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 39-EDO scales
-const int NUM_SCALES_39EDO = 1;
 static const Scale SCALES_39EDO[] = {
     {"39-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 40-EDO scales
-const int NUM_SCALES_40EDO = 1;
 static const Scale SCALES_40EDO[] = {
     {"40-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 41-EDO scales
-const int NUM_SCALES_41EDO = 1;
 static const Scale SCALES_41EDO[] = {
     {"41-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 42-EDO scales
-const int NUM_SCALES_42EDO = 1;
 static const Scale SCALES_42EDO[] = {
     {"42-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 43-EDO scales
-const int NUM_SCALES_43EDO = 1;
 static const Scale SCALES_43EDO[] = {
     {"43-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 44-EDO scales
-const int NUM_SCALES_44EDO = 1;
 static const Scale SCALES_44EDO[] = {
     {"44-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 45-EDO scales
-const int NUM_SCALES_45EDO = 1;
 static const Scale SCALES_45EDO[] = {
     {"45-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 46-EDO scales
-const int NUM_SCALES_46EDO = 1;
 static const Scale SCALES_46EDO[] = {
     {"46-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 47-EDO scales
-const int NUM_SCALES_47EDO = 1;
 static const Scale SCALES_47EDO[] = {
     {"47-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 48-EDO scales
-const int NUM_SCALES_48EDO = 1;
 static const Scale SCALES_48EDO[] = {
     {"48-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 49-EDO scales
-const int NUM_SCALES_49EDO = 1;
 static const Scale SCALES_49EDO[] = {
     {"49-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 50-EDO scales
-const int NUM_SCALES_50EDO = 1;
 static const Scale SCALES_50EDO[] = {
     {"50-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 51-EDO scales
-const int NUM_SCALES_51EDO = 1;
 static const Scale SCALES_51EDO[] = {
     {"51-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 52-EDO scales
-const int NUM_SCALES_52EDO = 1;
 static const Scale SCALES_52EDO[] = {
     {"52-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 53-EDO scales (Just Intonation approximation)
-const int NUM_SCALES_53EDO = 26;
 static const Scale SCALES_53EDO[] = {
     {"53-EDO Chromatic",  {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}},
-    {"5-limit Major",     {1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0}},
-    {"5-limit Minor",     {1,0,1,1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1}},
-    {"7-limit Major",     {1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0}},
-    {"Harmonic Series",   {1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1}},
-    {"Pythagorean Major", {1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0}},
+    {"5-limit Major",     {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0}},
+    {"5-limit Minor",     {1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0}},
+    {"7-limit Major",     {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,0}},
+    {"Harmonic Series",   {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0}},
+    {"Pythagorean Major", {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
     // Arabic maqam system
     {"Maqām: Rast", {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0}},
     {"Maqām: Bayati", {1,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0}},
     {"Maqām: Hijaz", {1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Maqām: Hijazkar", {1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
-    {"Maqām: Saba", {1,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
+    {"Maqām: Saba", {1,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Maqām: Kurd", {1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Maqām: Nahawand", {1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Maqām: Ajam", {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
     // Indian Shruti system
-    {"Tuning: Shruti (53-EDO — 22 positions)", {1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,1,0,1,0,0,1,1,0,0,0,1,1,0,0,0,1,0,0,0}},
-    {"Scale: Ahir Bhairav",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0}},
+    {"Tuning: Shruti (53-EDO — 22 positions)", {1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,0,1,1,0,0,0,1,0,0,0,1,1,0,0,1,1,0,0,0,1,1,0,0,1,1,0,0,0}},
+    {"Scale: Ahir Bhairav",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Scale: Asavari (Thaat)",  {1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
-    {"Scale: Bhairav (Thaat)",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
-    {"Scale: Bhairavi (Thaat)",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0}},
+    {"Scale: Bhairav (Thaat)",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
+    {"Scale: Bhairavi (Thaat)",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Scale: Bilawal (Thaat)",  {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
     {"Scale: Kafi (Thaat)",  {1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0}},
     {"Scale: Kalyan (Yaman) (Thaat)",  {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
     {"Scale: Khamaj (Thaat)",  {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0}},
-    {"Scale: Marwa (Thaat)",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
-    {"Scale: Poorvi (Thaat)",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
-    {"Scale: Todi (Thaat)",  {1,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}}
+    {"Scale: Marwa (Thaat)",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0}},
+    {"Scale: Poorvi (Thaat)",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}},
+    {"Scale: Todi (Thaat)",  {1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0}}
 };
 
 // 54-EDO scales
-const int NUM_SCALES_54EDO = 1;
 static const Scale SCALES_54EDO[] = {
     {"54-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 55-EDO scales
-const int NUM_SCALES_55EDO = 1;
 static const Scale SCALES_55EDO[] = {
     {"55-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 56-EDO scales
-const int NUM_SCALES_56EDO = 1;
 static const Scale SCALES_56EDO[] = {
     {"56-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 57-EDO scales
-const int NUM_SCALES_57EDO = 1;
 static const Scale SCALES_57EDO[] = {
     {"57-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 58-EDO scales
-const int NUM_SCALES_58EDO = 1;
 static const Scale SCALES_58EDO[] = {
     {"58-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 59-EDO scales
-const int NUM_SCALES_59EDO = 1;
 static const Scale SCALES_59EDO[] = {
     {"59-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 60-EDO scales
-const int NUM_SCALES_60EDO = 1;
 static const Scale SCALES_60EDO[] = {
     {"60-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 61-EDO scales
-const int NUM_SCALES_61EDO = 1;
 static const Scale SCALES_61EDO[] = {
     {"61-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 62-EDO scales
-const int NUM_SCALES_62EDO = 1;
 static const Scale SCALES_62EDO[] = {
     {"62-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 63-EDO scales
-const int NUM_SCALES_63EDO = 1;
 static const Scale SCALES_63EDO[] = {
     {"63-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 64-EDO scales
-const int NUM_SCALES_64EDO = 1;
 static const Scale SCALES_64EDO[] = {
     {"64-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 65-EDO scales
-const int NUM_SCALES_65EDO = 1;
 static const Scale SCALES_65EDO[] = {
     {"65-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 66-EDO scales
-const int NUM_SCALES_66EDO = 1;
 static const Scale SCALES_66EDO[] = {
     {"66-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 67-EDO scales
-const int NUM_SCALES_67EDO = 1;
 static const Scale SCALES_67EDO[] = {
     {"67-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 68-EDO scales
-const int NUM_SCALES_68EDO = 1;
 static const Scale SCALES_68EDO[] = {
     {"68-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 69-EDO scales
-const int NUM_SCALES_69EDO = 1;
 static const Scale SCALES_69EDO[] = {
     {"69-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 70-EDO scales
-const int NUM_SCALES_70EDO = 1;
 static const Scale SCALES_70EDO[] = {
     {"70-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 71-EDO scales
-const int NUM_SCALES_71EDO = 1;
 static const Scale SCALES_71EDO[] = {
     {"71-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 72-EDO scales
-const int NUM_SCALES_72EDO = 9;
 static const Scale SCALES_72EDO[] = {
     {"72-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}},
     // Arabic maqam system
@@ -566,502 +491,290 @@ static const Scale SCALES_72EDO[] = {
 };
 
 // 73-EDO scales
-const int NUM_SCALES_73EDO = 1;
 static const Scale SCALES_73EDO[] = {
     {"73-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 74-EDO scales
-const int NUM_SCALES_74EDO = 1;
 static const Scale SCALES_74EDO[] = {
     {"74-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 75-EDO scales
-const int NUM_SCALES_75EDO = 1;
 static const Scale SCALES_75EDO[] = {
     {"75-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 76-EDO scales
-const int NUM_SCALES_76EDO = 1;
 static const Scale SCALES_76EDO[] = {
     {"76-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 77-EDO scales
-const int NUM_SCALES_77EDO = 1;
 static const Scale SCALES_77EDO[] = {
     {"77-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 78-EDO scales
-const int NUM_SCALES_78EDO = 1;
 static const Scale SCALES_78EDO[] = {
     {"78-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 79-EDO scales
-const int NUM_SCALES_79EDO = 1;
 static const Scale SCALES_79EDO[] = {
     {"79-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 80-EDO scales
-const int NUM_SCALES_80EDO = 1;
 static const Scale SCALES_80EDO[] = {
     {"80-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 81-EDO scales
-const int NUM_SCALES_81EDO = 1;
 static const Scale SCALES_81EDO[] = {
     {"81-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 82-EDO scales
-const int NUM_SCALES_82EDO = 1;
 static const Scale SCALES_82EDO[] = {
     {"82-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 83-EDO scales
-const int NUM_SCALES_83EDO = 1;
 static const Scale SCALES_83EDO[] = {
     {"83-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 84-EDO scales
-const int NUM_SCALES_84EDO = 1;
 static const Scale SCALES_84EDO[] = {
     {"84-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 85-EDO scales
-const int NUM_SCALES_85EDO = 1;
 static const Scale SCALES_85EDO[] = {
     {"85-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 86-EDO scales
-const int NUM_SCALES_86EDO = 1;
 static const Scale SCALES_86EDO[] = {
     {"86-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 87-EDO scales
-const int NUM_SCALES_87EDO = 1;
 static const Scale SCALES_87EDO[] = {
     {"87-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 88-EDO scales
-const int NUM_SCALES_88EDO = 1;
 static const Scale SCALES_88EDO[] = {
     {"88-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 89-EDO scales
-const int NUM_SCALES_89EDO = 1;
 static const Scale SCALES_89EDO[] = {
     {"89-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 90-EDO scales
-const int NUM_SCALES_90EDO = 1;
 static const Scale SCALES_90EDO[] = {
     {"90-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 91-EDO scales
-const int NUM_SCALES_91EDO = 1;
 static const Scale SCALES_91EDO[] = {
     {"91-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 92-EDO scales
-const int NUM_SCALES_92EDO = 1;
 static const Scale SCALES_92EDO[] = {
     {"92-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 93-EDO scales
-const int NUM_SCALES_93EDO = 1;
 static const Scale SCALES_93EDO[] = {
     {"93-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 94-EDO scales
-const int NUM_SCALES_94EDO = 1;
 static const Scale SCALES_94EDO[] = {
     {"94-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 95-EDO scales
-const int NUM_SCALES_95EDO = 1;
 static const Scale SCALES_95EDO[] = {
     {"95-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 96-EDO scales
-const int NUM_SCALES_96EDO = 1;
 static const Scale SCALES_96EDO[] = {
     {"96-EDO Chromatic",          {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 97-EDO scales
-const int NUM_SCALES_97EDO = 1;
 static const Scale SCALES_97EDO[] = {
     {"97-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 98-EDO scales
-const int NUM_SCALES_98EDO = 1;
 static const Scale SCALES_98EDO[] = {
     {"98-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 99-EDO scales
-const int NUM_SCALES_99EDO = 1;
 static const Scale SCALES_99EDO[] = {
     {"99-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 100-EDO scales
-const int NUM_SCALES_100EDO = 1;
 static const Scale SCALES_100EDO[] = {
     {"100-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 101-EDO scales
-const int NUM_SCALES_101EDO = 1;
 static const Scale SCALES_101EDO[] = {
     {"101-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 102-EDO scales
-const int NUM_SCALES_102EDO = 1;
 static const Scale SCALES_102EDO[] = {
     {"102-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 103-EDO scales
-const int NUM_SCALES_103EDO = 1;
 static const Scale SCALES_103EDO[] = {
     {"103-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 104-EDO scales
-const int NUM_SCALES_104EDO = 1;
 static const Scale SCALES_104EDO[] = {
     {"104-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 105-EDO scales
-const int NUM_SCALES_105EDO = 1;
 static const Scale SCALES_105EDO[] = {
     {"105-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 106-EDO scales
-const int NUM_SCALES_106EDO = 1;
 static const Scale SCALES_106EDO[] = {
     {"106-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 107-EDO scales
-const int NUM_SCALES_107EDO = 1;
 static const Scale SCALES_107EDO[] = {
     {"107-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 108-EDO scales
-const int NUM_SCALES_108EDO = 1;
 static const Scale SCALES_108EDO[] = {
     {"108-EDO Chromatic",         {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 109-EDO scales
-const int NUM_SCALES_109EDO = 1;
 static const Scale SCALES_109EDO[] = {
     {"109-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 110-EDO scales
-const int NUM_SCALES_110EDO = 1;
 static const Scale SCALES_110EDO[] = {
     {"110-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 111-EDO scales
-const int NUM_SCALES_111EDO = 1;
 static const Scale SCALES_111EDO[] = {
     {"111-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 112-EDO scales
-const int NUM_SCALES_112EDO = 1;
 static const Scale SCALES_112EDO[] = {
     {"112-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 113-EDO scales
-const int NUM_SCALES_113EDO = 1;
 static const Scale SCALES_113EDO[] = {
     {"113-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 114-EDO scales
-const int NUM_SCALES_114EDO = 1;
 static const Scale SCALES_114EDO[] = {
     {"114-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 115-EDO scales
-const int NUM_SCALES_115EDO = 1;
 static const Scale SCALES_115EDO[] = {
     {"115-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 116-EDO scales
-const int NUM_SCALES_116EDO = 1;
 static const Scale SCALES_116EDO[] = {
     {"116-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 117-EDO scales
-const int NUM_SCALES_117EDO = 1;
 static const Scale SCALES_117EDO[] = {
     {"117-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 118-EDO scales
-const int NUM_SCALES_118EDO = 1;
 static const Scale SCALES_118EDO[] = {
     {"118-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 119-EDO scales
-const int NUM_SCALES_119EDO = 1;
 static const Scale SCALES_119EDO[] = {
     {"119-EDO Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
 // 120-EDO scales
-const int NUM_SCALES_120EDO = 1;
 static const Scale SCALES_120EDO[] = {
     {"120-EDO Chromatic",         {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 
-// Array of function pointers to get scale counts for each EDO (index 0 = 1-EDO, index 119 = 120-EDO)
-static int (*const EDO_SCALE_COUNT_FUNCS[120])() = {
-    []() { return NUM_SCALES_1EDO; },   []() { return NUM_SCALES_2EDO; },   []() { return NUM_SCALES_3EDO; },   []() { return NUM_SCALES_4EDO; },
-    []() { return NUM_SCALES_5EDO; },   []() { return NUM_SCALES_6EDO; },   []() { return NUM_SCALES_7EDO; },   []() { return NUM_SCALES_8EDO; },
-    []() { return NUM_SCALES_9EDO; },   []() { return NUM_SCALES_10EDO; },  []() { return NUM_SCALES_11EDO; },  []() { return NUM_SCALES_12EDO; },
-    []() { return NUM_SCALES_13EDO; },  []() { return NUM_SCALES_14EDO; },  []() { return NUM_SCALES_15EDO; },  []() { return NUM_SCALES_16EDO; },
-    []() { return NUM_SCALES_17EDO; },  []() { return NUM_SCALES_18EDO; },  []() { return NUM_SCALES_19EDO; },  []() { return NUM_SCALES_20EDO; },
-    []() { return NUM_SCALES_21EDO; },  []() { return NUM_SCALES_22EDO; },  []() { return NUM_SCALES_23EDO; },  []() { return NUM_SCALES_24EDO; },
-    []() { return NUM_SCALES_25EDO; },  []() { return NUM_SCALES_26EDO; },  []() { return NUM_SCALES_27EDO; },  []() { return NUM_SCALES_28EDO; },
-    []() { return NUM_SCALES_29EDO; },  []() { return NUM_SCALES_30EDO; },  []() { return NUM_SCALES_31EDO; },  []() { return NUM_SCALES_32EDO; },
-    []() { return NUM_SCALES_33EDO; },  []() { return NUM_SCALES_34EDO; },  []() { return NUM_SCALES_35EDO; },  []() { return NUM_SCALES_36EDO; },
-    []() { return NUM_SCALES_37EDO; },  []() { return NUM_SCALES_38EDO; },  []() { return NUM_SCALES_39EDO; },  []() { return NUM_SCALES_40EDO; },
-    []() { return NUM_SCALES_41EDO; },  []() { return NUM_SCALES_42EDO; },  []() { return NUM_SCALES_43EDO; },  []() { return NUM_SCALES_44EDO; },
-    []() { return NUM_SCALES_45EDO; },  []() { return NUM_SCALES_46EDO; },  []() { return NUM_SCALES_47EDO; },  []() { return NUM_SCALES_48EDO; },
-    []() { return NUM_SCALES_49EDO; },  []() { return NUM_SCALES_50EDO; },  []() { return NUM_SCALES_51EDO; },  []() { return NUM_SCALES_52EDO; },
-    []() { return NUM_SCALES_53EDO; },  []() { return NUM_SCALES_54EDO; },  []() { return NUM_SCALES_55EDO; },  []() { return NUM_SCALES_56EDO; },
-    []() { return NUM_SCALES_57EDO; },  []() { return NUM_SCALES_58EDO; },  []() { return NUM_SCALES_59EDO; },  []() { return NUM_SCALES_60EDO; },
-    []() { return NUM_SCALES_61EDO; },  []() { return NUM_SCALES_62EDO; },  []() { return NUM_SCALES_63EDO; },  []() { return NUM_SCALES_64EDO; },
-    []() { return NUM_SCALES_65EDO; },  []() { return NUM_SCALES_66EDO; },  []() { return NUM_SCALES_67EDO; },  []() { return NUM_SCALES_68EDO; },
-    []() { return NUM_SCALES_69EDO; },  []() { return NUM_SCALES_70EDO; },  []() { return NUM_SCALES_71EDO; },  []() { return NUM_SCALES_72EDO; },
-    []() { return NUM_SCALES_73EDO; },  []() { return NUM_SCALES_74EDO; },  []() { return NUM_SCALES_75EDO; },  []() { return NUM_SCALES_76EDO; },
-    []() { return NUM_SCALES_77EDO; },  []() { return NUM_SCALES_78EDO; },  []() { return NUM_SCALES_79EDO; },  []() { return NUM_SCALES_80EDO; },
-    []() { return NUM_SCALES_81EDO; },  []() { return NUM_SCALES_82EDO; },  []() { return NUM_SCALES_83EDO; },  []() { return NUM_SCALES_84EDO; },
-    []() { return NUM_SCALES_85EDO; },  []() { return NUM_SCALES_86EDO; },  []() { return NUM_SCALES_87EDO; },  []() { return NUM_SCALES_88EDO; },
-    []() { return NUM_SCALES_89EDO; },  []() { return NUM_SCALES_90EDO; },  []() { return NUM_SCALES_91EDO; },  []() { return NUM_SCALES_92EDO; },
-    []() { return NUM_SCALES_93EDO; },  []() { return NUM_SCALES_94EDO; },  []() { return NUM_SCALES_95EDO; },  []() { return NUM_SCALES_96EDO; },
-    []() { return NUM_SCALES_97EDO; },  []() { return NUM_SCALES_98EDO; },  []() { return NUM_SCALES_99EDO; },  []() { return NUM_SCALES_100EDO; },
-    []() { return NUM_SCALES_101EDO; }, []() { return NUM_SCALES_102EDO; }, []() { return NUM_SCALES_103EDO; }, []() { return NUM_SCALES_104EDO; },
-    []() { return NUM_SCALES_105EDO; }, []() { return NUM_SCALES_106EDO; }, []() { return NUM_SCALES_107EDO; }, []() { return NUM_SCALES_108EDO; },
-    []() { return NUM_SCALES_109EDO; }, []() { return NUM_SCALES_110EDO; }, []() { return NUM_SCALES_111EDO; }, []() { return NUM_SCALES_112EDO; },
-    []() { return NUM_SCALES_113EDO; }, []() { return NUM_SCALES_114EDO; }, []() { return NUM_SCALES_115EDO; }, []() { return NUM_SCALES_116EDO; },
-    []() { return NUM_SCALES_117EDO; }, []() { return NUM_SCALES_118EDO; }, []() { return NUM_SCALES_119EDO; }, []() { return NUM_SCALES_120EDO; }
+// Each EDO's scales with their count, taken from the array's size so the two always agree.
+struct ScaleTable { const Scale* scales; int count; };
+template <std::size_t N>
+static ScaleTable tableOf(const Scale (&scales)[N]) { return ScaleTable{scales, (int)N}; }
+
+// Index 0 is 1-EDO and index 119 is 120-EDO.
+static const ScaleTable EDO_TABLES[120] = {
+    tableOf(SCALES_1EDO), tableOf(SCALES_2EDO), tableOf(SCALES_3EDO), tableOf(SCALES_4EDO),
+    tableOf(SCALES_5EDO), tableOf(SCALES_6EDO), tableOf(SCALES_7EDO), tableOf(SCALES_8EDO),
+    tableOf(SCALES_9EDO), tableOf(SCALES_10EDO), tableOf(SCALES_11EDO), tableOf(SCALES_12EDO),
+    tableOf(SCALES_13EDO), tableOf(SCALES_14EDO), tableOf(SCALES_15EDO), tableOf(SCALES_16EDO),
+    tableOf(SCALES_17EDO), tableOf(SCALES_18EDO), tableOf(SCALES_19EDO), tableOf(SCALES_20EDO),
+    tableOf(SCALES_21EDO), tableOf(SCALES_22EDO), tableOf(SCALES_23EDO), tableOf(SCALES_24EDO),
+    tableOf(SCALES_25EDO), tableOf(SCALES_26EDO), tableOf(SCALES_27EDO), tableOf(SCALES_28EDO),
+    tableOf(SCALES_29EDO), tableOf(SCALES_30EDO), tableOf(SCALES_31EDO), tableOf(SCALES_32EDO),
+    tableOf(SCALES_33EDO), tableOf(SCALES_34EDO), tableOf(SCALES_35EDO), tableOf(SCALES_36EDO),
+    tableOf(SCALES_37EDO), tableOf(SCALES_38EDO), tableOf(SCALES_39EDO), tableOf(SCALES_40EDO),
+    tableOf(SCALES_41EDO), tableOf(SCALES_42EDO), tableOf(SCALES_43EDO), tableOf(SCALES_44EDO),
+    tableOf(SCALES_45EDO), tableOf(SCALES_46EDO), tableOf(SCALES_47EDO), tableOf(SCALES_48EDO),
+    tableOf(SCALES_49EDO), tableOf(SCALES_50EDO), tableOf(SCALES_51EDO), tableOf(SCALES_52EDO),
+    tableOf(SCALES_53EDO), tableOf(SCALES_54EDO), tableOf(SCALES_55EDO), tableOf(SCALES_56EDO),
+    tableOf(SCALES_57EDO), tableOf(SCALES_58EDO), tableOf(SCALES_59EDO), tableOf(SCALES_60EDO),
+    tableOf(SCALES_61EDO), tableOf(SCALES_62EDO), tableOf(SCALES_63EDO), tableOf(SCALES_64EDO),
+    tableOf(SCALES_65EDO), tableOf(SCALES_66EDO), tableOf(SCALES_67EDO), tableOf(SCALES_68EDO),
+    tableOf(SCALES_69EDO), tableOf(SCALES_70EDO), tableOf(SCALES_71EDO), tableOf(SCALES_72EDO),
+    tableOf(SCALES_73EDO), tableOf(SCALES_74EDO), tableOf(SCALES_75EDO), tableOf(SCALES_76EDO),
+    tableOf(SCALES_77EDO), tableOf(SCALES_78EDO), tableOf(SCALES_79EDO), tableOf(SCALES_80EDO),
+    tableOf(SCALES_81EDO), tableOf(SCALES_82EDO), tableOf(SCALES_83EDO), tableOf(SCALES_84EDO),
+    tableOf(SCALES_85EDO), tableOf(SCALES_86EDO), tableOf(SCALES_87EDO), tableOf(SCALES_88EDO),
+    tableOf(SCALES_89EDO), tableOf(SCALES_90EDO), tableOf(SCALES_91EDO), tableOf(SCALES_92EDO),
+    tableOf(SCALES_93EDO), tableOf(SCALES_94EDO), tableOf(SCALES_95EDO), tableOf(SCALES_96EDO),
+    tableOf(SCALES_97EDO), tableOf(SCALES_98EDO), tableOf(SCALES_99EDO), tableOf(SCALES_100EDO),
+    tableOf(SCALES_101EDO), tableOf(SCALES_102EDO), tableOf(SCALES_103EDO), tableOf(SCALES_104EDO),
+    tableOf(SCALES_105EDO), tableOf(SCALES_106EDO), tableOf(SCALES_107EDO), tableOf(SCALES_108EDO),
+    tableOf(SCALES_109EDO), tableOf(SCALES_110EDO), tableOf(SCALES_111EDO), tableOf(SCALES_112EDO),
+    tableOf(SCALES_113EDO), tableOf(SCALES_114EDO), tableOf(SCALES_115EDO), tableOf(SCALES_116EDO),
+    tableOf(SCALES_117EDO), tableOf(SCALES_118EDO), tableOf(SCALES_119EDO), tableOf(SCALES_120EDO)
 };
 
-int numScalesEDO(int edo) {
-    // Bounds check: EDO must be between 1 and 120
-    if (edo < 1 || edo > 120) {
-        return 1; // fallback to chromatic
-    }
-    
-    // Call the appropriate function (convert 1-based EDO to 0-based index)
-    return EDO_SCALE_COUNT_FUNCS[edo - 1]();
+const Scale* scalesEDO(int edo) {
+    return (edo >= 1 && edo <= 120) ? EDO_TABLES[edo - 1].scales : nullptr;
 }
 
-// Accessor functions EDO scales 1-120
-const Scale* scales1EDO() { return SCALES_1EDO; }
-const Scale* scales2EDO() { return SCALES_2EDO; }
-const Scale* scales3EDO() { return SCALES_3EDO; }
-const Scale* scales4EDO() { return SCALES_4EDO; }
-const Scale* scales5EDO() { return SCALES_5EDO; }
-const Scale* scales6EDO() { return SCALES_6EDO; }
-const Scale* scales7EDO() { return SCALES_7EDO; }
-const Scale* scales8EDO() { return SCALES_8EDO; }
-const Scale* scales9EDO() { return SCALES_9EDO; }
-const Scale* scales10EDO() { return SCALES_10EDO; }
-const Scale* scales11EDO() { return SCALES_11EDO; }
-const Scale* scales12EDO() { return SCALES_12EDO; }
-const Scale* scales13EDO() { return SCALES_13EDO; }
-const Scale* scales14EDO() { return SCALES_14EDO; }
-const Scale* scales15EDO() { return SCALES_15EDO; }
-const Scale* scales16EDO() { return SCALES_16EDO; }
-const Scale* scales17EDO() { return SCALES_17EDO; }
-const Scale* scales18EDO() { return SCALES_18EDO; }
-const Scale* scales19EDO() { return SCALES_19EDO; }
-const Scale* scales20EDO() { return SCALES_20EDO; }
-const Scale* scales21EDO() { return SCALES_21EDO; }
-const Scale* scales22EDO() { return SCALES_22EDO; }
-const Scale* scales23EDO() { return SCALES_23EDO; }
-const Scale* scales24EDO() { return SCALES_24EDO; }
-const Scale* scales25EDO() { return SCALES_25EDO; }
-const Scale* scales26EDO() { return SCALES_26EDO; }
-const Scale* scales27EDO() { return SCALES_27EDO; }
-const Scale* scales28EDO() { return SCALES_28EDO; }
-const Scale* scales29EDO() { return SCALES_29EDO; }
-const Scale* scales30EDO() { return SCALES_30EDO; }
-const Scale* scales31EDO() { return SCALES_31EDO; }
-const Scale* scales32EDO() { return SCALES_32EDO; }
-const Scale* scales33EDO() { return SCALES_33EDO; }
-const Scale* scales34EDO() { return SCALES_34EDO; }
-const Scale* scales35EDO() { return SCALES_35EDO; }
-const Scale* scales36EDO() { return SCALES_36EDO; }
-const Scale* scales37EDO() { return SCALES_37EDO; }
-const Scale* scales38EDO() { return SCALES_38EDO; }
-const Scale* scales39EDO() { return SCALES_39EDO; }
-const Scale* scales40EDO() { return SCALES_40EDO; }
-const Scale* scales41EDO() { return SCALES_41EDO; }
-const Scale* scales42EDO() { return SCALES_42EDO; }
-const Scale* scales43EDO() { return SCALES_43EDO; }
-const Scale* scales44EDO() { return SCALES_44EDO; }
-const Scale* scales45EDO() { return SCALES_45EDO; }
-const Scale* scales46EDO() { return SCALES_46EDO; }
-const Scale* scales47EDO() { return SCALES_47EDO; }
-const Scale* scales48EDO() { return SCALES_48EDO; }
-const Scale* scales49EDO() { return SCALES_49EDO; }
-const Scale* scales50EDO() { return SCALES_50EDO; }
-const Scale* scales51EDO() { return SCALES_51EDO; }
-const Scale* scales52EDO() { return SCALES_52EDO; }
-const Scale* scales53EDO() { return SCALES_53EDO; }
-const Scale* scales54EDO() { return SCALES_54EDO; }
-const Scale* scales55EDO() { return SCALES_55EDO; }
-const Scale* scales56EDO() { return SCALES_56EDO; }
-const Scale* scales57EDO() { return SCALES_57EDO; }
-const Scale* scales58EDO() { return SCALES_58EDO; }
-const Scale* scales59EDO() { return SCALES_59EDO; }
-const Scale* scales60EDO() { return SCALES_60EDO; }
-const Scale* scales61EDO() { return SCALES_61EDO; }
-const Scale* scales62EDO() { return SCALES_62EDO; }
-const Scale* scales63EDO() { return SCALES_63EDO; }
-const Scale* scales64EDO() { return SCALES_64EDO; }
-const Scale* scales65EDO() { return SCALES_65EDO; }
-const Scale* scales66EDO() { return SCALES_66EDO; }
-const Scale* scales67EDO() { return SCALES_67EDO; }
-const Scale* scales68EDO() { return SCALES_68EDO; }
-const Scale* scales69EDO() { return SCALES_69EDO; }
-const Scale* scales70EDO() { return SCALES_70EDO; }
-const Scale* scales71EDO() { return SCALES_71EDO; }
-const Scale* scales72EDO() { return SCALES_72EDO; }
-const Scale* scales73EDO() { return SCALES_73EDO; }
-const Scale* scales74EDO() { return SCALES_74EDO; }
-const Scale* scales75EDO() { return SCALES_75EDO; }
-const Scale* scales76EDO() { return SCALES_76EDO; }
-const Scale* scales77EDO() { return SCALES_77EDO; }
-const Scale* scales78EDO() { return SCALES_78EDO; }
-const Scale* scales79EDO() { return SCALES_79EDO; }
-const Scale* scales80EDO() { return SCALES_80EDO; }
-const Scale* scales81EDO() { return SCALES_81EDO; }
-const Scale* scales82EDO() { return SCALES_82EDO; }
-const Scale* scales83EDO() { return SCALES_83EDO; }
-const Scale* scales84EDO() { return SCALES_84EDO; }
-const Scale* scales85EDO() { return SCALES_85EDO; }
-const Scale* scales86EDO() { return SCALES_86EDO; }
-const Scale* scales87EDO() { return SCALES_87EDO; }
-const Scale* scales88EDO() { return SCALES_88EDO; }
-const Scale* scales89EDO() { return SCALES_89EDO; }
-const Scale* scales90EDO() { return SCALES_90EDO; }
-const Scale* scales91EDO() { return SCALES_91EDO; }
-const Scale* scales92EDO() { return SCALES_92EDO; }
-const Scale* scales93EDO() { return SCALES_93EDO; }
-const Scale* scales94EDO() { return SCALES_94EDO; }
-const Scale* scales95EDO() { return SCALES_95EDO; }
-const Scale* scales96EDO() { return SCALES_96EDO; }
-const Scale* scales97EDO() { return SCALES_97EDO; }
-const Scale* scales98EDO() { return SCALES_98EDO; }
-const Scale* scales99EDO() { return SCALES_99EDO; }
-const Scale* scales100EDO() { return SCALES_100EDO; }
-const Scale* scales101EDO() { return SCALES_101EDO; }
-const Scale* scales102EDO() { return SCALES_102EDO; }
-const Scale* scales103EDO() { return SCALES_103EDO; }
-const Scale* scales104EDO() { return SCALES_104EDO; }
-const Scale* scales105EDO() { return SCALES_105EDO; }
-const Scale* scales106EDO() { return SCALES_106EDO; }
-const Scale* scales107EDO() { return SCALES_107EDO; }
-const Scale* scales108EDO() { return SCALES_108EDO; }
-const Scale* scales109EDO() { return SCALES_109EDO; }
-const Scale* scales110EDO() { return SCALES_110EDO; }
-const Scale* scales111EDO() { return SCALES_111EDO; }
-const Scale* scales112EDO() { return SCALES_112EDO; }
-const Scale* scales113EDO() { return SCALES_113EDO; }
-const Scale* scales114EDO() { return SCALES_114EDO; }
-const Scale* scales115EDO() { return SCALES_115EDO; }
-const Scale* scales116EDO() { return SCALES_116EDO; }
-const Scale* scales117EDO() { return SCALES_117EDO; }
-const Scale* scales118EDO() { return SCALES_118EDO; }
-const Scale* scales119EDO() { return SCALES_119EDO; }
-const Scale* scales120EDO() { return SCALES_120EDO; }
-
-// Array of function pointers to get scale arrays for each EDO (index 0 = 1-EDO, index 119 = 120-EDO)
-static const Scale* (*const EDO_SCALE_ARRAY_FUNCS[120])() = {
-    []() { return scales1EDO(); },   []() { return scales2EDO(); },   []() { return scales3EDO(); },   []() { return scales4EDO(); },
-    []() { return scales5EDO(); },   []() { return scales6EDO(); },   []() { return scales7EDO(); },   []() { return scales8EDO(); },
-    []() { return scales9EDO(); },   []() { return scales10EDO(); },  []() { return scales11EDO(); },  []() { return scales12EDO(); },
-    []() { return scales13EDO(); },  []() { return scales14EDO(); },  []() { return scales15EDO(); },  []() { return scales16EDO(); },
-    []() { return scales17EDO(); },  []() { return scales18EDO(); },  []() { return scales19EDO(); },  []() { return scales20EDO(); },
-    []() { return scales21EDO(); },  []() { return scales22EDO(); },  []() { return scales23EDO(); },  []() { return scales24EDO(); },
-    []() { return scales25EDO(); },  []() { return scales26EDO(); },  []() { return scales27EDO(); },  []() { return scales28EDO(); },
-    []() { return scales29EDO(); },  []() { return scales30EDO(); },  []() { return scales31EDO(); },  []() { return scales32EDO(); },
-    []() { return scales33EDO(); },  []() { return scales34EDO(); },  []() { return scales35EDO(); },  []() { return scales36EDO(); },
-    []() { return scales37EDO(); },  []() { return scales38EDO(); },  []() { return scales39EDO(); },  []() { return scales40EDO(); },
-    []() { return scales41EDO(); },  []() { return scales42EDO(); },  []() { return scales43EDO(); },  []() { return scales44EDO(); },
-    []() { return scales45EDO(); },  []() { return scales46EDO(); },  []() { return scales47EDO(); },  []() { return scales48EDO(); },
-    []() { return scales49EDO(); },  []() { return scales50EDO(); },  []() { return scales51EDO(); },  []() { return scales52EDO(); },
-    []() { return scales53EDO(); },  []() { return scales54EDO(); },  []() { return scales55EDO(); },  []() { return scales56EDO(); },
-    []() { return scales57EDO(); },  []() { return scales58EDO(); },  []() { return scales59EDO(); },  []() { return scales60EDO(); },
-    []() { return scales61EDO(); },  []() { return scales62EDO(); },  []() { return scales63EDO(); },  []() { return scales64EDO(); },
-    []() { return scales65EDO(); },  []() { return scales66EDO(); },  []() { return scales67EDO(); },  []() { return scales68EDO(); },
-    []() { return scales69EDO(); },  []() { return scales70EDO(); },  []() { return scales71EDO(); },  []() { return scales72EDO(); },
-    []() { return scales73EDO(); },  []() { return scales74EDO(); },  []() { return scales75EDO(); },  []() { return scales76EDO(); },
-    []() { return scales77EDO(); },  []() { return scales78EDO(); },  []() { return scales79EDO(); },  []() { return scales80EDO(); },
-    []() { return scales81EDO(); },  []() { return scales82EDO(); },  []() { return scales83EDO(); },  []() { return scales84EDO(); },
-    []() { return scales85EDO(); },  []() { return scales86EDO(); },  []() { return scales87EDO(); },  []() { return scales88EDO(); },
-    []() { return scales89EDO(); },  []() { return scales90EDO(); },  []() { return scales91EDO(); },  []() { return scales92EDO(); },
-    []() { return scales93EDO(); },  []() { return scales94EDO(); },  []() { return scales95EDO(); },  []() { return scales96EDO(); },
-    []() { return scales97EDO(); },  []() { return scales98EDO(); },  []() { return scales99EDO(); },  []() { return scales100EDO(); },
-    []() { return scales101EDO(); }, []() { return scales102EDO(); }, []() { return scales103EDO(); }, []() { return scales104EDO(); },
-    []() { return scales105EDO(); }, []() { return scales106EDO(); }, []() { return scales107EDO(); }, []() { return scales108EDO(); },
-    []() { return scales109EDO(); }, []() { return scales110EDO(); }, []() { return scales111EDO(); }, []() { return scales112EDO(); },
-    []() { return scales113EDO(); }, []() { return scales114EDO(); }, []() { return scales115EDO(); }, []() { return scales116EDO(); },
-    []() { return scales117EDO(); }, []() { return scales118EDO(); }, []() { return scales119EDO(); }, []() { return scales120EDO(); }
-};
-
-// Helper function to get EDO scales based on Number of EDO divisions
-const Scale* scalesEDO(int edo) {
-    // Bounds check: EDO must be between 1 and 120
-    if (edo < 1 || edo > 120) {
-        return scales12EDO(); // fallback to 12-EDO
-    }
-    
-    // Call the appropriate function (convert 1-based EDO to 0-based index)
-    return EDO_SCALE_ARRAY_FUNCS[edo - 1]();
+int numScalesEDO(int edo) {
+    return (edo >= 1 && edo <= 120) ? EDO_TABLES[edo - 1].count : 0;
 }
 
 }} // namespace hi::music

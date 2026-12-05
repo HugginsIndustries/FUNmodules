@@ -68,7 +68,7 @@ int QuantLatch::updateLatch(int c, double fs, float stickinessCents, const Quant
 // Pre position (Quantize -> Mix Strength -> Slew): latch, then the round mode's nudge.
 float QuantLatch::processPre(int c, float yRel, const LatchSettings& s) {
     const QuantConfig qc = makeQuantConfig(s.tuningMode, s.edo, s.tetSteps, s.tetPeriodOct,
-                                           s.rootNote, s.useCustomScale, s.scaleIndex,
+                                           s.rootNote, s.useCustomScale,
                                            *s.customMaskGeneric);
     const int N = qc.edo;
     const float period = qc.periodOct;
@@ -77,7 +77,7 @@ float QuantLatch::processPre(int c, float yRel, const LatchSettings& s) {
     const int latched = updateLatch(c, fs, s.stickinessCents, qc);
 
     // Latched step back to volts, snapped onto the scale
-    float yQRel = snapEDO((latched / (float)N) * period, qc, 10.f, false, 0);
+    float yQRel = snapEDO((latched / (float)N) * period, qc, 10.f, false);
 
     // Up, Down and Directional nudge the output half a step (51%) and re-snap it
     if (s.quantRoundMode != 1) {
@@ -90,20 +90,20 @@ float QuantLatch::processPre(int c, float yRel, const LatchSettings& s) {
 
         if (s.quantRoundMode == 0) {                       // Directional: nudge in the direction of travel
             if (moving > 0 && diffSteps > 0.f) {
-                const float nudged = snapEDO(yQRel + nudgeVolts, qc, s.clipLimit, true, 0);
+                const float nudged = snapEDO(yQRel + nudgeVolts, qc, s.clipLimit, true);
                 if (nudged > yQRel + stepTolVolts) yQRel = nudged;
             } else if (moving < 0 && diffSteps < 0.f) {
-                const float nudged = snapEDO(yQRel - nudgeVolts, qc, s.clipLimit, true, 0);
+                const float nudged = snapEDO(yQRel - nudgeVolts, qc, s.clipLimit, true);
                 if (nudged < yQRel - stepTolVolts) yQRel = nudged;
             }
         } else if (s.quantRoundMode == 2) {                // Up
             if (diffSteps > stepTolSteps) {
-                const float nudged = snapEDO(yQRel + nudgeVolts, qc, s.clipLimit, true, 0);
+                const float nudged = snapEDO(yQRel + nudgeVolts, qc, s.clipLimit, true);
                 if (nudged > yQRel + stepTolVolts) yQRel = nudged;
             }
         } else if (s.quantRoundMode == 3) {                // Down
             if (diffSteps < -stepTolSteps) {
-                const float nudged = snapEDO(yQRel - nudgeVolts, qc, s.clipLimit, true, 0);
+                const float nudged = snapEDO(yQRel - nudgeVolts, qc, s.clipLimit, true);
                 if (nudged < yQRel - stepTolVolts) yQRel = nudged;
             }
         }
@@ -115,7 +115,7 @@ float QuantLatch::processPre(int c, float yRel, const LatchSettings& s) {
 // The module passes yRel = ySlewed - rangeOffset.
 float QuantLatch::processPost(int c, float yRel, const LatchSettings& s) {
     const QuantConfig qc = makeQuantConfig(s.tuningMode, s.edo, s.tetSteps, s.tetPeriodOct,
-                                           s.rootNote, s.useCustomScale, s.scaleIndex,
+                                           s.rootNote, s.useCustomScale,
                                            *s.customMaskGeneric);
     const int N = qc.edo;
     const float period = qc.periodOct;
@@ -124,7 +124,7 @@ float QuantLatch::processPost(int c, float yRel, const LatchSettings& s) {
     const int latched = updateLatch(c, fs, s.stickinessCents, qc);
 
     // Latched step back to volts, snapped onto the scale
-    float yqRel = snapEDO((latched / (float)N) * period, qc, 10.f, false, 0);
+    float yqRel = snapEDO((latched / (float)N) * period, qc, 10.f, false);
 
     // Up and Down play the next allowed step above or below when the input is past the latched
     // step; Directional does the same only while the input travels that way, and holds otherwise.

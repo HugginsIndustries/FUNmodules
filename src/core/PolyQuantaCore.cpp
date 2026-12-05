@@ -12,7 +12,9 @@ static inline int _modWrap(int x, int m) {
   return (r < 0) ? r + m : r;
 }
 
-// FIX: mask check in pitch-class space relative to root (always follows root)
+// The mask rule, which every lookup reads and every writer in ScaleMask.hpp stores: a mask is
+// root-relative, so entry i allows the step i steps above the root, in every period. A mask whose
+// length isn't the step count allows every step.
 static inline bool _isAllowedStepRootRel(int step, const QuantConfig& qc) {
   const int edo = (qc.edo > 0 ? qc.edo : 12);
   const int rootShift = qc.root; // Always follow selected root for custom masks
@@ -38,31 +40,13 @@ static int _nearestAllowedStepRoot(int sGuess, float fs, const QuantConfig& qc) 
 }
 
 // (Verbatim moved from PolyQuanta.cpp; formatting and logic preserved)
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundToLimit, int shiftSteps) {
-    // Custom masks for 12/24 or generic length2, length3 etc sequences. (Originally: allows any subset of steps)
+float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundToLimit) {
     const int edo = qc.edo;
     const float periodSize = qc.periodOct; // Typically 1.f (octave) but can differ.
 
-    // Helper lambda (verbatim; no behavior change). Removed unused lambda from earlier version.
-    auto isAllowedStep = [&](int step) -> bool {
-        // FIX: keep local, root-relative checker; do NOT replace with global helpers.
-        return _isAllowedStepRootRel(step, qc);
-    };
-    // (Removed previously unused nextAllowedStep lambda to silence warning; logic elsewhere unaffected.)
-    auto nearestAllowedStep = [&](int baseStep) -> int {
-        if (isAllowedStep(baseStep)) return baseStep;
-        // Expand ring search symmetrical (1, -1, 2, -2, ...)
-        for (int radius = 1; radius <= edo; ++radius) {
-            if (isAllowedStep(baseStep + radius)) return baseStep + radius;
-            if (isAllowedStep(baseStep - radius)) return baseStep - radius;
-        }
-        return baseStep; // fallback
-    };
-    (void)nearestAllowedStep; // FIX: silence -Wunused-but-set-variable
-
-    // Convert volts to step index, accounting for shiftSteps.
+    // Convert volts to a step index; the mask handles the root.
     const float stepsPerVolt = (float)edo / periodSize; // number of EDO steps per volt span
-    float rawSteps = volts * stepsPerVolt + (float)shiftSteps; // root handled by mask; do not add here
+    float rawSteps = volts * stepsPerVolt;
     int baseStep = (int)std::round(rawSteps); // halves round away from zero
     // FIX: nearest ALLOWED step (root-relative), then feed hysteresis
     int quantStep = _nearestAllowedStepRoot(baseStep, rawSteps, qc);
@@ -87,8 +71,8 @@ float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundTo
         }
     }
 
-    // Map steps back to volts, remove shift, accounting for period size.
-    float snapped = ((float)quantStep - (float)shiftSteps) / stepsPerVolt; // do not remove root; keep absolute pitch
+    // Map steps back to volts, accounting for period size; the pitch stays absolute.
+    float snapped = (float)quantStep / stepsPerVolt;
     return snapped;
 }
 // Return whether pitch-class step s is allowed under qc (root/mask aware)
@@ -123,24 +107,13 @@ int nearestAllowedStep(int sGuess, float fs, const QuantConfig& qc) {
     int N = (qc.edo <= 0) ? 12 : qc.edo; if (N <= 0) return 0; int s0 = (int)std::round(fs); int best = s0; float bestDist = 1e9f;
     for (int d = 0; d <= N; ++d) {
         int c1 = s0 + d, c2 = s0 - d; if (isAllowedStep(c1, qc)) { float dist = std::fabs(fs - (float)c1); if (dist < bestDist) { bestDist = dist; best = c1; if (d == 0) break; } }
-        // NOTE: On exact ties the first candidate (upward search) remains best; use
-        // nearestAllowedStepWithHistory() if you need to honor a previous choice statefully.
+        // On exact ties the first candidate (upward search) remains best.
         if (d > 0 && isAllowedStep(c2, qc)) { float dist = std::fabs(fs - (float)c2); if (dist < bestDist) { bestDist = dist; best = c2; } }
         if (bestDist < 1e-6f) break;
     }
     return best;
 }
 
-// FIX: Stateful tie-breaking version for callers that need to prefer the previous choice on exact midpoints
-int nearestAllowedStepWithHistory(int sGuess, float fs, const QuantConfig& qc, int prevStep) {
-    int candidate = nearestAllowedStep(sGuess, fs, qc);
-    // FIX: If we're exactly halfway between two allowed steps, prefer the previous one
-    float candidateDist = std::fabs(fs - (float)candidate);
-    if (candidateDist > 0.49f && candidateDist < 0.51f && isAllowedStep(prevStep, qc)) {
-        return prevStep; // FIX: Stay on previous step for boundary stability
-    }
-    return candidate;
-}
 }} // namespace hi::dsp
 #include <unordered_set>
 #include <set>
@@ -176,6 +149,23 @@ std::vector<int> generateCycle(int N, int g, int m){ std::vector<int> pcs; pcs.r
 bool isMOS(const std::vector<int>& pcs, int N){ if(pcs.size()<2) return false; std::set<int> steps; for(size_t i=0;i<pcs.size();++i){ int a=pcs[i]; int b=pcs[(i+1)%pcs.size()]; int step=(i+1<pcs.size()? b-a : (N-a+b)); if(step<=0) step+=N; steps.insert(step); if(steps.size()>2) return false; } return true; }
 int findBestGenerator(int N, int m){ if(m<2) return 1; if(m>N) m=N; struct Cand{int g; int diff; float dist;} best{0,INT_MAX,1e9f}; for(int g=1; g<N; ++g){ if(gcdInt(g,N)!=1) continue; auto cyc=generateCycle(N,g,m); if((int)cyc.size()!=m) continue; if(!isMOS(cyc,N)) continue; auto bal = [&](){ std::map<int,int> freq; int M=(int)cyc.size(); for(int i=0;i<M;++i){ int a=cyc[i]; int b=cyc[(i+1)%M]; int step=(i+1<M? b-a : (N-a+b)); if(step<=0) step+=N; freq[step]++; } if(freq.size()==1) return std::pair<int,float>{0,0.f}; if(freq.size()==2){ auto it=freq.begin(); int c1=it->second; ++it; int c2=it->second; return std::pair<int,float>{std::abs(c1-c2),0.f}; } return std::pair<int,float>{1000,0.f}; }(); int diff=bal.first; float gn=(float)g/N; float dist=std::min(std::fabs(gn-7.f/12.f), std::fabs(gn-3.f/12.f)); if(diff<best.diff || (diff==best.diff && dist<best.dist)) best={g,diff,dist}; } if(best.g) return best.g; int cand[2]={ std::max(1,std::min(N-1,(int)std::lround(N*7.0/12.0))), std::max(1,std::min(N-1,(int)std::lround(N*3.0/12.0))) }; for(int g: cand){ if(gcdInt(g,N)!=1) continue; auto cyc=generateCycle(N,g,m); if((int)cyc.size()==m) return g; } return 1; }
 std::string patternLS(const std::vector<int>& pcs, int N){ if(pcs.size()<2) return ""; std::vector<int> steps; for(size_t i=0;i<pcs.size();++i){ int a=pcs[i]; int b=pcs[(i+1)%pcs.size()]; int step=(i+1<pcs.size()? b-a : (N-a+b)); if(step<=0) step+=N; steps.push_back(step);} int mn=*std::min_element(steps.begin(),steps.end()); int mx=*std::max_element(steps.begin(),steps.end()); std::string out; out.reserve(steps.size()); for(int s:steps) out.push_back((mx!=mn && s==mx)?'L':'S'); return out; }
+bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut) {
+    if (N < 2 || (int)mask.size() != N) return false;
+    std::vector<int> pcs;
+    for (int i = 0; i < N; ++i) if (mask[(size_t)i]) pcs.push_back(i);
+    const int m = (int)pcs.size();
+    if (m < 2 || m > 24 || !isMOS(pcs, N)) return false;
+    std::vector<int> mode((size_t)m);
+    for (int k = 0; k < m; ++k) {          // the root is the chain's k-th note
+        for (int g = 1; g < N; ++g) {
+            if (gcdInt(g, N) != 1) continue;
+            for (int j = 0; j < m; ++j) mode[(size_t)j] = (int)((((long long)(j - k) * g) % N + N) % N);
+            std::sort(mode.begin(), mode.end());
+            if (mode == pcs) { mOut = m; gOut = g; return true; }
+        }
+    }
+    return false;
+}
 }}} // namespace hi::music::mos
 
 namespace hi { namespace dsp { namespace poly {
@@ -186,30 +176,6 @@ int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int 
 }}} // namespace hi::dsp::poly
 #include <cassert>
 
-namespace hi { namespace dsp {
-// Additional UNIT_TESTS: verify generic EDO (13) byte-per-step mask behavior matches hi::dsp::isAllowedStep.
-#ifdef UNIT_TESTS
-static void _genericMaskTest() {
-    hi::dsp::QuantConfig qc; qc.edo = 13; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = true; qc.customFollowsRoot = true;
-    static uint8_t mask13[13] = {};
-    // Example 7-note MOS-like selection: {0,3,4,7,8,11,12}
-    int allowedIdx[] = {0,3,4,7,8,11,12};
-    for (int i : allowedIdx) if (i>=0 && i<13) mask13[i] = 1;
-    qc.customMaskGeneric = mask13; qc.customMaskLen = 13;
-    bool anyNonRoot = false;
-    for (int s = 0; s < 13; ++s) {
-        bool lambdaAllowed = true; // replicate inner lambda logic succinctly
-        int adj = s; if (qc.customFollowsRoot) adj -= qc.root; adj %= qc.edo; if (adj < 0) adj += qc.edo;
-        lambdaAllowed = (qc.customMaskGeneric && qc.customMaskLen == qc.edo) ? (qc.customMaskGeneric[adj] != 0) : true;
-        bool apiAllowed = hi::dsp::isAllowedStep(s, qc);
-        assert(lambdaAllowed == apiAllowed);
-        if (s != 0 && apiAllowed) anyNonRoot = true;
-    }
-    assert(anyNonRoot); // ensure more than root is allowed (regression for collapsed mask bug)
-}
-struct _GenericMaskSelfTestInvoker { _GenericMaskSelfTestInvoker(){ _genericMaskTest(); } } _genericMaskSelfTestInvoker;
-#endif
-}} // namespace hi::dsp
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
@@ -250,22 +216,6 @@ namespace hi { namespace dsp { namespace glide {
 // 1 V/oct helpers
 float voltsToSemitones(float v) { return v * 12.f; }
 float semitonesToVolts(float s) { return s / 12.f; }
-// Shape helpers: map shape in [-1,1] to expo/log-ish multiplier parameters.
-struct ShapeParams; // forward not needed (already in header), kept for clarity.
-ShapeParams makeShape(float shape, float kPos, float kNeg) {
-    ShapeParams p;
-    if (std::fabs(shape) < 1e-6f) { p.k = 0.f; p.c = 1.f; p.negative = false; return p; }
-    if (shape < 0.f) { p.k = kNeg * (-shape); p.c = (1.f - std::exp(-p.k)) / p.k; p.negative = true; }
-    else { p.k = kPos * shape; p.c = 1.f + 0.5f * p.k; p.negative = false; }
-    return p;
-}
-// glide helpers map normalized progress to shaped multipliers.
-float shapeMul(float u, const ShapeParams& p, float eps) {
-    if (p.k == 0.f) return 1.f;
-    float m = p.negative ? std::exp(p.k * u) : 1.f / (1.f + p.k * u);
-    float out = p.c * m;
-    return out < eps ? eps : out;
-}
 }}} // namespace hi::dsp::glide
 
 // range helpers ensure voltages stay inside ±clipLimit before quantization.
@@ -386,9 +336,9 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept {
 #include "Strum.hpp" // ensure strum namespace visible in test build
 
 namespace pqtests {
-    // Runs deterministic assertions on snapping (boundary mapping, scale masks, bounds, the
-    // tie-break that prefers the previous step, generic 13-EDO masks), the MOS, strum, range and
-    // glide helpers. Returns 0 on success (assert failures abort).
+    // Runs deterministic assertions on snapping (boundary mapping, scale masks, bounds, generic
+    // 13-EDO masks), the MOS, strum, range and volts-to-semitones helpers. Returns 0 on success
+    // (assert failures abort).
     int run_core_tests();
 }
 
@@ -418,7 +368,7 @@ int pqtests::run_core_tests() {
     // points (n + 0.5)/12 map upward (std::round tie away from zero) preserving
     // existing shipping behavior.
     {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = false;
+        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
         const float step = 1.f / 12.f;
         std::vector<float> uniques;
         for (int k = 0; k <= 12; ++k) {
@@ -445,7 +395,6 @@ int pqtests::run_core_tests() {
     // FIX: Verify C minor pentatonic never emits chromatic notes
     {
         hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        qc.useCustom = true; qc.customFollowsRoot = true;
         // C minor pentatonic {0,3,5,7,10} - convert to vector format
         qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
         qc.customMaskLen = 12;
@@ -464,7 +413,6 @@ int pqtests::run_core_tests() {
     // Regression: when clamping to ±boundLimit with a sparse mask, ensure we stay on allowed steps.
     {
         hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 1; // transpose mask so the octave boundary is disallowed
-        qc.useCustom = true; qc.customFollowsRoot = true;
         // C minor pentatonic {0,3,5,7,10} - convert to vector format
         qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
         qc.customMaskLen = 12;
@@ -475,17 +423,6 @@ int pqtests::run_core_tests() {
         assert(_isAllowedStepRootRel(stepHi, qc) && "Upper bound clamp emitted disallowed degree");
         int maxStep = (int)std::floor(boundLimit * stepsPerVolt);
         assert(stepHi <= maxStep && "Upper bound exceeded computed range");
-    }
-
-    // --- TieBreak_PrefersLast test ---
-    // FIX: Verify exact midpoint prefers previous degree
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = false;
-        float step = 1.f/12.f;
-        float exactMid = 0.5f * step; // Exactly halfway between 0 and 1st semitone
-        int prevStep = 0; // Previous choice was step 0
-        int result = nearestAllowedStepWithHistory((int)std::round(exactMid * 12.f), exactMid * 12.f, qc, prevStep);
-        assert(result == prevStep && "Tie-break should prefer previous step");
     }
 
     // --- B1..B5: Strum helper tests (relocated) ---
@@ -550,7 +487,7 @@ int pqtests::run_core_tests() {
     // isAllowedStep() and direct mask lookup AND that snapEDO only lands on allowed steps for a
     // selection of probe voltages spanning the period.
     {
-        QuantConfig qc; qc.edo = 13; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = true; qc.customFollowsRoot = true;
+        QuantConfig qc; qc.edo = 13; qc.periodOct = 1.f; qc.root = 0;
         static uint8_t mask13[13] = {0};
         int allowedIdx[] = {0,3,4,7,8,11,12};
         for (int i : allowedIdx) mask13[i] = 1;
@@ -573,149 +510,6 @@ int pqtests::run_core_tests() {
                 sIdx %= qc.edo; if (sIdx < 0) sIdx += qc.edo;
                 assert(mask13[sIdx] && "snapEDO produced disallowed step under generic mask");
             }
-        }
-    }
-
-    // (CoreState JSON round-trip test removed in UNIT_TESTS build: JSON helpers compiled out.)
-    // ------------------------------------------------------------------
-    // (B) Added normalization contract tests (glide unit semantics).
-    // Duration model: time ≈ distance / unitsPerSec with unitsPerSec = 1.
-    // These do not exercise module slews; they validate proportionality.
-    // ------------------------------------------------------------------
-    // Helpers (B.1)
-    {
-        auto duration_volts = [](float dV) -> float { return std::fabs(dV); };
-        auto duration_cents = [](float dV) -> float { return std::fabs(dV) * 12.0f; }; // 1 V = 12 semitones (units cancel in ratios)
-        auto duration_steps = [](float dV, float deltaV) -> float { return std::fabs(dV) / std::max(1e-12f, deltaV); };
-        auto duration_equal_time = [](float /*dV*/) -> float { return 1.0f; }; // Equal-time: all jumps same duration
-        // Equal-time legacy (normalization disabled) ratio test
-        {
-            float tA = duration_equal_time(2.0f);
-            float tB = duration_equal_time(0.5f);
-            assert(std::fabs((tA / tB) - 1.0f) < 1e-6f); // Expect 1:1
-        }
-        // Volts-linear ratio test (B.2)
-        {
-            float t1 = duration_volts(1.0f);   // 1 V jump
-            float t2 = duration_volts(0.5f);   // 0.5 V jump
-            assert(std::fabs((t1 / t2) - 2.0f) < 1e-6f); // Expect ratio ≈ 2.0
-        }
-        // Cent-linear ratio test (B.3)
-        {
-            float dV_12semi = 1.0f;           // 12 semitones = 1 V
-            float dV_1semi  = 1.0f / 12.0f;   // 1 semitone
-            float t12 = duration_cents(dV_12semi);
-            float t01 = duration_cents(dV_1semi);
-            assert(std::fabs((t12 / t01) - 12.0f) < 1e-6f); // Expect ~12.0
-        }
-        // Step-safe ratio test (octave EDO) (B.4)
-        {
-            float deltaV = 1.0f / 13.0f;      // EDO 13: ΔV per step
-            float dV_5steps = 5.0f * deltaV;
-            float dV_1step  = 1.0f * deltaV;
-            float t5 = duration_steps(dV_5steps, deltaV);
-            float t1 = duration_steps(dV_1step,  deltaV);
-            assert(std::fabs((t5 / t1) - 5.0f) < 1e-6f); // Expect ~5.0
-        }
-        // Step-safe ratio test (non-octave TET) (B.5)
-        {
-            float periodOct = std::log2(3.0f); // tritave
-            float deltaV = periodOct / 9.0f;   // N = 9 steps
-            float dV_7steps = 7.0f * deltaV;
-            float dV_1step  = 1.0f * deltaV;
-            float t7 = duration_steps(dV_7steps, deltaV);
-            float t1 = duration_steps(dV_1step,  deltaV);
-            assert(std::fabs((t7 / t1) - 7.0f) < 1e-6f); // Expect ~7.0
-        }
-    }
-
-    // B5: tickStartDelays progression
-    {
-        float left[16]={0.05f,0.02f,0.f,0.01f}; for(int step=0; step<5; ++step){ hi::dsp::strum::tickStartDelays(0.01f,4,left); for(int i=0;i<4;++i) assert(left[i]>=-1e-6f); }
-        for(int i=0;i<4;++i) _assertClose(left[i],0.f,1e-4f,"delay exhausted");
-    }
-
-    // --- 13-EDO generic mask parity (recent fix) ---
-    // Construct a byte-per-step mask allowing indices {0,3,4,7,8,11,12}. Ensure parity between
-    // isAllowedStep() and direct mask lookup AND that snapEDO only lands on allowed steps for a
-    // selection of probe voltages spanning the period.
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 13; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = true; qc.customFollowsRoot = true;
-        static uint8_t mask13[13] = {0};
-        int allowedIdx[] = {0,3,4,7,8,11,12};
-        for (int i : allowedIdx) mask13[i] = 1;
-        qc.customMaskGeneric = mask13; qc.customMaskLen = 13;
-        // Parity across all steps
-        for (int s = 0; s < 13; ++s) {
-            bool api = hi::dsp::isAllowedStep(s, qc);
-            bool mask = (mask13[s] != 0);
-            assert(api == mask && "Generic mask parity mismatch (byte-per-step)");
-        }
-        // Probe a range of voltages (including exact steps + midpoints) and assert snapped step is allowed.
-        const float step = 1.f / 13.f;
-        for (int k = 0; k <= 13; ++k) {
-            float probes[2]; probes[0] = k * step; probes[1] = (k < 13) ? (k + 0.49f) * step : k * step; // stay below tie boundary
-            for (float v : probes) {
-                float snapped = hi::dsp::snapEDO(v, qc);
-                // Convert snapped volts back to (possibly >13) step domain then wrap.
-                float stepsF = snapped * qc.edo; // since periodOct = 1
-                int sIdx = (int)std::round(stepsF);
-                sIdx %= qc.edo; if (sIdx < 0) sIdx += qc.edo;
-                assert(mask13[sIdx] && "snapEDO produced disallowed step under generic mask");
-            }
-        }
-    }
-
-    // (CoreState JSON round-trip test removed in UNIT_TESTS build: JSON helpers compiled out.)
-    // ------------------------------------------------------------------
-    // (B) Added normalization contract tests (glide unit semantics).
-    // Duration model: time ≈ distance / unitsPerSec with unitsPerSec = 1.
-    // These do not exercise module slews; they validate proportionality.
-    // ------------------------------------------------------------------
-    // Helpers (B.1)
-    {
-        auto duration_volts = [](float dV) -> float { return std::fabs(dV); };
-        auto duration_cents = [](float dV) -> float { return std::fabs(dV) * 12.0f; }; // 1 V = 12 semitones (units cancel in ratios)
-        auto duration_steps = [](float dV, float deltaV) -> float { return std::fabs(dV) / std::max(1e-12f, deltaV); };
-        auto duration_equal_time = [](float /*dV*/) -> float { return 1.0f; }; // Equal-time: all jumps same duration
-        // Equal-time legacy (normalization disabled) ratio test
-        {
-            float tA = duration_equal_time(2.0f);
-            float tB = duration_equal_time(0.5f);
-            assert(std::fabs((tA / tB) - 1.0f) < 1e-6f); // Expect 1:1
-        }
-        // Volts-linear ratio test (B.2)
-        {
-            float t1 = duration_volts(1.0f);   // 1 V jump
-            float t2 = duration_volts(0.5f);   // 0.5 V jump
-            assert(std::fabs((t1 / t2) - 2.0f) < 1e-6f); // Expect ratio ≈ 2.0
-        }
-        // Cent-linear ratio test (B.3)
-        {
-            float dV_12semi = 1.0f;           // 12 semitones = 1 V
-            float dV_1semi  = 1.0f / 12.0f;   // 1 semitone
-            float t12 = duration_cents(dV_12semi);
-            float t01 = duration_cents(dV_1semi);
-            assert(std::fabs((t12 / t01) - 12.0f) < 1e-6f); // Expect ~12.0
-        }
-        // Step-safe ratio test (octave EDO) (B.4)
-        {
-            float deltaV = 1.0f / 13.0f;      // EDO 13: ΔV per step
-            float dV_5steps = 5.0f * deltaV;
-            float dV_1step  = 1.0f * deltaV;
-            float t5 = duration_steps(dV_5steps, deltaV);
-            float t1 = duration_steps(dV_1step,  deltaV);
-            assert(std::fabs((t5 / t1) - 5.0f) < 1e-6f); // Expect ~5.0
-        }
-        // Step-safe ratio test (non-octave TET) (B.5)
-        {
-            float periodOct = std::log2(3.0f); // tritave
-            float deltaV = periodOct / 9.0f;   // N = 9 steps
-            float dV_7steps = 7.0f * deltaV;
-            float dV_1step  = 1.0f * deltaV;
-            float t7 = duration_steps(dV_7steps, deltaV);
-            float t1 = duration_steps(dV_1step,  deltaV);
-            assert(std::fabs((t7 / t1) - 7.0f) < 1e-6f); // Expect ~7.0
         }
     }
 

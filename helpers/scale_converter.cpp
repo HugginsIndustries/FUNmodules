@@ -257,7 +257,6 @@ public:
         
         for (int targetEDO = startEDO; targetEDO <= endEDO; targetEDO++) {
             oss << "// " << targetEDO << "-EDO scales\n";
-            oss << "const int NUM_SCALES_" << targetEDO << "EDO = " << inputScales.size() << ";\n";
             oss << "static const Scale SCALES_" << targetEDO << "EDO[] = {\n";
             
             for (const auto& scale : inputScales) {
@@ -290,10 +289,6 @@ public:
         for (const auto& scale : inputScales) {
             std::cout << "- " << scale.name << " (mask size: " << scale.mask.size() << ")\n";
         }
-    }
-    
-    size_t getInputScaleCount() const {
-        return inputScales.size();
     }
 };
 
@@ -475,7 +470,6 @@ int main(int argc, char* argv[]) {
                 for (int edo : edos) {
                     logger.log("Generating scales for EDO: " + std::to_string(edo));
                     oss << "// " << edo << "-EDO scales\n";
-                    oss << "const int NUM_SCALES_" << edo << "EDO = " << converter.getInputScaleCount() << ";\n";
                     oss << "static const Scale SCALES_" << edo << "EDO[] = {\n";
                     oss << converter.generateForEDO(edo);
                     oss << "};\n\n";

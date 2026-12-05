@@ -28,7 +28,7 @@ struct H {
         m->useCustomScale = true; m->customMaskGeneric = mask;
         m->scaleChanged();                  // as the menus do after writing the tuning and mask
     }
-    // Per-channel slew off (menu option): the default always slews >=0.2 ms (knobToSec(0) twice).
+    // Every channel's "Slew processing enabled" menu option off, so no knob setting glides.
     void noSlew() { for (int c = 0; c < 16; ++c) m->slewEnabled[c] = false; }
     void mode(int pos, int round, float stick) { m->quantizerPos = pos; m->quantRoundMode = round; m->stickinessCents = stick; }
 };

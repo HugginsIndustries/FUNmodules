@@ -8,8 +8,18 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **Directional Snap.** Directional plays the latched note's allowed neighbour while the input is past the latched note and moving that way, and the latched note otherwise. The direction comes from a short memory of the input's movement, not one sample's change, so a slow or stepped input changes note once. (decided, the developer's)
 - **Directional and wobble.** A wobble across a note boundary flips Directional's output at any stickiness, since it follows the input's direction; Nearest, Up and Down hold through a wobble smaller than the stickiness. (decided, the developer's)
 
+## Slew
+
+- **Zero slew.** A slew knob at 0 adds no glide time, so with every slew knob at 0 notes change at once, in both signal chains. Strum's time-stretch still adds its delay as glide time. (decided)
+
+## Strum
+
+- **Strum on note changes.** Strum delays a channel only when its input changes note, never while its output catches up with a moving input, so vibrato or a slow LFO on a strummed chord keeps playing. (decided, the developer's)
+
 ## Scales
 
+- **MOS detection.** The status line shows any mode of a MOS scale of 2 to 24 notes, with its note count and generator, in any EDO or TET. Of a generator and its inverse it shows the one that stacks up from the root over most of the scale, and the smaller one when they tie, so in 12-EDO Ionian shows generator 7 and Aeolian generator 5. (decided)
+- **The picked preset names the scale.** When two presets hold the same notes, as 53-EDO's Pythagorean Major and Maqām: Ajam do, the status line and the Scale menu's checkmark name the one last picked. (decided)
 - **Aligned notes follow the root.** "Select aligned 12-EDO notes" picks the steps that line up with 12-EDO counted from the root, as every preset follows the root: with 24-EDO and root 1 it selects the odd steps. (decided)
 
 ## Tunings

@@ -5,7 +5,10 @@
 #   make -C tests/harness         build bench, bench_count and golden
 #   make -C tests/harness run     build, run bench and bench_count, write build/harness/*.out
 #   make -C tests/harness golden  write build/harness/latch_trajectories.txt (latch trajectory
-#                                 goldens); the committed copy is tests/golden/
+#                                 goldens) and build/harness/slew_goldens.txt (slew goldens);
+#                                 the committed copies are in tests/golden/
+#   make -C tests/harness golden-check  record both again and fail if either differs from
+#                                 its committed copy
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -38,10 +41,10 @@ PROGS := bench golden
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedStepEifRKNS0_11QuantConfigE \
         -Wl,--wrap=_ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE \
         -Wl,--wrap=_ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE \
-        -Wl,--wrap=_ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi
+        -Wl,--wrap=_ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb
 
-.PHONY: all run golden clean
-all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count
+.PHONY: all run golden golden-check clean
+all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -50,6 +53,15 @@ $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 $(addprefix $(OUT)/,$(PROGS)): $(OUT)/%: $(HERE)/%.cpp $(OBJS)
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) -o $@ $(LDLIBS)
+
+# The slew goldens type into slew-time fields, whose ParamQuantity needs a Rack context with an engine.
+$(OUT)/obj/harness/rack_context.o: $(HERE)/rack_context.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(FLAGS) -c $< -o $@
+
+$(OUT)/slew_golden: $(HERE)/slew_golden.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+	@mkdir -p $(OUT)
+	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 $(OUT)/bench_count: $(HERE)/bench.cpp $(OBJS)
 	@mkdir -p $(OUT)
@@ -60,10 +72,16 @@ run: all
 	cd $(OUT) && taskset -c 4 ./bench 192000 > bench.out && ./bench_count 96000 > bench_count.out
 	@echo "Outputs in $(OUT)/*.out"
 
-# Latch trajectory goldens from the real process(); compare with tests/golden/latch_trajectories.txt.
-golden: $(OUT)/golden
-	cd $(OUT) && ./golden > latch_trajectories.txt
-	@echo "Goldens in $(OUT)/latch_trajectories.txt"
+# Latch trajectory and slew goldens from the real module; compare with the copies in tests/golden/.
+golden: $(OUT)/golden $(OUT)/slew_golden
+	cd $(OUT) && ./golden > latch_trajectories.txt && ./slew_golden > slew_goldens.txt
+	@echo "Goldens in $(OUT)/latch_trajectories.txt and $(OUT)/slew_goldens.txt"
+
+# Fails, naming the file, when either golden recorded from the current code differs from tests/golden/.
+golden-check: golden
+	diff -q $(REPO)/tests/golden/latch_trajectories.txt $(OUT)/latch_trajectories.txt
+	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
+	@echo "Both goldens match tests/golden/."
 
 clean:
 	rm -rf $(OUT)

@@ -7,11 +7,15 @@ CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
 LDFLAGS ?=
 
 SRCS := main.cpp \
+	ScaleTests.cpp \
 	QuantLatchTests.cpp \
 	LatchTrajectoryTests.cpp \
+	SlewTests.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \
+	../src/core/ScaleMask.cpp \
+	../src/core/Slew.cpp \
 	../src/core/Strum.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp

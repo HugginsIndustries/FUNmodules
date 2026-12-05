@@ -105,7 +105,7 @@ void testStickinessFollowsPeriod() {
 void testSchmittStep() {
     static const uint8_t pent[12] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0};
     hi::dsp::QuantConfig qc;
-    qc.edo = 12; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = true;
+    qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
     qc.customMaskGeneric = pent; qc.customMaskLen = 12;
     const float hs = hi::dsp::stickinessSteps(10.f, 12, 1.f);
 

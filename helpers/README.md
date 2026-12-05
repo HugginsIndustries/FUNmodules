@@ -98,7 +98,7 @@ End your input with an empty line.
 
 ### Output Format
 
-The program outputs C++ array definitions to a text file, ready to paste into ScaleDefs.cpp:
+The program outputs C++ array definitions to a text file, ready to paste into ScaleDefs.cpp, where each pasted array replaces that EDO's array. Each EDO's scale count comes from its array's size, so there is no count to update:
 
 ```cpp
 // Single EDO mode:
@@ -106,7 +106,6 @@ The program outputs C++ array definitions to a text file, ready to paste into Sc
 
 // Range mode:
 // 13-EDO scales
-const int NUM_SCALES_13EDO = 3;
 static const Scale SCALES_13EDO[] = {
     {"Chord: Sus4 Triad", {1,0,0,0,0,1,0,1,0,0,0,0,0}},
     {"Scale: Major", {1,0,1,0,1,1,0,1,0,1,0,1,0}},

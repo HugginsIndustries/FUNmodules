@@ -40,7 +40,8 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 - `make clean`: removes `build/`, the plugin library, and `dist/`. To force a rebuild without losing `dist/`, remove `build/` instead.
 - `make compiledb`: removes `build/` and rebuilds under `bear` to regenerate `compile_commands.json`.
 - `make -C tests/harness`: builds the harness in `build/harness/`. It compiles the real `src/PolyQuanta.cpp` with the plugin's flags and links the SDK's `libRack`, so it needs `.env`. Linux x64 only.
-  - `make -C tests/harness golden`: records the latch trajectory goldens from `process()` to `build/harness/latch_trajectories.txt`. The committed copy is `tests/golden/latch_trajectories.txt`.
+  - `make -C tests/harness golden`: records the latch trajectory goldens from `process()` to `build/harness/latch_trajectories.txt`, and the slew goldens to `build/harness/slew_goldens.txt`. The committed copies are in `tests/golden/`.
+  - `make -C tests/harness golden-check`: records both again and fails, naming the file, if either differs from its committed copy.
   - `make -C tests/harness run`: runs the CPU benchmark pinned to core 4 and the call counter, writing `build/harness/*.out`. It takes a few minutes.
   - `make -C tests/harness clean`: removes `build/harness/`.
 - `scripts/set-version.sh v2.<minor>.<patch>[-dev.<N>]`, such as `scripts/set-version.sh v2.1.0-dev.1`: sets the plugin's version, and is the only thing that writes it. Runs on Linux and in MSYS2.

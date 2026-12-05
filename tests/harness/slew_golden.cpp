@@ -1,0 +1,243 @@
+// Writes the slew goldens to stdout from the real PolyQuanta module: one channel's output through
+// process() in scenarios that exercise the slew's wiring, and what typing into the slew-time fields
+// sets. `make -C tests/harness golden` writes build/harness/slew_goldens.txt; the committed copy is
+// tests/golden/slew_goldens.txt.
+//
+// Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, configured
+// before its first process() call.
+#include "harness_common.hpp"
+#include <cstring>
+#include <functional>
+
+void initRackContext();  // rack_context.cpp
+
+namespace {
+
+const float C3 = -1.f, C4 = 0.f, D4 = 2.f / 12.f, F4 = 5.f / 12.f, E4 = 4.f / 12.f, G4 = 7.f / 12.f, A4 = 9.f / 12.f, C5 = 1.f, A3 = -0.25f;
+const float C5Plus30c = 1.f + 30.f / 1200.f;  // off the scale
+const float kKnob1ms = 0.2f;  // a slew-time knob at 0.2 is a 1 ms glide
+const float kKnob3ms = 0.3f;  // and at 0.3 a 3.16 ms glide
+
+struct Scenario {
+    const char* name;
+    const char* behavior;
+    int pos;                                          // 0 = Pre, 1 = Post
+    int recorded;                                     // the channel whose output is recorded
+    int samples;
+    std::function<void(PolyQuanta&)> setup;           // after the scale, before the first process()
+    std::function<void(PolyQuanta&, int)> atSample;   // inputs and setting changes for sample i
+};
+
+// Holds each note in turn for n samples.
+float noteAt(std::initializer_list<float> notes, int n, int i) {
+    int k = i / n;
+    for (float v : notes) { if (k-- == 0) return v; }
+    return *(notes.end() - 1);
+}
+
+std::vector<Scenario> scenarios() {
+    const int Post = (int)PolyQuanta::QuantizerPos::Post, Pre = (int)PolyQuanta::QuantizerPos::Pre;
+    std::vector<Scenario> s;
+    auto steps = [](PolyQuanta& m, int i) {
+        m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, E4, G4, C5, A3}, 50, i), 0);
+    };
+    s.push_back({"knobs0/Post", "every slew knob at 0: each note lands on its first sample", Post, 0, 250,
+                 [](PolyQuanta&) {}, steps});
+    s.push_back({"knobs0/Pre", "every slew knob at 0: each note lands on its first sample", Pre, 0, 250,
+                 [](PolyQuanta&) {}, steps});
+    for (int pos : {Post, Pre}) {
+        s.push_back({pos == Post ? "load/Post" : "load/Pre",
+                     "a fresh module's first call, as when a patch loads, with a slew knob above 0: the output starts on its note",
+                     pos, 0, 200,
+                     [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms); },
+                     [](PolyQuanta& m, int) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(G4, 0); }});
+    }
+    s.push_back({"held50/Post", "a 1 ms glide to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
+                 [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); },
+                 [](PolyQuanta& m, int i) {
+                     if (i == 2880) m.quantStrength = 0.5f;
+                     m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 480 ? C4 : A3, 0);
+                 }});
+    for (int pos : {Post, Pre}) {
+        s.push_back({pos == Post ? "offOn/Post" : "offOn/Pre",
+                     "slew off, then on with the note held: no jump, then a glide from the held note", pos, 0, 1500,
+                     [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); m.slewEnabled[0] = false; },
+                     [](PolyQuanta& m, int i) {
+                         if (i == 300) m.slewEnabled[0] = true;
+                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 100 ? C4 : i < 500 ? G4 : F4, 0);
+                     }});
+    }
+    for (float fade : {0.f, 0.1f}) for (int pos : {Post, Pre}) {
+        const bool post = pos == Post;
+        const char* name = fade == 0.f ? (post ? "width0ms/Post" : "width0ms/Pre") : (post ? "widthFade/Post" : "widthFade/Pre");
+        s.push_back({name,
+                     post ? "1 to 2 channels: the new channel starts on its note"
+                          : "1 to 2 channels, octave shift +1: the new channel starts on its shifted note",
+                     pos, 1, fade == 0.f ? 1200 : 11000,
+                     [fade, post](PolyQuanta& m) {
+                         m.polyFadeSec = fade;
+                         for (int c = 0; c < 16; ++c) {
+                             m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
+                             if (!post) m.postOctShift[c] = 1;
+                         }
+                     },
+                     [](PolyQuanta& m, int i) {
+                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         if (i == 200) in.channels = 2;
+                         in.setVoltage(E4, 0); in.setVoltage(G4, 1);
+                     }});
+    }
+    for (int pos : {Post, Pre}) {
+        s.push_back({pos == Post ? "widthMidGlide/Post" : "widthMidGlide/Pre",
+                     "2 to 3 channels with no fade while channel 1 glides: channel 1 keeps gliding", pos, 0, 500,
+                     [](PolyQuanta& m) {
+                         m.polyFadeSec = 0.f;
+                         m.inputs[PolyQuanta::IN_INPUT].channels = 2;
+                         for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob3ms);
+                     },
+                     [](PolyQuanta& m, int i) {
+                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         if (i == 150) in.channels = 3;
+                         in.setVoltage(i < 100 ? C4 : G4, 0); in.setVoltage(E4, 1); in.setVoltage(C5, 2);
+                     }});
+    }
+    for (int pos : {Post, Pre}) {
+        const bool post = pos == Post;
+        s.push_back({post ? "widthStrumRamp/Post" : "widthStrumRamp/Pre",
+                     post ? "start-delay strum, 3 to 2 to 3 channels with no fade: the re-added channel, unquantized on a slow ramp, rejoins on it and follows it at once"
+                          : "start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel, unquantized on a slow ramp, rejoins on it and follows it at once",
+                     pos, 2, 600,
+                     [post](PolyQuanta& m) {
+                         m.polyFadeSec = 0.f;
+                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
+                         m.qzEnabled[2] = false;                // so the output shows the ramp, not its note
+                         for (int c = 0; c < 16; ++c) {
+                             m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
+                             if (!post) m.postOctShift[c] = 1;
+                         }
+                     },
+                     [](PolyQuanta& m, int i) {
+                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         if (i == 200) in.channels = 2;
+                         if (i == 300) in.channels = 3;
+                         // Channel 3 last played G4; it rejoins on a ramp slower than strum's change threshold,
+                         // so only a stale change detector could start a delay
+                         in.setVoltage(C4, 0); in.setVoltage(E4, 1); in.setVoltage(i < 200 ? G4 : C5 + 5e-5f * (float)(i - 200), 2);
+                     }});
+        s.push_back({post ? "widthStrumReadded/Post" : "widthStrumReadded/Pre",
+                     post ? "start-delay strum, 3 to 2 to 3 channels with no fade: the re-added channel holds its quantized note through its delay"
+                          : "start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel holds its shifted note through its delay",
+                     pos, 2, 900,
+                     [post](PolyQuanta& m) {
+                         m.polyFadeSec = 0.f;
+                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
+                         for (int c = 0; c < 16; ++c) {
+                             m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
+                             if (!post) m.postOctShift[c] = 1;
+                         }
+                     },
+                     [](PolyQuanta& m, int i) {
+                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         if (i == 400) in.channels = 2;   // channel 3's strum delay is still counting
+                         if (i == 600) in.channels = 3;
+                         const bool second = i >= 300;
+                         in.setVoltage(second ? D4 : C4, 0); in.setVoltage(second ? F4 : E4, 1);
+                         in.setVoltage(i < 300 ? G4 : i < 600 ? A4 : C5Plus30c, 2);
+                     }});
+    }
+    for (int pos : {Post, Pre}) {
+        s.push_back({pos == Post ? "strumRamp/Post" : "strumRamp/Pre",
+                     "start-delay strum: a settled channel, unquantized, whose input starts a slow ramp follows it at once",
+                     pos, 2, 700,
+                     [](PolyQuanta& m) {
+                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
+                         m.qzEnabled[2] = false;
+                         for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
+                     },
+                     [](PolyQuanta& m, int i) {
+                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         // A ramp slower than strum's change threshold, from sample 400
+                         in.setVoltage(C4, 0); in.setVoltage(E4, 1); in.setVoltage(C5 + 5e-5f * (float)(i < 400 ? 0 : i - 400), 2);
+                     }});
+    }
+    s.push_back({"strumOctave/Pre",
+                 "start-delay strum, octave shift +1: a glide that passes its unshifted target keeps gliding",
+                 Pre, 1, 600,
+                 [](PolyQuanta& m) {
+                     m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                     m.inputs[PolyQuanta::IN_INPUT].channels = 2;
+                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.postOctShift[c] = 1; }
+                 },
+                 [](PolyQuanta& m, int i) {
+                     auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                     // C3 plays C4; G4 then glides from C4 to G5, through G4's own 0.583 V
+                     in.setVoltage(C4, 0); in.setVoltage(i < 100 ? C3 : G4, 1);
+                 }});
+    return s;
+}
+
+void runScenario(const Scenario& sc) {
+    PolyQuanta* m = new PolyQuanta();
+    rack::engine::Module::ProcessArgs args;
+    args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
+    // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
+    m->inputs[PolyQuanta::IN_INPUT].channels = 1;
+    m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
+    for (int c = 0; c < 16; ++c) m->qzEnabled[c] = true;
+    m->tuningMode = 0; m->edo = 12; m->rootNote = 0;
+    m->useCustomScale = true; m->customMaskGeneric = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
+    m->scaleChanged();
+    m->quantizerPos = sc.pos; m->quantRoundMode = 1; m->stickinessCents = 5.f;
+    sc.setup(*m);
+    std::printf("S %s %d %s\n", sc.name, sc.samples, sc.behavior);
+    float last = 0.f;
+    for (int i = 0; i < sc.samples; ++i) {
+        sc.atSample(*m, i);
+        m->process(args); args.frame++;
+        const float out = m->lastOut[sc.recorded];
+        // Bitwise change test so the golden records every distinct output value.
+        if (i == 0 || std::memcmp(&out, &last, sizeof out) != 0) std::printf("%d %.9g\n", i, out);
+        last = out;
+    }
+    std::printf("E\n");
+    delete m;
+}
+
+// Types each entry into a slew-time field set to 0.5 first, and records the knob and its display;
+// then records the display at knob positions near 0.
+void typedEntries(const char* field, int paramId) {
+    PolyQuanta* m = new PolyQuanta();
+    rack::engine::ParamQuantity* q = m->paramQuantities[paramId];
+    std::printf("Q %s\n", field);
+    for (const char* typed : {"5 ms", "250ms", "0.5", "5", "0"}) {
+        q->setValue(0.5f);
+        q->setDisplayValueString(typed);
+        std::printf("T \"%s\" %.6g \"%s\"\n", typed, q->getValue(), q->getDisplayValueString().c_str());
+    }
+    for (float knob : {0.f, 0.001f, 0.06f}) {
+        q->setValue(knob);
+        std::printf("K %.6g \"%s\"\n", knob, q->getDisplayValueString().c_str());
+    }
+    std::printf("E\n");
+    delete m;
+}
+
+} // namespace
+
+int main() {
+    initRackContext();
+    std::printf("# PolyQuanta slew goldens.\n");
+    std::printf("# Written by tests/harness/slew_golden.cpp from the real module (plugin float flags).\n");
+    std::printf("# Scenarios: 12-EDO C major, Nearest, stickiness 5 cents, settings in slew_golden.cpp.\n");
+    std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <out V>\" for sample 0 and every\n");
+    std::printf("# sample where the recorded channel's output, before the poly-width fade, changes, then \"E\".\n");
+    std::printf("# Typed entries: \"Q <field>\", then \"T <typed> <knob> <display>\" from a knob at 0.5, and\n");
+    std::printf("# \"K <knob> <display>\" near 0, then \"E\".\n");
+    for (const Scenario& sc : scenarios()) runScenario(sc);
+    typedEntries("channel", PolyQuanta::SL_PARAM[0]);
+    typedEntries("global-slew-add", PolyQuanta::GLOBAL_SLEW_PARAM);
+    return 0;
+}

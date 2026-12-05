@@ -29,10 +29,9 @@ namespace hi { namespace consts {
 // Global reusable constants — C++11 friendly (verbatim move)
 static constexpr float MAX_VOLT_CLAMP = 10.f;   // Output clamp (±10 V typical)
 static constexpr float LED_SCALE_V    = 10.f;   // LED normalization divisor
-static constexpr float MIN_SEC        = 1e-4f;  // ~0.1 ms → treat as "no slew"
+static constexpr float MIN_SEC        = 1e-4f;  // shortest slew knob time, 0.1 ms; a glide time at or below it is no glide
 static constexpr float MAX_SEC        = 10.f;   // 10 s max
 static constexpr float EPS_ERR        = 1e-4f;  // tiny error epsilon for early-out and guards
-static constexpr float RATE_EPS       = 1e-3f;  // minimal rate change to update SlewLimiter
 }} // namespace hi::consts
 
 namespace hi { namespace dsp { namespace clip {
@@ -47,11 +46,6 @@ namespace hi { namespace dsp { namespace glide {
 // 1 V/oct helpers (verbatim)
 float voltsToSemitones(float v);
 float semitonesToVolts(float s);
-// Shape mapping: pack parameters from shape in [-1,1].
-struct ShapeParams { float k = 0.f; float c = 1.f; bool negative = false; };
-ShapeParams makeShape(float shape, float kPos = 6.f, float kNeg = 8.f);
-// u in [0,1] normalized progress → multiplier (≥ eps) shaping rise/fall curvature.
-float shapeMul(float u, const ShapeParams& p, float eps = 1e-6f);
 }}} // namespace hi::dsp::glide
 
 namespace hi { namespace dsp { namespace range {
@@ -66,18 +60,16 @@ float apply(float v, Mode mode, float clipLimit, bool soft);
 namespace hi { namespace dsp {
 // Quantization config and snapper supporting arbitrary period sizes (EDO/TET)
 struct QuantConfig {
-	int edo = 12; float periodOct = 1.f; int root = 0; bool useCustom = false; bool customFollowsRoot = true;
-	int scaleIndex = 0;
+	int edo = 12; float periodOct = 1.f; int root = 0;
+	// The root-relative scale mask; none, or a length other than edo, allows every step.
 	const uint8_t* customMaskGeneric = nullptr; int customMaskLen = 0;
 };
 // Snap a voltage to the nearest allowed EDO/TET degree per QuantConfig.
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit = 10.f, bool boundToLimit = false, int shiftSteps = 0);
+float snapEDO(float volts, const QuantConfig& qc, float boundLimit = 10.f, bool boundToLimit = false);
 // Helper predicates (exposed because PolyQuanta.cpp logic references them for hysteresis/latched decisions)
 bool isAllowedStep(int s, const QuantConfig& qc);
 int nextAllowedStep(int start, int dir, const QuantConfig& qc);
 int nearestAllowedStep(int sGuess, float fs, const QuantConfig& qc);
-// FIX: Stateful tie-breaking version for boundary stability
-int nearestAllowedStepWithHistory(int sGuess, float fs, const QuantConfig& qc, int prevStep);
 
 // -----------------------------------------------------------------------------
 // CoreState captures ONLY quantization/tuning/scale/mask/rounding/
@@ -123,6 +115,11 @@ std::vector<int> generateCycle(int N, int g, int m);   // relocated
 bool isMOS(const std::vector<int>& pcs, int N);        // relocated
 int findBestGenerator(int N, int m);                   // relocated
 std::string patternLS(const std::vector<int>& pcs, int N); // relocated
+// Whether a root-relative mask (one entry per step of N) is a mode of a MOS scale: two step sizes,
+// and the chain of its m notes spaced by a generator g coprime with N, rotated so any note of the
+// chain is the root. Rotations are tried from the chain that starts at the root, so the generator
+// found stacks up from the root over most of the scale, the smaller one on a tie. Needs 2 to 24 notes.
+bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut);
 }}} // namespace hi::music::mos
 
 namespace hi { namespace dsp { namespace poly {
