@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Name the version command and when each test build gets its dev number
+
+- `CLAUDE.md` names `scripts/set-version.sh` as the version command, and each branch the developer installs sets the next dev number before the test, with the advisor numbering branches tested at the same time.
+- A conflict over the version keeps the higher dev number.
+
 ### Chore: Add the version command and set the first dev version of v2.1.0
 
 - `scripts/set-version.sh` sets the version in `.version`, the standard's version file, and without the `v` in `plugin.json`, which Rack reads, so a test build shows which build is installed (the developer's: "I want dev versions while testing, so I can tell which build is installed").
