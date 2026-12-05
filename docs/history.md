@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Remove the pull request template
+
+- The pull request template described the pull-request workflow the project no longer uses, since branches land by squash merge on main.
+
 ### Docs: Check both golden files for latch and process() changes
 
 - `CLAUDE.md`'s check for latch and `process()` changes is now `make -C tests/harness golden-check`, which covers the slew goldens as well as the latch trajectories, and its worktree rule regenerates both after a conflict.
