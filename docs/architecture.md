@@ -28,11 +28,11 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - A tuning is an EDO, or a TET of N steps per period of `tetPeriodOct` octaves, with a root and a scale mask.
 - Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer stores them that way and every lookup reads them that way.
 - A mask whose length doesn't match the tuning's step count is treated as chromatic.
-- `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post:
-  - It leaves the latched step once the input passes the midpoint to the next allowed step up or down by more than the stickiness, then goes straight to the allowed step nearest the input.
+- `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post, which implements **Stickiness** in `docs/design.md`:
+  - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched step.
   - Stickiness is set in cents and converted to steps with the period. It is capped at 20 cents or 40% of a step, whichever is smaller, and the status line shows that cap.
   - A latched step outside the scale, as when every note is cleared, re-seeds from the input on every call.
-- The round mode acts after the latch. Up and Down play the allowed step above or below the latched one when the input is past it, and Directional does so only while the input travels that way.
+- The round mode acts after the latch. Up and Down play the allowed step above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
   - Each channel's direction tracker, `trackDirection`, sets the direction once the input moves 1e-5 V from where it last moved, and keeps it until the input moves that far back or stays put for 10 ms.
   - A change in one sample of more than half a step of the tuning or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
   - Pre nudges its output half a step and re-snaps it; Post plays the latched step's allowed neighbour.

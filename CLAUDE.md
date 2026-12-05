@@ -14,10 +14,12 @@ Only what this project needs. The developer's standard rules, in `~/.claude/CLAU
 Each doc has one job. Move text found in the wrong doc.
 
 - `README.md`: what the modules do, for Rack users, with a link to the development setup.
-- `MILESTONES.md`, `MILESTONES-COMPLETED.md`, `ISSUES.md`, and `TODO.md`: the tracker, in the tracker skill's format.
-- `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
+- `MILESTONES.md`, `ISSUES.md`, and `TODO.md`: the tracker, in the tracker skill's format.
+- `docs/history.md`: what landed on main, by date, newest first, in the tracker skill's format.
+- `docs/design.md`: the product's lasting design decisions: what it does and why.
 - `docs/architecture.md`: how the code works now, with planned technical changes marked as planned.
 - `docs/dev-setup.md`: development setup on Linux and Windows, and every make target and editor task with what it covers.
+- `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
 - `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
 - `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
 
@@ -53,10 +55,6 @@ Checks for a change:
 
 ## Code and product rules
 
-- **Quantizer:**
-  - Scale masks are root-relative: bit *i* means *i* steps above the root, so no step outside the scale leaks through.
-  - Stickiness is a Schmitt hysteresis centred on the midpoints between allowed steps, so a latched step stays stable.
-  - Directional Snap moves from the latched step, one allowed degree per step.
 - **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
 - **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them. Core code must compile as C++11, and a test comparing its output with the module's allows a small tolerance.
 - **Audio thread:** `process()` allocates nothing, takes no locks, and builds no strings or logs.

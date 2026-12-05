@@ -1,0 +1,22 @@
+# FUNmodules Design
+
+The product's lasting design decisions: what it does and why. How the code does it is in `docs/architecture.md`, and when each decision was made is in `docs/history.md`. Entries follow the developer's writing rules: each has a bold name and a status, and the developer's decisions are marked as theirs.
+
+## Quantizer
+
+- **Stickiness.** Both signal chains share one latch: it holds the latched note until the input passes the midpoint to the next allowed note by more than the stickiness, then goes straight to the allowed note nearest the input, so a held note stays steady and a jump lands at once. (decided, the developer's)
+- **Directional Snap.** Directional plays the latched note's allowed neighbour while the input is past the latched note and moving that way, and the latched note otherwise. The direction comes from a short memory of the input's movement, not one sample's change, so a slow or stepped input changes note once. (decided, the developer's)
+- **Directional and wobble.** A wobble across a note boundary flips Directional's output at any stickiness, since it follows the input's direction; Nearest, Up and Down hold through a wobble smaller than the stickiness. (decided, the developer's)
+
+## Scales
+
+- **Aligned notes follow the root.** "Select aligned 12-EDO notes" picks the steps that line up with 12-EDO counted from the root, as every preset follows the root: with 24-EDO and root 1 it selects the odd steps. (decided)
+
+## Tunings
+
+- **The root rotates unequal tunings.** On a tuning with uneven intervals the root rotates the tuning's notes, as scales follow the root in EDO and TET. Transposing by cents is the pre-quantize offset's job. (decided)
+- **Patches hold their tunings.** A patch saves an imported tuning's notes and period, never a file path, so it loads anywhere; EDO, TET and MOS tunings are saved as their settings and rebuilt on load. (decided)
+- **Descending Scala files are rejected.** A `.scl` file whose notes descend is rejected with a message, not sorted. (decided)
+- **Failed imports keep the current tuning.** A file that fails to load is rejected with its reason, and the current tuning stays. (decided)
+- **Imported tunings show their description.** MOS detection doesn't run on an imported tuning; the status area shows the file's description instead. (decided)
+- **Tuning controls lock while imported.** While an imported tuning is active, the EDO and TET controls are greyed out, so a change can't discard the import. (decided)

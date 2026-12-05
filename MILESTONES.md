@@ -16,11 +16,11 @@ Last milestone completed: M1a
 
 - **Status**: ⏳ Planned
 - **Goal**: Every scale menu, Degrees label, and status-line name is right for every EDO and root, and the quantizer's dead code is gone.
+- **Design**: Aligned notes follow the root, in `docs/design.md`.
 
 #### Decisions
 
-- Every mask writer keeps its behavior: each already stores masks the way the lookup reads them, by the root-relative mask rule in `CLAUDE.md`.
-- "Select aligned 12-EDO notes" stays relative to the root, as every preset follows the root: with 24-EDO and root 1 it selects the odd steps.
+- Every mask writer keeps its behavior: each already stores masks root-relative, the way the lookup reads them, as `docs/architecture.md` describes.
 
 #### Slices
 
@@ -310,11 +310,10 @@ Last milestone completed: M1a
 - **Status**: ⏳ Planned
 - **Goal**: The quantizer handles tables with uneven intervals, tuning changes keep the scale, and patches save every kind of table.
 - **Depends on**: Quantizer Latch in Cents, whose cents latch handles uneven intervals.
+- **Design**: The root rotates unequal tunings and Patches hold their tunings, in `docs/design.md`.
 
 #### Decisions
 
-- On an unequal table the root rotates the table's entries, as masks follow the root today. Transposing by cents is the pre-quantize offset's job.
-- Generated tables (EDO, TET, MOS) are saved as their generator inputs and rebuilt on load. Imported tables save their full offsets and period, never a file path.
 - Patch JSON gets a schema version.
 
 #### Slices
@@ -388,13 +387,7 @@ Last milestone completed: M1a
 - **Status**: ⏳ Planned
 - **Goal**: Users load Scala `.scl` files and built-in just-intonation presets as PolyQuanta tunings.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
-
-#### Decisions
-
-- A descending `.scl` file is rejected with a message, not sorted.
-- A file that fails to parse is rejected with its reason, and the current tuning stays.
-- MOS detection doesn't run on imported tables; the status area shows the file's description instead.
-- While an imported scale is active, the EDO and TET controls are greyed out, rather than a change discarding the import.
+- **Design**: Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Tuning controls lock while imported, in `docs/design.md`.
 
 #### Slices
 
