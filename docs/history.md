@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Give branches tested together one dev version
+
+- Branches tested together share one dev number, set on their testing branch, instead of one each (the developer's: "when multiple branches are working side-by-side and will be tested together they shouldn't take up multiple versions").
+
 ### Docs: Drop old-patch compatibility until the VCV Library release
 
 - `CLAUDE.md` drops its override that kept every released version's patches loading, so the standard no-compatibility rule applies, and `docs/design.md`'s **Old patches** entry says compatibility starts with the first VCV Library release (the developer's: "this module set is not actually released to the VCV rack library so i'm not worried about it loading old patches correctly at this point").
