@@ -30,6 +30,7 @@ int main() {
         m->tuningMode = s.tuningMode; m->edo = s.edo; m->tetSteps = s.tetSteps;
         m->tetPeriodOct = s.tetPeriodOct; m->rootNote = s.root;
         m->useCustomScale = s.useCustomScale; m->customMaskGeneric = s.mask;
+        m->scaleChanged();                  // as the menus do after writing the tuning and mask
         m->quantizerPos = s.pos; m->quantRoundMode = s.round; m->stickinessCents = s.stick;
         m->quantStrength = 1.f;
         std::printf("S %s %d %s\n", s.name.c_str(), (int)s.in.size(), s.behavior.c_str());

@@ -36,6 +36,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Quantizer limit bounding respects scale masks**: When `boundToLimit` clamps voltages at the range edges, the quantizer now searches for the nearest allowed degree inside the window before falling back to the boundary, preventing masked steps from leaking through at the limits.
 - **Strum start-delay timing**: start-delay countdown now ticks once per audio block, keeping subdivision spacing consistent.
 - **Directional Snap + Strum stability**: Start-delay now holds only the **output** while the quantizer continues tracking, and strum assignment triggers only on **real target changes** (with a small tolerance, computed from the processed target). Together this removes runaway re-triggers/step-chasing and the rare crash when Directional Snap and Strum are enabled, while preserving pre-patch behavior when strum is disabled.
+- **PolyQuanta plays the nearest scale note with Slew → Quantize**: With Slew → Quantize (S→Q), the default quantizer position, notes now change halfway between two scale notes, plus the stickiness, instead of only once the input passes the next note. Sequencer notes no longer come out one scale note behind, and in scales with uneven gaps, such as harmonic minor, notes no longer fall to the scale note below.
+- **Directional Snap holds a steady note**: With Slew → Quantize and the default Directional Snap mode, a steady input slightly off a scale note now settles on that note instead of the one below it.
+- **Directional Snap follows slow movements**: A slowly rising or falling input, such as a slow LFO, now rounds steadily in its direction of travel instead of flickering between two notes, also when the input changes in small steps.
+- **Stickiness with Quantize → Slew**: With Quantize → Slew (Q→S), stickiness now holds a note at every scale boundary, also between scale notes more than one step apart, and in non-octave tunings it is the number of cents set. With Directional Snap, slow inputs now move through the scale instead of staying on one note.
+- **Large jumps land at once**: A large jump in the input now lands on its new note straight away instead of stepping through the notes in between, which in large EDOs sounded like a short glide.
+- **Stickiness limit in the status line**: The status line now shows the real stickiness limit: 20¢, or less in large EDOs.
 
 
 ### Removed

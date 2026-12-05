@@ -64,17 +64,6 @@ float apply(float v, Mode mode, float clipLimit, bool soft);
 }}} // namespace hi::dsp::range
 
 namespace hi { namespace dsp {
-// Rounding + hysteresis helper types (pure calculation only)
-enum class RoundMode { Nearest = 0, Floor = 1, Ceil = 2, Directional = 3 }; // Directional = slope-dependent snap
-struct RoundPolicy { RoundMode mode; }; // Wrap mode for future extension
-struct HystSpec { float deltaV; float H_V; }; // deltaV = step size volts, H_V = added hysteresis volts
-struct HystThresholds { float up; float down; }; // Absolute thresholds (relative domain input uses center +/- ...)
-// Compute hysteresis thresholds: T_up = center + (ΔV/2) + H_V; T_down = center - (ΔV/2) - H_V
-HystThresholds computeHysteresis(float centerVolts, const HystSpec& h) noexcept;
-// Choose target rounding step bias based on policy and slope direction.
-// baseStep: integer snapped center step; posWithinStep: raw fractional offset relative to that step (-0.5..+0.5 range semantics)
-// slopeDir: -1 descending, +1 ascending, 0 neutral; returns 0 adjust (center) or +/-1 step bias request.
-int pickRoundingTarget(int baseStep, float posWithinStep, int slopeDir, RoundPolicy pol) noexcept;
 // Quantization config and snapper supporting arbitrary period sizes (EDO/TET)
 struct QuantConfig {
 	int edo = 12; float periodOct = 1.f; int root = 0; bool useCustom = false; bool customFollowsRoot = true;

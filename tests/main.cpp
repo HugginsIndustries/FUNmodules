@@ -11,13 +11,15 @@
 #include <iostream>
 #include "../src/core/PolyQuantaCore.hpp"
 
-// Latch trajectory goldens (tests/LatchTrajectoryTests.cpp); returns 0 on success.
-namespace pqtests { int run_latch_trajectory_tests(); }
+// QuantLatch unit tests (tests/QuantLatchTests.cpp) and latch trajectory goldens
+// (tests/LatchTrajectoryTests.cpp); each returns 0 on success.
+namespace pqtests { int run_quant_latch_tests(); int run_latch_trajectory_tests(); }
 
 int main() {
     // Delegate to the core test harness; returns 0 on success.
     int rc = pqtests::run_core_tests();
-    // Then replay the latch trajectory goldens through the core latch.
+    // Then the latch's unit tests, and the trajectory goldens replayed through the core latch.
+    if (rc == 0) rc = pqtests::run_quant_latch_tests();
     if (rc == 0) rc = pqtests::run_latch_trajectory_tests();
     // Emit a single success line (kept minimal for CI/log parsing).
     if (rc == 0) {

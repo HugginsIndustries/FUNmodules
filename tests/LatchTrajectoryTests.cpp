@@ -1,7 +1,7 @@
 // Latch trajectory tests.
 // Replays every scenario in golden/latch_scenarios.hpp through hi::dsp::QuantLatch (channel 0)
 // and compares each sample with golden/latch_trajectories.txt, which tests/harness/golden.cpp
-// wrote from the real PolyQuanta::process() before the latch moved into core.
+// writes from the real PolyQuanta::process().
 //
 // Float flags: the goldens come from the plugin build (-O3 -funsafe-math-optimizations),
 // core_tests builds with -O2 and IEEE math, and the module output also passes through the
@@ -92,6 +92,7 @@ int run_latch_trajectory_tests() {
         int bad = 0;
         for (int i = 0; i < (int)sc.in.size(); ++i) {
             while (r + 1 < g.rows.size() && g.rows[r + 1].sample <= i) ++r; // golden row in force
+            latch.checkConfig(s); // once per process() call, as the module runs it
             const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i], s)
                                             : latch.processPost(0, sc.in[i], s);
             const int step = latch.ch[0].latchedStep;

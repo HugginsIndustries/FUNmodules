@@ -61,13 +61,14 @@
  * - **Slew/glide** with independent rise/fall shaping; optional **pitch-safe** normalization (1 V/oct).
  * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped).
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
- * - **Hysteresis (stickiness)** in cents; center-anchored Schmitt latch to avoid boundary chatter.
+ * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
  * - **Strum**: up/down/random; time-stretch or start-delay behavior.
  * - **Output safety**: soft-clip or hard clamp. **Range conditioning**: Clip/Scale around 0 V with selectable Vpp.
  *
  * ## Invariants
  * 1) Root-relative scale masks only (no chromatic leakage).  
- * 2) Center-anchored hysteresis; stable latching; at most ±1 allowed step per event.  
+ * 2) Schmitt latch: it switches once the input passes the midpoint to a neighbouring allowed step by more
+ *    than the stickiness, then lands on the allowed step nearest the input at once.
  * 3) Directional Snap uses the **latched** step and slope sign to pick the next degree.
  *
  * # Randomization
@@ -156,6 +157,7 @@
 #include <map>           // For associative containers (key-value pairs)
 #include <cmath>         // For mathematical functions like round, log2, pow
 #include <vector>        // For dynamic arrays
+#include <atomic>        // For the scale revision shared with process()
 #include <string>        // For string manipulation
 #include <algorithm>     // For algorithms like min_element, sort, unique
 #include <cstdint>       // For fixed-width integer types like uint32_t
@@ -646,6 +648,11 @@ struct PolyQuanta : Module {
     // Custom scale storage - unified vector-based system for all EDOs
     std::vector<uint8_t> customMaskGeneric; // Dynamic array: 0/1 flag per scale degree
 
+    // Bumped by scaleChanged() on the UI thread; process() passes it to the latch's config-change
+    // detector, so a mask edit resets the latches once. Release/acquire so the audio thread sees
+    // the new mask once it sees the new revision.
+    std::atomic<uint32_t> scaleRevision{0};
+
     // ═══════════════════════════════════════════════════════════════════════════
     // MOS DETECTION CACHE - Moment of Symmetry analysis for UI display optimization
     // ═══════════════════════════════════════════════════════════════════════════
@@ -665,8 +672,12 @@ struct PolyQuanta : Module {
         uint64_t maskHash    = 0;            // Hash fingerprint of scale mask configuration
     } mosCache;
 
-    // Invalidate MOS cache when scale configuration changes
-    void invalidateMOSCache() { mosCache.valid = false; }
+    // Call after every change to the scale or tuning, mask edits included: invalidates the MOS
+    // cache and bumps scaleRevision, which resets the quantizer latches.
+    void scaleChanged() {
+        mosCache.valid = false;
+        scaleRevision.fetch_add(1, std::memory_order_release);
+    }
     
     // Generate stable hash fingerprint for current scale mask configuration
     // Used to detect when cache needs refreshing due to scale changes
@@ -762,8 +773,7 @@ struct PolyQuanta : Module {
     // Per-channel quantization enable flags (replaces legacy front-panel buttons)
     bool qzEnabled[16] = {false};            // Enable quantization for each channel
     
-    // Per-channel latch state (prevYRel, lastFs, lastDir, latchedStep, latchedInit) and the
-    // shared config-change detector (prevRootNote ... prevUseCustomScale), moved to core so
+    // Each channel's quantizer latch and the config-change detector they share, in core so
     // headless tests can drive them (src/core/QuantLatch.hpp)
     hi::dsp::QuantLatch quantLatch;
 
@@ -851,14 +861,17 @@ struct PolyQuanta : Module {
     }
 
     // Settings the core latch reads on each call (hi::dsp::QuantLatch); clipLimit is the
-    // range limit process() computes per sample, used to bound the Pre nudges.
-    hi::dsp::LatchSettings latchSettings(float clipLimit) const {
+    // range limit process() computes per sample, used to bound the Pre nudges, and sampleRate
+    // times the Directional Snap direction tracker.
+    hi::dsp::LatchSettings latchSettings(float clipLimit, float sampleRate) const {
         hi::dsp::LatchSettings s;
         s.tuningMode = tuningMode; s.edo = edo; s.tetSteps = tetSteps; s.tetPeriodOct = tetPeriodOct;
         s.rootNote = rootNote; s.scaleIndex = scaleIndex; s.useCustomScale = useCustomScale;
         s.customMaskGeneric = &customMaskGeneric;
         s.quantRoundMode = quantRoundMode; s.stickinessCents = stickinessCents;
         s.clipLimit = clipLimit;
+        s.scaleRevision = scaleRevision.load(std::memory_order_acquire);
+        s.sampleRate = sampleRate;
         return s;
     }
 
@@ -970,12 +983,6 @@ struct PolyQuanta : Module {
             // Note: Per-channel quantization enable is now controlled via context menu (qzEnabled[])
             // rather than front-panel buttons for cleaner UI
         }
-        // Initialize quantizer state for all channels
-        for (int i = 0; i < 16; ++i) { 
-            quantLatch.ch[i].latchedInit = false;  // No quantizer step latched yet
-            quantLatch.ch[i].latchedStep = 0;      // Default to step 0 when latching begins
-        }
-        
         // Configure global slew curve shape parameters
         // Range: -1.0 (logarithmic) to +1.0 (exponential), default: 0.0 (linear)
         configParam<hi::ui::ShapeQuantity>(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
@@ -1721,6 +1728,7 @@ struct PolyQuanta : Module {
             hi::dsp::CoreState cs;                                      // Create core state structure with defaults
             hi::dsp::coreFromJson(rootJ, cs);                          // Deserialize core state from JSON
             applyCoreStateToModule(cs, *this);                         // Apply core state to module variables
+            scaleChanged();                                            // Loaded scale resets the latches and MOS cache
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1833,11 +1841,9 @@ struct PolyQuanta : Module {
             strumDelayLeft[i] = 0.f;                                    // Clear remaining strum delay
             strumPrevTarget[i] = 0.f;                                   // Reset last processed target snapshot
             strumPrevInit[i] = false;                                   // Mark strum target history as uninitialized
-            quantLatch.ch[i].latchedInit = false;                                     // Reset initialization latch
+            quantLatch.ch[i] = hi::dsp::QuantChannel();                 // Fresh latch and direction tracker
             preScale[i] = 1.f;                                          // Reset pre-range scaling to unity
             preOffset[i] = 0.f;                                         // Reset pre-range offset to zero
-            quantLatch.ch[i].latchedStep = 0;                                         // Reset step latch counter
-            quantLatch.ch[i].prevYRel = 0.f;                                          // Reset previous relative position
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2411,7 +2417,8 @@ struct PolyQuanta : Module {
         // Pass 2: Apply Slew, Range Processing, and Quantization with Strum Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Settings for the core quantizer latch, gathered once per call (none change inside process())
-        const hi::dsp::LatchSettings latchCfg = latchSettings(clipLimit);
+        const hi::dsp::LatchSettings latchCfg = latchSettings(clipLimit, args.sampleRate);
+        quantLatch.checkConfig(latchCfg);                              // Reset every latch once when the scale or tuning changed
     for (int c = 0; c < polyTrans.curProcN; ++c) {
             float target = targetArr[c];                               // Get pre-computed target value
             
@@ -2499,11 +2506,10 @@ struct PolyQuanta : Module {
                 float yQRel = yRel;                                    // Will hold quantized relative volts
                 
                 if (qzEnabled[c]) {
-                    // Per-channel latch, Schmitt hysteresis and nudges, moved to core (src/core/QuantLatch.cpp,
-                    // QuantLatch::processPre); it also runs the shared config-change detector.
+                    // Per-channel latch and round-mode nudges (src/core/QuantLatch.cpp, QuantLatch::processPre)
                     yQRel = quantLatch.processPre(c, yRel, latchCfg);
                 } else { 
-                    quantLatch.ch[c].prevYRel = yRel;                                    // Update previous value when quantizer disabled
+                    quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2547,8 +2553,7 @@ struct PolyQuanta : Module {
                 float yOutQuant = ySlewed;                                 // Will hold final blended result
                 
                 if (qzEnabled[c]) {
-                    // Per-channel latch and scale-aware rounding, moved to core (src/core/QuantLatch.cpp,
-                    // QuantLatch::processPost); it also runs the shared config-change detector.
+                    // Per-channel latch and scale-aware rounding (src/core/QuantLatch.cpp, QuantLatch::processPost)
                     float yqRel = quantLatch.processPost(c, yRel, latchCfg);
                     // Quantization strength blending (Post mode)
                     float yq = yqRel + rangeOffset;                        // Add range offset back to quantized signal
@@ -2556,7 +2561,7 @@ struct PolyQuanta : Module {
                     yOutQuant = ySlewed + (yq - ySlewed) * t;              // Blend: raw slewed + (quantized - raw) * strength
                     // Note: In Post mode, raw signal is ySlewed (already processed through slew)
                 } else {
-                    quantLatch.ch[c].prevYRel = (ySlewed - rangeOffset);                 // Track voltage for next frame
+                    quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
                 float yPost = yOutQuant;                               // Final quantized output (already slewed)
                 yFinal = yPost;                                        // Set as final channel output
@@ -2612,10 +2617,12 @@ struct PolyQuanta : Module {
     // ───────────────────────────────────────────────────────────────────────────────────────
     // LED Management and Cleanup
     // ───────────────────────────────────────────────────────────────────────────────────────
-    // Clear LEDs for inactive channels to prevent visual artifacts
+    // Clear LEDs for inactive channels to prevent visual artifacts, and release their latches so
+    // a channel that comes back after a width change re-seeds from its input
     for (int c = polyTrans.curProcN; c < 16; ++c) {
         lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);               // Clear positive LED
         lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);               // Clear negative LED
+        quantLatch.release(c);                                         // Re-seed from the input when processed again
     }
 
     // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3912,11 +3919,11 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Quantization Parameters Calculation
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 int pct = (int)std::round(clamp(m->quantStrength, 0.f, 1.f) * 100.f);  // Strength percentage
-                float period = (m->tuningMode == 0) ? 1.f : m->tetPeriodOct;           // Octave period
-                int N = std::max(1, steps);                                             // Valid step count
-                float dV = period / (float)N;                                           // Voltage per step
-                float stepCents = 1200.f * dV;                                          // Cents per step
-                float maxStick = std::floor(0.4f * stepCents);                          // Maximum sticky range
+                // Stickiness cap from the quantizer's own step count and period (same fallbacks)
+                hi::dsp::QuantConfig qc = hi::dsp::makeQuantConfig(m->tuningMode, m->edo, m->tetSteps, m->tetPeriodOct,
+                                                                   m->rootNote, m->useCustomScale, m->scaleIndex,
+                                                                   m->customMaskGeneric);
+                float maxStick = std::floor(hi::dsp::stickinessCapCents(qc.edo, qc.periodOct));
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Quantization Mode Label Generation
@@ -3949,10 +3956,10 @@ struct PolyQuantaWidget : ModuleWidget {
             menu->addChild(rack::createSubmenuItem("Tuning system", "", [m](rack::ui::Menu* sm){
                 sm->addChild(rack::createCheckMenuItem("EDO (octave)", "", 
                     [m]{ return m->tuningMode == 0; }, 
-                    [m]{ m->tuningMode = 0; m->invalidateMOSCache(); }));
+                    [m]{ m->tuningMode = 0; m->scaleChanged(); }));
                 sm->addChild(rack::createCheckMenuItem("TET (non-octave)", "", 
                     [m]{ return m->tuningMode == 1; }, 
-                    [m]{ m->tuningMode = 1; m->invalidateMOSCache(); }));
+                    [m]{ m->tuningMode = 1; m->scaleChanged(); }));
             }));
             // ───────────────────────────────────────────────────────────────────────────────────────
             // EDO (Equal Division of Octave) Selection Menu
@@ -4074,7 +4081,7 @@ struct PolyQuantaWidget : ModuleWidget {
                                 auto dst = resampleMask(src, e);
                                 writeMask(e, dst);
                             }
-                            m->invalidateMOSCache();
+                            m->scaleChanged();
                         }
                     ));
                 }
@@ -4105,7 +4112,7 @@ struct PolyQuantaWidget : ModuleWidget {
                                     auto dst = resampleMask(src, e);
                                     writeMask(e, dst);
                                 }
-                                m->invalidateMOSCache();
+                                m->scaleChanged();
                             }
                         ));
                     }
@@ -4177,7 +4184,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         // Create menu item for this root note option
                         menuDest->addChild(rack::createCheckMenuItem(label, "", 
                             [m, n]{ return m->rootNote == n; }, 
-                            [m, n]{ m->rootNote = n; m->invalidateMOSCache(); }));
+                            [m, n]{ m->rootNote = n; m->scaleChanged(); }));
                     }
                 };
                 
@@ -4239,7 +4246,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         if ((int)m->customMaskGeneric.size() != N) {
                             m->customMaskGeneric.resize((size_t)N, 0);
                         }
-                        m->invalidateMOSCache();
+                        m->scaleChanged();
                     }
                 };
                 
@@ -4350,7 +4357,7 @@ struct PolyQuantaWidget : ModuleWidget {
                                                     }
                                                 }
                                                 m->useCustomScale = true;
-                                                m->invalidateMOSCache();
+                                                m->scaleChanged();
                                             }
                                         }));
                                     }
@@ -4389,7 +4396,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         m->customMaskGeneric.resize((size_t)N, 0);
                     }
                     m->useCustomScale = true;
-                        m->invalidateMOSCache();
+                        m->scaleChanged();
                 };
                 
                 // Custom Scale Editor - Direct menu items
@@ -4446,7 +4453,7 @@ struct PolyQuantaWidget : ModuleWidget {
                                 }
                             }
                         m->useCustomScale = true;
-                            m->invalidateMOSCache();
+                            m->scaleChanged();
                         }));
                     }
                     
@@ -4645,8 +4652,9 @@ struct PolyQuantaWidget : ModuleWidget {
                         [m, &t]{ 
                             m->tuningMode = 1; 
                             m->tetSteps = t.steps; 
-                            m->tetPeriodOct = t.periodOct; 
-                            m->rootNote %= std::max(1, m->tetSteps); 
+                            m->tetPeriodOct = t.periodOct;
+                            m->rootNote %= std::max(1, m->tetSteps);
+                            m->scaleChanged();
                         }));
                 };
                 

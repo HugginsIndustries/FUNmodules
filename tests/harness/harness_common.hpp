@@ -26,6 +26,7 @@ struct H {
     void cfgEDO(int edo, int root, const std::vector<uint8_t>& mask) {
         m->tuningMode = 0; m->edo = edo; m->rootNote = root;
         m->useCustomScale = true; m->customMaskGeneric = mask;
+        m->scaleChanged();                  // as the menus do after writing the tuning and mask
     }
     // Per-channel slew off (menu option): the default always slews >=0.2 ms (knobToSec(0) twice).
     void noSlew() { for (int c = 0; c < 16; ++c) m->slewEnabled[c] = false; }

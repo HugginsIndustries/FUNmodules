@@ -7,6 +7,7 @@ CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
 LDFLAGS ?=
 
 SRCS := main.cpp \
+	QuantLatchTests.cpp \
 	LatchTrajectoryTests.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/QuantLatch.cpp \

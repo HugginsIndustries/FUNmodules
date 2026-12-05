@@ -1,8 +1,7 @@
 #pragma once
-// QuantLatch: the per-channel quantizer latch, moved verbatim out of PolyQuanta::process()
-// so core_tests can drive it headlessly (no Rack dependency). Output is unchanged, known bugs
-// included; tests/golden/latch_scenarios.hpp describes them, and the trajectory goldens next to
-// it pin that output.
+// QuantLatch: PolyQuanta's per-channel quantizer latch and the config-change detector the 16
+// channels share, with no Rack dependency so core_tests can drive it. The trajectory goldens in
+// tests/golden/ pin its output.
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -10,17 +9,16 @@
 
 namespace hi { namespace dsp {
 
-// Same definition as rack::clamp(float, float, float) in the Rack SDK's math.hpp, so the
-// moved code computes identical values without including Rack.
+// Same definition as rack::clamp(float, float, float) in the Rack SDK's math.hpp, so core code
+// computes identical values without including Rack.
 inline float clampf(float x, float a, float b) {
     return std::fmax(std::fmin(x, b), a);
 }
 
-// Build the QuantConfig for the module's tuning, root and scale (verbatim from
-// PolyQuanta::quantizeToScale(); the Pre and Post blocks built the same config inline).
-// Inline on purpose: the moved Pre/Post code must see the config built in place, as it was
-// in process(). Out of line, GCC's -funsafe-math reciprocal pass turns Post's divisions by
-// N into one reciprocal and changes some outputs by 1 ulp.
+// Build the QuantConfig for the module's tuning, root and scale; the latch, quantizeToScale()
+// and the status line all use it. Inline on purpose: out of line, GCC's -funsafe-math
+// reciprocal pass turns Post's divisions by N into one reciprocal and changes some outputs by
+// 1 ulp.
 inline QuantConfig makeQuantConfig(int tuningMode, int edo, int tetSteps, float tetPeriodOct,
                                    int rootNote, bool useCustomScale, int scaleIndex,
                                    const std::vector<uint8_t>& customMaskGeneric) {
@@ -72,25 +70,52 @@ struct LatchSettings {
     int quantRoundMode = 0;                // 0 Directional, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;           // hysteresis in cents
     float clipLimit = 10.f;                // Pre nudges stay within +-clipLimit volts
+    uint32_t scaleRevision = 0;            // bumped whenever the scale changes, mask edits included
+    float sampleRate = 48000.f;            // for the direction tracker's hold time
 };
 
-// Per-channel latch state (formerly PolyQuanta::prevYRel[], lastFs[], lastDir[],
-// latchedStep[] and latchedInit[]).
+// Direction tracker for Directional Snap (QuantLatch::trackDirection).
+constexpr float kDirectionMoveVolts = 1e-5f;  // movement that counts as travel, about 0.012 cents
+constexpr float kDirectionHoldSec = 0.01f;    // a direction lasts this long after the input stops moving
+constexpr double kDirectionJumpSteps = 0.5;   // a change of more than half a step in one sample is a jump,
+constexpr double kDirectionJumpVolts = 1.0 / 24.0;  // or of more than 50 cents, whichever is smaller
+
+// Largest stickiness the latch applies, in cents: 20 cents, or 40% of one step when that is
+// smaller. The module's status line shows the same cap.
+inline float stickinessCapCents(int N, float periodOct) {
+    const float capOfStep = 0.4f * 1200.f * (periodOct / (float)N);
+    return capOfStep < 20.f ? capOfStep : 20.f;
+}
+
+// Stickiness in steps of a tuning with N steps per periodOct octaves: the setting in cents,
+// clamped to 0..stickinessCapCents().
+float stickinessSteps(float stickinessCents, int N, float periodOct);
+
+// One update of the Schmitt latch, in steps (fs is the input in fractional steps). The latch
+// leaves `latched` once the input passes the midpoint to the next allowed step up or down by
+// more than hysteresisSteps, and then goes straight to the allowed step nearest the input.
+// Comparisons are strict, so an input parked on a midpoint holds the latched step.
+int schmittStep(int latched, double fs, float hysteresisSteps, const QuantConfig& qc);
+
+// Per-channel latch and direction state.
 struct QuantChannel {
-    float  prevYRel = 0.f;                 // previous relative voltage for directional snap
-    double lastFs = 0.0;                   // last fractional step position (Pre Directional)
-    int    lastDir = 0;                    // last movement direction: -1 down, 0 hold, +1 up
     int    latchedStep = 0;                // current latched step index
     bool   latchedInit = false;            // false = seed the latch from the input on the next call
+    double prevFs = 0.0;                   // previous input in fractional steps, for the jump test
+    double directionAnchor = 0.0;          // input, in fractional steps, where the tracker last saw it move
+    int    direction = 0;                  // direction of travel: +1 rising, -1 falling, 0 still
+    int    stillSamples = 0;               // calls since the input last moved, while it has a direction
+    bool   directionInit = false;          // false = anchor the direction tracker on the next call
+
+    // Re-seed the latch and the direction tracker from the input on the next call.
+    void reseed() { latchedInit = false; directionInit = false; }
 };
 
-// The 16 channel latches and the config-change detector they share. The detector runs on
-// every quantized call and resets all 16 latches when it fires. prevUseCustomScale is never
-// assigned, so with useCustomScale on it fires on every call and stickiness has no effect.
+// The 16 channel latches and the config-change detector they share.
 struct QuantLatch {
     QuantChannel ch[16];
 
-    // Previous quantizer configuration (formerly PolyQuanta::prevRootNote ... prevUseCustomScale)
+    // Configuration at the detector's last run
     int prevRootNote = -999;               // previous root note setting
     int prevScaleIndex = -999;             // previous scale selection index
     int prevEdo = -999;                    // previous EDO division count
@@ -98,11 +123,36 @@ struct QuantLatch {
     float prevTetPeriodOct = -999.f;       // previous TET period size
     int prevTuningMode = -999;             // previous tuning system mode
     bool prevUseCustomScale = false;       // previous custom scale usage flag
+    uint32_t prevScaleRevision = 0;        // previous scale revision
 
-    // Pre position (quantize, then slew): returns channel c's quantized relative volts.
+    // Config-change detector, run once per process() call before any channel: when the tuning,
+    // root, scale or scale revision differs from the last call, records it and resets every
+    // channel's latch, so each latch re-seeds from its input on its next call.
+    void checkConfig(const LatchSettings& s);
+
+    // Channel c isn't quantized this call: its latch and direction re-seed from the input when it
+    // is quantized again.
+    void release(int c) { ch[c].reseed(); }
+
+    // Updates channel c's direction of travel from its input fs, in fractional steps of a tuning
+    // with stepsPerVolt steps per volt, and returns it: +1 rising, -1 falling, 0 still. The
+    // direction is set once the input has moved more than kDirectionMoveVolts from where the
+    // tracker last saw it move, and kept until the input moves that far the other way or stays
+    // put for kDirectionHoldSec. A change in one call of more than kDirectionJumpSteps or
+    // kDirectionJumpVolts, whichever is smaller, is a jump, not travel, and clears the direction.
+    int trackDirection(int c, double fs, double stepsPerVolt, float sampleRate);
+
+    // Pre position (quantize, then slew): returns channel c's quantized relative volts. The
+    // latch picks the step, then Up, Down and Directional nudge the output and re-snap it.
     float processPre(int c, float yRel, const LatchSettings& s);
-    // Post position (slew, then quantize): returns channel c's quantized relative volts.
+    // Post position (slew, then quantize): returns channel c's quantized relative volts. The
+    // latch picks the step, then Up, Down and Directional may play its allowed neighbour.
     float processPost(int c, float yRel, const LatchSettings& s);
+
+private:
+    // Seeds channel c's latch after a reset, re-seeds a step outside the scale, then runs
+    // schmittStep(); returns the latched step.
+    int updateLatch(int c, double fs, float stickinessCents, const QuantConfig& qc);
 };
 
 }} // namespace hi::dsp

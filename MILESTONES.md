@@ -10,58 +10,7 @@ An outline of upcoming releases and the milestones each one ships, in order. Eac
 
 ## Active Milestones
 
-Last milestone completed: none
-
-### M1a - Quantizer Latch Fixes
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta plays the nearest allowed note in every mode, stickiness holds notes at scale boundaries again, and 16 channels at large EDOs use far less CPU.
-
-#### Scope
-
-- The latch's config-change detector stops firing on every sample: it records the custom-scale flag it compares, includes a mask revision counter that every mask writer bumps, so a mask edit resets the latches once, and runs once per `process()` call instead of once per channel.
-- Post builds its Schmitt thresholds from both neighbours: the up threshold at the midpoint between the latched step and the next allowed step up, plus the stickiness, and the down threshold at the midpoint with the next allowed step down, minus the stickiness.
-- Post Directional Snap holds the latched step while the input is static, and moves one allowed degree only when the input moves in the same direction as its difference from the latched step, as Post Up and Down already do.
-- Pre converts stickiness from cents to steps with the period, `Hc·N / (1200·periodOct)`, in `QuantLatch` and in the test replica in `PolyQuantaCore.cpp`.
-- The status line's stickiness maximum shows the effective cap, `min(20, 0.4·stepCents)` cents, with the same `tetPeriodOct` fallback as the other call sites.
-- The latch trajectory goldens are regenerated with `make -C tests/harness golden`.
-- `docs/performance.md` gets the new numbers.
-
-#### Traps
-
-- The fixes land together. With only the detector fixed, Post plays one step behind on every sequencer step, because its up threshold sits at the next note plus the stickiness instead of the midpoint: C E G C G E C in C major plays C D F B A F D in Post/Nearest (measured before promotion).
-- The detector compares `prevUseCustomScale`, which nothing assigns, while `useCustomScale` is always on, so every quantized channel resets all 16 latches on every sample. Stickiness does nothing, and in Pre the direction is always 0.
-- Mask contents aren't part of the detector, so a mask edit doesn't reset the latches.
-- Post's down threshold is built from the gap above (`HystSpec{(vUp - center) * 2, H_V}`), and the next step down is never used for it. With the "Chord: Major 7" preset and input A4+20¢, Post/Nearest plays G4 instead of B4 (measured before promotion).
-- In the default mode, Post with Directional Snap, a held input slightly off the grid plays the scale degree below the nearest one: C4+1¢ plays B3 (measured before promotion). The Directional branch treats a static input as falling and ignores the sign of the difference.
-- Patches saved without the `useCustomScale` key load with it off, so on them the detector already stays quiet and the latch holds. The goldens' scenarios for those patches pin today's thresholds.
-- In TET with Pre, a stickiness of 20¢ is applied as 31.7¢ in Bohlen-Pierce and 11.7¢ in Carlos Alpha.
-- The status line's maximum reads 40¢ in 12-EDO and 96¢ in 5-EDO, while the effective cap is 20¢.
-- The goldens compare the latched step exactly and the output within 1e-5 V, because the plugin builds with `-O3 -funsafe-math-optimizations` and `core_tests` doesn't.
-- `makeQuantConfig` must stay inline: out of line, GCC's reciprocal pass rewrites Post's divisions by N and moves some outputs by 1 ulp (measured before promotion).
-- With the detector fix emulated from outside the module, 120-EDO with a 7-note scale and a moving input took about 3.4 µs per sample in Post/Directional and 5.3 µs in Pre/Directional, against 15.6 µs and 15.0 µs without it (measured before promotion).
-
-#### Acceptance
-
-- Every golden trajectory that changes is explained by one of this milestone's fixes, and no other changes, with `core_tests` passing on the regenerated goldens.
-- Sequencer steps C4 E4 G4 C5 G4 E4 C4 in C major play exactly those notes in Pre and Post with every round mode, in the goldens.
-- A held off-grid input stays on the nearest allowed degree, or on the latched one, in Post/Directional, in the goldens.
-- Boundary chatter, C4+50¢ ± 3¢, makes no output flips at stickiness 5¢ and 20¢ in Pre and Post, in the goldens.
-- "Chord: Major 7" with A4+20¢ plays B4 in Post, in the goldens.
-- A config change resets every channel's latch once, not on every sample, and a mask edit resets them through the revision counter, in core tests with several channels.
-- Pre stickiness in TET follows the period, in a core test.
-- 120-EDO with a 7-note scale and a moving input takes no more than the emulated-fix figures above, measured with old and new builds run alternately, and `docs/performance.md` holds the new numbers.
-- Spot check: a sequencer into PolyQuanta at default settings plays the scale notes it's sent, and a held note doesn't wobble.
-
-#### Release checks
-
-- Manual: A sequencer through PolyQuanta at default settings plays the notes it's sent, in Pre and in Post.
-- Manual: Stickiness holds a note steady while the input wavers near a scale boundary.
-
-#### Not included
-
-- Pre Up, Down, and Directional across gaps wider than one step, which is Quantizer Latch in Cents.
-- The slew stopping short of its target in Post, which is Slew Fixes.
+Last milestone completed: M1a
 
 ### M1b - Scale Data Fixes
 
@@ -151,7 +100,6 @@ Last milestone completed: none
 
 **Scope**
 
-- The `(void)pickRoundingTarget` calls and `posWithin` in `QuantLatch` are deleted.
 - The unused `shiftSteps` parameter of `snapEDO` and `quantizeToScale` is removed.
 - `buildMaskFromCycle` in `PolyQuanta.cpp` is deleted.
 - The dead `nearestAllowedStep` lambda in `snapEDO` and its `(void)` are deleted.
@@ -159,7 +107,6 @@ Last milestone completed: none
 
 **Traps**
 
-- `pickRoundingTarget`'s result is discarded in both paths, so deleting the calls changes nothing.
 - Every caller passes 0 for `shiftSteps`.
 - `buildMaskFromCycle` is declared and defined but never called.
 - `customFollowsRoot` is set in `makeQuantConfig` and read only by a test.
@@ -188,7 +135,7 @@ Last milestone completed: none
 #### Traps
 
 - The per-channel time plus the global "slew add" time is `2 × knobToSec(0)` = 0.2 ms, above `MIN_SEC` (0.1 ms), so knobs at 0 still glide. A 0 → 1 V jump takes 28 samples to settle, and in Pre the first two samples are off the scale, C4+42¢ and C#4−21¢ on the way to E4 (measured before promotion).
-- In Post the rate comes from the distance between the target and `lastOut`. Once the quantized output reaches the target the rate is 0 and the slew stops short: a held A3 leaves the slew at −0.043 V with Directional and −0.174 V with Nearest while the output is −0.25 V (measured before promotion). A later round-mode, scale or strength change then quantizes from that stale value.
+- In Post the rate comes from the distance between the target and `lastOut`. Once the quantized output reaches the target the rate is 0 and the slew stops short: a held A3 leaves the slew at −0.174 V with Nearest while the output is −0.25 V (measured before promotion). A later round-mode, scale or strength change then quantizes from that stale value.
 - The rate is recomputed from the remaining distance every sample, so the glide is a one-pole exponential approach, not a fixed-time glide.
 
 #### Acceptance
@@ -321,16 +268,16 @@ Last milestone completed: none
 
 **Scope**
 
-- Pre: `centsRel = yRel · 1200`. Each channel keeps an entry index and a period index in place of `latchedStep`, and `lastCents` (double) in place of `lastFs`. The Schmitt thresholds are the midpoints between adjacent entries, offset by the stickiness in cents, and the directional delta compares cents against the directional threshold in cents.
-- Post: its thresholds, midpoints from both neighbours since Quantizer Latch Fixes, move to cents, and the local interval from the table replaces the `period / N` step size.
+- The Schmitt step that Pre and Post share works in cents: the input is `yRel · 1200`, each channel keeps an entry index and a period index in place of `latchedStep`, and the thresholds are the midpoints between adjacent entries, offset by the stickiness in cents.
+- In Post, the local interval from the table replaces the `period / N` step size.
 - Trajectory tests run the same input sequences through the current latch and the new one and compare whole output sequences: slow ramps across several periods, a ramp reversing just inside and just outside the stickiness threshold, a 10,000-sample seeded random walk, a step larger than a period, input parked on a boundary and dithered by ±1 LSB, a config change mid-sequence, and every round mode × stickiness 0, 5 and 20 × 12-, 13-, 31- and 120-EDO and a TET tuning with a 3/2 period.
 
 **Traps**
 
-- On an equal table each midpoint is exactly the ±0.5-step boundary, which is what keeps existing tunings unchanged.
-- Pre's fractional-step Schmitt logic is the likeliest place for the output to drift.
+- The Schmitt step's thresholds are already the midpoints between allowed steps, which are the midpoints between table entries, so existing tunings keep their output.
+- The midpoint and threshold comparisons are the likeliest place for the output to drift, since exact ties hold the latched step.
 - On an unequal table an entry index alone doesn't give the pitch, hence the period index.
-- The cents path uses double throughout and converts to float only at the output; `lastFs` is already double.
+- The cents path uses double throughout and converts to float only at the output; the Schmitt step already compares in double.
 
 **Acceptance**
 

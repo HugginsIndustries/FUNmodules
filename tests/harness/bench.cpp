@@ -19,8 +19,7 @@ float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi(float a, const hi::dsp:
 }
 #endif
 
-struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool fix; bool slew; };
-// fix: set prevUseCustomScale so the config-change detector stops firing every sample (the latch holds)
+struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool slew; };
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
 
@@ -53,7 +52,6 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     h.cfgEDO(k.N, 0, mk); h.mode(k.pos, k.rm, 5.f);
     for (int c = 0; c < 16; ++c) h.m->qzEnabled[c] = k.qz;
     if (!k.slew) h.noSlew();
-    if (k.fix) h.m->quantLatch.prevUseCustomScale = true;
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     auto& port = h.m->inputs[PolyQuanta::IN_INPUT];
     // warm-up 0.25 s
@@ -113,24 +111,22 @@ int main(int argc, char** argv) {
     const int nS = (argc > 1) ? std::atoi(argv[1]) : SR * 4;
     const double budget = 1e9 / SR;
     std::vector<Scn> sc = {
-        {"qz off (slew/offset only)",       1, 0, 12, 0, 0, false, false, true},
-        {"Post Dir 12 chromatic LFO",       1, 0, 12, 0, 0, true,  false, true},
-        {"Post Dir 12 major LFO",           1, 0, 12, 1, 0, true,  false, true},
-        {"Post Near 12 major LFO",          1, 1, 12, 1, 0, true,  false, true},
-        {"Pre Dir 12 major LFO",            0, 0, 12, 1, 0, true,  false, true},
-        {"Post Dir 31 7-note LFO",          1, 0, 31, 1, 0, true,  false, true},
-        {"Post Dir 53 7-note LFO",          1, 0, 53, 1, 0, true,  false, true},
-        {"Post Dir 120 7-note LFO",         1, 0, 120, 1, 0, true, false, true},
-        {"Post Near 120 7-note LFO",        1, 1, 120, 1, 0, true, false, true},
-        {"Pre Dir 120 7-note LFO",          0, 0, 120, 1, 0, true, false, true},
-        {"Pre Near 120 7-note LFO",         0, 1, 120, 1, 0, true, false, true},
-        {"Post Dir 120 7-note held",        1, 0, 120, 1, 1, true, false, true},
-        {"Post Dir 120 7-note seq",         1, 0, 120, 1, 2, true, false, true},
-        {"Post Dir 120 chromatic LFO",      1, 0, 120, 0, 0, true, false, true},
-        {"Post Dir 120 7-note LFO +fix",    1, 0, 120, 1, 0, true, true,  true},
-        {"Pre Dir 120 7-note LFO +fix",     0, 0, 120, 1, 0, true, true,  true},
-        {"Post Dir 120 7-note LFO noslew",  1, 0, 120, 1, 0, true, false, false},
-        {"Post Dir 12 major held",          1, 0, 12, 1, 1, true,  false, true},
+        {"qz off (slew/offset only)",       1, 0, 12, 0, 0, false, true},
+        {"Post Dir 12 chromatic LFO",       1, 0, 12, 0, 0, true, true},
+        {"Post Dir 12 major LFO",           1, 0, 12, 1, 0, true, true},
+        {"Post Near 12 major LFO",          1, 1, 12, 1, 0, true, true},
+        {"Pre Dir 12 major LFO",            0, 0, 12, 1, 0, true, true},
+        {"Post Dir 31 7-note LFO",          1, 0, 31, 1, 0, true, true},
+        {"Post Dir 53 7-note LFO",          1, 0, 53, 1, 0, true, true},
+        {"Post Dir 120 7-note LFO",         1, 0, 120, 1, 0, true, true},
+        {"Post Near 120 7-note LFO",        1, 1, 120, 1, 0, true, true},
+        {"Pre Dir 120 7-note LFO",          0, 0, 120, 1, 0, true, true},
+        {"Pre Near 120 7-note LFO",         0, 1, 120, 1, 0, true, true},
+        {"Post Dir 120 7-note held",        1, 0, 120, 1, 1, true, true},
+        {"Post Dir 120 7-note seq",         1, 0, 120, 1, 2, true, true},
+        {"Post Dir 120 chromatic LFO",      1, 0, 120, 0, 0, true, true},
+        {"Post Dir 120 7-note LFO noslew",  1, 0, 120, 1, 0, true, false},
+        {"Post Dir 12 major held",          1, 0, 12, 1, 1, true, true},
     };
 #ifdef COUNT
     std::printf("%-34s %10s %10s %10s %10s   (calls per process())\n", "scenario", "nearest", "next", "isAllowed", "snapEDO");

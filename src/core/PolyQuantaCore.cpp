@@ -63,7 +63,7 @@ float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundTo
     // Convert volts to step index, accounting for shiftSteps.
     const float stepsPerVolt = (float)edo / periodSize; // number of EDO steps per volt span
     float rawSteps = volts * stepsPerVolt + (float)shiftSteps; // root handled by mask; do not add here
-    int baseStep = (int)std::round(rawSteps); // keep your current RoundPolicy
+    int baseStep = (int)std::round(rawSteps); // halves round away from zero
     // FIX: nearest ALLOWED step (root-relative), then feed hysteresis
     int quantStep = _nearestAllowedStepRoot(baseStep, rawSteps, qc);
 
@@ -186,54 +186,7 @@ int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int 
 }}} // namespace hi::dsp::poly
 #include <cassert>
 
-// Rounding + hysteresis helpers (verbatim relocation of formulas)
 namespace hi { namespace dsp {
-HystThresholds computeHysteresis(float centerVolts, const HystSpec& h) noexcept {
-    HystThresholds t; // T_up = center + (ΔV/2) + H_V; T_down = center - (ΔV/2) - H_V
-    t.up = centerVolts + 0.5f * h.deltaV + h.H_V;
-    t.down = centerVolts - 0.5f * h.deltaV - h.H_V;
-    return t;
-}
-int pickRoundingTarget(int baseStep, float posWithinStep, int slopeDir, RoundPolicy pol) noexcept {
-    // posWithinStep: raw fractional position relative to baseStep center. Negative => below center.
-    switch (pol.mode) {
-        case RoundMode::Nearest: {
-            if (posWithinStep > 0.5f) return +1; // beyond upper midpoint
-            if (posWithinStep < -0.5f) return -1; // beyond lower midpoint
-            return 0; // stay
-        }
-        case RoundMode::Floor: {
-            return (posWithinStep < 0.f) ? -1 : 0; // bias downward when below center
-        }
-        case RoundMode::Ceil: {
-            return (posWithinStep > 0.f) ? +1 : 0; // bias upward when above center
-        }
-        case RoundMode::Directional: {
-            if (slopeDir > 0) { // rising => ceiling bias
-                return (posWithinStep > 0.f) ? +1 : 0;
-            } else if (slopeDir < 0) { // falling => floor bias
-                return (posWithinStep < 0.f) ? -1 : 0;
-            }
-            // Neutral slope: act like Nearest inside midpoints
-            if (posWithinStep > 0.5f) return +1;
-            if (posWithinStep < -0.5f) return -1;
-            return 0;
-        }
-    }
-    return 0;
-}
-#ifdef UNIT_TESTS
-// Startup self-test of computeHysteresis() and pickRoundingTarget(), run by a static invoker.
-static void _roundingHysteresisSelfTest() {
-    HystSpec h{1.f/12.f, 0.01f}; auto th = computeHysteresis(0.f, h); assert(th.up > 0.f && th.down < 0.f);
-    int adjN = pickRoundingTarget(0, 0.6f, 0, {RoundMode::Nearest}); assert(adjN == +1);
-    int adjF = pickRoundingTarget(0, -0.2f, 0, {RoundMode::Floor}); assert(adjF == -1);
-    int adjC = pickRoundingTarget(0, 0.2f, 0, {RoundMode::Ceil}); assert(adjC == +1);
-    int adjDirUp = pickRoundingTarget(0, 0.2f, +1, {RoundMode::Directional}); assert(adjDirUp == +1);
-    int adjDirDown = pickRoundingTarget(0, -0.2f, -1, {RoundMode::Directional}); assert(adjDirDown == -1);
-}
-struct _RoundingHysteresisSelfTestInvoker { _RoundingHysteresisSelfTestInvoker(){ _roundingHysteresisSelfTest(); } } _roundingHysteresisSelfTestInvoker;
-#endif
 // Additional UNIT_TESTS: verify generic EDO (13) byte-per-step mask behavior matches hi::dsp::isAllowedStep.
 #ifdef UNIT_TESTS
 static void _genericMaskTest() {
@@ -427,31 +380,15 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept {
 // a standalone console runner (tests/main.cpp) outside the Rack build.
 // -----------------------------------------------------------------------------
 #ifdef UNIT_TESTS
-#include <algorithm> // FIX: for std::clamp in test-only code
+#include <algorithm> // std::sort, std::unique, std::min and std::max in the tests
 #include <vector>
 #include <iostream> // (Only used in optional diagnostic branches; no output on success.)
 #include "Strum.hpp" // ensure strum namespace visible in test build
 
-// FIX: file-scope test helper for latch behavior (center-anchored, ±0.5±Hs)
-static int _test_schmittLatch(int lastStep, double fs, int targetStep, float stickinessCents, const hi::dsp::QuantConfig& qc) {
-    const int N = (qc.edo > 0 ? qc.edo : 12);
-    float Hc = std::clamp(stickinessCents, 0.f, 20.f);  // FIX: test build uses C++17
-    const float stepCents = 1200.f * (qc.periodOct / (float)N);
-    const float maxAllowed = 0.4f * stepCents;
-    if (Hc > maxAllowed) Hc = maxAllowed;
-    const float Hs = (Hc * (float)N) / 1200.0f;   // cents→steps
-    const float d  = (float)(fs - (double)lastStep);
-    const float upThresh   = +0.5f + Hs;
-    const float downThresh = -0.5f - Hs;
-    int next = lastStep;
-    if (targetStep > lastStep && d > upThresh)        next = lastStep + 1;
-    else if (targetStep < lastStep && d < downThresh) next = lastStep - 1;
-    return next;
-}
 namespace pqtests {
-    // Runs a few deterministic assertions covering boundary mapping, directional
-    // tie‑break logic, hysteresis threshold math, and the generic 13‑EDO mask parity
-    // bug fixed in the previous phase. Returns 0 on success (assert failures abort).
+    // Runs deterministic assertions on snapping (boundary mapping, scale masks, bounds, the
+    // tie-break that prefers the previous step, generic 13-EDO masks), the MOS, strum, range and
+    // glide helpers. Returns 0 on success (assert failures abort).
     int run_core_tests();
 }
 
@@ -540,24 +477,6 @@ int pqtests::run_core_tests() {
         assert(stepHi <= maxStep && "Upper bound exceeded computed range");
     }
 
-    // --- Hysteresis_BoundaryStability test ---
-    // FIX: Verify oscillating input near boundary produces stable output
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0; qc.useCustom = false;
-        float boundary = 1.f/12.f; // First semitone boundary
-        std::vector<float> outputs;
-        // Oscillate ±2 cents around boundary for 100 samples
-        for (int k = 0; k < 100; ++k) {
-            float cents = 2.f * std::sin(k * 0.1f); // ±2 cent oscillation
-            float v = boundary + cents / 1200.f;
-            float snapped = snapEDO(v, qc);
-            outputs.push_back(snapped);
-        }
-        // Count unique outputs - should be minimal (≤2 for hysteresis)
-        std::set<float> uniques(outputs.begin(), outputs.end());
-        assert(uniques.size() <= 2 && "Excessive boundary flicker detected");
-    }
-
     // --- TieBreak_PrefersLast test ---
     // FIX: Verify exact midpoint prefers previous degree
     {
@@ -569,19 +488,6 @@ int pqtests::run_core_tests() {
         assert(result == prevStep && "Tie-break should prefer previous step");
     }
 
-    // --- Directional tie-break ---
-    // pickRoundingTarget() biases the decision based on slope direction in Directional mode.
-    // We synthesize a fractional position exactly at +0.2 and −0.2 around the center and verify
-    // slope sign chooses the expected adjustment (+1 when rising above center, -1 when falling below).
-    {
-        // Directional rounding tests retain legacy slope-aware behavior.
-        RoundPolicy pol{RoundMode::Directional};
-        int up = pickRoundingTarget(0, +0.2f, +1, pol);  // rising, above center ⇒ +1
-        int stayUp = pickRoundingTarget(0, +0.2f, 0, pol); // neutral slope acts like nearest inside midpoints ⇒ 0
-        int down = pickRoundingTarget(0, -0.2f, -1, pol); // falling, below center ⇒ -1
-        int stayDown = pickRoundingTarget(0, -0.2f, 0, pol); // neutral slope ⇒ 0
-        assert(up == +1 && down == -1 && stayUp == 0 && stayDown == 0 && "Directional tie-break mismatch");
-    }
     // --- B1..B5: Strum helper tests (relocated) ---
     {
         using hi::dsp::strum::assign; using hi::dsp::strum::tickStartDelays; using hi::dsp::strum::Mode;
@@ -637,17 +543,6 @@ int pqtests::run_core_tests() {
         _assertClose(range::clipLimitFromIndex(99), 10.f, 1e-6f, "clip index overflow");
         // scale-only edge: zero limit should return 0 irrespective of input.
         _assertClose(apply(3.f, Mode::Scale, 0.f, false), 0.f, 1e-6f, "scale zero limit");
-    }
-
-    // --- Hysteresis thresholds ---
-    // computeHysteresis(center, {ΔV, H_V}) → {center + ΔV/2 + H_V, center - ΔV/2 - H_V}.
-    {
-        float center = 0.0f; float deltaV = 1.f/12.f; float H_V = 0.01f;
-        HystSpec hs{deltaV, H_V};
-        auto thr = computeHysteresis(center, hs);
-        _assertClose(thr.up,   center + 0.5f*deltaV + H_V, 1e-9f, "hyst up");
-        _assertClose(thr.down, center - 0.5f*deltaV - H_V, 1e-9f, "hyst down");
-        assert(thr.up > thr.down && "Threshold ordering invalid");
     }
 
     // --- 13-EDO generic mask parity (recent fix) ---
@@ -734,47 +629,10 @@ int pqtests::run_core_tests() {
         }
     }
 
-    // --- Hysteresis_PeakHold_NoChatter (latch-level) ---
-    {
-        // (helper removed — use file-scope _test_schmittLatch)
-
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        qc.useCustom = true; qc.customFollowsRoot = true;
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
-        const float cents = 10.0f; // same as UI example
-        const float Hs = (cents * (float)qc.edo) / 1200.0f;
-        const float amp = Hs * 0.8f; // below threshold ⇒ must NOT switch
-        int last = 0;
-        (void)last; // FIX: silence unused in builds where the branch doesn't reference it
-        std::vector<int> outs;
-        for (int k = 0; k < 240; ++k) {
-            double fs = 0.0 + 0.5 + amp * std::sin(k * 2.0 * 3.14159265359 / 240.0);
-            int base = (int)std::round(fs);
-            int target = hi::dsp::_nearestAllowedStepRoot(base, (float)fs, qc);
-            last = _test_schmittLatch(last, fs, target, cents, qc);
-            outs.push_back(last);
-        }
-        std::sort(outs.begin(), outs.end());
-        outs.erase(std::unique(outs.begin(), outs.end()), outs.end());
-        assert(outs.size() <= 1 && "Peak hold failed: latch changed inside hysteresis band");
-    }
     // B5: tickStartDelays progression
     {
         float left[16]={0.05f,0.02f,0.f,0.01f}; for(int step=0; step<5; ++step){ hi::dsp::strum::tickStartDelays(0.01f,4,left); for(int i=0;i<4;++i) assert(left[i]>=-1e-6f); }
         for(int i=0;i<4;++i) _assertClose(left[i],0.f,1e-4f,"delay exhausted");
-    }
-
-    // --- Hysteresis thresholds ---
-    // computeHysteresis(center, {ΔV, H_V}) → {center + ΔV/2 + H_V, center - ΔV/2 - H_V}.
-    {
-        float center = 0.0f; float deltaV = 1.f/12.f; float H_V = 0.01f;
-        hi::dsp::HystSpec hs{deltaV, H_V};
-        auto thr = hi::dsp::computeHysteresis(center, hs);
-        _assertClose(thr.up,   center + 0.5f*deltaV + H_V, 1e-9f, "hyst up");
-        _assertClose(thr.down, center - 0.5f*deltaV - H_V, 1e-9f, "hyst down");
-        assert(thr.up > thr.down && "Threshold ordering invalid");
     }
 
     // --- 13-EDO generic mask parity (recent fix) ---
@@ -860,83 +718,6 @@ int pqtests::run_core_tests() {
             assert(std::fabs((t7 / t1) - 7.0f) < 1e-6f); // Expect ~7.0
         }
     }
-
-    // --- Directional Snap Monotonicity Test ---
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        qc.useCustom = true; qc.customFollowsRoot = true;
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
-        const float cents = 10.0f;
-        std::vector<int> outs;
-        int last = 0;
-        // Monotonic upward ramp: 0.0 → 1.0 in 100 steps
-        for (int k = 0; k <= 100; ++k) {
-            double fs = (double)k / 100.0; // 0.0 → 1.0
-            int target = hi::dsp::_nearestAllowedStepRoot((int)std::round(fs * 12.0), (float)(fs * 12.0), qc);
-            last = _test_schmittLatch(last, fs * 12.0, target, cents, qc);
-            outs.push_back(last);
-        }
-        // Check monotonicity: each output ≥ previous
-        for (size_t i = 1; i < outs.size(); ++i) {
-            assert(outs[i] >= outs[i-1] && "Directional Snap failed monotonicity test");
-        }
-    }
-
-#if 1  // FIX: Directional Snap behavior guards
-    // --- DirSnap_NoSkip_AfterFlip ---
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        qc.useCustom = true; qc.customFollowsRoot = true;
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
-        int last = 0;
-        for (int k = 0; k < 2400; ++k) {
-            const double pi = 3.14159265358979323846;
-            double fs = 2.0 * std::sin(k * 2.0 * pi / 2400.0); // slow, wide sweep
-            int baseUp = (int)std::ceil(fs);
-            int baseDn = (int)std::floor(fs);
-            int base   = (fs >= (double)last) ? baseUp : baseDn; // emulate directional intent
-            int target = hi::dsp::_nearestAllowedStepRoot(base, (float)fs, qc);
-            // Emulate module's rule: only neighbor in current direction is allowed
-            int nextUp = hi::dsp::nextAllowedStep(last, +1, qc);
-            int nextDn = hi::dsp::nextAllowedStep(last, -1, qc);
-            if (target != last) {
-                int expected = (target > last) ? nextUp : nextDn;
-                assert(target == expected && "Directional Snap skipped an allowed degree after direction flip");
-            }
-            last = target;
-        }
-    }
-
-    // --- DirSnap_VeryLowFreq_PeakHold ---
-    {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        qc.useCustom = true; qc.customFollowsRoot = true;
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
-        const float cents = 10.0f;
-        const float Hs = (cents * (float)qc.edo) / 1200.0f;
-        const float Hd = std::max(0.75f*Hs, 0.02f);
-        const float amp = Hd * 0.8f; // below direction hysteresis → must not flip at crest
-        std::vector<int> steps;
-        for (int k = 0; k < 2400; ++k) {
-            const double pi = 3.14159265358979323846;
-            double fs = 0.5 + amp * std::sin(k * 2.0 * pi / 2400.0);
-            int baseUp = (int)std::ceil(fs);
-            int baseDn = (int)std::floor(fs);
-            int base   = (k > 0 && fs < (double)steps.back()) ? baseDn : baseUp;
-            int tgt    = hi::dsp::_nearestAllowedStepRoot(base, (float)fs, qc);
-            steps.push_back(tgt);
-        }
-        std::vector<int> uniq = steps; std::sort(uniq.begin(), uniq.end());
-        uniq.erase(std::unique(uniq.begin(), uniq.end()), uniq.end());
-        assert(uniq.size() <= 1 && "Directional Snap: crest chatter detected at very low frequency");
-    }
-#endif
 
     // tests/main.cpp prints the success line once, after the latch trajectory tests.
     return 0; // All assertions passed.
