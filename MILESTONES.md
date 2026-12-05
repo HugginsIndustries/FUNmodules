@@ -310,11 +310,7 @@ Last milestone completed: M1a
 - **Status**: ⏳ Planned
 - **Goal**: The quantizer handles tables with uneven intervals, tuning changes keep the scale, and patches save every kind of table.
 - **Depends on**: Quantizer Latch in Cents, whose cents latch handles uneven intervals.
-- **Design**: The root rotates unequal tunings and Patches hold their tunings, in `docs/design.md`.
-
-#### Decisions
-
-- Patch JSON gets a schema version.
+- **Design**: The root rotates unequal tunings, Patches hold their tunings and Old patches, in `docs/design.md`.
 
 #### Slices
 
@@ -322,7 +318,7 @@ Last milestone completed: M1a
 | --- | --- | --- |
 | Stickiness | ⏳ Planned | Stickiness clamped per boundary, and the status line names the binding limit |
 | Tuning changes | ⏳ Planned | Tuning-mode and TET preset changes keep the scale |
-| Persistence | ⏳ Planned | A schema version, saved tables, and matching defaults |
+| Persistence | ⏳ Planned | Saved tables, and patch JSON without code for older patches |
 
 #### Stickiness slice
 
@@ -361,26 +357,21 @@ Last milestone completed: M1a
 
 **Scope**
 
-- `coreToJson` and `coreFromJson` write and read a schema version.
 - Generated tables keep saving `edo`, `tuningMode`, `tetSteps`, `tetPeriodOct`, `customMaskGeneric` and `rootNote`, and are rebuilt on load.
 - Imported tables save their full offsets and period.
-- `CoreState`'s defaults match the module's (`useCustomScale` on, `tetPeriodOct` = log2(3/2)), so a patch missing those keys loads as saved.
 - `qzEnabled*` and `postOctShift*` are written and read once, not by both `dataToJson`/`dataFromJson` and the core JSON helpers.
+- Code that exists only for older patches goes: legacy keys written or read in `dataToJson`, `dataFromJson` and the core JSON helpers, their fallbacks, and comments that keep a table's or preset list's order for old patches, such as in `EdoTetPresets.hpp`.
 
 **Traps**
 
 - The JSON helpers are compiled out under `UNIT_TESTS`, so round-trip tests need their own build or a relaxed guard.
-- Patches saved without `useCustomScale` load as chromatic today, because `CoreState` defaults it to off.
 - The second write of `qzEnabled*` and `postOctShift*` replaces the first, so the duplicate is harmless today.
+- A patch saved by v2.0.2 with a preset scale stored the preset's index in v2.0.2's own lists and no mask, so it loads chromatic; that's expected until the VCV Library release.
 
 **Acceptance**
 
-- A patch saved by v2.0.2 loads with the same tuning, scale and root, in a round-trip test.
+- A patch saves and loads its tuning, scale and root exactly, in a round-trip test.
 - A patch with an imported table saves and loads it exactly, in a round-trip test.
-
-#### Release checks
-
-- Manual: A patch saved with v2.0.2 loads with its tunings and scales unchanged.
 
 ### M1g - Scala Import
 

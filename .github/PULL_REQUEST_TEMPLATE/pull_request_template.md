@@ -14,7 +14,6 @@ Briefly describe the change.
 - [ ] Tests: Core headless tests pass locally
 - [ ] Build: `make -j$(nproc)` (or Build task) succeeds
 - [ ] No unintended source changes (limit diff noise)
-- [ ] JSON backward compatibility preserved (if serialization touched)
 
 ## Testing Notes
 Describe how you verified behavior (commands, patches, etc.).

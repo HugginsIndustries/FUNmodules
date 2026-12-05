@@ -76,7 +76,3 @@ Checks for a change:
 ## For the advisor
 
 - These areas are risky by default, so a read-only report comes before any change: the quantizer latch and `process()`'s per-sample path, patch JSON (`dataToJson`, `dataFromJson`, and the core JSON helpers), and the scale tables and mask writers.
-
-## Overrides
-
-- **No compatibility code** (`~/.claude/rules/code-and-tests.md`): patches and presets saved by any released version load as saved, so patch JSON keeps reading every key a release wrote, with compatibility code where it's needed. Formats that existed only between releases get none.

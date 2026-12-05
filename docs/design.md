@@ -20,3 +20,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **Failed imports keep the current tuning.** A file that fails to load is rejected with its reason, and the current tuning stays. (decided)
 - **Imported tunings show their description.** MOS detection doesn't run on an imported tuning; the status area shows the file's description instead. (decided)
 - **Tuning controls lock while imported.** While an imported tuning is active, the EDO and TET controls are greyed out, so a change can't discard the import. (decided)
+
+## Patches
+
+- **Old patches.** Until FUNmodules is in the VCV Library, patches saved by earlier versions aren't kept working, and no code exists only to load them. From its first Library release on, patches saved by any release load as saved. (decided, the developer's)

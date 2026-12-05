@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Drop old-patch compatibility until the VCV Library release
+
+- `CLAUDE.md` drops its override that kept every released version's patches loading, so the standard no-compatibility rule applies, and `docs/design.md`'s **Old patches** entry says compatibility starts with the first VCV Library release (the developer's: "this module set is not actually released to the VCV rack library so i'm not worried about it loading old patches correctly at this point").
+- Unequal Tunings no longer loads v2.0.2 patches or adds a schema version, and its Persistence slice removes the code that exists only for older patches.
+
 ### Docs: Name the version command and when each test build gets its dev number
 
 - `CLAUDE.md` names `scripts/set-version.sh` as the version command, and each branch the developer installs sets the next dev number before the test, with the advisor numbering branches tested at the same time.
