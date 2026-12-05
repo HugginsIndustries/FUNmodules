@@ -8,7 +8,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **Scale Converter Tool**: Added a utility program in `/helpers` that converts scale masks between any N-EDO systems using closest pitch matching. Enables accurate bidirectional conversion between any EDO values (e.g., 24-EDO to 53-EDO). Features startup menu for file input or manual entry, error handling, debug logging, and output formatted for ScaleDefs.cpp integration. Added modern web-based GUI with real-time preview, visual progress bars, and one-click actions. Works offline in any browser with no dependencies.
 - **Module Template**: Complete template package for creating new VCV Rack 2 modules based on PolyQuanta architecture.
-- **PolyQuanta test harness**: Added a developer tool that runs PolyQuanta outside Rack to check its pitch output and measure CPU use with 16 channels.
 
 ### Changed
 - **Simplified EDO Scale Functions**: Replaced 120-case switch statements with elegant arrays of lambda functions. Reduced both functions from 100+ lines to 8 lines while maintaining functionality.
@@ -30,7 +29,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Unified Scale Selection System**: Redesigned scale selection interface with unified submenu system for all scales. Removed confusing "Use custom scale" toggle and eliminated workflow confusion between preset and custom scales.
 - **Automatic Scale Mask Preservation**: Made scale mask preservation the default behavior when changing EDO systems. Scales are automatically resampled to preserve musical structure across different tuning systems.
 - **Enhanced MOS Presets Menu**: Redesigned MOS presets menu with comprehensive access to all available scales. Shows generators as submenus with mode sizes and L/S patterns, with best options marked with stars (★). Fixed incorrect generators for all EDOs 5-120 to use proper coprime generators.
-- **Linux development setup**: Linux is now the main development platform. The Rack SDK location is read from a per-machine `.env` file, editor settings no longer assume Windows, the contributor and agent guides cover Linux, and `make quick` no longer hangs when the SDK can't be found. Windows instructions remain for contributors.
 
 ### Fixed
 - **PolyQuanta sync randomization precision**: Promoted the clock/multiplication timekeeping to double precision so long-running subdivisions keep firing on schedule.
