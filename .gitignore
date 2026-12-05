@@ -65,3 +65,13 @@ plugins-*/
 
 # If you ever vendor dependencies here, ignore the cache:
 # /dep/
+# -----------------------------
+# Agent workflow: scratch work, worktrees, and the per-worktree commit message draft.
+# `.*` above ignores .claude/, so re-include it before ignoring its contents.
+# -----------------------------
+artifacts/
+COMMIT-MESSAGE.txt
+!.claude/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/

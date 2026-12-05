@@ -1,0 +1,81 @@
+# FUNmodules rules
+
+Only what this project needs. The developer's standard rules, in `~/.claude/CLAUDE.md`, `~/.claude/rules/`, and the user-level skills, apply on top of this file, and this file overrides them where it says so. `AGENTS.md` is a symlink to this file, for agents other than Claude.
+
+## Project
+
+- FUNmodules is a VCV Rack 2 plugin, released on GitHub as `.vcvplugin` packages.
+- Its one module, PolyQuanta, is a 16-channel polyphonic quantizer with slew, strum, and randomizing.
+- The developer plays it in VCV Rack Pro 2.6.6 on Linux and builds it against the official Rack SDK of the same version.
+- `template/` is a starting point for new modules, and `helpers/` holds the scale converter tool.
+
+## Docs
+
+Each doc has one job. Move text found in the wrong doc.
+
+- `README.md`: what the modules do, for Rack users, with a link to the development setup.
+- `MILESTONES.md`, `MILESTONES-COMPLETED.md`, `ISSUES.md`, and `TODO.md`: the tracker, in the tracker skill's format.
+- `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
+- `docs/architecture.md`: how the code works now, with planned technical changes marked as planned.
+- `docs/dev-setup.md`: development setup on Linux and Windows, and every make target and editor task with what it covers.
+- `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
+- `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
+
+Current-state docs to keep in sync in the same change: `README.md`, `docs/architecture.md`, `docs/dev-setup.md`, and `docs/performance.md`.
+
+## Commands
+
+These run without approval:
+
+- `make quick`: the plugin build, in parallel, against the SDK that `.env` names.
+- `make core_tests`: builds and runs the headless core tests through `tests/Makefile`, without the SDK. Success prints `All core tests passed.`
+- `make -C tests/harness`, `make -C tests/harness golden`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()`. `golden` writes the latch trajectory goldens to `build/harness/`, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
+- `make dist`, which packages the plugin into `dist/`, and `make compiledb`, which regenerates `compile_commands.json` with `bear`.
+- Never `make clean`: the SDK's clean also deletes `dist/`. To force a rebuild, remove `build/`.
+- Always build locally against the official SDK, never in a container.
+
+Checks for a change:
+
+- `make quick` and `make core_tests`, for any code change.
+- `make -C tests/harness golden`, compared with `tests/golden/latch_trajectories.txt`, for any change to the latch or `process()`.
+- The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
+
+## Data safety
+
+- VCV Rack's user folder, `~/.local/share/Rack2`, holds the developer's patches, autosave, settings, and installed plugins. Never read it, write to it, or run anything against it.
+- Never run `make install`. It copies the package into that folder through the SDK's `plugin.mk`, so the path never shows in the command and the real-data guard doesn't ask. Installing is the developer's step when testing a branch.
+
+## Testing a branch
+
+- The developer installs the branch's build over their own and restarts VCV Rack: `make -C /home/christian/dev/FUNmodules/.claude/worktrees/<name> install`.
+- After the merge, main's build is the tree that was tested. If the branch doesn't merge, the developer reinstalls main's: `make -C /home/christian/dev/FUNmodules install`.
+- When a branch changes what patches save, the developer tests it on a copy of a patch, so no real patch is saved in a format no release reads.
+
+## Code and product rules
+
+- **Quantizer:**
+  - Scale masks are root-relative: bit *i* means *i* steps above the root, so no step outside the scale leaks through.
+  - Stickiness is a Schmitt hysteresis centred on the midpoints between allowed steps, so a latched step stays stable.
+  - Directional Snap moves from the latched step, one allowed degree per step.
+- **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
+- **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them. Core code must compile as C++11, and a test comparing its output with the module's allows a small tolerance.
+- **Audio thread:** `process()` allocates nothing, takes no locks, and builds no strings or logs.
+
+## Worktrees
+
+- A new worktree has no `.env`, so copy the main checkout's before building: `cp /home/christian/dev/FUNmodules/.env <worktree>/.env`.
+- `tests/golden/latch_trajectories.txt` is generated by `make -C tests/harness golden`. After resolving a conflict in it or in the latch code, regenerate it, and check that each changed trajectory comes from one side's change.
+
+## Release
+
+- Version: `plugin.json`'s `version`. Its major version matches Rack's, 2.
+- Standard test environment: the CachyOS desktop with VCV Rack Pro 2.6.6.
+- Publishing: `build.yml` builds and tests the Linux, Windows, and macOS packages on every push. The release steps and docs are set up before the next release, as `TODO.md` lists.
+
+## For the advisor
+
+- These areas are risky by default, so a read-only report comes before any change: the quantizer latch and `process()`'s per-sample path, patch JSON (`dataToJson`, `dataFromJson`, and the core JSON helpers), and the scale tables and mask writers.
+
+## Overrides
+
+- **No compatibility code** (`~/.claude/rules/code-and-tests.md`): patches and presets saved by any released version load as saved, so patch JSON keeps reading every key a release wrote, with compatibility code where it's needed. Formats that existed only between releases get none.
