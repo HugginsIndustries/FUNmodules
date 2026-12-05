@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Check both golden files for latch and process() changes
+
+- `CLAUDE.md`'s check for latch and `process()` changes is now `make -C tests/harness golden-check`, which covers the slew goldens as well as the latch trajectories, and its worktree rule regenerates both after a conflict.
+
 ### M1c - Slew Fixes
 
 - With every slew knob at 0 notes change at once, and every glide lands exactly on its note: Post's slew took its rate from the quantized output and stopped short of held notes, and a float slew stalled long glides up to 130 cents away.
