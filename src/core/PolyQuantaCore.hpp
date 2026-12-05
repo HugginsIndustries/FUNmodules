@@ -9,7 +9,7 @@
 #include <unordered_set>
 #include <set>
 
-// Phase 3D: JSON bridge (verbatim relocation of quantization field packing/unpacking)
+// JSON bridge (verbatim relocation of quantization field packing/unpacking)
 // Provide json_t without forcing Rack dependency when building headless tests.
 // Headless tests don’t link Jansson; JSON functions are compiled out.
 #ifndef UNIT_TESTS
@@ -18,7 +18,7 @@
 struct json_t;             // forward declaration so signatures compile in tests
 #endif
 
-// PolyQuantaCore: Phase 2A extraction of pure DSP helpers from PolyQuanta.cpp.
+// PolyQuantaCore: pure DSP helpers extracted from PolyQuanta.cpp.
 // IMPORTANT: All functions and constants are moved verbatim (logic, math,
 // strings) to avoid any behavior change. Original comments are preserved
 // where they conveyed semantics; brief one-line summaries added for clarity.
@@ -64,7 +64,7 @@ float apply(float v, Mode mode, float clipLimit, bool soft);
 }}} // namespace hi::dsp::range
 
 namespace hi { namespace dsp {
-// Phase 3B: Rounding + hysteresis helper types (pure calculation only)
+// Rounding + hysteresis helper types (pure calculation only)
 enum class RoundMode { Nearest = 0, Floor = 1, Ceil = 2, Directional = 3 }; // Directional = slope-dependent snap
 struct RoundPolicy { RoundMode mode; }; // Wrap mode for future extension
 struct HystSpec { float deltaV; float H_V; }; // deltaV = step size volts, H_V = added hysteresis volts
@@ -91,7 +91,7 @@ int nearestAllowedStep(int sGuess, float fs, const QuantConfig& qc);
 int nearestAllowedStepWithHistory(int sGuess, float fs, const QuantConfig& qc, int prevStep);
 
 // -----------------------------------------------------------------------------
-// Phase 3D: CoreState captures ONLY quantization/tuning/scale/mask/rounding/
+// CoreState captures ONLY quantization/tuning/scale/mask/rounding/
 // hysteresis/root-alignment fields exactly as previously serialized in
 // PolyQuanta.cpp. NO new fields; types unchanged to preserve JSON identity.
 // -----------------------------------------------------------------------------
@@ -122,7 +122,7 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept;
 }} // namespace hi::dsp
 
 // -----------------------------------------------------------------------------
-// Phase 4A (relocated): MOS (Moment of Symmetry) helpers and lightweight poly
+// MOS (Moment of Symmetry) helpers and lightweight poly
 // width helper moved from top of PolyQuanta.cpp. Behavior unchanged. Public
 // surface kept minimal (only symbols referenced by PolyQuanta.cpp exposed).
 // -----------------------------------------------------------------------------
@@ -141,7 +141,7 @@ int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int 
 }}} // namespace hi::dsp::poly
 
 // -----------------------------------------------------------------------------
-// Phase 3C: Test runner forward declaration (only visible when UNIT_TESTS).
+// Test runner forward declaration (only visible when UNIT_TESTS).
 // This keeps production builds free of the test symbol while allowing the
 // standalone console runner to link against core logic.
 // -----------------------------------------------------------------------------

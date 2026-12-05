@@ -3,7 +3,7 @@
 #include <cmath>      // std::log2
 /*
  * EdoTetPresets.cpp — Definitions for curated EDO and TET preset groups.
- * Moved verbatim from PolyQuanta.cpp (Phase 2D). Do not alter ordering or
+ * Moved verbatim from PolyQuanta.cpp. Do not alter ordering or
  * string contents; they are relied upon by UI and persistence.
  */
 namespace hi { namespace music { namespace edo {

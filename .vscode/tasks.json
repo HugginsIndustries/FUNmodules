@@ -126,27 +126,6 @@
 		"problemMatcher": []
 	  },
 	  {
-		"label": "Build (core tests)",
-		"type": "shell",
-		"group": "build",
-		"problemMatcher": {
-		  "owner": "cpp",
-		  "fileLocation": ["relative", "${workspaceFolder}"],
-		  "pattern": [
-			{
-			  "regexp": "^(.*?):(\\d+):(\\d+):\\s+(warning|error|note):\\s+(.*)$",
-			  "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5
-			},
-			{
-			  "regexp": "^(.*?):(\\d+):\\s+(warning|error|note):\\s+(.*)$",
-			  "file": 1, "line": 2, "severity": 3, "message": 4
-			}
-		  ]
-		},
-		"command": "mkdir -p build && g++ -std=c++17 -O2 -Wall -DUNIT_TESTS src/core/Strum.cpp src/core/PolyQuantaCore.cpp src/core/ScaleDefs.cpp tests/main.cpp -Isrc -o build/core_tests && ./build/core_tests",
-		"detail": "Headless build + run of core unit tests (explicit Strum.cpp first)."
-	  },
-	  {
 		"label": "Build (make quick)",
 		"type": "shell",
 		"command": "make",

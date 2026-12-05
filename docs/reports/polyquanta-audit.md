@@ -17,7 +17,7 @@ Evidence tags used below:
    - The mask convention is already consistent. Every live writer stores root-relative masks. Only the Degrees menu *labels* are wrong.
    - The Post "unit bug" has no effect on output, so there is nothing to preserve.
    - Performance is a real problem.
-   - The hot path is `nearestAllowedStep`/`nextAllowedStep`, not `snapEDO`, so cutting `snapEDO` over (Phase 3) will not reduce CPU.
+   - The hot path is `nearestAllowedStep`/`nextAllowedStep`, not `snapEDO`, so moving `snapEDO` alone to a table lookup will not reduce CPU.
 2. **The hysteresis has been switched off since commit `87f5512`.** That commit removed the line `prevUseCustomScale = useCustomScale;`. Since then the config-change detector fires on every sample for every quantized channel, so each channel's latch is re-seeded to the nearest step on every sample.
    - Stickiness does nothing.
    - This is also the single biggest CPU cost: at 120-EDO, 16 channels use 15.6 µs per sample, which is 75% of a 48 kHz sample period. Pre/Nearest uses 119%. Emulating the one-line fix cuts this to 3.4 µs [measured].
@@ -36,7 +36,7 @@ Evidence tags used below:
    - MOS detection misses most modes, including the major scale.
    - The Degrees labels name the wrong notes for 10 of the 12 roots in 12-EDO.
 
-Recommended order: add a new **Phase 0a** that extracts the per-channel latch into the core library, fixes P1 to P4 together under trajectory tests, and fixes the small data bugs. Then re-aim Phases 1 and 3 at `nearestAllowedStep`/`nextAllowedStep`. Details are in section 4.
+Recommended first steps: extract the per-channel latch into the core library, fix P1 to P4 together under trajectory tests, and fix the small data bugs. Any table-lookup work should then target `nearestAllowedStep`/`nextAllowedStep`, not only `snapEDO`. Details are in section 4.
 
 ---
 
@@ -54,7 +54,7 @@ Line numbers below refer to the current tree. "Plan" means `docs/polyquanta-tuni
 | 4 | The Post path has a unit bug (`posWithin` in semitones) that must be preserved through the refactor | **Wrong: it has no effect** | The units do differ (`2814-2816, 2827`), but `pickRoundingTarget`'s result is discarded with `(void)` in both paths (`2669, 2828`). `diff` is otherwise only used for sign tests and a `1e-5` epsilon (`2831, 2838, 2844`). The real Post defects are the threshold construction at `2799` (P3, P4) and the Directional branch at `2832-2833` (P2). |
 | 5 | "Performance is a non-issue", because `_nearestAllowedStepRoot` is an O(edo) ring search | **Wrong** | 16 channels at 120-EDO with a 7-note scale take 15.6 µs per sample, 75% of the 48 kHz budget; Pre/Nearest takes 24.7 µs (119%) [measured]. The cost is in `nearestAllowedStep` (`PolyQuantaCore.cpp:122-132`), not `_nearestAllowedStepRoot`. See section 3. |
 
-### 1.2 The Phase 0 mask-convention table
+### 1.2 The plan's mask-convention table
 
 | Plan row | Plan says | Actual | Evidence |
 |---|---|---|---|
@@ -85,9 +85,9 @@ Line numbers below refer to the current tree. "Plan" means `docs/polyquanta-tuni
 | A wrong-size mask silently becomes chromatic (`PolyQuantaCore.cpp:22, 109–110`) | **Confirmed** | Also at `PolyQuanta.cpp:883-890, 2547-2550, 2756-2759`. One way to trigger it: choose a TET preset after picking a 12-EDO scale; the result has 9 of 9 steps allowed [measured, P8]. |
 | `boundToLimit` fallback at `70–88` | **Confirmed** | Only the Pre nudges call it with `true` (`2674-2687`, bound = clip limit). |
 | Dead `nearestAllowedStep` lambda and its `(void)` (`52–62`) | **Confirmed** | `PolyQuantaCore.cpp:52-61` |
-| Phase 3: build the table where `latchedInit` is reset (`2558–2561`, `2769–2772`) | **Lines confirmed; the location is unsafe** | That detector currently fires on every sample, once per quantized channel (P1), so building a table there would allocate on the audio thread 16 times per sample. Mask *edits* don't trigger the detector at all, because mask contents aren't part of it (`2554-2557`). |
-| Phase 4 refs: `fs` at `2569`, `d` at `2590`, Schmitt at `2632–2634`, `lastFs` double at `769`, Post thresholds `2795–2808`, `computeHysteresis` `191–220`, `dV` `2785–2789` | **Confirmed** | `computeHysteresis` is `191-196`; `197-224` is `pickRoundingTarget`. |
-| Phase 5 `shiftSteps` call sites `2674, 2677, 2682, 2687, 2644, 2811` | **Confirmed, and all pass 0** | `quantizeToScale(..., 0, ...)` at `2674-2687`, and `snapEDO(..., 0)` at `2644, 2811`. No caller uses a non-zero `shiftSteps`, so the parameter can be dropped instead of redefined. |
+| Build the tuning table where `latchedInit` is reset (`2558–2561`, `2769–2772`) | **Lines confirmed; the location is unsafe** | That detector currently fires on every sample, once per quantized channel (P1), so building a table there would allocate on the audio thread 16 times per sample. Mask *edits* don't trigger the detector at all, because mask contents aren't part of it (`2554-2557`). |
+| Latch line refs: `fs` at `2569`, `d` at `2590`, Schmitt at `2632–2634`, `lastFs` double at `769`, Post thresholds `2795–2808`, `computeHysteresis` `191–220`, `dV` `2785–2789` | **Confirmed** | `computeHysteresis` is `191-196`; `197-224` is `pickRoundingTarget`. |
+| `shiftSteps` call sites `2674, 2677, 2682, 2687, 2644, 2811` | **Confirmed, and all pass 0** | `quantizeToScale(..., 0, ...)` at `2674-2687`, and `snapEDO(..., 0)` at `2644, 2811`. No caller uses a non-zero `shiftSteps`, so the parameter can be dropped instead of redefined. |
 | `resampleMask` `4284–4294`, scale submenu `4523`, pre-quant offset `2366–2384`, `coreToJson`/`coreFromJson` `351–418` with no schema version | **Confirmed** | |
 | Remove "Harmonic Series (16-tone)" and "(32-tone)"; they are octave EDOs | **Confirmed** | `EdoTetPresets.cpp`: `{16, log2(2.0f)}` and `{32, log2(2.0f)}` |
 | The otonal and utonal presets' tightest interval is 111.73¢ (16/15) | **Confirmed** [computed] | Otonal 8–16 steps: 203.9, 182.4, 165.0, 150.6, 138.6, 128.3, 119.4 and 111.7¢. Utonal is the mirror image. |
@@ -202,7 +202,7 @@ Cost grows with N times the fraction of input positions whose rounded step is ou
 
 1. **`nearestAllowedStep`, `PolyQuantaCore.cpp:122-132`: about 13 µs, about 84% [measured: calls × per-call cost].** It has no early exit; the loop only stops on an exact hit, so it always probes `2(N+1)` candidates whenever `round(fs)` is outside the scale. Each probe calls `isAllowedStep`, which does 3 integer `%` operations (`99-106`). It runs 16 to 32 times per sample only because of P1 (`2572, 2778`, plus `2622` in Pre/Nearest). Fixing P1 alone takes the scenario from 15.6 to 3.4 µs [measured].
 2. **`nextAllowedStep`, `114-121`: about 2.6 µs, and the top cost once P1 is fixed [measured].** Post makes 48 calls per sample: the up and down neighbours at `2793-2794` plus the Directional target at `2832`. Each is a linear walk over gaps of 17–27 steps at 120-EDO, with 3 `%` per probe.
-3. **`snapEDO` → `_nearestAllowedStepRoot`, `27-38`: about 2.4 µs in Pre/Dir at 120-EDO [measured].** The Pre nudges add 8 `quantizeToScale` calls per sample (`2674-2687`), and each scans `2(N+1)` when the nudged point is off-scale. In Post it is called only on steps that are already allowed (`2811`), which is O(1) at about 4 ns, so replacing `snapEDO` (Phase 3) barely changes Post CPU.
+3. **`snapEDO` → `_nearestAllowedStepRoot`, `27-38`: about 2.4 µs in Pre/Dir at 120-EDO [measured].** The Pre nudges add 8 `quantizeToScale` calls per sample (`2674-2687`), and each scans `2(N+1)` when the nudged point is off-scale. In Post it is called only on steps that are already allowed (`2811`), which is O(1) at about 4 ns, so replacing `snapEDO` with a table lookup barely changes Post CPU.
 4. **The non-quantizer per-channel path: 591 ns total [measured as quantize-off; split estimated].** It includes:
    - 17 `powf` per sample: 16 per-channel `knobToSec` at `2460` and 1 global at `2295`, about 95 ns;
    - the slew limiter and `shapeMul` (`2499-2509`);
@@ -226,32 +226,25 @@ Expected reading on this CPU: roughly 70–75% with a moving input, about 35% wi
 
 ## 4. Recommendations
 
-For each item: expected gain, risk to the AGENTS.md invariants, and where it fits in the plan.
+For each item: expected gain, risk to the AGENTS.md invariants, and what it depends on. The plan sets the order.
 
-| # | Change | Expected gain | Invariant risk | Fit |
+| # | Change | Expected gain | Invariant risk | Depends on |
 |---|---|---|---|---|
-| R1 | Fix P1: assign `prevUseCustomScale` in both detectors. Add a mask revision counter that every writer bumps, and use it in the detector. Evaluate the detector once per `process()`, not once per channel. | CPU: 15.6 → 3.4 µs (Post 120-EDO), 15.0 → 5.4 µs (Pre) [measured]. Stickiness works again. | **High behaviour change**: it restores the Schmitt invariant but exposes P4. It must ship together with R2 and R3. | **New Phase 0a**, before the plan's Phase 0. It must precede the Phase 4 trajectory baselines, or those baselines will freeze the broken behaviour. |
-| R2 | Fix the Post thresholds (P3, P4): `T_up = midpoint(center, vUp) + H` and `T_down = midpoint(center, vDn) − H`, using `dnStep` for the lower side. | Removes the wrong notes in asymmetric scales and the one-step lag. | Implements the "center-anchored Schmitt" invariant correctly. Medium risk; cover it with the sequencer and chord repros in the appendix. | Phase 0a |
-| R3 | Fix Post Directional (P2): hold the latched step when `slopeDir == 0`; when moving, advance only if `diff` has the same sign as `slopeDir`. Post Up and Down already do this correctly (`2838-2849`). | Removes off-grid wrong notes in the default mode. | Implements "Directional snap from the latched step, one degree per step". Low to medium risk. | Phase 0a |
-| R4 | Before fixing anything, extract the per-channel latch and rounding block verbatim into `src/core` as a stateful `QuantChannel::process(yRel)`. Add headless trajectory tests that pin today's behaviour, bugs included, then flip the tests as R1–R3 land. | Makes Phase 4's "old vs new" trajectory tests possible: `core_tests` can't compile `PolyQuanta.cpp`. | None by itself; it is a verbatim move. | Phase 0a, step 1 |
-| R5 | Make the step searches O(1) or O(log n): build per-configuration arrays `nextUp[pc]`, `nextDn[pc]` and a sorted allowed-degree list (or the plan's `TuningTable`) **on configuration change**, and serve `nearestAllowedStep`, `nextAllowedStep` and `snapEDO` from them. Until then, add an early exit to `nearestAllowedStep` once `d > bestDist + 0.5`. | After R1: about 3.4 → about 1 µs at 120-EDO [estimated: 64 lookups at about 5 ns plus the 591 ns base]. The early exit alone makes the cost scale with the gap instead of N. | Low, if equivalence tests keep the tie rule (an upward candidate wins ties, `125-129`). | Re-aim **Phases 1 and 3** at these functions, not only `snapEDO`. |
-| R6 | Build tables and masks off the audio thread: double-buffer, or swap an atomic pointer to an immutable table built on the UI thread when a menu action runs. Don't build them in the per-sample detector, which is the location the plan currently proposes. | Removes the P16 race and any allocation in `process()`. | None | Phases 1 and 3 |
-| R7 | Hoist per-sample invariants out of the channel loop: `QuantConfig`, the `Hc`/`Hs`/`H_V` clamps and `stepCents`, and the `knobToSec` results (recompute only when the parameter changes). Update lights through a `ClockDivider`. | About 0.1–0.3 µs [estimated] | None | Standalone |
-| R8 | Fix the data bugs: correct the Degrees label sign and add the period (P5); fix `NUM_SCALES_17EDO`, `NUM_SCALES_24EDO` and the broken 53- and 31-EDO masks (P6); add a test asserting that each table's count equals the array size and each mask's length equals N (`sizeof(arr)/sizeof(arr[0])`). | Correct menus and status line; removes the undefined behaviour. | None | Standalone, now. This is most of what the plan's Phase 0 really needs. |
-| R9 | Make MOS detection try every rotation of the chain (P7). | Major and minor scales get detected. | None | Phase 7 |
-| R10 | Resample the mask when the tuning mode or a TET preset changes (P8), and make `resampleMask` wrap instead of clamp (P11). | No silent chromatic fallback. | None | Phase 5 ("EDO control") or standalone |
-| R11 | Pre nudges: replace the `±0.51`-step re-quantize with `nextAllowedStep` from the latched step (P9). | Pre Up, Down and Directional become correct in sparse scales, and the 8 scans per sample go away (about 2.4 µs at 120-EDO) [measured component]. | Low | Phase 4 |
-| R12 | Post slew: take the rate from the slew limiter's own state, not from `lastOut` (P10). | The quantizer input reaches its target, and held notes take the O(1) path. | Changes the glide feel in Post. Outside the invariants. | Standalone, after Phase 0a |
-| R13 | Simplify instead of preserving: delete the `(void)pickRoundingTarget` calls and `posWithin`, drop the unused `shiftSteps` parameter, delete `buildMaskFromCycle`, delete the dead lambda (`52-61`) and `customFollowsRoot` (including the test at `248`). | Less surface for Phases 4 and 5. | None (all dead or inert) | Phases 0 and 4 |
-| R14 | Make `CoreState` defaults match the module's (`useCustomScale=true`, `tetPeriodOct=log2 1.5`) when adding the schema version. | Old patches load as saved. | None | Phase 5 (persistence) |
-| R15 | Fix the TET stickiness scaling (`Hc*N/(1200*p)`, P13) and the status "max" (P12). | Correct hysteresis in TET mode. | Touches Schmitt thresholds. Low risk. | Phase 0a or Phase 5 |
-
-**Suggested phase order:**
-1. **0a**: R4, then R1 + R2 + R3 together, with tests, then R15.
-2. **0**: R8, R13, and the plan's per-root writer test, which will pass unchanged because the writers are already consistent.
-3. **1–3**: R5 + R6, measuring CPU against the "+fix" rows in section 3.
-4. **4**: R11.
-5. **5–7**: R9, R10, R14 as planned.
+| R1 | Fix P1: assign `prevUseCustomScale` in both detectors. Add a mask revision counter that every writer bumps, and use it in the detector. Evaluate the detector once per `process()`, not once per channel. | CPU: 15.6 → 3.4 µs (Post 120-EDO), 15.0 → 5.4 µs (Pre) [measured]. Stickiness works again. | **High behaviour change**: it restores the Schmitt invariant but exposes P4. It must ship together with R2 and R3. | R4 first; ships with R2 and R3. Trajectory baselines of the fixed latch must come after it, or they freeze the broken behaviour. |
+| R2 | Fix the Post thresholds (P3, P4): `T_up = midpoint(center, vUp) + H` and `T_down = midpoint(center, vDn) − H`, using `dnStep` for the lower side. | Removes the wrong notes in asymmetric scales and the one-step lag. | Implements the "center-anchored Schmitt" invariant correctly. Medium risk; cover it with the sequencer and chord repros in the appendix. | Ships with R1 and R3. |
+| R3 | Fix Post Directional (P2): hold the latched step when `slopeDir == 0`; when moving, advance only if `diff` has the same sign as `slopeDir`. Post Up and Down already do this correctly (`2838-2849`). | Removes off-grid wrong notes in the default mode. | Implements "Directional snap from the latched step, one degree per step". Low to medium risk. | Ships with R1 and R2. |
+| R4 | Before fixing anything, extract the per-channel latch and rounding block verbatim into `src/core` as a stateful `QuantChannel::process(yRel)`. Add headless trajectory tests that pin today's behaviour, bugs included, then flip the tests as R1–R3 land. | Makes "old vs new" trajectory tests of the latch possible: `core_tests` can't compile `PolyQuanta.cpp`. | None by itself; it is a verbatim move. | Nothing; comes before R1–R3. |
+| R5 | Make the step searches O(1) or O(log n): build per-configuration arrays `nextUp[pc]`, `nextDn[pc]` and a sorted allowed-degree list (or the plan's `TuningTable`) **on configuration change**, and serve `nearestAllowedStep`, `nextAllowedStep` and `snapEDO` from them. Until then, add an early exit to `nearestAllowedStep` once `d > bestDist + 0.5`. | After R1: about 3.4 → about 1 µs at 120-EDO [estimated: 64 lookups at about 5 ns plus the 591 ns base]. The early exit alone makes the cost scale with the gap instead of N. | Low, if equivalence tests keep the tie rule (an upward candidate wins ties, `125-129`). | R1, which the gain estimate assumes. Any table work should serve these functions, not only `snapEDO`. |
+| R6 | Build tables and masks off the audio thread: double-buffer, or swap an atomic pointer to an immutable table built on the UI thread when a menu action runs. Don't build them in the per-sample detector, which is the location the plan currently proposes. | Removes the P16 race and any allocation in `process()`. | None | Goes with R5 (same tables). |
+| R7 | Hoist per-sample invariants out of the channel loop: `QuantConfig`, the `Hc`/`Hs`/`H_V` clamps and `stepCents`, and the `knobToSec` results (recompute only when the parameter changes). Update lights through a `ClockDivider`. | About 0.1–0.3 µs [estimated] | None | Nothing |
+| R8 | Fix the data bugs: correct the Degrees label sign and add the period (P5); fix `NUM_SCALES_17EDO`, `NUM_SCALES_24EDO` and the broken 53- and 31-EDO masks (P6); add a test asserting that each table's count equals the array size and each mask's length equals N (`sizeof(arr)/sizeof(arr[0])`). | Correct menus and status line; removes the undefined behaviour. | None | Nothing. This is most of what the plan's mask-convention work really needs. |
+| R9 | Make MOS detection try every rotation of the chain (P7). | Major and minor scales get detected. | None | Nothing |
+| R10 | Resample the mask when the tuning mode or a TET preset changes (P8), and make `resampleMask` wrap instead of clamp (P11). | No silent chromatic fallback. | None | Nothing |
+| R11 | Pre nudges: replace the `±0.51`-step re-quantize with `nextAllowedStep` from the latched step (P9). | Pre Up, Down and Directional become correct in sparse scales, and the 8 scans per sample go away (about 2.4 µs at 120-EDO) [measured component]. | Low | Nothing |
+| R12 | Post slew: take the rate from the slew limiter's own state, not from `lastOut` (P10). | The quantizer input reaches its target, and held notes take the O(1) path. | Changes the glide feel in Post. Outside the invariants. | R1–R3 |
+| R13 | Simplify instead of preserving: delete the `(void)pickRoundingTarget` calls and `posWithin`, drop the unused `shiftSteps` parameter, delete `buildMaskFromCycle`, delete the dead lambda (`52-61`) and `customFollowsRoot` (including the test at `248`). | Less surface for the table and cents-space refactors. | None (all dead or inert) | Nothing |
+| R14 | Make `CoreState` defaults match the module's (`useCustomScale=true`, `tetPeriodOct=log2 1.5`) when adding the schema version. | Old patches load as saved. | None | The JSON schema version |
+| R15 | Fix the TET stickiness scaling (`Hc*N/(1200*p)`, P13) and the status "max" (P12). | Correct hysteresis in TET mode. | Touches Schmitt thresholds. Low risk. | Nothing; easiest alongside R1–R3, which touch the same thresholds. |
 
 ---
 

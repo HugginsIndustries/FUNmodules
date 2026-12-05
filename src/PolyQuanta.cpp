@@ -762,14 +762,10 @@ struct PolyQuanta : Module {
     // Per-channel quantization enable flags (replaces legacy front-panel buttons)
     bool qzEnabled[16] = {false};            // Enable quantization for each channel
     
-    // Quantizer state tracking for smooth operation
-    float prevYRel[16] = {0.f};              // Previous relative voltage for directional snap
-    
-    // Latched quantizer state for hysteresis and directional snap
-    double lastFs[16] = {0.0};               // Last fractional step position (high precision)
-    int    lastDir[16] = {0};                // Last movement direction: -1=down, 0=hold, +1=up
-    int  latchedStep[16];                    // Current latched step index (0..N-1)
-    bool latchedInit[16];                    // Initialization flag for each channel
+    // Per-channel latch state (prevYRel, lastFs, lastDir, latchedStep, latchedInit) and the
+    // shared config-change detector (prevRootNote ... prevUseCustomScale), moved to core so
+    // headless tests can drive them (src/core/QuantLatch.hpp)
+    hi::dsp::QuantLatch quantLatch;
 
     // ═══════════════════════════════════════════════════════════════════════════
     // PER-CHANNEL PRE-RANGE TRANSFORMS - Individual channel scaling and offset
@@ -780,20 +776,6 @@ struct PolyQuanta : Module {
     // Allows per-voice window adjustment without requiring additional panel controls
     float preScale[16]  = {0};               // Scaling factor: -10.0 to +10.0 (default: 1.0)
     float preOffset[16] = {0};               // Offset voltage: -10.0V to +10.0V (default: 0.0V)
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // QUANTIZER CONFIGURATION CHANGE TRACKING - Invalidation detection
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Previous quantizer configuration state for change detection
-    // When any of these values change, all channel latches are reset
-    int prevRootNote = -999;                 // Previous root note setting
-    int prevScaleIndex = -999;               // Previous scale selection index
-    int prevEdo = -999;                      // Previous EDO division count
-    int prevTetSteps = -999;                 // Previous TET step count
-    float prevTetPeriodOct = -999.f;         // Previous TET period size
-    int prevTuningMode = -999;               // Previous tuning system mode
-    bool prevUseCustomScale = false;         // Previous custom scale usage flag
 
     // ═══════════════════════════════════════════════════════════════════════════
     // PER-CHANNEL PROCESSING CONTROLS - Individual channel behavior modifiers
@@ -858,40 +840,26 @@ struct PolyQuanta : Module {
     //   boundLimit: Maximum voltage limit (±volts)
     //   boundToLimit: Whether to enforce voltage bounds on output
     float quantizeToScale(float v, int shiftSteps = 0, float boundLimit = 10.f, bool boundToLimit = false) const {
-        // Configure quantizer with current module settings
-        hi::dsp::QuantConfig qc;
-        
-        // Set up tuning system parameters
-        if (tuningMode == 0) {
-            // EDO (Equal Division of Octave) mode
-            qc.edo = (edo <= 0) ? 12 : edo;      // Use 12-EDO as fallback for invalid values
-            qc.periodOct = 1.f;                  // Octave period (1.0 = 2:1 frequency ratio)
-        } else {
-            // TET (Equal Temperament) mode - non-octave repeating systems
-            qc.edo = tetSteps > 0 ? tetSteps : 9;                                    // Use 9 steps as fallback
-            qc.periodOct = (tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f); // Use perfect fifth as fallback
-        }
-        
-        // Configure scale and root settings
-        qc.root = rootNote;                      // Current root note (scale degree 0)
-        qc.useCustom = useCustomScale;           // Use custom mask vs. preset scales
-        qc.customFollowsRoot = true;             // Custom scales always follow root transposition
-        qc.scaleIndex = scaleIndex;              // Preset scale selection index
-        // Handle custom masks for all EDO sizes using unified vector system
-        if (qc.useCustom) {
-            // Validate mask size matches current EDO
-            if ((int)customMaskGeneric.size() == qc.edo) {
-                qc.customMaskGeneric = customMaskGeneric.data();    // Provide mask data pointer
-                qc.customMaskLen = (int)customMaskGeneric.size();   // Set mask length
-            } else {
-                // Invalid or missing mask - disable custom scale
-                qc.customMaskGeneric = nullptr;                     // No mask data
-                qc.customMaskLen = 0;                               // Zero length
-            }
-        }
-        
+        // Configure quantizer with current module settings (construction moved to core so the
+        // latch builds the identical config)
+        hi::dsp::QuantConfig qc = hi::dsp::makeQuantConfig(tuningMode, edo, tetSteps, tetPeriodOct,
+                                                           rootNote, useCustomScale, scaleIndex,
+                                                           customMaskGeneric);
+
         // Perform quantization using configured parameters
         return hi::dsp::snapEDO(v, qc, boundLimit, boundToLimit, shiftSteps);
+    }
+
+    // Settings the core latch reads on each call (hi::dsp::QuantLatch); clipLimit is the
+    // range limit process() computes per sample, used to bound the Pre nudges.
+    hi::dsp::LatchSettings latchSettings(float clipLimit) const {
+        hi::dsp::LatchSettings s;
+        s.tuningMode = tuningMode; s.edo = edo; s.tetSteps = tetSteps; s.tetPeriodOct = tetPeriodOct;
+        s.rootNote = rootNote; s.scaleIndex = scaleIndex; s.useCustomScale = useCustomScale;
+        s.customMaskGeneric = &customMaskGeneric;
+        s.quantRoundMode = quantRoundMode; s.stickinessCents = stickinessCents;
+        s.clipLimit = clipLimit;
+        return s;
     }
 
     // Range voltage mapper: convert clipVppIndex to actual voltage limit
@@ -1004,8 +972,8 @@ struct PolyQuanta : Module {
         }
         // Initialize quantizer state for all channels
         for (int i = 0; i < 16; ++i) { 
-            latchedInit[i] = false;  // No quantizer step latched yet
-            latchedStep[i] = 0;      // Default to step 0 when latching begins
+            quantLatch.ch[i].latchedInit = false;  // No quantizer step latched yet
+            quantLatch.ch[i].latchedStep = 0;      // Default to step 0 when latching begins
         }
         
         // Configure global slew curve shape parameters
@@ -1865,11 +1833,11 @@ struct PolyQuanta : Module {
             strumDelayLeft[i] = 0.f;                                    // Clear remaining strum delay
             strumPrevTarget[i] = 0.f;                                   // Reset last processed target snapshot
             strumPrevInit[i] = false;                                   // Mark strum target history as uninitialized
-            latchedInit[i] = false;                                     // Reset initialization latch
+            quantLatch.ch[i].latchedInit = false;                                     // Reset initialization latch
             preScale[i] = 1.f;                                          // Reset pre-range scaling to unity
             preOffset[i] = 0.f;                                         // Reset pre-range offset to zero
-            latchedStep[i] = 0;                                         // Reset step latch counter
-            prevYRel[i] = 0.f;                                          // Reset previous relative position
+            quantLatch.ch[i].latchedStep = 0;                                         // Reset step latch counter
+            quantLatch.ch[i].prevYRel = 0.f;                                          // Reset previous relative position
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2442,6 +2410,8 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Pass 2: Apply Slew, Range Processing, and Quantization with Strum Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
+        // Settings for the core quantizer latch, gathered once per call (none change inside process())
+        const hi::dsp::LatchSettings latchCfg = latchSettings(clipLimit);
     for (int c = 0; c < polyTrans.curProcN; ++c) {
             float target = targetArr[c];                               // Get pre-computed target value
             
@@ -2529,171 +2499,11 @@ struct PolyQuanta : Module {
                 float yQRel = yRel;                                    // Will hold quantized relative volts
                 
                 if (qzEnabled[c]) {
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Core Quantizer Configuration: Setup Scale and Tuning Parameters
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    hi::dsp::QuantConfig qc;
-                    if (tuningMode == 0) { 
-                        qc.edo = (edo <= 0) ? 12 : edo; 
-                        qc.periodOct = 1.f; 
-                    } else { 
-                        qc.edo = tetSteps > 0 ? tetSteps : 9; 
-                        qc.periodOct = (tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f); 
-                    }
-                    qc.root = rootNote; 
-                    qc.useCustom = useCustomScale; 
-                    qc.scaleIndex = scaleIndex; 
-                    if (qc.useCustom) { 
-                        if ((int)customMaskGeneric.size() == qc.edo) { 
-                            qc.customMaskGeneric = customMaskGeneric.data(); 
-                            qc.customMaskLen = (int)customMaskGeneric.size(); 
-                        } 
-                    }
-                    
-                    // Detect quantizer configuration changes and reset latched state
-                    bool cfgChanged = (prevRootNote != rootNote || prevScaleIndex != scaleIndex || 
-                                      prevEdo != qc.edo || prevTetSteps != tetSteps || 
-                                      prevTetPeriodOct != qc.periodOct || prevTuningMode != tuningMode || 
-                                      prevUseCustomScale != useCustomScale); 
-                    if (cfgChanged) { 
-                        for (int k = 0; k < 16; ++k) latchedInit[k] = false; // Reset all channels
-                        prevRootNote = rootNote; prevScaleIndex = scaleIndex; prevEdo = qc.edo; 
-                        prevTetSteps = tetSteps; prevTetPeriodOct = qc.periodOct; prevTuningMode = tuningMode; 
-                    }
-                    
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Step Calculation and Latched State Initialization
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    int N = qc.edo; 
-                    float period = qc.periodOct;
-                    double fs = (double)yRel * (double)N / (double)period; // Convert voltage to fractional steps
-                    
-                    if (!latchedInit[c]) {
-                        latchedStep[c] = hi::dsp::nearestAllowedStep((int)std::round(fs), (float)fs, qc);
-                        lastFs[c] = fs;                                // Seed direction state with current fs
-                        lastDir[c] = 0;                                // Start neutral so peaks don't mis-set direction
-                        latchedInit[c] = true;
-                    }
-                    
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Directional Snap: Hysteresis-Based Quantization with Direction Memory
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    int baseStep = (int)std::round(fs);                // Default for non-directional modes
-                    int dir = 0;                                       // Direction state for Directional Snap
-                    
-                    if (quantRoundMode == 0) {                         // Directional Snap mode
-                        float Hc = rack::clamp(stickinessCents, 0.f, 20.f); // Hysteresis in cents
-                        const float maxAllowed = 0.4f * 1200.f * (period / (float)N); // Maximum reasonable hysteresis
-                        if (Hc > maxAllowed) Hc = maxAllowed;          // Clamp to reasonable range
-                        float Hs = (Hc * (float)N) / 1200.0f;         // Convert cents to steps
-                        float Hd = std::max(0.75f * Hs, 0.02f);       // Widen direction hysteresis slightly
-                        double d = fs - lastFs[c];                     // Calculate step delta
-                        dir = lastDir[c];                              // Get previous direction
-                        if (d > +Hd) dir = +1;                        // Moving up beyond hysteresis
-                        else if (d < -Hd) dir = -1;                   // Moving down beyond hysteresis
-                        // else: stay in current direction (hysteresis)
-                        
-                        if (dir > 0)      baseStep = (int)std::ceil(fs);  // Round up when moving up
-                        else if (dir < 0) baseStep = (int)std::floor(fs); // Round down when moving down
-                        else              baseStep = latchedStep[c];       // Hold candidate at peak/valley
-                        lastDir[c] = dir;                              // Update direction state
-                        lastFs[c] = fs;                                // Update position state
-                    }
-                    
-                    // Ensure latched step is valid in current scale
-                    if (!hi::dsp::isAllowedStep(latchedStep[c], qc)) { 
-                        latchedStep[c] = hi::dsp::nearestAllowedStep(latchedStep[c], (float)fs, qc); 
-                    }
-                    
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Target Step Selection: Directional vs Standard Quantization
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    int targetStep;
-                    if (quantRoundMode == 0) {                         // Directional Snap mode
-                        int candidate = latchedStep[c];                // Start with current latched step
-                        if (dir > 0)      
-                            candidate = hi::dsp::nextAllowedStep(latchedStep[c], +1, qc); // Move to next higher allowed step
-                        else if (dir < 0) 
-                            candidate = hi::dsp::nextAllowedStep(latchedStep[c], -1, qc); // Move to next lower allowed step
-                        // dir == 0: hold candidate at current latched step
-                        targetStep = candidate;
-                    } else {
-                        // Standard quantization modes: nearest, up, down
-                        targetStep = hi::dsp::nearestAllowedStep(baseStep, (float)fs, qc);
-                    }
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Schmitt Latch Logic: Center-Anchored Hysteresis for Stable Quantization
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    float Hc = rack::clamp(stickinessCents, 0.f, 20.f);    // Hysteresis in cents
-                    float stepCents = 1200.f * (period / (float)N);        // Cents per step in current tuning
-                    const float maxAllowed = 0.4f * stepCents;             // Maximum reasonable hysteresis (40% of step)
-                    if (Hc > maxAllowed) Hc = maxAllowed;                  // Clamp to prevent excessive hysteresis
-                    float Hs = (Hc * (float)N) / 1200.0f;                 // Convert cents to steps
-                    float d = (float)(fs - (double)latchedStep[c]);        // Distance from latched center (in steps)
-                    float upThresh = +0.5f + Hs;                           // Upper switching threshold
-                    float downThresh = -0.5f - Hs;                         // Lower switching threshold
-                    
-                    // Switch latched step only when crossing thresholds and only by ±1 step
-                    if (targetStep > latchedStep[c] && d > upThresh) 
-                        latchedStep[c] = latchedStep[c] + 1;               // Move up one step
-                    else if (targetStep < latchedStep[c] && d < downThresh) 
-                        latchedStep[c] = latchedStep[c] - 1;               // Move down one step
-                    // else: hold at latchedStep[c] (within hysteresis zone)
-                    
-                    // Convert final latched step back to voltage with scale snapping
-                    yQRel = hi::dsp::snapEDO((latchedStep[c] / (float)N) * period, qc, 10.f, false, 0);
-                    
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Advanced Rounding Mode Processing: Directional Nudging and Scale-Aware Selection
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    if (quantRoundMode != 1) {
-                        // Step-aware rounding: derive the active tuning's volts-per-step so nudges follow the scale grid
-                        const float rawStepVolts = (N > 0 && period > 0.f)
-                                                     ? (period / static_cast<float>(N))
-                                                     : 0.f;
-                        const float voltsPerStep = (rawStepVolts > 0.f) ? rawStepVolts : (1.f / 12.f);
-                        const float nudgeVolts = voltsPerStep * 0.51f;          // Match legacy 51% bias, but scale by tuning
-                        const float stepTolVolts = std::max(1e-5f, voltsPerStep * 1e-3f); // ~0.1% of a step for hysteresis
-                        const float stepTolSteps = stepTolVolts / voltsPerStep;
-                        const float diffVolts = yRel - yQRel;
-                        const float diffSteps = diffVolts / voltsPerStep;
-                        float prev = prevYRel[c];
-                        float dir = (yRel > prev + 1e-6f) ? 1.f : (yRel < prev - 1e-6f ? -1.f : 0.f);
-                        int slopeDir = (dir > 0.f) ? +1 : (dir < 0.f ? -1 : 0);
-
-                        // Map quantization mode to DSP rounding mode
-                        hi::dsp::RoundMode rm = (quantRoundMode == 0 ? hi::dsp::RoundMode::Directional :
-                                                (quantRoundMode == 2 ? hi::dsp::RoundMode::Ceil :
-                                                (quantRoundMode == 3 ? hi::dsp::RoundMode::Floor : hi::dsp::RoundMode::Nearest)));
-                        hi::dsp::RoundPolicy rp{rm};
-                        (void)hi::dsp::pickRoundingTarget(0, diffSteps, (int)slopeDir, rp);
-
-                        // Apply directional nudging based on rounding mode (step thresholds follow tuning scale)
-                        if (rm == hi::dsp::RoundMode::Directional) {
-                            if (slopeDir > 0 && diffSteps > 0.f) {
-                                float nudged = quantizeToScale(yQRel + nudgeVolts, 0, clipLimit, true);
-                                if (nudged > yQRel + stepTolVolts) yQRel = nudged;
-                            } else if (slopeDir < 0 && diffSteps < 0.f) {
-                                float nudged = quantizeToScale(yQRel - nudgeVolts, 0, clipLimit, true);
-                                if (nudged < yQRel - stepTolVolts) yQRel = nudged;
-                            }
-                        } else if (rm == hi::dsp::RoundMode::Ceil) {
-                            if (diffSteps > stepTolSteps) {
-                                float nudged = quantizeToScale(yQRel + nudgeVolts, 0, clipLimit, true);
-                                if (nudged > yQRel + stepTolVolts) yQRel = nudged;
-                            }
-                        } else if (rm == hi::dsp::RoundMode::Floor) {
-                            if (diffSteps < -stepTolSteps) {
-                                float nudged = quantizeToScale(yQRel - nudgeVolts, 0, clipLimit, true);
-                                if (nudged < yQRel - stepTolVolts) yQRel = nudged;
-                            }
-                        }
-                        prevYRel[c] = yRel;                                // Update previous value for direction tracking
-                    } else { 
-                        prevYRel[c] = yRel;                                // Update previous value even when not processing
-                    }
+                    // Per-channel latch, Schmitt hysteresis and nudges, moved to core (src/core/QuantLatch.cpp,
+                    // QuantLatch::processPre); it also runs the shared config-change detector.
+                    yQRel = quantLatch.processPre(c, yRel, latchCfg);
                 } else { 
-                    prevYRel[c] = yRel;                                    // Update previous value when quantizer disabled
+                    quantLatch.ch[c].prevYRel = yRel;                                    // Update previous value when quantizer disabled
                 }
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2737,128 +2547,16 @@ struct PolyQuanta : Module {
                 float yOutQuant = ySlewed;                                 // Will hold final blended result
                 
                 if (qzEnabled[c]) {
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    // Post-Mode Quantizer Logic: Operating on Already-Slewed Signal
-                    // ───────────────────────────────────────────────────────────────────────────────────
-                    hi::dsp::QuantConfig qc;
-                    if (tuningMode == 0) { 
-                        qc.edo = (edo <= 0) ? 12 : edo; 
-                        qc.periodOct = 1.f; 
-                    } else { 
-                        qc.edo = tetSteps > 0 ? tetSteps : 9; 
-                        qc.periodOct = (tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f); 
-                    }
-                    qc.root = rootNote; 
-                    qc.useCustom = useCustomScale; 
-                    qc.customFollowsRoot = true;                           // Always follow root in Post mode
-                    qc.scaleIndex = scaleIndex;
-                    if (qc.useCustom) {
-                        if ((int)customMaskGeneric.size() == qc.edo) { 
-                            qc.customMaskGeneric = customMaskGeneric.data(); 
-                            qc.customMaskLen = (int)customMaskGeneric.size(); 
-                        }
-                    }
-                    
-                    // Configuration change detection and state management
-                    int N = qc.edo; 
-                    float period = qc.periodOct; 
-                    bool cfgChanged = (prevRootNote != rootNote || prevScaleIndex != scaleIndex || 
-                                      prevEdo != qc.edo || prevTetSteps != tetSteps || 
-                                      prevTetPeriodOct != qc.periodOct || prevTuningMode != tuningMode || 
-                                      prevUseCustomScale != useCustomScale); 
-                    if (cfgChanged) { 
-                        for (int k = 0; k < 16; ++k) latchedInit[k] = false; // Reset all channels
-                        prevRootNote = rootNote; prevScaleIndex = scaleIndex; prevEdo = qc.edo; 
-                        prevTetSteps = tetSteps; prevTetPeriodOct = qc.periodOct; prevTuningMode = tuningMode; 
-                    }
-                    
-                    // Step calculation and latched state initialization
-                    float fs = yRel * (float)N / period;                   // Convert voltage to fractional steps
-                    if (!latchedInit[c]) { 
-                        latchedStep[c] = hi::dsp::nearestAllowedStep((int)std::round(fs), fs, qc); 
-                        latchedInit[c] = true; 
-                    } 
-                    if (!hi::dsp::isAllowedStep(latchedStep[c], qc)) { 
-                        latchedStep[c] = hi::dsp::nearestAllowedStep(latchedStep[c], fs, qc); 
-                    }
-                    // Hysteresis-based Schmitt latch for stable quantization
-                    float dV = period / (float)N;                          // Voltage per step
-                    float stepCents = 1200.f * dV;                         // Cents per step
-                    float Hc = rack::clamp(stickinessCents, 0.f, 20.f);    // Clamp hysteresis to reasonable range
-                    float maxAllowed = 0.4f * stepCents;                   // Maximum hysteresis (40% of step size)
-                    if (Hc > maxAllowed) Hc = maxAllowed;                  // Prevent excessive hysteresis
-                    float H_V = Hc / 1200.f;                               // Convert cents to voltage
-                    
-                    // Calculate adjacent allowed steps for hysteresis boundaries
-                    int upStep = hi::dsp::nextAllowedStep(latchedStep[c], +1, qc);
-                    int dnStep = hi::dsp::nextAllowedStep(latchedStep[c], -1, qc);
-                    float center = (latchedStep[c] / (float)N) * period;   // Current step voltage
-                    float vUp = (upStep / (float)N) * period;              // Next step up voltage
-                    
-                    // Compute hysteresis thresholds around current step
-                    hi::dsp::HystSpec hs{ (vUp - center) * 2.f, H_V };
-                    auto th = hi::dsp::computeHysteresis(center, hs);
-                    float T_up = th.up;                                    // Upper threshold
-                    float T_down = th.down;                                // Lower threshold
-                    
-                    // Apply Schmitt latch logic for step transitions
-                    if (yRel >= T_up && upStep != latchedStep[c]) 
-                        latchedStep[c] = upStep;
-                    else if (yRel <= T_down && dnStep != latchedStep[c]) 
-                        latchedStep[c] = dnStep;
-                    
-                    // Snap to exact quantized voltage for current latched step
-                    float yqRel = hi::dsp::snapEDO((latchedStep[c] / (float)N) * period, qc, 10.f, false, 0);
-                    // Advanced rounding modes for fine-tuned quantization behavior
-                    if (quantRoundMode != 1) { 
-                        float rawSemi = yRel * 12.f;                           // Raw signal in semitones
-                        float snappedSemi = yqRel * 12.f;                      // Quantized signal in semitones
-                        float diff = rawSemi - snappedSemi;                    // Difference for rounding decisions
-                        float prev = prevYRel[c];                              // Previous voltage for direction detection
-                        float dir = (yRel > prev + 1e-6f) ? 1.f : (yRel < prev - 1e-6f ? -1.f : 0.f);
-                        int slopeDir = (dir > 0.f) ? +1 : (dir < 0.f ? -1 : 0); // Direction: +1=up, -1=down, 0=static
-                        
-                        // Map quantRoundMode to DSP rounding mode
-                        hi::dsp::RoundMode rm = (quantRoundMode == 0 ? hi::dsp::RoundMode::Directional : 
-                                               (quantRoundMode == 2 ? hi::dsp::RoundMode::Ceil : 
-                                               (quantRoundMode == 3 ? hi::dsp::RoundMode::Floor : 
-                                                                     hi::dsp::RoundMode::Nearest)));
-                        hi::dsp::RoundPolicy rp{rm};
-                        float posWithin = diff;
-                        (void)hi::dsp::pickRoundingTarget(0, posWithin, slopeDir, rp); 
-                        
-                        // Scale-aware directional selection (replaces chromatic nudging)
-                        if (rm == hi::dsp::RoundMode::Directional && std::fabs(diff) > 1e-5f) { 
-                            int targetStep = (slopeDir > 0) ? hi::dsp::nextAllowedStep(latchedStep[c], +1, qc) : 
-                                                             hi::dsp::nextAllowedStep(latchedStep[c], -1, qc); 
-                            if (targetStep != latchedStep[c]) { 
-                                float targetV = (targetStep / (float)N) * period; 
-                                yqRel = targetV; 
-                            } 
-                        } else if (rm == hi::dsp::RoundMode::Ceil && diff > 1e-5f) { 
-                            int targetStep = hi::dsp::nextAllowedStep(latchedStep[c], +1, qc); 
-                            if (targetStep != latchedStep[c]) { 
-                                float targetV = (targetStep / (float)N) * period; 
-                                yqRel = targetV; 
-                            } 
-                        } else if (rm == hi::dsp::RoundMode::Floor && diff < -1e-5f) { 
-                            int targetStep = hi::dsp::nextAllowedStep(latchedStep[c], -1, qc); 
-                            if (targetStep != latchedStep[c]) { 
-                                float targetV = (targetStep / (float)N) * period; 
-                                yqRel = targetV; 
-                            } 
-                        }
-                        prevYRel[c] = (ySlewed - rangeOffset);                 // Track pre-quant slew for direction
-                    } else {
-                        prevYRel[c] = (ySlewed - rangeOffset);                 // Standard nearest mode tracking
-                    }
+                    // Per-channel latch and scale-aware rounding, moved to core (src/core/QuantLatch.cpp,
+                    // QuantLatch::processPost); it also runs the shared config-change detector.
+                    float yqRel = quantLatch.processPost(c, yRel, latchCfg);
                     // Quantization strength blending (Post mode)
                     float yq = yqRel + rangeOffset;                        // Add range offset back to quantized signal
                     float t = clamp(quantStrength, 0.f, 1.f);              // Clamp blend factor to valid range
                     yOutQuant = ySlewed + (yq - ySlewed) * t;              // Blend: raw slewed + (quantized - raw) * strength
                     // Note: In Post mode, raw signal is ySlewed (already processed through slew)
                 } else {
-                    prevYRel[c] = (ySlewed - rangeOffset);                 // Track voltage for next frame
+                    quantLatch.ch[c].prevYRel = (ySlewed - rangeOffset);                 // Track voltage for next frame
                 }
                 float yPost = yOutQuant;                               // Final quantized output (already slewed)
                 yFinal = yPost;                                        // Set as final channel output

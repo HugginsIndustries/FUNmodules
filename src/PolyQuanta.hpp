@@ -21,6 +21,7 @@
  #include <rack.hpp> // Include the Rack SDK
 #include "plugin.hpp" // Include the main plugin header which provides access to VCV Rack's Module class and basic types
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
+#include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
 #include "core/ScaleDefs.hpp" // Centralized musical scale definitions
 #include "core/EdoTetPresets.hpp" // Curated presets for Equal Division of Octave (EDO) and Temperament (TET) systems
 #include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels

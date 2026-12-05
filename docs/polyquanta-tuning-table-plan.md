@@ -10,7 +10,7 @@ point at the original location of code that then lives in `src/core`.
 
 | Phase | Title | Status | Commit |
 |---|---|---|---|
-| 1 | Move the per-channel latch into core | Not started | — |
+| 1 | Move the per-channel latch into core | Done, in review (uncommitted) | — |
 | 2 | Fix the latch (P1–P4, P12, P13) | Not started | — |
 | 3 | Data fixes and dead-code removal | Not started | — |
 | 4 | `TuningTable`, generators and table lookups | Not started | — |
@@ -23,24 +23,6 @@ point at the original location of code that then lives in `src/core`.
 
 Every phase that changes code ends with the `AGENTS.md` checks: `make quick`,
 `make core_tests`, and a CHANGELOG entry.
-
-### Phase numbering
-
-The phases were renumbered when the audit landed. The report uses the old
-numbers:
-
-| Report / old plan | New phase |
-|---|---|
-| Phase 0a, step 1 (R4) | 1 |
-| Phase 0a (R1–R3, R15) | 2 |
-| Phase 0 | 3 |
-| Phase 1 | 4 |
-| Phase 2 | 5 |
-| Phase 3 | 6 |
-| Phase 4 | 7 |
-| Phase 5 | 8 |
-| Phase 6 | 9 |
-| Phase 7 | 10 |
 
 ## Goal
 
@@ -123,6 +105,31 @@ tolerance, so the goldens don't fail on last-bit differences.
 diff its output before and after), the trajectory tests pass against the core
 struct, existing tests green.
 
+**Result (2026-12-04, in review).** The latch is `hi::dsp::QuantLatch` in
+`src/core/QuantLatch.{hpp,cpp}`: 16 `QuantChannel` states plus the shared change
+detector, called through `processPre` and `processPost`. P1–P4, P9 and P13 are
+unchanged.
+
+- Goldens: `tests/golden/latch_trajectories.txt`, 120 trajectories (15 scenario
+  groups in `tests/golden/latch_scenarios.hpp` × Pre/Post × four round modes).
+  Besides the repros above, five groups use `useCustomScale = false` (P18), where
+  the latch really holds, so today's Schmitt thresholds are pinned too.
+  `make -C tests/audit golden` regenerates them from `process()`;
+  `core_tests` checks them (`tests/LatchTrajectoryTests.cpp`).
+- Float flags: second option. The latched step must match exactly, and the
+  output within 1e-5 V. Compiling with the plugin's flags would not make the
+  goldens exact, because the module output also passes through the strength
+  blend. At -O2 every step matches, the largest voltage difference is 3.7e-8 V,
+  and 98.65% of samples are bit-exact.
+- `makeQuantConfig` must stay inline (see its comment). Out of line, GCC's
+  reciprocal pass rewrites Post's divisions by N and moves some outputs by 1 ulp.
+- Harness: `behave.out`, `repro.out`, `bench_count.out` and the goldens are
+  byte-identical before and after. Bench, old and new run alternately: 15 of 18
+  rows within 2% (120-EDO within 1%). Chromatic LFO (12- and 120-EDO) and Pre
+  Dir 12 major are 4.5–5.1% slower, about 50–70 ns per sample, which is the cost
+  of calling out of line 16 times per sample. Forcing the call inline changed
+  the output by 1 ulp again.
+
 ---
 
 ## Phase 2 — Fix the latch (P1–P4, P12, P13)
@@ -202,6 +209,15 @@ R13 (all dead or inert):
 - delete `customFollowsRoot` (`PolyQuantaCore.hpp:80`, set at `878`, `2753`),
   including the test that reads it (`PolyQuantaCore.cpp:248`) and the test
   assignments
+
+Labels left by the earlier extraction refactor (comments and names only):
+
+- remove the "Phase 2A/2D/3B/3C/3D/4A" labels from `src/core` comments
+  (`PolyQuantaCore.hpp:12, 21, 67, 94, 125, 144`;
+  `PolyQuantaCore.cpp:150, 189, 263, 342, 423, 453`; `EdoTetPresets.hpp:9`;
+  `EdoTetPresets.cpp:6`) and say what the code does instead
+- rename `_phase3b_selftest`, `_Phase3BSelfTestInvoker` and
+  `_phase3bSelfTestInvoker` (`PolyQuantaCore.cpp:226–234`)
 
 **Exit criteria:** convention documented and asserted per root for every writer,
 Degrees labels name the sounding note for every root and for TET, table-size test

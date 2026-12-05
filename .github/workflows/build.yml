@@ -24,17 +24,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Build core tests (UNIT_TESTS)
+      # tests/Makefile lists the test sources; `make core_tests` builds and runs them
+      # without the Rack SDK, the same way as locally.
+      - name: Build and run core tests (UNIT_TESTS)
         run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y g++ make jq
-          mkdir -p build
-          g++ -std=c++17 -O2 -DUNIT_TESTS \
-             src/core/PolyQuantaCore.cpp src/core/ScaleDefs.cpp tests/main.cpp \
-             -Isrc -o build/core_tests
-      - name: Run core tests
-        run: ./build/core_tests
+          sudo apt-get install -y g++ make
+          make core_tests
 
   # ---- 2) Windows build with MSYS2/MINGW64 ----
   build-windows:

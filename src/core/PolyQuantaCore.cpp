@@ -147,7 +147,7 @@ int nearestAllowedStepWithHistory(int sGuess, float fs, const QuantConfig& qc, i
 #include <map>
 
 // -----------------------------------------------------------------------------
-// Phase 4A (relocated): MOS helpers (verbatim logic) + poly::processWidth.
+// MOS helpers (verbatim logic) + poly::processWidth.
 // These were previously inlined at the top of PolyQuanta.cpp. Moved here to
 // reduce compilation churn and centralize reusable math without behavior change.
 // -----------------------------------------------------------------------------
@@ -186,7 +186,7 @@ int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int 
 }}} // namespace hi::dsp::poly
 #include <cassert>
 
-// Phase 3B: Rounding + hysteresis helpers (verbatim relocation of formulas)
+// Rounding + hysteresis helpers (verbatim relocation of formulas)
 namespace hi { namespace dsp {
 HystThresholds computeHysteresis(float centerVolts, const HystSpec& h) noexcept {
     HystThresholds t; // T_up = center + (ΔV/2) + H_V; T_down = center - (ΔV/2) - H_V
@@ -223,7 +223,8 @@ int pickRoundingTarget(int baseStep, float posWithinStep, int slopeDir, RoundPol
     return 0;
 }
 #ifdef UNIT_TESTS
-static void _phase3b_selftest() {
+// Startup self-test of computeHysteresis() and pickRoundingTarget(), run by a static invoker.
+static void _roundingHysteresisSelfTest() {
     HystSpec h{1.f/12.f, 0.01f}; auto th = computeHysteresis(0.f, h); assert(th.up > 0.f && th.down < 0.f);
     int adjN = pickRoundingTarget(0, 0.6f, 0, {RoundMode::Nearest}); assert(adjN == +1);
     int adjF = pickRoundingTarget(0, -0.2f, 0, {RoundMode::Floor}); assert(adjF == -1);
@@ -231,7 +232,7 @@ static void _phase3b_selftest() {
     int adjDirUp = pickRoundingTarget(0, 0.2f, +1, {RoundMode::Directional}); assert(adjDirUp == +1);
     int adjDirDown = pickRoundingTarget(0, -0.2f, -1, {RoundMode::Directional}); assert(adjDirDown == -1);
 }
-struct _Phase3BSelfTestInvoker { _Phase3BSelfTestInvoker(){ _phase3b_selftest(); } } _phase3bSelfTestInvoker;
+struct _RoundingHysteresisSelfTestInvoker { _RoundingHysteresisSelfTestInvoker(){ _roundingHysteresisSelfTest(); } } _roundingHysteresisSelfTestInvoker;
 #endif
 // Additional UNIT_TESTS: verify generic EDO (13) byte-per-step mask behavior matches hi::dsp::isAllowedStep.
 #ifdef UNIT_TESTS
@@ -260,7 +261,7 @@ struct _GenericMaskSelfTestInvoker { _GenericMaskSelfTestInvoker(){ _genericMask
 #include <cstdlib>
 #include <algorithm>
 
-// NOTE: Definitions moved verbatim from PolyQuanta.cpp (Phase 2A). All logic
+// NOTE: Definitions moved verbatim from PolyQuanta.cpp. All logic
 // and comments retained; only static inline specifiers dropped to provide
 // out-of-line linkage. Behavior must remain identical.
 
@@ -339,7 +340,7 @@ float apply(float v, Mode mode, float clipLimit, bool soft) {
 }}} // namespace hi::dsp::range
 
 // -----------------------------------------------------------------------------
-// Phase 3D: Verbatim relocation of quantization/tuning JSON packing helpers.
+// Verbatim relocation of quantization/tuning JSON packing helpers.
 // (compiled out in UNIT_TESTS) These functions reproduce EXACT key names and
 // value semantics previously handled inside PolyQuanta.cpp. No new keys, no
 // renames, no structural changes. Order of insertion matches original sequence
@@ -420,7 +421,7 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept {
 #endif // !UNIT_TESTS
 
 // -----------------------------------------------------------------------------
-// Phase 3C: Headless core unit tests (compiled ONLY when UNIT_TESTS is defined)
+// Headless core unit tests (compiled ONLY when UNIT_TESTS is defined)
 // IMPORTANT: This section is PURELY ADDITIVE and does NOT alter any shipping
 // functionality. It supplies a tiny deterministic assertion suite invoked by
 // a standalone console runner (tests/main.cpp) outside the Rack build.
@@ -937,7 +938,7 @@ int pqtests::run_core_tests() {
     }
 #endif
 
-    printf("All core tests passed.\n");
+    // tests/main.cpp prints the success line once, after the latch trajectory tests.
     return 0; // All assertions passed.
 }
 #endif // UNIT_TESTS

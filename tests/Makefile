@@ -2,12 +2,18 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall
 CXXFLAGS += -DUNIT_TESTS -I../src -I../src/core
+# Latch trajectory goldens, as an absolute path so the binary runs from any directory.
+CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
 LDFLAGS ?=
 
 SRCS := main.cpp \
+	LatchTrajectoryTests.cpp \
 	../src/core/PolyQuantaCore.cpp \
+	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/Strum.cpp
+# Headers the sources include, so header edits rebuild the tests too.
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp
 OUT := ../build/core_tests
 
 .PHONY: all run clean
@@ -17,7 +23,7 @@ all: $(OUT)
 run: $(OUT)
 	@$(OUT)
 
-$(OUT): $(SRCS)
+$(OUT): $(SRCS) $(HDRS)
 	@mkdir -p ../build
 	@$(CXX) $(CXXFLAGS) $(SRCS) -o $(OUT) $(LDFLAGS)
 

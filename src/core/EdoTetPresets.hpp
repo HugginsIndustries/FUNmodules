@@ -6,7 +6,7 @@
  * compatibility. New presets, if ever added, must be appended only.
  *
  * The bodies of these functions / structs were moved verbatim from
- * PolyQuanta.cpp (Phase 2D extraction). Logic, data, strings, and ordering are
+ * PolyQuanta.cpp. Logic, data, strings, and ordering are
  * unchanged.
  */
 #include <vector>

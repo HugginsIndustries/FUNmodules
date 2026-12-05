@@ -20,6 +20,7 @@ float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfbi(float a, const hi::dsp:
 #endif
 
 struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool fix; bool slew; };
+// fix: set prevUseCustomScale so the config-change detector stops firing every sample (the latch holds)
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
 
@@ -52,7 +53,7 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     h.cfgEDO(k.N, 0, mk); h.mode(k.pos, k.rm, 5.f);
     for (int c = 0; c < 16; ++c) h.m->qzEnabled[c] = k.qz;
     if (!k.slew) h.noSlew();
-    if (k.fix) h.m->prevUseCustomScale = true;
+    if (k.fix) h.m->quantLatch.prevUseCustomScale = true;
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     auto& port = h.m->inputs[PolyQuanta::IN_INPUT];
     // warm-up 0.25 s
