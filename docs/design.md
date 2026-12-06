@@ -44,3 +44,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Menus
 
 - **Menus stay open.** A click on one of a module's own settings in its menus applies it and keeps the menu open, so several settings, such as the EDO, scale and root, can be changed without reopening it. A submenu's parent item that picks one value shows it, such as "Round  Nearest", and the Scale item shows the scale's name with its MOS, so the menu needs no status line. Everything the open menu shows follows each change: ticks, those values, and greyed items with their reasons. A one-off action of the module's that does something outside it, such as exporting the panel layout, closes the menu, and so do Rack's own items in the same menus, such as Initialize, Randomize and Bypass, and a knob's Initialize.
+
+## Open questions
+
+- **Root in historical temperaments.** A historical temperament, such as Werckmeister III or quarter-comma meantone, is tuned to the keyboard, with its pure and tempered intervals at fixed notes. Either Root moves the whole tuning, as it does an imported tuning, so the temperament's character follows the key, or Root picks the key within the fixed temperament, as on a keyboard tuned that way, so each key keeps its historical colour.

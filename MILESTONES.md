@@ -15,7 +15,7 @@ Last milestone completed: M1f
 ### M1g - Scala Import
 
 - **Status**: 🚧 In Progress
-- **Goal**: Users load Scala `.scl` files and built-in just-intonation presets as PolyQuanta tunings.
+- **Goal**: Users play built-in uneven tunings, just-intonation and historical, and load Scala `.scl` files, as PolyQuanta tunings.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
 - **Design**: Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Tuning controls lock while imported, in `docs/design.md`.
 
@@ -24,8 +24,8 @@ Last milestone completed: M1f
 | Slice | Status | Delivers |
 | --- | --- | --- |
 | Parser | ✅ Complete | A headless `.scl` parser that builds a table or rejects the file with a reason |
+| Presets | ⏳ Planned | Built-in uneven tunings, just-intonation and historical, the TET presets corrected, and the redundant Harmonic Series presets removed |
 | Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Scale menu |
-| Presets | ⏳ Planned | Built-in just-intonation presets, the TET presets corrected, and the redundant Harmonic Series presets removed |
 
 #### Parser slice
 
@@ -56,6 +56,31 @@ Last milestone completed: M1f
 - 30 copies of the parser, each with one rule broken, each failed at least one of the parser's tests, built with the core tests' compiler and run without the rest of the core tests; the worktree's parser was never edited (measured 2026-12-05).
 - `make quick`, which compiles the parser as C++11 with the SDK's flags without warnings, and `make core_tests` pass.
 
+#### Presets slice
+
+**Scope**
+
+- Built-in presets: Otonal 8–16 (2/1: 1/1 9/8 5/4 11/8 3/2 13/8 7/4 15/8), Utonal 16–8 (2/1: 1/1 16/15 8/7 16/13 4/3 16/11 8/5 16/9), and Odd harmonics in tritave (3/1: 1/1 5/3 7/3).
+- The "Harmonic Series (16-tone)" and "(32-tone)" TET presets are removed: they are equal divisions of the octave that N-EDO already covers.
+- Carlos Alpha and Carlos Beta take their published step sizes, found in a source and cited in the code, instead of exactly 9 and 11 steps per 3:2.
+- The Golden Ratio and Fibonacci presets divide exact φ (1.6180339887…) instead of 1.618.
+- Built-in historical 12-note tunings: Pythagorean, 5-limit just intonation, quarter-comma meantone, Werckmeister III and Vallotti, with their values taken from published sources and cited in the code. Being 12-note, they work with the 12-EDO scale presets, so Pythagorean with Major plays Pythagorean major.
+
+**Traps**
+
+- Patches save a TET preset as its step count and period, so patches that used the removed presets still load (inferred).
+- Carlos Alpha is 77.995¢ per step today against a published value of about 77.965¢, and Carlos Beta 63.81¢ against about 63.83¢, so the error reaches about 2¢ over five octaves. The published values are from memory (inferred).
+- Carlos Gamma (20 steps per 3:2, 35.10¢) and Bohlen-Pierce (13 steps per 3:1) already match their definitions.
+- A historical temperament is tuned to the keyboard, with its pure and tempered intervals at fixed notes, so moving the whole tuning with Root, as **Root moves unequal tunings** does for imported tunings, moves where those intervals fall; the open question **Root in historical temperaments** in `docs/design.md` settles it before this slice is built.
+
+**Acceptance**
+
+- Each preset's table matches its ratios, in a core test.
+- Each TET preset's step size matches its published value, in a core test.
+- Each historical tuning's notes match their published values, in a core test.
+- Spot check: picking Otonal 8–16 plays the harmonic-series notes.
+- Spot check: picking Pythagorean, then Major, plays Pythagorean major.
+
 #### Import menu slice
 
 **Scope**
@@ -81,27 +106,6 @@ Last milestone completed: M1f
 
 - Importing a valid file sets the tuning and a malformed one leaves it unchanged, in tests of the import function.
 - Spot check: importing a `.scl` file plays its notes, and the Scale menu's header shows its description.
-
-#### Presets slice
-
-**Scope**
-
-- Built-in presets: Otonal 8–16 (2/1: 1/1 9/8 5/4 11/8 3/2 13/8 7/4 15/8), Utonal 16–8 (2/1: 1/1 16/15 8/7 16/13 4/3 16/11 8/5 16/9), and Odd harmonics in tritave (3/1: 1/1 5/3 7/3).
-- The "Harmonic Series (16-tone)" and "(32-tone)" TET presets are removed: they are equal divisions of the octave that N-EDO already covers.
-- Carlos Alpha and Carlos Beta take their published step sizes, found in a source and cited in the code, instead of exactly 9 and 11 steps per 3:2.
-- The Golden Ratio and Fibonacci presets divide exact φ (1.6180339887…) instead of 1.618.
-
-**Traps**
-
-- Patches save a TET preset as its step count and period, so patches that used the removed presets still load (inferred).
-- Carlos Alpha is 77.995¢ per step today against a published value of about 77.965¢, and Carlos Beta 63.81¢ against about 63.83¢, so the error reaches about 2¢ over five octaves. The published values are from memory (inferred).
-- Carlos Gamma (20 steps per 3:2, 35.10¢) and Bohlen-Pierce (13 steps per 3:1) already match their definitions.
-
-**Acceptance**
-
-- Each preset's table matches its ratios, in a core test.
-- Each TET preset's step size matches its published value, in a core test.
-- Spot check: picking Otonal 8–16 plays the harmonic-series notes.
 
 #### Release checks
 

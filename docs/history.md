@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Plan built-in historical tunings first in Scala Import, and name module-check in CLAUDE.md
+
+- Scala Import's Presets slice now comes before its Import menu, and adds built-in historical 12-note tunings: Pythagorean, 5-limit just intonation, quarter-comma meantone, Werckmeister III and Vallotti (the developer's: "there should be at least some uneven tunings built in to the module without needing to import Scala").
+- `docs/design.md` opens the question of whether Root moves a historical temperament or picks the key within it, to settle before that slice is built.
+- `CLAUDE.md` lists `make -C tests/harness module-check` among its commands and its checks for patch JSON and tuning switches, and notes that the core tests link the system's Jansson.
+
 ### M1f - Unequal Tunings
 
 - PolyQuanta handles tuning tables with uneven intervals: stickiness is limited per boundary between scale notes, tables carry a pitch origin so an imported tuning moves with Root, and patches save an imported tuning's notes, period and name; uneven tunings themselves arrive with Scala Import.

@@ -30,8 +30,8 @@ Current-state docs to keep in sync in the same change: `README.md`, `docs/archit
 These run without approval:
 
 - `make quick`: the plugin build, in parallel, against the SDK that `.env` names.
-- `make core_tests`: builds and runs the headless core tests through `tests/Makefile`, without the SDK. Success prints `All core tests passed.`
-- `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()`. `golden` writes the latch trajectory and slew goldens to `build/harness/`, `golden-check` records both and fails on any difference from `tests/golden/`, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
+- `make core_tests`: builds and runs the headless core tests through `tests/Makefile`, without the SDK but linking the system's Jansson for the patch-saving tests. Success prints `All core tests passed.`
+- `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, `make -C tests/harness module-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives the module. `golden` writes the latch trajectory and slew goldens to `build/harness/`, `golden-check` records both and fails on any difference from `tests/golden/`, `module-check` drives the module's tuning switches and its patch save and load, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
 - `make dist`, which packages the plugin into `dist/`, and `make compiledb`, which regenerates `compile_commands.json` with `bear`.
 - `scripts/set-version.sh`, the version command in the Release section.
 - Never `make clean`: the SDK's clean also deletes `dist/`. To force a rebuild, remove `build/`.
@@ -41,6 +41,7 @@ Checks for a change:
 
 - `make quick` and `make core_tests`, for any code change.
 - `make -C tests/harness golden-check`, for any change to the latch or `process()`.
+- `make -C tests/harness module-check`, for any change to patch JSON, tuning switches, or the code that copies settings between the module and `CoreState`.
 - The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
 
 ## Data safety
