@@ -1,13 +1,8 @@
 #pragma once
-// TuningTable: a tuning's notes in cents with its period, and which of them the scale allows, built
-// off the audio thread so the quantizer's lookups don't scan the scale. makeEqualTable builds EDO and
-// TET tunings; unequal tunings, such as Scala files, can fill the same table.
-//
-// Two kinds of lookup read it:
-//   - snapTable works in cents and holds for any tuning;
-//   - the step lookups (isAllowedStep, nextAllowedStep, nearestAllowedStep, snapEDO) treat note i as
-//     step i of an equal tuning and keep the step quantizer's float arithmetic, so they give exactly
-//     the steps and voltages of the linear searches they replace.
+// TuningTable: a tuning's notes in cents with its period, which of them the scale allows, and the
+// quantizer latch's thresholds between them, built off the audio thread so the latch doesn't scan the
+// scale. makeEqualTable builds EDO and TET tunings; unequal tunings, such as Scala files, can fill the
+// same table. Its lookups work in cents, so they hold for any tuning.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,9 +11,6 @@ namespace hi { namespace dsp {
 
 // Two notes closer than this, in cents, are one note.
 constexpr double kMinNoteGapCents = 0.01;
-// snapTable counts two notes as equally near when their distances differ by no more than this, in cents,
-// so the rounding in a table's offsets doesn't decide an exact tie.
-constexpr double kTieCents = 1e-9;
 
 struct TuningTable {
     double periodCents = 1200.0;           // the period, above 0
@@ -27,12 +19,17 @@ struct TuningTable {
     // the next period's first included.
     std::vector<double> offsets;
     std::string name;                      // the tuning's name, such as "12-EDO"
-    float periodOct = 1.f;                 // the period in octaves, as the step lookups' float arithmetic uses it
+    float periodOct = 1.f;                 // the period in octaves, in float: the stickiness cap, Pre's average step, the offsets' step snap and the menus read it
     // The scale, root applied, with at least one note: allowed[i] says whether note i is in it, and
     // nextUp[i] and nextDn[i] count the notes from note i to the next allowed note above and below it,
     // 1 to the note count.
     std::vector<uint8_t> allowed;
     std::vector<int> nextUp, nextDn;
+    // The midpoints between note i and the next allowed note above and below it, in cents from the start
+    // of note i's period, which the latch's thresholds start from. Counting from the note's own period
+    // keeps a midpoint that a float input can sit on exactly, as the step latch's midpoints were, where
+    // the notes' cents from 0 V would round: -300 cents between 14-EDO's notes -6 and -1 is one.
+    std::vector<double> midUp, midDn;
 
     int size() const { return (int)offsets.size(); }
 };
@@ -53,46 +50,77 @@ TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPer
                              bool useCustomScale, const std::vector<uint8_t>& mask);
 
 // Sets the table's scale: `allowed` from the root-relative mask as makeEqualTable describes, and
-// nextUp and nextDn from it.
+// nextUp, nextDn, midUp and midDn from it.
 void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root);
 
 // The first invariant of TuningTable that `t` breaks, in a few words, or nullptr when it holds them all.
 const char* checkTable(const TuningTable& t);
 
-// Snaps volts to the nearest allowed note, in cents: the note at or below the input and the next one,
-// across a period boundary either way, then the next allowed note below and above those; the nearer
-// wins, the upper one on a tie (within kTieCents). With boundToLimit, a note above the highest note
-// within +boundLimit volts becomes the highest allowed note from there down to the lowest note within
-// -boundLimit, or that highest note when none is allowed there, and below mirrors it.
-float snapTable(float volts, const TuningTable& t, float boundLimit = 10.f, bool boundToLimit = false);
-
-// Step lookups for an equal tuning. They give exactly what the step quantizer's linear searches gave.
-// Whether step s is in the scale.
-bool isAllowedStep(int s, const TuningTable& t);
-// The next allowed step above start (dir > 0) or below it (dir < 0), or start when dir is 0.
-int nextAllowedStep(int start, int dir, const TuningTable& t);
-// The allowed step nearest fs, in fractional steps, chosen as the scan out from round(fs) chose it: the
-// nearer by float distance, on a tie the one nearer round(fs), and upward when that ties too. So an
-// exact tie goes upward, except at a midpoint on a half step below 0, where round() takes the step
-// below.
-int nearestAllowedStep(float fs, const TuningTable& t);
-// Snaps volts to the nearest allowed step, with the step quantizer's float arithmetic. With
-// boundToLimit, a step above the highest step within +boundLimit volts becomes the highest allowed step
-// from there down to its negative, or that highest step when none is allowed there; below mirrors it.
-float snapEDO(float volts, const TuningTable& t, float boundLimit = 10.f, bool boundToLimit = false);
-
-// The step quantizer's view of the published table for one process() call: the step count and period
-// that its float arithmetic uses, and the table, which holds the scale with the root applied.
-// QuantLatch.hpp's quantConfig() builds it.
-struct QuantConfig {
-    int edo = 12;
-    float periodOct = 1.f;
-    const TuningTable* table = nullptr;   // must be set
+// A note of the tuning: entry `entry` of `offsets` in period `period`, since on a tuning with uneven
+// intervals an entry alone doesn't give the pitch. The latch and the lookups below name notes this way,
+// and order them by pitch: by period, then by entry.
+struct TableNote {
+    int entry = 0;
+    int period = 0;
 };
+inline bool operator<(TableNote a, TableNote b) { return a.period != b.period ? a.period < b.period : a.entry < b.entry; }
+inline bool operator==(TableNote a, TableNote b) { return a.period == b.period && a.entry == b.entry; }
+inline bool operator!=(TableNote a, TableNote b) { return !(a == b); }
 
-// The step lookups above, through the quantizer's view of the table.
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit = 10.f, bool boundToLimit = false);
-int nextAllowedStep(int start, int dir, const QuantConfig& qc);
-int nearestAllowedStep(float fs, const QuantConfig& qc);
+// A note's number across periods, period * size() + entry, which in an equal tuning is its step, and the
+// note a number names.
+inline int noteNumber(TableNote k, const TuningTable& t) { return k.period * t.size() + k.entry; }
+inline TableNote noteOfNumber(int number, const TuningTable& t) {
+    const int n = t.size();
+    TableNote k;
+    k.entry = number % n;
+    if (k.entry < 0) k.entry += n;
+    k.period = (number - k.entry) / n;
+    return k;
+}
+
+// A note's pitch in cents above 0 V, and in volts, converted to float once: the one conversion every
+// note plays with.
+inline double noteCents(TableNote k, const TuningTable& t) {
+    return (double)k.period * t.periodCents + t.offsets[(size_t)k.entry];
+}
+inline float noteVolts(TableNote k, const TuningTable& t) { return (float)(noteCents(k, t) / 1200.0); }
+
+// The next allowed note above k (dir > 0) or below it (dir < 0), across a period boundary when it is there.
+inline TableNote nextAllowedNote(TableNote k, int dir, const TuningTable& t) {
+    const int n = t.size();
+    if (dir > 0) {
+        k.entry += t.nextUp[(size_t)k.entry];
+        if (k.entry >= n) { k.entry -= n; ++k.period; }
+    } else {
+        k.entry -= t.nextDn[(size_t)k.entry];
+        if (k.entry < 0) { k.entry += n; --k.period; }
+    }
+    return k;
+}
+
+// Whether an input of `volts` is on a midpoint at `midCents`: a float can't hold most midpoints exactly, so
+// the float nearest one is on it. The nearest-note lookup picks by its tie rule there and the latch holds
+// there, so the float's rounding never decides the note a tuned input at a midpoint, such as A# into
+// C major, plays.
+inline bool onMidpoint(float volts, double midCents) { return (float)(midCents / 1200.0) == volts; }
+
+// The allowed note nearest `volts`: of the allowed notes either side of the input, the one on the input's
+// side of their midpoint. On the midpoint (onMidpoint) the upper note wins, except below 0 V between
+// notes an odd number of notes apart, where the lower one does, as the step quantizer's rounding of half
+// steps away from 0 chose.
+TableNote nearestAllowedNote(float volts, const TuningTable& t);
+
+// The notes within a range limit of +-limitVolts: the highest note within +limitVolts and the lowest
+// within -limitVolts, which Pre's round modes stay between.
+struct NoteBounds {
+    TableNote top;
+    TableNote bottom;
+};
+NoteBounds noteBounds(float limitVolts, const TuningTable& t);
+
+// Note k kept within the bounds, as Pre's round modes keep it: a note above `top` becomes the highest
+// allowed note from there down to `bottom`, or `top` when none is allowed there; below `bottom` mirrors it.
+TableNote boundNote(TableNote k, const NoteBounds& b, const TuningTable& t);
 
 }} // namespace hi::dsp

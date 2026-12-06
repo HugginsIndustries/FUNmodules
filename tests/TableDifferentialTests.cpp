@@ -1,15 +1,19 @@
 // Differential tests: the tuning tables' lookups (src/core/TuningTable) against the quantizer's linear
 // searches, across EDO 1-120, TET periods, roots, masks and bounds.
-//   - The step lookups give exactly the linear searches' steps and voltages.
-//   - snapTable, in cents, plays the same note as snapEDO except within one float ulp of a midpoint,
-//     where snapEDO's float rounding and its tie rule decide; its output is identical in EDOs and within
-//     one float ulp in periods that aren't a power of 2, since snapEDO rounds N / periodOct first.
-//   - Old and new alike play only allowed notes, never go down as the input goes up, snap a snapped
-//     value to itself, and move by exactly one period when the input moves by one period.
+//   - nearestAllowedNote, in cents, picks the linear nearest search's note, except within one float ulp of
+//     the midpoint of the two candidates, in steps or in volts, where the linear search's float steps
+//     decided and nearestAllowedNote applies its own rule.
+//   - A note's voltage from cents is identical to the step quantizer's in EDOs and within one float ulp in
+//     periods that aren't a power of 2, where the step quantizer rounds N / periodOct first.
+//   - The table's midpoints put every float within 2 ulps of each on the side the linear steps' midpoints do.
+//   - boundNote keeps an allowed note within each bound exactly as the linear snapEDO's bound did.
+//   - nearestAllowedNote plays only allowed notes, never goes down as the input goes up, snaps a snapped
+//     value to itself, and moves by exactly one period when the input moves by one period.
 // Sample points sit where the choices are made: every midpoint between adjacent allowed notes within a
 // period of 0, of each bound and of +-10 V, each also +-1e-9, 1e-7 and 1e-5 V off, the allowed notes
 // there, and seeded random points.
 #include "../src/core/TuningTable.hpp"
+#include "../src/core/QuantLatch.hpp"
 #include "../src/core/PolyQuantaCore.hpp"
 #include "LinearSearches.hpp"
 #include <algorithm>
@@ -40,8 +44,6 @@ void check(bool ok, const char* what, float a = NAN, float b = NAN) {
 // The quantizer's linear searches, the reference the tables must match (tests/LinearSearches.cpp).
 namespace ref {
 int nearest(float fs, const linear::Config& qc) { return linear::nearestAllowedStep((int)std::round(fs), fs, qc); }
-int next(int s, int dir, const linear::Config& qc) { return linear::nextAllowedStep(s, dir, qc); }
-bool allowed(int s, const linear::Config& qc) { return linear::isAllowedStep(s, qc); }
 float snap(float v, const linear::Config& qc, float bound, bool toBound) { return linear::snapEDO(v, qc, bound, toBound); }
 } // namespace ref
 
@@ -52,7 +54,6 @@ const double kOffsets[] = {0.0, 1e-9, -1e-9, 1e-7, -1e-7, 1e-5, -1e-5};
 const int kRandomMasksEdo = 6;       // seeded random masks per EDO
 const int kRandomMasksPeriod = 2;    // per EDO in each other period
 const int kRandomPoints = 100;
-const double kNearMidpoint = 1e-6;   // volts from a midpoint within which either note may win
 const double kShiftClear = 5e-6;     // volts from a midpoint beyond which one period up is one period up
 
 std::vector<uint8_t> randomMask(int n, std::mt19937& rng) {
@@ -91,14 +92,21 @@ std::vector<std::vector<uint8_t>> masksFor(int n, const std::vector<std::vector<
     return out;
 }
 
+using hi::dsp::noteNumber;
+using hi::dsp::noteOfNumber;
+
+// Whether note number s is in the scale, and the next allowed note above it (dir > 0) or below it.
+bool allowed(const TuningTable& t, int s) { return t.allowed[(size_t)noteOfNumber(s, t).entry] != 0; }
+int nextAllowed(const TuningTable& t, int s, int dir) { return noteNumber(hi::dsp::nextAllowedNote(noteOfNumber(s, t), dir, t), t); }
+
 // Volts from v to the nearest midpoint between adjacent allowed steps.
 double midpointDistance(const TuningTable& t, float v) {
     const double stepsPerVolt = (double)t.size() / (double)t.periodOct;
     const double fs = (double)v * stepsPerVolt;
     const int s = (int)std::floor(fs);
-    const int a = hi::dsp::isAllowedStep(s, t) ? s : hi::dsp::nextAllowedStep(s, -1, t);   // at or below fs
-    const int below = hi::dsp::nextAllowedStep(a, -1, t), b = hi::dsp::nextAllowedStep(a, +1, t);
-    const int above = hi::dsp::nextAllowedStep(b, +1, t);
+    const int a = allowed(t, s) ? s : nextAllowed(t, s, -1);   // at or below fs
+    const int below = nextAllowed(t, a, -1), b = nextAllowed(t, a, +1);
+    const int above = nextAllowed(t, b, +1);
     double d = std::fabs(fs - 0.5 * (a + b));
     d = std::min(d, std::fabs(fs - 0.5 * (below + a)));
     d = std::min(d, std::fabs(fs - 0.5 * (b + above)));
@@ -119,7 +127,7 @@ std::vector<Point> pointsFor(const TuningTable& t, std::mt19937& rng) {
         bool havePrev = false;
         int prev = 0;
         for (int s = lo; s <= hi; ++s) {
-            if (!hi::dsp::isAllowedStep(s, t)) continue;
+            if (!allowed(t, s)) continue;
             if (std::fabs(s * stepVolts) <= 10.5) out.push_back(Point{(float)(s * stepVolts), 0.0});
             if (havePrev) {
                 const double mid = 0.5 * (prev + s) * stepVolts;
@@ -149,31 +157,77 @@ float ulp(float x) {
     return std::nextafter(std::fabs(x), INFINITY) - std::fabs(x);
 }
 
-// One snap's results at every point, for the properties: its output, its output snapped again, and the
-// input one period up snapped.
-struct Snaps { std::vector<float> out, again, up; };
+// One snap's results at every point, for the properties, as notes: its note, its output's note snapped
+// again, and the input one period up snapped.
+struct Snaps { std::vector<int> out, again, up; };
 
-// The properties every snap must have: it plays an allowed step, a rising input never falls, snapping a
-// snapped value gives it back, and one period up plays one period up (as a step, since the input plus a
-// period isn't exact in float) away from midpoints.
+// The properties every snap must have: it plays an allowed note, a rising input never falls, snapping a
+// snapped value gives it back, and one period up plays one period up away from midpoints.
 void checkProperties(const TuningTable& t, const std::vector<Point>& pts, const Snaps& snaps, const char* snap) {
     const int n = t.size();
-    const double stepsPerVolt = (double)n / (double)t.periodOct;
     ctx.snap = snap;
     for (size_t i = 0; i < pts.size(); ++i) {
         ctx.v = pts[i].v;
-        const int step = (int)std::lround((double)snaps.out[i] * stepsPerVolt);
-        check(hi::dsp::isAllowedStep(step, t), "plays an allowed step", snaps.out[i]);
-        check(i == 0 || snaps.out[i] >= snaps.out[i - 1], "a rising input doesn't fall", snaps.out[i], i ? snaps.out[i - 1] : NAN);
-        check(snaps.again[i] == snaps.out[i], "snapping a snapped value gives it back", snaps.again[i], snaps.out[i]);
+        check(allowed(t, snaps.out[i]), "plays an allowed note", (float)snaps.out[i]);
+        check(i == 0 || snaps.out[i] >= snaps.out[i - 1], "a rising input doesn't fall", (float)snaps.out[i], i ? (float)snaps.out[i - 1] : NAN);
+        check(snaps.again[i] == snaps.out[i], "snapping a snapped value gives it back", (float)snaps.again[i], (float)snaps.out[i]);
         if (pts[i].midDistance > kShiftClear && std::fabs(pts[i].v) <= 9.f)
-            check((int)std::lround((double)snaps.up[i] * stepsPerVolt) == step + n, "one period up plays one period up", snaps.up[i], snaps.out[i]);
+            check(snaps.up[i] == snaps.out[i] + n, "one period up plays one period up", (float)snaps.up[i], (float)snaps.out[i]);
     }
     ctx.snap = "";
 }
 
-// One configuration: the step lookups and the table's snapEDO against the linear searches, exactly;
-// snapTable against the linear snapEDO; and the properties of all three snaps.
+// The table's midpoints against the linear steps': for every allowed step a within reach of the points and
+// the next allowed step b, every float within 2 ulps of their midpoint is above the table's midpoint from a
+// exactly when it is above the steps' midpoint, and below the table's midpoint from b likewise.
+void checkMidpoints(const TuningTable& t, const std::vector<Point>& pts) {
+    const int n = t.size();
+    const double stepsPerVolt = (double)n / (double)t.periodOct;
+    ctx.snap = "midpoints";
+    for (const Point& p : pts) {
+        const int a = (int)std::floor((double)p.v * stepsPerVolt);
+        if (!allowed(t, a)) continue;
+        const int b = nextAllowed(t, a, +1);
+        const double M = 0.5 * (a + b);
+        const hi::dsp::TableNote ka = noteOfNumber(a, t), kb = noteOfNumber(b, t);
+        const double upAt = (double)ka.period * t.periodCents + t.midUp[(size_t)ka.entry];
+        const double downAt = (double)kb.period * t.periodCents + t.midDn[(size_t)kb.entry];
+        float y = (float)(M / stepsPerVolt);
+        for (int k = 0; k < 2; ++k) y = std::nextafter(y, -INFINITY);
+        for (int k = 0; k < 5; ++k, y = std::nextafter(y, INFINITY)) {
+            ctx.v = y;
+            const double fs = (double)y * (double)n / (double)t.periodOct, cents = (double)y * 1200.0;
+            check((cents > upAt) == (fs > M), "a float is above the table's midpoint from a note where it is above the steps' midpoint", (float)a, (float)b);
+            check((cents < downAt) == (fs < M), "a float is below the table's midpoint from a note where it is below the steps' midpoint", (float)a, (float)b);
+        }
+    }
+    ctx.snap = "";
+}
+
+// boundNote against the linear snapEDO's bound: every allowed note within a period of each bound, either
+// side, kept within the bound as the linear search kept it.
+void checkBounds(const TuningTable& t, const linear::Config& qc) {
+    const int n = t.size();
+    const float stepsPerVolt = (float)n / t.periodOct;
+    ctx.snap = "bounds";
+    for (float bound : kBounds) {
+        const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(bound, t);
+        const int edge = (int)std::floor(bound * stepsPerVolt);
+        for (int sign : {+1, -1})
+            for (int s = sign * edge - n; s <= sign * edge + n; ++s) {
+                if (!allowed(t, s)) continue;
+                const float v = (float)s / stepsPerVolt;
+                ctx.v = v;
+                const int old = (int)std::lround((double)ref::snap(v, qc, bound, true) * (double)stepsPerVolt);
+                const int now = noteNumber(hi::dsp::boundNote(noteOfNumber(s, t), bounds, t), t);
+                check(now == old, "boundNote keeps a note within the bound as snapEDO did", (float)now, (float)old);
+            }
+    }
+    ctx.snap = "";
+}
+
+// One configuration: nearestAllowedNote against the linear nearest search, and its notes' voltages
+// against the step quantizer's; the table's midpoints; boundNote; and nearestAllowedNote's properties.
 void runConfig(int n, float periodOct, int root, const std::vector<uint8_t>& mask, int maskIndex, std::mt19937& rng) {
     const TuningTable t = hi::dsp::makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), n, root);
     linear::Config qc;
@@ -181,66 +235,47 @@ void runConfig(int n, float periodOct, int root, const std::vector<uint8_t>& mas
     qc.customMaskGeneric = mask.data(); qc.customMaskLen = n;
     const std::vector<Point> pts = pointsFor(t, rng);
     const bool exactPeriod = powerOfTwo(periodOct);
-    const double stepsPerVolt = (double)n / (double)periodOct, stepCents = t.periodCents / n;
-    Snaps linearSnaps, tableSnaps, centsSnaps;
+    const double stepsPerVolt = (double)n / (double)periodOct;
+    const float stepsPerVoltF = (float)n / periodOct;
+    Snaps centsSnaps;
+    auto voltsOf = [&](int note) { return hi::dsp::noteVolts(noteOfNumber(note, t), t); };
+    auto nearest = [&](float v) { return noteNumber(hi::dsp::nearestAllowedNote(v, t), t); };
     ctx.n = n; ctx.periodOct = periodOct; ctx.root = root; ctx.mask = maskIndex;
     for (const Point& p : pts) {
         ctx.v = p.v;
-
-        // Step lookups, from the input in fractional steps as the latch computes it
-        const float fs = (float)((double)p.v * (double)n / (double)periodOct);
-        const int s = (int)std::round(fs);
-        const int latched = ref::nearest(fs, qc);
-        check(hi::dsp::nearestAllowedStep(fs, t) == latched, "nearestAllowedStep");
-        check(hi::dsp::isAllowedStep(s, t) == ref::allowed(s, qc), "isAllowedStep");
-        for (int dir : {+1, -1}) {
-            check(hi::dsp::nextAllowedStep(s, dir, t) == ref::next(s, dir, qc), "nextAllowedStep from the rounded input");
-            check(hi::dsp::nextAllowedStep(latched, dir, t) == ref::next(latched, dir, qc), "nextAllowedStep from the latched step");
+        // nearestAllowedNote against the linear nearest search, from the input in fractional steps as the
+        // step latch computed it
+        const int old = ref::nearest((float)((double)p.v * (double)n / (double)periodOct), qc);
+        const int note = nearest(p.v);
+        if (note != old) {
+            // Only within a float ulp of the midpoint of two neighbouring notes, where the linear search's
+            // float steps can't tell them apart, and by nearestAllowedNote's own rule
+            const int lo = std::min(note, old), hi = std::max(note, old);
+            const hi::dsp::TableNote kl = noteOfNumber(lo, t);
+            const double mid = (double)kl.period * t.periodCents + t.midUp[(size_t)kl.entry];   // the table's own
+            const double fs = (double)p.v * stepsPerVolt;
+            const bool adjacent = nextAllowed(t, lo, +1) == hi;
+            const bool nearMid = std::fabs(fs - 0.5 * (lo + hi)) <= (double)ulp((float)std::max(std::max(std::abs(lo), std::abs(hi)), hi - lo)) ||
+                                 std::fabs(p.v - (float)(mid / 1200.0)) <= ulp(p.v);
+            const bool tie = (float)(mid / 1200.0) == p.v;
+            const bool rule = tie ? note == (((hi - lo) % 2 != 0 && mid < 0.0) ? lo : hi) : note == ((double)p.v * 1200.0 > mid ? hi : lo);
+            check(adjacent && nearMid && rule, "nearestAllowedNote differs only within a float ulp of a midpoint, by its rule", (float)note, (float)old);
         }
+        // The note's voltage, from cents, against the step quantizer's for the same note
+        const float stepVolts = (float)note / stepsPerVoltF;
+        const float centsVolts = voltsOf(note);
+        if (centsVolts != stepVolts)
+            check(!exactPeriod && std::fabs(centsVolts - stepVolts) <= ulp(std::max(std::fabs(centsVolts), std::fabs(stepVolts))),
+                  "a note's voltage from cents is the step quantizer's, within one ulp where the period isn't a power of 2", centsVolts, stepVolts);
 
-        // Snaps, unbounded (b = -1) and at each bound
-        float oldUnbounded = 0.f, centsUnbounded = 0.f;
-        for (int b = -1; b < kBoundCount; ++b) {
-            const bool bounded = b >= 0;
-            const float bound = bounded ? kBounds[b] : 10.f;
-            const float old = ref::snap(p.v, qc, bound, bounded);
-            const float table = hi::dsp::snapEDO(p.v, t, bound, bounded);
-            const float cents = hi::dsp::snapTable(p.v, t, bound, bounded);
-            if (!bounded) { oldUnbounded = old; centsUnbounded = cents; }
-            check(table == old, bounded ? "the table's bounded snapEDO" : "the table's snapEDO", table, old);
-
-            if (cents == old) continue;
-            if (!exactPeriod && std::fabs(cents - old) <= ulp(std::max(std::fabs(cents), std::fabs(old)))) continue;
-            if (bounded) {
-                // A bound only moves the two apart where the unbounded snaps already differ
-                check(centsUnbounded != oldUnbounded, "bounded snapTable and snapEDO differ only where unbounded they do", cents, old);
-                continue;
-            }
-            // Different notes: the input must sit at their midpoint, and snapTable's note must be the
-            // nearer by the notes' exact pitches, the upper on a tie
-            const long kCents = std::lround((double)cents * stepsPerVolt), kOld = std::lround((double)old * stepsPerVolt);
-            const double cNew = (double)kCents * stepCents, cOld = (double)kOld * stepCents, c = (double)p.v * 1200.0;
-            const double dNew = std::fabs(c - cNew), dOld = std::fabs(c - cOld);
-            const bool nearMid = std::fabs(c - 0.5 * (cNew + cOld)) <= kNearMidpoint * 1200.0;
-            const bool ownRule = dNew < dOld - hi::dsp::kTieCents || (std::fabs(dNew - dOld) <= hi::dsp::kTieCents && kCents > kOld);
-            check(nearMid && ownRule, "snapTable and snapEDO differ only at a midpoint, by snapTable's own rule", cents, old);
-        }
-
-        // Each snap's output, snapped again, and one period up, for the properties
-        linearSnaps.out.push_back(oldUnbounded);
-        linearSnaps.again.push_back(ref::snap(oldUnbounded, qc, 10.f, false));
-        linearSnaps.up.push_back(ref::snap(p.v + periodOct, qc, 10.f, false));
-        const float tableOut = hi::dsp::snapEDO(p.v, t);
-        tableSnaps.out.push_back(tableOut);
-        tableSnaps.again.push_back(hi::dsp::snapEDO(tableOut, t));
-        tableSnaps.up.push_back(hi::dsp::snapEDO(p.v + periodOct, t));
-        centsSnaps.out.push_back(centsUnbounded);
-        centsSnaps.again.push_back(hi::dsp::snapTable(centsUnbounded, t));
-        centsSnaps.up.push_back(hi::dsp::snapTable(p.v + periodOct, t));
+        // The note, its voltage snapped again, and one period up, for the properties
+        centsSnaps.out.push_back(note);
+        centsSnaps.again.push_back(nearest(centsVolts));
+        centsSnaps.up.push_back(nearest(p.v + periodOct));
     }
-    checkProperties(t, pts, linearSnaps, "linear snapEDO");
-    checkProperties(t, pts, tableSnaps, "table snapEDO");
-    checkProperties(t, pts, centsSnaps, "snapTable");
+    checkProperties(t, pts, centsSnaps, "nearestAllowedNote");
+    checkMidpoints(t, pts);
+    checkBounds(t, qc);
 }
 
 // Every EDO from 1 to 120 with every mask kind, at every root up to 12-EDO and one seeded root above,

@@ -8,7 +8,6 @@
 #include <map>
 #include <unordered_set>
 #include <set>
-#include "TuningTable.hpp" // QuantConfig and the quantizer's step lookups
 
 // JSON bridge (verbatim relocation of quantization field packing/unpacking)
 // Provide json_t without forcing Rack dependency when building headless tests.

@@ -1,4 +1,5 @@
-// Tuning tables: the equal-tuning generator, the invariant check, the cents snap and the step lookups.
+// Tuning tables: the equal-tuning generator, the scale arrays, the invariant check, the nearest allowed
+// note in cents and the bound on Pre's nudges.
 #include "TuningTable.hpp"
 #include <algorithm>
 #include <cmath>
@@ -12,70 +13,32 @@ int wrapIndex(int i, int n) {
     return r < 0 ? r + n : r;
 }
 
-// Notes are numbered across periods: note i of period p is note p * n + i, so in an equal tuning a
-// note's number is its step.
-int periodOf(int note, int n) {
-    return (note - wrapIndex(note, n)) / n;
-}
-
-double centsOf(const TuningTable& t, int note) {
-    const int n = t.size();
-    return (double)periodOf(note, n) * t.periodCents + t.offsets[(size_t)wrapIndex(note, n)];
-}
-
 // The note at or below `cents`.
-int noteAtOrBelow(const TuningTable& t, double cents) {
+TableNote noteAtOrBelow(const TuningTable& t, double cents) {
     double period = std::floor(cents / t.periodCents);
     double rem = cents - period * t.periodCents;
     if (rem >= t.periodCents) { period += 1.0; rem -= t.periodCents; }
     else if (rem < 0.0) { period -= 1.0; rem += t.periodCents; }
     // offsets[0] == 0 <= rem, so the note is in this period
-    const int i = (int)(std::upper_bound(t.offsets.begin(), t.offsets.end(), rem) - t.offsets.begin()) - 1;
-    return (int)period * t.size() + i;
+    TableNote k;
+    k.entry = (int)(std::upper_bound(t.offsets.begin(), t.offsets.end(), rem) - t.offsets.begin()) - 1;
+    k.period = (int)period;
+    return k;
 }
 
 // The note at or above `cents`.
-int noteAtOrAbove(const TuningTable& t, double cents) {
-    const int note = noteAtOrBelow(t, cents);
-    return centsOf(t, note) < cents ? note + 1 : note;
+TableNote noteAtOrAbove(const TuningTable& t, double cents) {
+    TableNote k = noteAtOrBelow(t, cents);
+    if (noteCents(k, t) < cents && ++k.entry == t.size()) { k.entry = 0; ++k.period; }
+    return k;
 }
 
-// The allowed note at or below `note`, and at or above it.
-int allowedAtOrBelow(const TuningTable& t, int note) {
-    const int i = wrapIndex(note, t.size());
-    return t.allowed[(size_t)i] ? note : note - t.nextDn[(size_t)i];
+// The allowed note at or below k, and at or above it.
+TableNote allowedAtOrBelow(TableNote k, const TuningTable& t) {
+    return t.allowed[(size_t)k.entry] ? k : nextAllowedNote(k, -1, t);
 }
-int allowedAtOrAbove(const TuningTable& t, int note) {
-    const int i = wrapIndex(note, t.size());
-    return t.allowed[(size_t)i] ? note : note + t.nextUp[(size_t)i];
-}
-
-// The bound shared by snapTable and snapEDO: `note` above `top` becomes the highest allowed note from
-// top down to `bottom`, or top when none is allowed there; below `bottom` mirrors it.
-int boundNote(const TuningTable& t, int note, int top, int bottom) {
-    if (note > top) {
-        const int below = allowedAtOrBelow(t, top);
-        return below >= bottom ? below : top;
-    }
-    if (note < bottom) {
-        const int above = allowedAtOrAbove(t, bottom);
-        return above <= top ? above : bottom;
-    }
-    return note;
-}
-
-// The step lookups' nearest allowed step: from s0 = round(fs), the next allowed step either side; the
-// nearer by float distance wins, on a tie the one fewer steps from s0, and the upper one when that ties.
-// This is the choice the linear scans made, which tried the candidates outward from s0, upward first,
-// and kept the first of equally near ones.
-int nearestFrom(int s0, float fs, const TuningTable& t) {
-    const int i = wrapIndex(s0, t.size());
-    if (t.allowed[(size_t)i]) return s0;
-    const int kUp = t.nextUp[(size_t)i], kDn = t.nextDn[(size_t)i];
-    const int up = s0 + kUp, dn = s0 - kDn;
-    const float dUp = std::fabs(fs - (float)up), dDn = std::fabs(fs - (float)dn);
-    if (dUp != dDn) return dUp < dDn ? up : dn;
-    return kUp <= kDn ? up : dn;
+TableNote allowedAtOrAbove(TableNote k, const TuningTable& t) {
+    return t.allowed[(size_t)k.entry] ? k : nextAllowedNote(k, +1, t);
 }
 
 } // namespace
@@ -123,6 +86,17 @@ void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root) {
         for (int k = 1; k <= n; ++k) if (t.allowed[(size_t)wrapIndex(i + k, n)]) { t.nextUp[(size_t)i] = k; break; }
         for (int k = 1; k <= n; ++k) if (t.allowed[(size_t)wrapIndex(i - k, n)]) { t.nextDn[(size_t)i] = k; break; }
     }
+    t.midUp.assign((size_t)n, 0.0);
+    t.midDn.assign((size_t)n, 0.0);
+    // The two offsets are summed before the period, not added to the neighbour's noteCents, so a midpoint
+    // that is exact, such as 0 cents between 7-EDO's notes -1 and 1, comes out exact.
+    for (int i = 0; i < n; ++i) {
+        TableNote k;
+        k.entry = i;
+        const TableNote up = nextAllowedNote(k, +1, t), dn = nextAllowedNote(k, -1, t);
+        t.midUp[(size_t)i] = 0.5 * (t.offsets[(size_t)i] + t.offsets[(size_t)up.entry] + (double)up.period * t.periodCents);
+        t.midDn[(size_t)i] = 0.5 * (t.offsets[(size_t)i] + t.offsets[(size_t)dn.entry] + (double)dn.period * t.periodCents);
+    }
 }
 
 const char* checkTable(const TuningTable& t) {
@@ -135,61 +109,42 @@ const char* checkTable(const TuningTable& t) {
     for (size_t i = 1; i < t.offsets.size(); ++i)
         if (t.offsets[i] - t.offsets[i - 1] < kMinNoteGapCents) return "two notes are within 0.01 cents";
     if (t.periodCents - t.offsets.back() < kMinNoteGapCents) return "the last note is within 0.01 cents of the period";
-    if (t.allowed.size() != t.offsets.size() || t.nextUp.size() != t.offsets.size() || t.nextDn.size() != t.offsets.size())
+    const size_t n = t.offsets.size();
+    if (t.allowed.size() != n || t.nextUp.size() != n || t.nextDn.size() != n || t.midUp.size() != n || t.midDn.size() != n)
         return "the scale doesn't have one entry per note";
     if (std::all_of(t.allowed.begin(), t.allowed.end(), [](uint8_t a) { return a == 0; })) return "the scale has no notes";
     return nullptr;
 }
 
-float snapTable(float volts, const TuningTable& t, float boundLimit, bool boundToLimit) {
+TableNote nearestAllowedNote(float volts, const TuningTable& t) {
     const double cents = (double)volts * 1200.0;
-    const int at = noteAtOrBelow(t, cents);
-    const int lo = allowedAtOrBelow(t, at);
-    const int hi = at + t.nextUp[(size_t)wrapIndex(at, t.size())];
-    int note = (centsOf(t, hi) - cents <= cents - centsOf(t, lo) + kTieCents) ? hi : lo;
-    if (boundToLimit) {
-        const double limit = (double)boundLimit * 1200.0;
-        note = boundNote(t, note, noteAtOrBelow(t, limit), noteAtOrAbove(t, -limit));
+    const TableNote at = noteAtOrBelow(t, cents);
+    const TableNote lo = allowedAtOrBelow(at, t);
+    const TableNote hi = nextAllowedNote(at, +1, t);
+    const double mid = (double)lo.period * t.periodCents + t.midUp[(size_t)lo.entry];
+    if (onMidpoint(volts, mid))
+        return ((noteNumber(hi, t) - noteNumber(lo, t)) % 2 != 0 && mid < 0.0) ? lo : hi;
+    return cents > mid ? hi : lo;
+}
+
+NoteBounds noteBounds(float limitVolts, const TuningTable& t) {
+    const double limit = (double)limitVolts * 1200.0;
+    NoteBounds b;
+    b.top = noteAtOrBelow(t, limit);
+    b.bottom = noteAtOrAbove(t, -limit);
+    return b;
+}
+
+TableNote boundNote(TableNote k, const NoteBounds& b, const TuningTable& t) {
+    if (b.top < k) {
+        const TableNote below = allowedAtOrBelow(b.top, t);
+        return below < b.bottom ? b.top : below;
     }
-    return (float)(centsOf(t, note) / 1200.0);
-}
-
-bool isAllowedStep(int s, const TuningTable& t) {
-    return t.allowed[(size_t)wrapIndex(s, t.size())] != 0;
-}
-
-int nextAllowedStep(int start, int dir, const TuningTable& t) {
-    if (dir == 0) return start;
-    const int i = wrapIndex(start, t.size());
-    return dir > 0 ? start + t.nextUp[(size_t)i] : start - t.nextDn[(size_t)i];
-}
-
-int nearestAllowedStep(float fs, const TuningTable& t) {
-    return nearestFrom((int)std::round(fs), fs, t);
-}
-
-float snapEDO(float volts, const TuningTable& t, float boundLimit, bool boundToLimit) {
-    const float stepsPerVolt = (float)t.size() / t.periodOct;
-    const float rawSteps = volts * stepsPerVolt;
-    int quantStep = nearestFrom((int)std::round(rawSteps), rawSteps, t);
-    if (boundToLimit) {
-        const int maxStep = (int)std::floor(boundLimit * stepsPerVolt);
-        quantStep = boundNote(t, quantStep, maxStep, -maxStep);
+    if (k < b.bottom) {
+        const TableNote above = allowedAtOrAbove(b.bottom, t);
+        return b.top < above ? b.bottom : above;
     }
-    return (float)quantStep / stepsPerVolt;
-}
-
-// Here rather than beside QuantConfig's users, so the compiler can inline the table lookups into them.
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundToLimit) {
-    return snapEDO(volts, *qc.table, boundLimit, boundToLimit);
-}
-
-int nextAllowedStep(int start, int dir, const QuantConfig& qc) {
-    return nextAllowedStep(start, dir, *qc.table);
-}
-
-int nearestAllowedStep(float fs, const QuantConfig& qc) {
-    return nearestAllowedStep(fs, *qc.table);
+    return k;
 }
 
 }} // namespace hi::dsp

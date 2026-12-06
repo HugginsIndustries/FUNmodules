@@ -6,6 +6,8 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 - **Stickiness.** Both signal chains share one latch: it holds the latched note until the input passes the midpoint to the next allowed note by more than the stickiness, then goes straight to the allowed note nearest the input, so a held note stays steady and a jump lands at once.
 - **Directional Snap.** Directional plays the latched note's allowed neighbour while the input is past the latched note and moving that way, and the latched note otherwise. The direction comes from a short memory of the input's movement, not one sample's change, so a slow or stepped input changes note once.
+- **Up and Down.** Up and Down play the latched note's allowed neighbour above or below it while the input is past the latched note, in both signal chains and across any gap in the scale.
+- **Halfway inputs.** An input exactly halfway between two scale notes, as near as its voltage gets, is played by a rule rather than by how its voltage rounds, so a tuned input there, such as A# into C major, plays the same way in every octave and tuning. A seed or a jump onto it takes the upper note, except below 0 V between notes an odd number of the tuning's notes apart, where it takes the lower one, as rounding half steps away from 0 V did; a latch already on either note holds it, as stickiness would.
 - **Directional and wobble.** A wobble across a note boundary flips Directional's output at any stickiness, since it follows the input's direction; Nearest, Up and Down hold through a wobble smaller than the stickiness.
 
 ## Slew

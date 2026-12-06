@@ -16,8 +16,8 @@ int main() {
     std::printf("# each S line names the behavior its scenario shows, and a bug fix may change only the\n");
     std::printf("# trajectories that show that bug.\n");
     std::printf("# Inputs and configs: tests/golden/latch_scenarios.hpp. Checked by tests/LatchTrajectoryTests.cpp.\n");
-    std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <latchedStep> <out V>\" for\n");
-    std::printf("# sample 0 and every sample where the step or the output changes, then \"E\".\n");
+    std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <latchedNote> <out V>\" for\n");
+    std::printf("# sample 0 and every sample where the note or the output changes, then \"E\".\n");
     for (const pqgolden::Scenario& s : pqgolden::buildScenarios()) {
         PolyQuanta* m = new PolyQuanta();
         rack::engine::Module::ProcessArgs args;
@@ -34,16 +34,16 @@ int main() {
         m->quantizerPos = s.pos; m->quantRoundMode = s.round; m->stickinessCents = s.stick;
         m->quantStrength = 1.f;
         std::printf("S %s %d %s\n", s.name.c_str(), (int)s.in.size(), s.behavior.c_str());
-        int lastStep = 0; float lastOut = 0.f;
+        int lastNote = 0; float lastOut = 0.f;
         for (size_t i = 0; i < s.in.size(); ++i) {
             m->inputs[PolyQuanta::IN_INPUT].setVoltage(s.in[i], 0);
             m->process(args); args.frame++;
-            const int step = m->quantLatch.ch[0].latchedStep;
+            const int note = hi::dsp::noteNumber(m->quantLatch.ch[0].latched, m->tables.latest());
             const float out = m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
             // Bitwise change test so the golden records every distinct output value.
-            if (i == 0 || step != lastStep || std::memcmp(&out, &lastOut, sizeof out) != 0)
-                std::printf("%d %d %.9g\n", (int)i, step, out);
-            lastStep = step; lastOut = out;
+            if (i == 0 || note != lastNote || std::memcmp(&out, &lastOut, sizeof out) != 0)
+                std::printf("%d %d %.9g\n", (int)i, note, out);
+            lastNote = note; lastOut = out;
         }
         std::printf("E\n");
         delete m;

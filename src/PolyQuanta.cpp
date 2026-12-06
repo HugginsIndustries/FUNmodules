@@ -644,7 +644,7 @@ struct PolyQuanta : Module {
     // 3 = Down: always floor to next lower note (chromatic runs downward)
     
     // Hysteresis (stickiness) prevents rapid switching between adjacent notes during slow slides
-    float stickinessCents = 5.f;            // User range: 0-20 cents (auto-clamped to 40% of step size)
+    float stickinessCents = 5.f;            // User range: 0-20 cents (auto-clamped to 40% of the average step)
 
     // ═══════════════════════════════════════════════════════════════════════════
     // TUNING SYSTEM CONFIGURATION - EDO/TET settings and scale definitions
@@ -940,7 +940,7 @@ struct PolyQuanta : Module {
     }
 
     // Settings the core latch reads on each call (hi::dsp::QuantLatch): the table process() acquired;
-    // clipLimit, the range limit process() computes per sample, which bounds the Pre nudges; and
+    // clipLimit, the range limit process() computes per sample, which bounds Pre's neighbours; and
     // sampleRate, which times the Directional Snap direction tracker.
     hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float sampleRate) const {
         hi::dsp::LatchSettings s;

@@ -7,13 +7,11 @@
 
 #ifdef COUNT
 extern "C" {
-static long cNearest = 0, cNext = 0, cSnap = 0;
-int   __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float, const hi::dsp::QuantConfig&);
-int   __wrap__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float b, const hi::dsp::QuantConfig& q) { ++cNearest; return __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(b, q); }
-int   __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int, int, const hi::dsp::QuantConfig&);
-int   __wrap__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int a, int b, const hi::dsp::QuantConfig& q) { ++cNext; return __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(a, b, q); }
-float __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float, const hi::dsp::QuantConfig&, float, bool);
-float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float a, const hi::dsp::QuantConfig& q, float b, bool c) { ++cSnap; return __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(a, q, b, c); }
+static long cNearest = 0, cBound = 0;
+hi::dsp::TableNote __real__ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE(float, const hi::dsp::TuningTable&);
+hi::dsp::TableNote __wrap__ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE(float v, const hi::dsp::TuningTable& t) { ++cNearest; return __real__ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE(v, t); }
+hi::dsp::TableNote __real__ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE(hi::dsp::TableNote, const hi::dsp::NoteBounds&, const hi::dsp::TuningTable&);
+hi::dsp::TableNote __wrap__ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE(hi::dsp::TableNote k, const hi::dsp::NoteBounds& b, const hi::dsp::TuningTable& t) { ++cBound; return __real__ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE(k, b, t); }
 }
 #endif
 
@@ -58,13 +56,13 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     // warm-up 0.25 s
     for (int s = 0; s < SR / 4; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)(s % nS) * 16 + c], c); h.step(); }
 #ifdef COUNT
-    cNearest = cNext = cSnap = 0;
+    cNearest = cBound = 0;
 #endif
     auto t0 = std::chrono::steady_clock::now();
     for (int s = 0; s < nS; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)s * 16 + c], c); h.step(); }
     auto t1 = std::chrono::steady_clock::now();
 #ifdef COUNT
-    if (counts) { counts[0] = cNearest; counts[1] = cNext; counts[2] = cSnap; }
+    if (counts) { counts[0] = cNearest; counts[1] = cBound; }
 #else
     (void)counts;
 #endif
@@ -87,18 +85,16 @@ static void micro() {
         for (int which = 0; which < 2; ++which) {
             const std::vector<uint8_t>& m = which ? mk : ch;
             const hi::dsp::TuningTable table = hi::dsp::makeEqualTable(N, 1200.0, m.data(), N, 3 % N);
-            const hi::dsp::QuantConfig qc = hi::dsp::quantConfig(table);
             std::mt19937 rng(7); std::uniform_real_distribution<float> U(-2.f * N, 2.f * N);
             const int K = 2000000; std::vector<float> fs((size_t)K); for (auto& f : fs) f = U(rng);
-            volatile long sink = 0; volatile float fsink = 0;
+            volatile long sink = 0;
             auto T = [&](const char* nm, std::function<void(float)> fn) {
                 auto t0 = std::chrono::steady_clock::now(); for (int i = 0; i < K; ++i) fn(fs[(size_t)i]); auto t1 = std::chrono::steady_clock::now();
                 std::printf("  N=%3d %-9s %-22s %7.1f ns\n", N, which ? "7-note" : "chromatic", nm, std::chrono::duration<double, std::nano>(t1 - t0).count() / K);
             };
-            T("nearestAllowedStep", [&](float f) { sink = sink + hi::dsp::nearestAllowedStep(f, qc); });
-            T("nextAllowedStep(+1)", [&](float f) { sink = sink + hi::dsp::nextAllowedStep((int)std::round(f), +1, qc); });
-            T("snapEDO", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc); });
-            T("snapEDO bound=true", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc, 10.f, true); });
+            T("nearestAllowedNote", [&](float f) { sink = sink + hi::dsp::nearestAllowedNote(f / N, table).entry; });
+            const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(1.f, table);
+            T("boundNote", [&](float f) { sink = sink + hi::dsp::boundNote(hi::dsp::noteOfNumber((int)f, table), bounds, table).entry; });
         }
     }
     {
@@ -130,9 +126,9 @@ int main(int argc, char** argv) {
         {"Post Dir 12 major held",          1, 0, 12, 1, 1, true, true},
     };
 #ifdef COUNT
-    std::printf("%-34s %10s %10s %10s   (calls per process())\n", "scenario", "nearest", "next", "snapEDO");
-    for (auto& k : sc) { long c[3] = {0}; runScn(k, nS, c);
-        std::printf("%-34s %10.1f %10.1f %10.1f\n", k.name, c[0] / (double)nS, c[1] / (double)nS, c[2] / (double)nS); }
+    std::printf("%-34s %10s %10s   (calls per process())\n", "scenario", "nearest", "bound");
+    for (auto& k : sc) { long c[2] = {0}; runScn(k, nS, c);
+        std::printf("%-34s %10.2f %10.2f\n", k.name, c[0] / (double)nS, c[1] / (double)nS); }
 #else
     double base = 1e9; for (int r = 0; r < 3; ++r) base = std::min(base, baseline(nS));
     std::printf("harness input-copy overhead: %.1f ns/sample (subtracted below)\n", base);

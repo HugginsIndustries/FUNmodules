@@ -5,7 +5,7 @@
 //
 // Float flags: the goldens come from the plugin build (-O3 -funsafe-math-optimizations),
 // core_tests builds with -O2 and IEEE math, and the module output also passes through the
-// strength blend in + (q - in) * 1. So the latched step must match exactly, and the output
+// strength blend in + (q - in) * 1. So the latched note must match exactly, and the output
 // volts must match within VOLT_TOL (about 0.01 cent, far below any step or nudge).
 #include "../src/core/QuantLatch.hpp"
 #include "golden/latch_scenarios.hpp"
@@ -26,11 +26,11 @@ namespace {
 
 const float VOLT_TOL = 1e-5f; // volts
 
-// One golden row: from `sample` on, the latch holds `step` and outputs `out`.
-struct Row { int sample; int step; float out; };
+// One golden row: from `sample` on, the latch holds note `note` and outputs `out`.
+struct Row { int sample; int note; float out; };
 struct Golden { int samples = 0; std::vector<Row> rows; };
 
-// Parse the golden file: "S <name> <samples> <behavior>", rows "<sample> <step> <out>", "E".
+// Parse the golden file: "S <name> <samples> <behavior>", rows "<sample> <note> <out>", "E".
 bool loadGoldens(const char* path, std::map<std::string, Golden>& goldens) {
     std::ifstream f(path);
     if (!f) return false;
@@ -44,7 +44,7 @@ bool loadGoldens(const char* path, std::map<std::string, Golden>& goldens) {
             cur.clear();
         } else if (!cur.empty()) {
             Row r; std::istringstream is(line);
-            if (is >> r.sample >> r.step >> r.out) goldens[cur].rows.push_back(r);
+            if (is >> r.sample >> r.note >> r.out) goldens[cur].rows.push_back(r);
         }
     }
     return true;
@@ -95,12 +95,12 @@ int run_latch_trajectory_tests() {
             latch.beginCall(s); // once per process() call, as the module runs it
             const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i])
                                             : latch.processPost(0, sc.in[i]);
-            const int step = latch.ch[0].latchedStep;
+            const int note = hi::dsp::noteNumber(latch.ch[0].latched, table);
             const Row& e = g.rows[r];
-            if (step != e.step || !(std::fabs(out - e.out) <= VOLT_TOL)) {
+            if (note != e.note || !(std::fabs(out - e.out) <= VOLT_TOL)) {
                 if (bad < 3)
-                    std::fprintf(stderr, "  %s sample %d: in %.9g -> step %d out %.9g, golden step %d out %.9g\n",
-                                 sc.name.c_str(), i, sc.in[i], step, out, e.step, e.out);
+                    std::fprintf(stderr, "  %s sample %d: in %.9g -> note %d out %.9g, golden note %d out %.9g\n",
+                                 sc.name.c_str(), i, sc.in[i], note, out, e.note, e.out);
                 ++bad;
             }
         }

@@ -1,6 +1,7 @@
 // Unit tests for the tuning tables (src/core/TuningTable) and their publication to process()
 // (src/core/TablePublisher): the generator's invariants for every EDO and TET preset, the invariant
-// check, the scale arrays, the cents snap, the step lookups' tie rule, and the publisher's hand-off.
+// check, the scale arrays and midpoints, the nearest allowed note in cents, the bound on Pre's nudges,
+// and the publisher's hand-off.
 #include "../src/core/TuningTable.hpp"
 #include "../src/core/TablePublisher.hpp"
 #include "../src/core/EdoTetPresets.hpp"
@@ -153,56 +154,73 @@ void testSettingsFallbacks() {
 
 float volts(double cents) { return (float)(cents / 1200.0); }
 
-// snapTable: the nearest allowed note in cents, across period boundaries both ways, the upper one on
-// an exact tie, and the bound's fallbacks.
-void testSnapTable() {
-    using hi::dsp::snapTable;
+// The midpoints: midUp[i] and midDn[i] lie halfway to the next allowed note either way, in cents from the
+// start of note i's period, across the period boundary too.
+void testMidpoints() {
+    const TuningTable d = edo(12, kMajor, 2);          // D major: C# D E F# G A B
+    check(d.midUp[2] == 300.0 && d.midDn[2] == 150.0, "from D, the midpoints to E and C#");
+    check(d.midUp[11] == 1200.0 && d.midDn[1] == 0.0, "from B and C#, the midpoints across the octave");
+    check(d.midUp[0] == 50.0 && d.midDn[0] == -50.0, "from C, off the scale, the midpoints to C# and B");
+    const TuningTable single = edo(12, degMask(12, {5}));
+    check(single.midUp[5] == 500.0 + 600.0 && single.midDn[5] == 500.0 - 600.0, "a single note's midpoints are half a period away");
+    TuningTable broken = d;
+    broken.midUp.pop_back();
+    check(hi::dsp::checkTable(broken) != nullptr, "checkTable rejects midpoints of the wrong size");
+}
+
+// nearestAllowedNote: the nearest allowed note in cents, across period boundaries both ways, and at a
+// midpoint the upper note, except below 0 V between notes an odd number of notes apart.
+void testNearestAllowedNote() {
+    auto nearestAllowedNote = [](float v, const TuningTable& t) { return hi::dsp::noteNumber(hi::dsp::nearestAllowedNote(v, t), t); };
     const TuningTable chromatic = edo(12, std::vector<uint8_t>(12, 1));
-    check(snapTable(0.37f, chromatic) == volts(400.0), "chromatic: 444 cents plays E");
+    check(nearestAllowedNote(0.37f, chromatic) == 4, "chromatic: 444 cents plays E");
 
     const TuningTable cMajor = edo(12, kMajor);
-    check(snapTable(volts(1160.0), cMajor) == 1.f, "C major: B+60 cents plays the next period's C, not B");
-    check(snapTable(volts(-40.0), cMajor) == 0.f && snapTable(volts(-60.0), cMajor) == volts(-100.0),
+    check(nearestAllowedNote(volts(1160.0), cMajor) == 12, "C major: B+60 cents plays the next period's C, not B");
+    check(nearestAllowedNote(volts(-40.0), cMajor) == 0 && nearestAllowedNote(volts(-60.0), cMajor) == -1,
           "C major: just below C plays C, and below the midpoint B");
 
     const TuningTable dMajor = edo(12, kMajor, 2);      // C is off
-    check(snapTable(volts(30.0), dMajor) == volts(100.0), "D major: just above C, off the scale, plays C#");
+    check(nearestAllowedNote(volts(30.0), dMajor) == 1, "D major: just above C, off the scale, plays C#");
     const TuningTable eMinorTriad = edo(12, degMask(12, {4, 7, 11}));
-    check(snapTable(volts(20.0), eMinorTriad) == volts(-100.0),
-          "E G B: just above C, off the scale, plays the previous period's B");
+    check(nearestAllowedNote(volts(20.0), eMinorTriad) == -1, "E G B: just above C, off the scale, plays the previous period's B");
 
-    // In 4-EDO the midpoints are exact in float volts: 150 cents is 0.125 V.
-    const TuningTable four = edo(4, std::vector<uint8_t>(4, 1));
-    check(snapTable(0.125f, four) == 0.25f, "an exact tie above 0 V goes up");
-    check(snapTable(-0.125f, four) == 0.f, "an exact tie below 0 V goes up");
-    // 1/7 octave isn't exact in double, so the two notes' distances differ by rounding alone.
+    // Midpoints, as the step quantizer's rounding of half steps away from 0 chose them.
+    check(nearestAllowedNote((float)2.5 / 12.f, chromatic) == 3 && nearestAllowedNote(-(float)2.5 / 12.f, chromatic) == -3,
+          "chromatic half steps go away from 0");
+    const TuningTable wholeTone = edo(12, degMask(12, {0, 2, 4, 6, 8, 10}));
+    check(nearestAllowedNote(1.f / 12.f, wholeTone) == 2 && nearestAllowedNote(-1.f / 12.f, wholeTone) == 0,
+          "an even gap's midpoint goes up on both sides of 0");
+    const TuningTable thirds = edo(12, degMask(12, {0, 3, 6, 9}));
+    check(nearestAllowedNote(0.125f, thirds) == 3 && nearestAllowedNote(-0.125f, thirds) == -3,
+          "an odd gap's midpoint goes up above 0 and down below it");
     const TuningTable noRoot7 = edo(7, degMask(7, {1, 2, 3, 4, 5, 6}));
-    check(snapTable(0.f, noRoot7) == volts(1200.0 / 7.0), "an exact tie across a period boundary goes up despite rounding");
+    check(nearestAllowedNote(0.f, noRoot7) == 1, "a midpoint across a period boundary goes up");
 
-    check(snapTable(0.6f, cMajor, 0.5f, true) == volts(500.0), "bound 0.5 V: G above F# plays F, the highest allowed note within it");
-    check(snapTable(-0.6f, cMajor, 0.5f, true) == volts(-500.0),
-          "bound 0.5 V: F below -F# plays G, the lowest allowed note within it");
-    const TuningTable onlyFs = edo(12, degMask(12, {6}));
-    check(snapTable(0.6f, onlyFs, 0.25f, true) == 0.25f, "bound with no allowed note within it: the highest note within it");
-    check(snapTable(-0.6f, onlyFs, 0.25f, true) == -0.25f, "bound with no allowed note within it, below: the lowest note within it");
+    // The float nearest a midpoint is on it, wherever its rounding falls: float(10/12) is below the A-B
+    // midpoint of C major and float(22/12) above it, and both play B; one float step further down is A.
+    const float aSharp = 10.f / 12.f, aSharpUp = 22.f / 12.f;
+    check((double)aSharp * 1200.0 < 1000.0 && (double)aSharpUp * 1200.0 > 2200.0, "float(10/12) is below the A-B midpoint and float(22/12) above");
+    check(nearestAllowedNote(aSharp, cMajor) == 11 && nearestAllowedNote(aSharpUp, cMajor) == 23, "A# plays B in both octaves");
+    check(nearestAllowedNote(std::nextafter(aSharp, 0.f), cMajor) == 9, "one float step below A# plays A");
 }
 
-// The step lookups' tie rule is the linear scans': an exact tie goes upward, except at a half-step
-// midpoint below 0, where round() takes the step below.
-void testStepTieRule() {
-    const TuningTable chromatic = edo(12, std::vector<uint8_t>(12, 1));
-    check(hi::dsp::nearestAllowedStep(2.5f, chromatic) == 3 && hi::dsp::nearestAllowedStep(-2.5f, chromatic) == -3,
-          "chromatic half steps round away from 0");
-    const TuningTable wholeTone = edo(12, degMask(12, {0, 2, 4, 6, 8, 10}));
-    check(hi::dsp::nearestAllowedStep(1.f, wholeTone) == 2 && hi::dsp::nearestAllowedStep(-1.f, wholeTone) == 0,
-          "an even gap's midpoint goes upward on both sides of 0");
-    const TuningTable thirds = edo(12, degMask(12, {0, 3, 6, 9}));
-    check(hi::dsp::nearestAllowedStep(1.5f, thirds) == 3 && hi::dsp::nearestAllowedStep(-1.5f, thirds) == -3,
-          "an odd gap's midpoint goes upward above 0 and downward below it");
-    check(hi::dsp::nextAllowedStep(4, +1, edo(12, kMajor)) == 5 && hi::dsp::nextAllowedStep(12, -1, edo(12, kMajor)) == 11,
-          "nextAllowedStep steps to the neighbouring scale note");
-    const TuningTable four = edo(4, std::vector<uint8_t>(4, 1));
-    check(hi::dsp::snapEDO(-0.125f, four) == -0.25f, "snapEDO keeps round()'s step below at a half step below 0");
+// boundNote keeps a note within the limit as Pre's nudges do: the highest allowed note within it, or the
+// highest note within it when none is allowed there; below mirrors it.
+void testBoundNote() {
+    auto boundNote = [](int note, const hi::dsp::NoteBounds& b, const TuningTable& t) {
+        return hi::dsp::noteNumber(hi::dsp::boundNote(hi::dsp::noteOfNumber(note, t), b, t), t);
+    };
+    const TuningTable cMajor = edo(12, kMajor);
+    const hi::dsp::NoteBounds half = hi::dsp::noteBounds(0.5f, cMajor);
+    check(hi::dsp::noteNumber(half.top, cMajor) == 6 && hi::dsp::noteNumber(half.bottom, cMajor) == -6, "0.5 V spans F#4 down to F#3");
+    check(boundNote(7, half, cMajor) == 5, "bound 0.5 V: G above F# becomes F, the highest allowed note within it");
+    check(boundNote(-7, half, cMajor) == -5, "bound 0.5 V: F below -F# becomes G, the lowest allowed note within it");
+    check(boundNote(5, half, cMajor) == 5 && boundNote(6, half, cMajor) == 6, "a note within the bound stays");
+    const TuningTable onlyFs = edo(12, degMask(12, {6}));
+    const hi::dsp::NoteBounds quarter = hi::dsp::noteBounds(0.25f, onlyFs);
+    check(boundNote(6, quarter, onlyFs) == 3, "bound with no allowed note within it: the highest note within it");
+    check(boundNote(-6, quarter, onlyFs) == -3, "bound with no allowed note within it, below: the lowest note within it");
 }
 
 // The publisher hands process() the newest table and frees the older ones once process() moved past them.
@@ -252,8 +270,9 @@ int run_tuning_table_tests() {
     testCheckTableRejectsMalformed();
     testScale();
     testSettingsFallbacks();
-    testSnapTable();
-    testStepTieRule();
+    testMidpoints();
+    testNearestAllowedNote();
+    testBoundNote();
     testPublisher();
     testPublisherAcrossThreads();
     if (failures) std::fprintf(stderr, "Tuning table tests: %d failed\n", failures);

@@ -14,10 +14,11 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
   - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call, and whether an edit keeps a note; the 12-EDO notes its degrees name, which the Degrees and Root menus show; and the preset a mask is named after.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
-  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, and how far the next allowed note is either way.
+  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, how far the next allowed note is either way, and the midpoints to those notes, which the latch's thresholds start from.
     - `makeEqualTable` builds EDO and TET tunings, and `checkTable` checks a table's invariants.
-    - `snapTable` snaps in cents.
-    - The quantizer's step lookups (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`) read it in O(1), through `QuantConfig`, the quantizer's view of the table for one call.
+    - A note is a `TableNote`, an entry and its period, ordered by pitch. `noteNumber` and `noteOfNumber` convert it to and from its number across periods, which is its step in an equal tuning.
+    - `noteCents` and `noteVolts` give a note's pitch, `nextAllowedNote` its allowed neighbour, and `nearestAllowedNote` the allowed note nearest an input, in cents, in O(log n).
+    - `noteBounds` finds the notes within a range limit, and `boundNote` keeps a note between them, for Pre's round modes.
   - `TablePublisher`: hands tables from the UI thread to `process()` without a lock or allocation on the audio thread, and frees each table once `process()` has acquired a newer one.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
   - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
@@ -64,23 +65,26 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - The scale editors, the Scale menu's checkmark, and its header's scale name and MOS read the mask through `mask::current`, by the same rule, so they show what plays and opening the Degrees menu writes nothing.
 - No mask writer leaves the mask without a note: "Clear to Root" keeps the root, and `toggled` and `inverted` return the mask as it plays (`mask::current`) when they would empty it.
   - `canToggle` and `canInvert` disable the items **Scales keep a note** names, with the reason as right-hand text, since Rack's menu items have no tooltips. The menu reads them every frame, as it does the Degrees rows' ticks through `mask::isOn`, so they follow each edit while the menu stays open.
-- `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post, which implements **Stickiness** in `docs/design.md`:
-  - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched step.
-  - Stickiness is set in cents and converted to steps with the period. It is capped at 20 cents or 40% of a step, whichever is smaller, and the Stickiness menu's header shows that cap.
-- The round mode acts after the latch. Up and Down play the allowed step above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
+- `QuantLatch` picks each channel's note with one Schmitt latch, `schmittStep`, shared by Pre and Post, in cents against the table's notes, which implements **Stickiness** in `docs/design.md`:
+  - Each channel keeps its latched note as a table entry and a period, since on a tuning with uneven intervals an entry alone doesn't give the pitch.
+  - The input is its volts times 1200, exact in double. The thresholds are the table's midpoints to the next allowed note either way, counted from the start of the latched note's period, plus or minus the stickiness in cents.
+  - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched note, and so does an input on the midpoint itself, as `onMidpoint` reads it.
+  - A seed, and a move past a threshold, go to `nearestAllowedNote`'s note, or to the neighbour when that is further.
+  - Stickiness is capped at 20 cents or 40% of the tuning's average step, whichever is smaller, and the Stickiness menu's header shows that cap.
+  - Every note plays one voltage, converted from its cents to float once by `noteVolts`, whether it's latched or played as a neighbour.
+- `onMidpoint` counts an input that is the float nearest the midpoint of two neighbouring scale notes as on the midpoint, since a float can't hold most midpoints exactly. A seed or a jump onto a midpoint takes `nearestAllowedNote`'s tie rule, and a latch already on either neighbour holds it, as stickiness above 0 does, so the float's rounding never decides a note there: A# into C major after C plays B in every octave, also at 0 cents.
+  - On the midpoint, `nearestAllowedNote`'s upper note wins, except below 0 V between notes an odd number of notes apart, where the lower one does: the step quantizer's tie rule, from its rounding of half steps away from 0.
+  - It picks the step quantizer's notes except within one float ulp of a midpoint, where the step quantizer's rounding to float steps decided.
+- The round mode acts after the latch, in Pre and Post alike. Up and Down play the allowed note above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
   - Each channel's direction tracker, `trackDirection`, sets the direction once the input moves 1e-5 V from where it last moved, and keeps it until the input moves that far back or stays put for 10 ms.
-  - A change in one sample of more than half a step of the tuning or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
-  - Pre nudges its output half a step and re-snaps it; Post plays the latched step's allowed neighbour.
-  - Across a gap wider than one step, Pre's re-snap lands back on the latched step, so its Up, Down and Directional act like Nearest there. Planned: the nudge takes the next allowed step instead.
+  - A change in one sample of more than half the tuning's average step (its period over its note count, a step in an equal tuning) or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
+  - Post counts the input as past the note beyond 1e-5 semitones. Pre counts it past beyond 0.1% of the tuning's average step, at least 1e-5 V, and keeps the neighbour within the range limit: it checks the limit inline and calls `boundNote` only for a neighbour past it, which isn't played, except that from beyond the limit a move back plays the allowed note within it nearest the limit.
 - The quantizer reads only its tuning table, never the module's tuning settings or mask:
   - `scaleChanged()` builds a table from the tuning, root and scale and publishes it. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, and the constructor builds the first table.
   - `process()` acquires the newest table once per call, before anything else, and reads it until its next call, so a menu action that replaces the mask vector can't free memory `process()` is reading. The latch and the offsets' Semitone snapping both read it.
   - The Stickiness menu's header reads the newest table for the stickiness cap.
-- `process()` calls the latch's `beginCall` once per call, which computes what every channel shares (the quantizer's view of the table, the stickiness in steps, the direction tracker's sizes and Pre's nudge sizes) and runs the config-change detector, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
+- `process()` calls the latch's `beginCall` once per call, which computes what every channel shares (the stickiness, the direction tracker's sizes and Pre's sizes, with the notes within the range limit found again only when the table or the limit changes) and runs the config-change detector, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
 - The detector resets every channel's latch once when the table differs from its last run's, so any change to the tuning, root or scale resets the latches.
-- The latch's divisions by N in Pre and Post stay as written: the goldens pin their float results, and under `-funsafe-math-optimizations` GCC's reciprocal pass can turn divisions by one value into one reciprocal, moving some outputs by 1 ulp.
-- The step lookups keep the linear searches' float arithmetic and tie rule, so they give exactly the same steps and voltages: an exact tie goes upward, except at a midpoint on a half step below 0 V, where `round()` picks the step below.
-- Planned: the latch moves to cents, reading the table's notes, so unequal tunings and Scala files work.
 
 ## Persistence
 
@@ -89,14 +93,22 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 ## Tests
 
-- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`.
-- `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference.
-- The table differential tests compare the tables' lookups with the quantizer's linear searches, about 96 million checks:
+- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then `tests/LatchComparisonTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`.
+- `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference, and `tests/StepLatch.cpp` the latch from before it moved to cents, on those searches, as the latch comparison tests' reference.
+- The table differential tests compare the tables' lookups with the quantizer's linear searches, about 48 million checks:
   - every EDO from 1 to 120 with all notes, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
   - points at every midpoint between allowed notes near 0, near each bound and near ±10 V, each ±1e-9, 1e-7 and 1e-5 V off, plus seeded random points;
-  - the step lookups must match exactly, and `snapTable` must play the same note except within 1e-6 V of a midpoint, with identical output in periods that are a power of 2 octaves and within one float ulp in others;
-  - every snap, old and new, plays allowed notes, never falls as its input rises, snaps a snapped value to itself, and moves one period with its input.
-- The latch trajectory tests replay recorded input through `QuantLatch` and compare each sample with `tests/golden/latch_trajectories.txt`: the step exactly and the output within 1e-5 V.
+  - `nearestAllowedNote` must pick the linear search's note except within one float ulp of a midpoint, by its own rule there;
+  - a note's voltage from cents must be the step quantizer's exactly in periods that are a power of 2 octaves, and within one float ulp in others;
+  - the table's midpoints must put every float within 2 ulps of each on the side the linear steps' midpoints do;
+  - `boundNote` must keep every allowed note near each bound where the linear `snapEDO`'s bound kept it;
+  - `nearestAllowedNote` plays allowed notes, never falls as its input rises, snaps a snapped value to itself, and moves one period with its input.
+- The latch comparison tests run the step latch and `QuantLatch` side by side over whole input sequences, in 12-, 13-, 31- and 120-EDO and Carlos Alpha, with several scales, two roots, 0, 5 and 20 cents, Pre and Post, every round mode and a 2 V range limit:
+  - the sequences are slow ramps over several periods, ramps reversing just inside and outside each threshold, a seeded random walk, steps larger than a period, the input parked on each threshold and dithered by one float ulp, the tuning's whole and half steps as floats, scrambled and then a half step either side of each note, and a walk whose root changes halfway;
+  - the latched notes must match, except a threshold decision on an input within 2e-6 cents of the step latch's threshold, which it placed with the stickiness rounded to float steps, and a decision on an input at a midpoint between two scale notes, where the step latch's float steps decided: there a cents latch already on either note must hold it, and one that seeded or arrived from elsewhere must be on its own lookup's note; after either, the step latch follows the cents latch;
+  - while the notes match, the outputs must be identical in periods that are a power of 2 octaves and within one float ulp in others;
+  - where the step latch's Pre tried to play a neighbour across a gap wider than one step, which its re-snap undid, `QuantLatch` must play the next allowed note that way, kept within the limit.
+- The latch trajectory tests replay recorded input through `QuantLatch` and compare each sample with `tests/golden/latch_trajectories.txt`: the latched note exactly and the output within 1e-5 V.
   - The scenarios are in `tests/golden/latch_scenarios.hpp`.
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.
 - The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.

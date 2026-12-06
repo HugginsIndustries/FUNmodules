@@ -13,6 +13,8 @@ SRCS := main.cpp \
 	ScaleTests.cpp \
 	QuantLatchTests.cpp \
 	LatchTrajectoryTests.cpp \
+	LatchComparisonTests.cpp \
+	StepLatch.cpp \
 	SlewTests.cpp \
 	TuningTableTests.cpp \
 	TableDifferentialTests.cpp \
@@ -27,7 +29,7 @@ SRCS := main.cpp \
 	../src/core/TablePublisher.cpp \
 	../src/core/EdoTetPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
-HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp
 OUT := ../build/core_tests
 
 .PHONY: all run clean

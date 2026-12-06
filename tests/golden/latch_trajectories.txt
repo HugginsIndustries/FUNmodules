@@ -4,8 +4,8 @@
 # each S line names the behavior its scenario shows, and a bug fix may change only the
 # trajectories that show that bug.
 # Inputs and configs: tests/golden/latch_scenarios.hpp. Checked by tests/LatchTrajectoryTests.cpp.
-# Block: "S <name> <samples> <behavior>", then "<sample> <latchedStep> <out V>" for
-# sample 0 and every sample where the step or the output changes, then "E".
+# Block: "S <name> <samples> <behavior>", then "<sample> <latchedNote> <out V>" for
+# sample 0 and every sample where the note or the output changes, then "E".
 S seq_cmajor/Pre/Dir 700 sequencer notes play exactly, with no notes in between, in every mode
 0 0 0
 100 4 0.333333343
@@ -134,7 +134,7 @@ S held_chromatic/Post/Down 300 held off-grid input: Nearest plays the nearest st
 160 0 -0.0833333358
 210 0 0
 E
-S held_cmajor/Pre/Dir 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
+S held_cmajor/Pre/Dir 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
 0 0 0
 20 5 0.416666657
 70 0 0
@@ -143,7 +143,7 @@ S held_cmajor/Pre/Dir 230 held input: Nearest and Pre play the nearest degree (P
 160 9 0.75
 210 0 0
 E
-S held_cmajor/Pre/Nearest 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
+S held_cmajor/Pre/Nearest 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
 0 0 0
 20 5 0.416666657
 70 0 0
@@ -152,43 +152,7 @@ S held_cmajor/Pre/Nearest 230 held input: Nearest and Pre play the nearest degre
 160 9 0.75
 210 0 0
 E
-S held_cmajor/Pre/Up 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
-0 0 0
-20 5 0.416666657
-70 0 0
-90 4 0.333333343
-140 0 0
-160 9 0.75
-210 0 0
-E
-S held_cmajor/Pre/Down 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
-0 0 0
-20 5 0.416666657
-70 0 0
-90 4 0.333333343
-140 0 0
-160 9 0.75
-210 0 0
-E
-S held_cmajor/Post/Dir 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
-0 0 0
-20 5 0.416666657
-70 0 0
-90 4 0.333333343
-140 0 0
-160 9 0.75
-210 0 0
-E
-S held_cmajor/Post/Nearest 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
-0 0 0
-20 5 0.416666657
-70 0 0
-90 4 0.333333343
-140 0 0
-160 9 0.75
-210 0 0
-E
-S held_cmajor/Post/Up 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
+S held_cmajor/Pre/Up 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
 0 0 0
 20 5 0.583333313
 70 0 0
@@ -197,7 +161,7 @@ S held_cmajor/Post/Up 230 held input: Nearest and Pre play the nearest degree (P
 160 9 0.916666687
 210 0 0
 E
-S held_cmajor/Post/Down 230 held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump
+S held_cmajor/Pre/Down 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
 0 0 0
 20 5 0.416666657
 70 0 0
@@ -206,35 +170,71 @@ S held_cmajor/Post/Down 230 held input: Nearest and Pre play the nearest degree 
 160 9 0.75
 210 0 0
 E
-S chord_maj7/Pre/Dir 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S held_cmajor/Post/Dir 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
+0 0 0
+20 5 0.416666657
+70 0 0
+90 4 0.333333343
+140 0 0
+160 9 0.75
+210 0 0
+E
+S held_cmajor/Post/Nearest 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
+0 0 0
+20 5 0.416666657
+70 0 0
+90 4 0.333333343
+140 0 0
+160 9 0.75
+210 0 0
+E
+S held_cmajor/Post/Up 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
+0 0 0
+20 5 0.583333313
+70 0 0
+90 4 0.333333343
+140 0 0
+160 9 0.916666687
+210 0 0
+E
+S held_cmajor/Post/Down 230 held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump
+0 0 0
+20 5 0.416666657
+70 0 0
+90 4 0.166666672
+140 0 0
+160 9 0.75
+210 0 0
+E
+S chord_maj7/Pre/Dir 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Pre/Nearest 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Pre/Nearest 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Pre/Up 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Pre/Up 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Pre/Down 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Pre/Down 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
+0 0 0
+20 11 0.583333313
+E
+S chord_maj7/Post/Dir 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Post/Dir 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Post/Nearest 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Post/Nearest 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Post/Up 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.916666687
 E
-S chord_maj7/Post/Up 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
-0 0 0
-20 11 0.916666687
-E
-S chord_maj7/Post/Down 220 uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4
+S chord_maj7/Post/Down 220 uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4
 0 0 0
 20 11 0.583333313
 E
@@ -590,19 +590,7 @@ E
 S chatter_s20/Post/Down 4800 stickiness holds the note in Nearest, Up and Down; Directional follows the wobble
 0 0 0
 E
-S gap_chatter_s5/Pre/Dir 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s5/Pre/Nearest 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s5/Pre/Up 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s5/Pre/Down 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s5/Post/Dir 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Pre/Dir 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 1 0 0.166666672
 241 0 0
@@ -625,28 +613,16 @@ S gap_chatter_s5/Post/Dir 4800 stickiness holds the note at a whole-tone boundar
 4321 0 0.166666672
 4561 0 0
 E
-S gap_chatter_s5/Post/Nearest 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Pre/Nearest 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 E
-S gap_chatter_s5/Post/Up 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Pre/Up 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0.166666672
 E
-S gap_chatter_s5/Post/Down 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Pre/Down 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 E
-S gap_chatter_s20/Pre/Dir 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s20/Pre/Nearest 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s20/Pre/Up 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s20/Pre/Down 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
-0 0 0
-E
-S gap_chatter_s20/Post/Dir 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Post/Dir 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 1 0 0.166666672
 241 0 0
@@ -669,13 +645,77 @@ S gap_chatter_s20/Post/Dir 4800 stickiness holds the note at a whole-tone bounda
 4321 0 0.166666672
 4561 0 0
 E
-S gap_chatter_s20/Post/Nearest 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Post/Nearest 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 E
-S gap_chatter_s20/Post/Up 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Post/Up 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0.166666672
 E
-S gap_chatter_s20/Post/Down 4800 stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble
+S gap_chatter_s5/Post/Down 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+E
+S gap_chatter_s20/Pre/Dir 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+1 0 0.166666672
+241 0 0
+481 0 0.166666672
+721 0 0
+961 0 0.166666672
+1201 0 0
+1441 0 0.166666672
+1681 0 0
+1921 0 0.166666672
+2161 0 0
+2401 0 0.166666672
+2641 0 0
+2881 0 0.166666672
+3121 0 0
+3361 0 0.166666672
+3601 0 0
+3841 0 0.166666672
+4081 0 0
+4321 0 0.166666672
+4561 0 0
+E
+S gap_chatter_s20/Pre/Nearest 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+E
+S gap_chatter_s20/Pre/Up 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0.166666672
+E
+S gap_chatter_s20/Pre/Down 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+E
+S gap_chatter_s20/Post/Dir 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+1 0 0.166666672
+241 0 0
+481 0 0.166666672
+721 0 0
+961 0 0.166666672
+1201 0 0
+1441 0 0.166666672
+1681 0 0
+1921 0 0.166666672
+2161 0 0
+2401 0 0.166666672
+2641 0 0
+2881 0 0.166666672
+3121 0 0
+3361 0 0.166666672
+3601 0 0
+3841 0 0.166666672
+4081 0 0
+4321 0 0.166666672
+4561 0 0
+E
+S gap_chatter_s20/Post/Nearest 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0
+E
+S gap_chatter_s20/Post/Up 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
+0 0 0.166666672
+E
+S gap_chatter_s20/Post/Down 4800 stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble
 0 0 0
 E
 S jump_edo120/Pre/Dir 250 large jumps land in one sample
@@ -1234,24 +1274,43 @@ S cleared_mask/Post/Down 4800 no note in the mask: plays every step, as chromati
 E
 S mos53_sweep/Pre/Dir 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -4 -0.0754716992
+50 -4 0
 133 0 0
+200 0 0.169811323
 378 9 0.169811323
+540 9 0.339622647
 718 18 0.339622647
+879 18 0.509433985
 1057 27 0.509433985
+1219 27 0.584905684
 1303 31 0.584905684
+1370 31 0.754716992
 1548 40 0.754716992
+1709 40 0.924528301
 1887 49 0.924528301
+2049 49 1
 2132 53 1
+2200 53 1.16981137
 2378 62 1.16981137
+2401 62 1
 2439 53 1
+2600 53 0.924528301
 2684 49 0.924528301
+2751 49 0.754716992
 2929 40 0.754716992
+3091 40 0.584905684
 3269 31 0.584905684
+3430 31 0.509433985
 3514 27 0.509433985
+3581 27 0.339622647
 3759 18 0.339622647
+3921 18 0.169811323
 4099 9 0.169811323
+4260 9 0
 4438 0 0
+4600 0 -0.0754716992
 4683 -4 -0.0754716992
+4750 -4 -0.245283023
 E
 S mos53_sweep/Pre/Nearest 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -4 -0.0754716992
@@ -1276,45 +1335,81 @@ S mos53_sweep/Pre/Nearest 4800 slow sweep, uneven gaps: each degree in turn, swi
 E
 S mos53_sweep/Pre/Up 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -4 -0.0754716992
+50 -4 0
 133 0 0
+200 0 0.169811323
 378 9 0.169811323
+540 9 0.339622647
 718 18 0.339622647
+879 18 0.509433985
 1057 27 0.509433985
+1219 27 0.584905684
 1303 31 0.584905684
+1370 31 0.754716992
 1548 40 0.754716992
+1709 40 0.924528301
 1887 49 0.924528301
+2049 49 1
 2132 53 1
+2200 53 1.16981137
 2378 62 1.16981137
-2439 53 1
-2684 49 0.924528301
-2929 40 0.754716992
-3269 31 0.584905684
-3514 27 0.509433985
-3759 18 0.339622647
-4099 9 0.169811323
-4438 0 0
-4683 -4 -0.0754716992
+2439 53 1.16981137
+2600 53 1
+2684 49 1
+2751 49 0.924528301
+2929 40 0.924528301
+3091 40 0.754716992
+3269 31 0.754716992
+3430 31 0.584905684
+3514 27 0.584905684
+3581 27 0.509433985
+3759 18 0.509433985
+3921 18 0.339622647
+4099 9 0.339622647
+4260 9 0.169811323
+4438 0 0.169811323
+4600 0 0
+4683 -4 0
+4750 -4 -0.0754716992
 E
 S mos53_sweep/Pre/Down 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
-0 -4 -0.0754716992
-133 0 0
-378 9 0.169811323
-718 18 0.339622647
-1057 27 0.509433985
-1303 31 0.584905684
-1548 40 0.754716992
-1887 49 0.924528301
-2132 53 1
-2378 62 1.16981137
+0 -4 -0.245283023
+50 -4 -0.0754716992
+133 0 -0.0754716992
+200 0 0
+378 9 0
+540 9 0.169811323
+718 18 0.169811323
+879 18 0.339622647
+1057 27 0.339622647
+1219 27 0.509433985
+1303 31 0.509433985
+1370 31 0.584905684
+1548 40 0.584905684
+1709 40 0.754716992
+1887 49 0.754716992
+2049 49 0.924528301
+2132 53 0.924528301
+2200 53 1
+2378 62 1
 2439 53 1
+2600 53 0.924528301
 2684 49 0.924528301
+2751 49 0.754716992
 2929 40 0.754716992
+3091 40 0.584905684
 3269 31 0.584905684
+3430 31 0.509433985
 3514 27 0.509433985
+3581 27 0.339622647
 3759 18 0.339622647
+3921 18 0.169811323
 4099 9 0.169811323
+4260 9 0
 4438 0 0
+4600 0 -0.0754716992
 4683 -4 -0.0754716992
+4751 -4 -0.245283023
 E
 S mos53_sweep/Post/Dir 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -4 -0.0754716992
@@ -1457,24 +1552,43 @@ S mos53_sweep/Post/Down 4800 slow sweep, uneven gaps: each degree in turn, switc
 E
 S mos120_sweep/Pre/Dir 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -5 -0.0416666679
+117 -5 0
 165 0 0
+200 0 0.183333337
 390 22 0.183333337
+567 22 0.366666675
 757 44 0.366666675
+933 44 0.550000012
 1123 66 0.550000012
+1300 66 0.591666639
 1348 71 0.591666639
+1383 71 0.774999976
 1573 93 0.774999976
+1750 93 0.958333313
 1940 115 0.958333313
+2116 115 1
 2165 120 1
+2200 120 1.18333328
 2390 142 1.18333328
+2401 142 1
 2424 120 1
+2600 120 0.958333313
 2649 115 0.958333313
+2684 115 0.774999976
 2874 93 0.774999976
+3050 93 0.591666639
 3240 71 0.591666639
+3417 71 0.550000012
 3465 66 0.550000012
+3500 66 0.366666675
 3690 44 0.366666675
+3867 44 0.183333337
 4056 22 0.183333337
+4233 22 0
 4423 0 0
+4600 0 -0.0416666679
 4648 -5 -0.0416666679
+4683 -5 -0.224999994
 E
 S mos120_sweep/Pre/Nearest 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -5 -0.0416666679
@@ -1499,45 +1613,81 @@ S mos120_sweep/Pre/Nearest 4800 slow sweep, uneven gaps: each degree in turn, sw
 E
 S mos120_sweep/Pre/Up 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -5 -0.0416666679
+117 -5 0
 165 0 0
+200 0 0.183333337
 390 22 0.183333337
+567 22 0.366666675
 757 44 0.366666675
+933 44 0.550000012
 1123 66 0.550000012
+1300 66 0.591666639
 1348 71 0.591666639
+1383 71 0.774999976
 1573 93 0.774999976
+1750 93 0.958333313
 1940 115 0.958333313
+2116 115 1
 2165 120 1
+2200 120 1.18333328
 2390 142 1.18333328
-2424 120 1
-2649 115 0.958333313
-2874 93 0.774999976
-3240 71 0.591666639
-3465 66 0.550000012
-3690 44 0.366666675
-4056 22 0.183333337
-4423 0 0
-4648 -5 -0.0416666679
+2424 120 1.18333328
+2600 120 1
+2649 115 1
+2684 115 0.958333313
+2874 93 0.958333313
+3050 93 0.774999976
+3240 71 0.774999976
+3417 71 0.591666639
+3465 66 0.591666639
+3500 66 0.550000012
+3690 44 0.550000012
+3867 44 0.366666675
+4056 22 0.366666675
+4233 22 0.183333337
+4423 0 0.183333337
+4600 0 0
+4648 -5 0
+4683 -5 -0.0416666679
 E
 S mos120_sweep/Pre/Down 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
-0 -5 -0.0416666679
-165 0 0
-390 22 0.183333337
-757 44 0.366666675
-1123 66 0.550000012
-1348 71 0.591666639
-1573 93 0.774999976
-1940 115 0.958333313
-2165 120 1
-2390 142 1.18333328
+0 -5 -0.224999994
+117 -5 -0.0416666679
+165 0 -0.0416666679
+200 0 0
+390 22 0
+567 22 0.183333337
+757 44 0.183333337
+933 44 0.366666675
+1123 66 0.366666675
+1300 66 0.550000012
+1348 71 0.550000012
+1383 71 0.591666639
+1573 93 0.591666639
+1750 93 0.774999976
+1940 115 0.774999976
+2116 115 0.958333313
+2165 120 0.958333313
+2200 120 1
+2390 142 1
 2424 120 1
+2600 120 0.958333313
 2649 115 0.958333313
+2684 115 0.774999976
 2874 93 0.774999976
+3050 93 0.591666639
 3240 71 0.591666639
+3417 71 0.550000012
 3465 66 0.550000012
+3500 66 0.366666675
 3690 44 0.366666675
+3867 44 0.183333337
 4056 22 0.183333337
+4233 22 0
 4423 0 0
+4600 0 -0.0416666679
 4648 -5 -0.0416666679
+4683 -5 -0.224999994
 E
 S mos120_sweep/Post/Dir 4800 slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness
 0 -5 -0.0416666679
@@ -1680,24 +1830,37 @@ S mos120_sweep/Post/Down 4800 slow sweep, uneven gaps: each degree in turn, swit
 E
 S tet_alpha_sweep/Pre/Dir 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
+130 0 0.129991665
 342 2 0.129991665
+467 2 0.259983331
 679 4 0.259983331
 804 4 0.324979156
 932 5 0.324979156
+973 5 0.454970837
 1185 7 0.454970837
+1310 7 0.584962487
 1522 9 0.584962487
+1647 9 0.714954138
 1859 11 0.714954138
+1984 11 0.844945788
 2196 13 0.844945788
 2322 13 0.909941673
 2401 13 0.844945788
+2478 13 0.714954138
 2690 11 0.714954138
+2816 11 0.584962487
 3027 9 0.584962487
+3153 9 0.454970837
 3365 7 0.454970837
+3490 7 0.324979156
 3702 5 0.324979156
 3827 5 0.259983331
 3954 4 0.259983331
+3996 4 0.129991665
 4207 2 0.129991665
+4333 2 0
 4544 0 0
+4670 0 -0.129991665
 E
 S tet_alpha_sweep/Pre/Nearest 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
@@ -1718,43 +1881,69 @@ S tet_alpha_sweep/Pre/Nearest 4800 TET sweep, 5-note mask: stickiness in cents i
 E
 S tet_alpha_sweep/Pre/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
+130 0 0.129991665
 342 2 0.129991665
+467 2 0.259983331
 679 4 0.259983331
 805 4 0.324979156
 932 5 0.324979156
+973 5 0.454970837
 1185 7 0.454970837
+1310 7 0.584962487
 1522 9 0.584962487
+1647 9 0.714954138
 1859 11 0.714954138
+1985 11 0.844945788
 2196 13 0.844945788
 2322 13 0.909941673
 2478 13 0.844945788
-2690 11 0.714954138
-3027 9 0.584962487
-3365 7 0.454970837
-3702 5 0.324979156
+2690 11 0.844945788
+2815 11 0.714954138
+3027 9 0.714954138
+3153 9 0.584962487
+3365 7 0.584962487
+3490 7 0.454970837
+3702 5 0.454970837
+3827 5 0.324979156
 3954 4 0.324979156
 3995 4 0.259983331
-4207 2 0.129991665
-4544 0 0
+4207 2 0.259983331
+4333 2 0.129991665
+4544 0 0.129991665
+4670 0 0
 E
 S tet_alpha_sweep/Pre/Down 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
-0 0 0
-342 2 0.129991665
-679 4 0.259983331
+0 0 -0.129991665
+130 0 0
+342 2 0
+467 2 0.129991665
+679 4 0.129991665
+804 4 0.259983331
 932 5 0.259983331
 973 5 0.324979156
-1185 7 0.454970837
-1522 9 0.584962487
-1859 11 0.714954138
-2196 13 0.844945788
+1185 7 0.324979156
+1310 7 0.454970837
+1522 9 0.454970837
+1647 9 0.584962487
+1859 11 0.584962487
+1984 11 0.714954138
+2196 13 0.714954138
+2321 13 0.844945788
+2479 13 0.714954138
 2690 11 0.714954138
+2816 11 0.584962487
 3027 9 0.584962487
+3153 9 0.454970837
 3365 7 0.454970837
+3490 7 0.324979156
 3702 5 0.324979156
 3827 5 0.259983331
 3954 4 0.259983331
+3996 4 0.129991665
 4207 2 0.129991665
+4333 2 0
 4544 0 0
+4670 0 -0.129991665
 E
 S tet_alpha_sweep/Post/Dir 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
@@ -1762,7 +1951,7 @@ S tet_alpha_sweep/Post/Dir 4800 TET sweep, 5-note mask: stickiness in cents in P
 342 2 0.129991665
 467 2 0.259983331
 679 4 0.259983331
-804 4 0.324979186
+804 4 0.324979156
 932 5 0.324979156
 973 5 0.454970837
 1185 7 0.454970837
@@ -1780,7 +1969,7 @@ S tet_alpha_sweep/Post/Dir 4800 TET sweep, 5-note mask: stickiness in cents in P
 3027 9 0.584962487
 3153 9 0.454970837
 3365 7 0.454970837
-3490 7 0.324979186
+3490 7 0.324979156
 3702 5 0.324979156
 3827 5 0.259983331
 3954 4 0.259983331
@@ -1813,7 +2002,7 @@ S tet_alpha_sweep/Post/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pr
 342 2 0.129991665
 467 2 0.259983331
 679 4 0.259983331
-804 4 0.324979186
+804 4 0.324979156
 932 5 0.324979156
 973 5 0.454970837
 1185 7 0.454970837
@@ -1833,7 +2022,7 @@ S tet_alpha_sweep/Post/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pr
 3490 7 0.454970837
 3702 5 0.454970837
 3827 5 0.324979156
-3954 4 0.324979186
+3954 4 0.324979156
 3996 4 0.259983331
 4207 2 0.259983331
 4333 2 0.129991665
@@ -1849,7 +2038,7 @@ S tet_alpha_sweep/Post/Down 4800 TET sweep, 5-note mask: stickiness in cents in 
 804 4 0.259983331
 932 5 0.259983331
 973 5 0.324979156
-1185 7 0.324979186
+1185 7 0.324979156
 1310 7 0.454970837
 1522 9 0.454970837
 1647 9 0.584962487
@@ -1863,7 +2052,7 @@ S tet_alpha_sweep/Post/Down 4800 TET sweep, 5-note mask: stickiness in cents in 
 3027 9 0.584962487
 3153 9 0.454970837
 3365 7 0.454970837
-3490 7 0.324979186
+3490 7 0.324979156
 3702 5 0.324979156
 3827 5 0.259983331
 3954 4 0.259983331

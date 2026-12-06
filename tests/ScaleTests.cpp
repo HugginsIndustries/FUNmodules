@@ -152,7 +152,7 @@ void testDegreeNotes() {
                 mask[(size_t)row] = 1;
                 const hi::dsp::TuningTable table = tableFor(t, root, mask);
                 int sounding = -1;
-                for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, table)) sounding = s;
+                for (int s = 0; s < N; ++s) if (table.allowed[(size_t)s]) sounding = s;
                 const double semis = sounding * 12.0 * t.periodOct / N;
                 const long nearest = std::lround(semis);
                 const int pitchClass = (int)(((nearest % 12) + 12) % 12);
@@ -213,7 +213,7 @@ std::vector<int> allowedSteps(int N, int root, const std::vector<uint8_t>& mask)
     const Tuning t = {"", 0, N, 1.f};
     const hi::dsp::TuningTable table = tableFor(t, root, mask);
     std::vector<int> out;
-    for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, table)) out.push_back(s);
+    for (int s = 0; s < N; ++s) if (table.allowed[(size_t)s]) out.push_back(s);
     return out;
 }
 

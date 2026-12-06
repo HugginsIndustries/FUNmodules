@@ -38,9 +38,8 @@ OBJS := $(patsubst $(REPO)/src/%.cpp,$(OUT)/obj/%.o,$(CORE))
 PROGS := bench golden
 
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
-WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE \
-        -Wl,--wrap=_ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE \
-        -Wl,--wrap=_ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb
+WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
+        -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
 
 .PHONY: all run golden golden-check clean
 all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden

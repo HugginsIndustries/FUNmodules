@@ -12,10 +12,11 @@
 #include "../src/core/PolyQuantaCore.hpp"
 
 // Scale data tests (tests/ScaleTests.cpp), QuantLatch unit tests (tests/QuantLatchTests.cpp), latch
-// trajectory goldens (tests/LatchTrajectoryTests.cpp), slew stage tests (tests/SlewTests.cpp), tuning
-// table tests (tests/TuningTableTests.cpp) and the tables' differential tests against the linear searches
+// trajectory goldens (tests/LatchTrajectoryTests.cpp), the cents latch against the step latch it replaced
+// (tests/LatchComparisonTests.cpp), slew stage tests (tests/SlewTests.cpp), tuning table tests
+// (tests/TuningTableTests.cpp) and the tables' differential tests against the linear searches
 // (tests/TableDifferentialTests.cpp); each returns 0 on success.
-namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_slew_tests(); int run_tuning_table_tests(); int run_table_differential_tests(); }
+namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_latch_comparison_tests(); int run_slew_tests(); int run_tuning_table_tests(); int run_table_differential_tests(); }
 
 int main() {
     // Delegate to the core test harness; returns 0 on success.
@@ -24,6 +25,7 @@ int main() {
     if (rc == 0) rc = pqtests::run_scale_tests();
     if (rc == 0) rc = pqtests::run_quant_latch_tests();
     if (rc == 0) rc = pqtests::run_latch_trajectory_tests();
+    if (rc == 0) rc = pqtests::run_latch_comparison_tests();
     if (rc == 0) rc = pqtests::run_slew_tests();
     if (rc == 0) rc = pqtests::run_tuning_table_tests();
     if (rc == 0) rc = pqtests::run_table_differential_tests();

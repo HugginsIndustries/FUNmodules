@@ -98,15 +98,15 @@ inline std::vector<Scenario> buildScenarios() {
         for (int mc : {1000, 10000, -10000, 40000}) { hold(s.in, u20(mcToU20(mc)), 50); hold(s.in, 0.f, 20); } }
 
     // Sparse scale, held: F4+20c, D#4 (off-scale, exact 0.25 V), A#4-20c, each followed by C4.
-    // Pre Up/Down act like Nearest across whole-tone gaps: their nudge re-snaps back.
-    {   Scenario& s = add("held_cmajor", "held input: Nearest and Pre play the nearest degree (Pre Up/Down snap back across whole-tone gaps); Post Up and Down the degree above or below; Post/Directional the nearest, as each move is a jump");
+    // Up and Down reach the next degree across the whole-tone gaps, in Pre as in Post.
+    {   Scenario& s = add("held_cmajor", "held input: Nearest plays the nearest degree; Up and Down the degree above or below when the input is past it, across whole-tone gaps; Directional the nearest, as each move is a jump");
         s.mask = major;
         hold(s.in, 0.f, 20);
         for (float v : {u20(mcToU20(520000)), 0.25f, u20(mcToU20(980000))}) { hold(s.in, v, 50); hold(s.in, 0.f, 20); } }
 
     // Preset "Chord: Major 7" {0,4,7,11}: A4+20c, A4+50c, A4+90c, A#4+20c. The gaps either side
     // of the G4-B4 midpoint differ, and every input here is nearer B4.
-    {   Scenario& s = add("chord_maj7", "uneven gaps: the nearest chord tone, B4, in every mode but Post/Down, which plays the tone below, G4");
+    {   Scenario& s = add("chord_maj7", "uneven gaps: the nearest chord tone, B4, in every mode but Down, which plays the tone below, G4");
         s.mask = degMask(12, {0, 4, 7, 11});
         hold(s.in, 0.f, 20);
         for (int mc : {920000, 950000, 990000, 1020000}) hold(s.in, u20(mcToU20(mc)), 50); }
@@ -123,7 +123,7 @@ inline std::vector<Scenario> buildScenarios() {
     // Whole-tone boundary chatter: C major, C#4 (the C-D midpoint) +-3c triangle, period 480
     // samples, 4800 samples.
     for (int st : {5, 20}) {
-        Scenario& s = add(st == 5 ? "gap_chatter_s5" : "gap_chatter_s20", "stickiness holds the note at a whole-tone boundary; Post/Directional follows the wobble");
+        Scenario& s = add(st == 5 ? "gap_chatter_s5" : "gap_chatter_s20", "stickiness holds the latched note at a whole-tone boundary; Up plays the degree above it, the input being above it, and Directional follows the wobble");
         s.mask = major; s.stick = (float)st;
         tri(s.in, mcToU20(100000), mcToU20(3000), 480, 4800); }
 

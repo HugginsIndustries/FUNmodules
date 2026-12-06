@@ -10,64 +10,7 @@ An outline of upcoming releases and the milestones each one ships, in order. Eac
 
 ## Active Milestones
 
-Last milestone completed: M1d
-
-### M1e - Quantizer Latch in Cents
-
-- **Status**: ⏳ Planned
-- **Goal**: The latch works in cents against table entries, so it can handle unequal tunings with the same output for every existing tuning, and Pre's Up, Down, and Directional modes reach the next scale note across wide gaps.
-- **Depends on**: Quantizer Latch Fixes and Tuning Tables, whose fixed latch is the baseline and whose table entries the latch reads.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Cents latch | ⏳ Planned | The latch's state and thresholds in cents, with identical output |
-| Pre nudges | ⏳ Planned | Pre Up, Down, and Directional take the next table entry |
-
-#### Cents latch slice
-
-**Scope**
-
-- The Schmitt step that Pre and Post share works in cents: the input is `yRel · 1200`, each channel keeps an entry index and a period index in place of `latchedStep`, and the thresholds are the midpoints between adjacent entries, offset by the stickiness in cents.
-- In Post, the local interval from the table replaces the `period / N` step size.
-- Trajectory tests run the same input sequences through the current latch and the new one and compare whole output sequences: slow ramps across several periods, a ramp reversing just inside and just outside the stickiness threshold, a 10,000-sample seeded random walk, a step larger than a period, input parked on a boundary and dithered by ±1 LSB, a config change mid-sequence, and every round mode × stickiness 0, 5 and 20 × 12-, 13-, 31- and 120-EDO and a TET tuning with a 3/2 period.
-
-**Traps**
-
-- The Schmitt step's thresholds are already the midpoints between allowed steps, which are the midpoints between table entries, so existing tunings keep their output.
-- The midpoint and threshold comparisons are the likeliest place for the output to drift, since exact ties hold the latched step.
-- On an unequal table an entry index alone doesn't give the pitch, hence the period index.
-- The cents path uses double throughout and converts to float only at the output; the Schmitt step already compares in double.
-- The entries the latch steps between are the table's allowed notes, not `offsets`, which hold every note of the tuning; `TuningTable` in `docs/architecture.md` describes the scale arrays.
-- `QuantConfig` and its four lookup overloads only mirror the table for the step latch, and can go once the latch reads cents.
-- "Identical output" meets two differences unless the output conversion keeps today's `(float)step / stepsPerVolt` arithmetic: in periods that aren't a power of 2 a cents conversion is one float ulp off at about 19% of points, and within one float ulp of a midpoint a cents snap can pick the other note (measured).
-
-**Acceptance**
-
-- Output sequences are identical to the current latch's across the whole matrix, in core tests.
-- The differential tests and the latch goldens still pass unchanged.
-
-#### Pre nudges slice
-
-**Scope**
-
-- Pre's Up, Down, and Directional nudge takes the next table entry up or down from the latched step instead of re-quantizing the output ± 0.51 step.
-
-**Traps**
-
-- The nudge re-snaps back across a whole-tone gap, so Pre Up, Down, and Directional act like Nearest there: in C major, Pre/Up with F4+20¢ plays F4, and Pre/Down with D#4 plays E4 (measured before promotion).
-- The nudge's eight `snapEDO` calls per sample cost about 16 ns each at any EDO, now that the lookups are O(1) (measured).
-
-**Acceptance**
-
-- In C major, Pre/Up with F4+20¢ plays G4 and Pre/Down with D#4 plays D4, in the goldens.
-- Only the goldens of Pre Up, Down, and Directional in scales with gaps wider than one step change.
-- Spot check: in Pre with Up, a note between E and G in C major plays G.
-
-#### Release checks
-
-- Manual: In Pre with Up or Down, notes move to the next scale note across whole-tone gaps.
+Last milestone completed: M1e
 
 ### M1f - Unequal Tunings
 
@@ -95,6 +38,8 @@ Last milestone completed: M1d
 
 - Today stickiness is clamped to 0–20¢, then to 0.4·stepCents, and that 40% cap only binds above 24-EDO.
 - The tightest interval of the otonal and utonal presets is 111.73¢ (16/15), so the 20¢ ceiling rarely binds for built-in tables. It matters for dense imported scales.
+- The 40% stickiness cap counts in the table's average step, its period over its note count, which is a step only in an equal tuning.
+- `nearestAllowedNote`'s tie rule, the lower note below 0 V between notes an odd number of notes apart, is the step quantizer's rounding of half steps away from 0, which only means something in an equal tuning.
 
 **Acceptance**
 
@@ -112,7 +57,7 @@ Last milestone completed: M1d
 - With 12-EDO major, picking the Carlos Alpha preset outputs all 9 of its 9 steps, because a mask of the wrong length falls back to chromatic (measured before promotion).
 - Going from 12- to 5-EDO maps B (1100¢) to 960¢ instead of wrapping it to the octave, and the major scale keeps 5 of its 7 notes (measured before promotion).
 - `changeEdo` in TET mode resamples the mask and the root from the stale `edo`, not the TET's step count, so leaving a TET for an EDO doesn't keep the scale (inferred).
-- The root rotating an uneven tuning likely means rotating its `offsets`, not only the allowed notes. A rotated just tuning usually has no note at 0 V, which breaks `offsets[0] == 0`, which `snapTable`'s period search relies on, so this milestone may need a pitch origin in the table or a different meaning for the root (inferred).
+- The root rotating an uneven tuning likely means rotating its `offsets`, not only the allowed notes. A rotated just tuning usually has no note at 0 V, which breaks `offsets[0] == 0`, which `noteAtOrBelow`'s period search and the midpoint arrays, counted from each note's period, rely on, so this milestone may need a pitch origin in the table or a different meaning for the root (inferred).
 
 **Acceptance**
 
@@ -138,6 +83,10 @@ Last milestone completed: M1d
 
 - A patch saves and loads its tuning, scale and root exactly, in a round-trip test.
 - A patch with an imported table saves and loads it exactly, in a round-trip test.
+
+#### Not included
+
+- The direction tracker's jump size of half a step and Pre's 0.1%-of-a-step test of whether the input is past the latched note stay on the table's average step.
 
 ### M1g - Scala Import
 

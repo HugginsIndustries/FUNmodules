@@ -4,6 +4,16 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### M1e - Quantizer Latch in Cents
+
+- The latch compares its input in cents against the tuning table's midpoints between allowed notes, keeping each channel's note as a table entry and a period, so Unequal Tunings can build on it.
+- Every existing tuning plays the same notes as before, except for inputs within a float rounding step of a threshold or of a midpoint; a comparison with the old step latch, which stays in the tests as reference, checks each such input.
+- In Quantize → Slew, Up, Down and Directional move to the next scale note across gaps wider than one step, as in Slew → Quantize; in v2.0.2 they fell back to the latched note there.
+- At 0¢ stickiness, an input exactly halfway between two scale notes now follows the tie rule, or holds the note the latch is on, in every octave, where float rounding had decided it differently by octave.
+- In TET tunings each note plays one voltage, where the neighbour and the latched note had differed by a float rounding step.
+- Two review rounds tightened the comparison's accepted cases and added a test for the halfway hold.
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.7: F4 + 20¢ with Up in Quantize → Slew played G4, and their own 12-EDO patches sounded as before.
+
 ### Docs: Plan the TET preset corrections with Scala Import's presets
 
 - Carlos Alpha and Beta's step sizes and the Golden Ratio and Fibonacci presets' rounded φ are corrected in Scala Import's Presets slice, beside the Harmonic Series removal, rather than on their own branch now (the developer's: "i think we'll fix them when Unequal Tunings are actually fully supported").

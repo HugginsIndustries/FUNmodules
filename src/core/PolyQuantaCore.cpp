@@ -251,68 +251,6 @@ int pqtests::run_core_tests() {
         auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
         int w = hi::dsp::poly::processWidth(false, false, 0, 16); assert(w==16);
     }
-    // --- 12-EDO boundary mapping ---
-    // Build the table for ordinary 12-EDO (period 1 V/oct). Verify snapped
-    // outputs over canonical grid are monotonic and produce the expected 13
-    // unique boundary voltages (0, 1/12, ..., 1). We explicitly test the half‑way
-    // points (n + 0.5)/12 map upward (std::round tie away from zero) preserving
-    // existing shipping behavior.
-    {
-        const TuningTable qc = makeEqualTable(12, 1200.0, nullptr, 0, 0);
-        const float step = 1.f / 12.f;
-        std::vector<float> uniques;
-        for (int k = 0; k <= 12; ++k) {
-            float v = k * step; // exact lattice point
-            float snapped = snapEDO(v, qc);
-            _assertClose(snapped, v, 1e-6f, "exact lattice mapping");
-            if (uniques.empty() || std::fabs(snapped - uniques.back()) > 1e-6f)
-                uniques.push_back(snapped);
-            if (k < 12) {
-                // Midpoint just above lower step should round up because std::round() halves go up for positive values.
-                float mid = (k + 0.5f) * step;
-                float snappedMid = snapEDO(mid, qc);
-                _assertClose(snappedMid, (k + 1) * step, 1e-6f, "midpoint upward rounding");
-            }
-        }
-        assert(uniques.size() == 13 && "Expected 13 unique snapped voltages in [0,1] inclusive for 12-EDO");
-        // Monotonic check
-        for (size_t i = 1; i < uniques.size(); ++i) {
-            assert(uniques[i] > uniques[i-1] - 1e-9f && "Snapped sequence not monotonic");
-        }
-    }
-
-    // --- Scale_NoChromaticLeak_12EDO test ---
-    // FIX: Verify C minor pentatonic never emits chromatic notes
-    {
-        // C minor pentatonic {0,3,5,7,10}
-        static const uint8_t pentatonic[12] = {1,0,0,1,0,1,0,1,0,0,1,0};
-        const TuningTable qc = makeEqualTable(12, 1200.0, pentatonic, 12, 0);
-        // Build dense ramp 0→1 V (2000 steps) and verify all outputs are in {0,3,5,7,10} relative to root
-        std::set<int> allowedPCs = {0,3,5,7,10}; // C minor pentatonic pitch classes
-        for (int k = 0; k <= 2000; ++k) {
-            float v = (float)k / 2000.f; // 0 to 1 V
-            float snapped = snapEDO(v, qc);
-            int semitones = (int)std::round(snapped * 12.f);
-            int pc = semitones % 12; if (pc < 0) pc += 12;
-            assert(allowedPCs.count(pc) > 0 && "Chromatic leak detected in scale quantization");
-        }
-    }
-
-    // --- BoundLimit_Pentatonic_RespectsMask ---
-    // Regression: when clamping to ±boundLimit with a sparse mask, ensure we stay on allowed steps.
-    {
-        // C minor pentatonic {0,3,5,7,10}, root 1, so the octave boundary is disallowed
-        static const uint8_t pentatonic[12] = {1,0,0,1,0,1,0,1,0,0,1,0};
-        const TuningTable qc = makeEqualTable(12, 1200.0, pentatonic, 12, 1);
-        const float boundLimit = 1.f; // ±1 V window → ±12 semitones
-        const float stepsPerVolt = (float)qc.size() / qc.periodOct;
-        float snappedHi = snapEDO(boundLimit, qc, boundLimit, true);
-        int stepHi = (int)std::round(snappedHi * stepsPerVolt);
-        assert(isAllowedStep(stepHi, qc) && "Upper bound clamp emitted disallowed degree");
-        int maxStep = (int)std::floor(boundLimit * stepsPerVolt);
-        assert(stepHi <= maxStep && "Upper bound exceeded computed range");
-    }
-
     // --- B1..B5: Strum helper tests (relocated) ---
     {
         using hi::dsp::strum::assign; using hi::dsp::strum::tickStartDelays; using hi::dsp::strum::Mode;
@@ -368,36 +306,6 @@ int pqtests::run_core_tests() {
         _assertClose(range::clipLimitFromIndex(99), 10.f, 1e-6f, "clip index overflow");
         // scale-only edge: zero limit should return 0 irrespective of input.
         _assertClose(apply(3.f, Mode::Scale, 0.f, false), 0.f, 1e-6f, "scale zero limit");
-    }
-
-    // --- 13-EDO generic mask parity (recent fix) ---
-    // Construct a byte-per-step mask allowing indices {0,3,4,7,8,11,12}. Ensure parity between
-    // isAllowedStep() and direct mask lookup AND that snapEDO only lands on allowed steps for a
-    // selection of probe voltages spanning the period.
-    {
-        static uint8_t mask13[13] = {0};
-        int allowedIdx[] = {0,3,4,7,8,11,12};
-        for (int i : allowedIdx) mask13[i] = 1;
-        const TuningTable qc = makeEqualTable(13, 1200.0, mask13, 13, 0);
-        // Parity across all steps
-        for (int s = 0; s < 13; ++s) {
-            bool api = hi::dsp::isAllowedStep(s, qc);
-            bool mask = (mask13[s] != 0);
-            assert(api == mask && "Generic mask parity mismatch (byte-per-step)");
-        }
-        // Probe a range of voltages (including exact steps + midpoints) and assert snapped step is allowed.
-        const float step = 1.f / 13.f;
-        for (int k = 0; k <= 13; ++k) {
-            float probes[2]; probes[0] = k * step; probes[1] = (k < 13) ? (k + 0.49f) * step : k * step; // stay below tie boundary
-            for (float v : probes) {
-                float snapped = snapEDO(v, qc);
-                // Convert snapped volts back to (possibly >13) step domain then wrap.
-                float stepsF = snapped * qc.size(); // since periodOct = 1
-                int sIdx = (int)std::round(stepsF);
-                sIdx %= qc.size(); if (sIdx < 0) sIdx += qc.size();
-                assert(mask13[sIdx] && "snapEDO produced disallowed step under generic mask");
-            }
-        }
     }
 
     // tests/main.cpp prints the success line once, after the latch trajectory tests.
