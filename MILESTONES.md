@@ -17,7 +17,7 @@ Last milestone completed: M1e
 - **Status**: ⏳ Planned
 - **Goal**: The quantizer handles tables with uneven intervals, tuning changes keep the scale, and patches save every kind of table.
 - **Depends on**: Quantizer Latch in Cents, whose cents latch handles uneven intervals.
-- **Design**: The root rotates unequal tunings, Patches hold their tunings and Old patches, in `docs/design.md`.
+- **Design**: Root moves unequal tunings, 1 V/oct from middle C, Scales keep their shape across tunings, Patches hold their tunings and Old patches, in `docs/design.md`.
 
 #### Slices
 
@@ -32,7 +32,7 @@ Last milestone completed: M1e
 **Scope**
 
 - Stickiness is clamped per boundary: between entries i and i+1 it stays strictly below half their interval.
-- The Stickiness menu's header shows the binding limit, for example "5¢ (max 12.4¢ at tightest interval)".
+- The Stickiness menu's header shows the binding limit in the same form as in equal tunings, for example "5¢ (max 12.4¢)".
 
 **Traps**
 
@@ -49,20 +49,22 @@ Last milestone completed: M1e
 
 **Scope**
 
-- Changing the tuning mode or picking a TET preset resamples the mask.
+- Changing the tuning mode or picking a TET preset resamples the mask by each note's position in the period.
 - The resample wraps a degree that rounds to the target size to 0 instead of clamping it to the top step.
+- In a tuning with uneven steps, Root moves the tuning: the table gains a pitch origin, the root's 12-EDO pitch, which its notes and midpoints count from, and the Root menu lists the 12 note names.
 
 **Traps**
 
 - With 12-EDO major, picking the Carlos Alpha preset outputs all 9 of its 9 steps, because a mask of the wrong length falls back to chromatic (measured before promotion).
 - Going from 12- to 5-EDO maps B (1100¢) to 960¢ instead of wrapping it to the octave, and the major scale keeps 5 of its 7 notes (measured before promotion).
 - `changeEdo` in TET mode resamples the mask and the root from the stale `edo`, not the TET's step count, so leaving a TET for an EDO doesn't keep the scale (inferred).
-- The root rotating an uneven tuning likely means rotating its `offsets`, not only the allowed notes. A rotated just tuning usually has no note at 0 V, which breaks `offsets[0] == 0`, which `noteAtOrBelow`'s period search and the midpoint arrays, counted from each note's period, rely on, so this milestone may need a pitch origin in the table or a different meaning for the root (inferred).
+- With a pitch origin, an uneven tuning usually has no note at 0 V. `offsets[0] == 0`, which `noteAtOrBelow`'s period search and the midpoint arrays, counted from each note's period, rely on, then holds only when counted from the origin (inferred).
 
 **Acceptance**
 
 - Switching to TET, or picking a TET preset, keeps the scale's shape, in a core test.
 - A degree that rounds past the top step wraps to 0, in a core test.
+- With Root D, a just major table's first note plays 200¢ above middle C and the others keep their ratios to it, in a core test.
 
 #### Persistence slice
 

@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Settle how Root, the stickiness limit and tuning switches work in unequal tunings
+
+- In a tuning with uneven steps, Root moves the whole tuning so its first note lands on the root, which needs a pitch origin in the table; Unequal Tunings builds it.
+- Every output keeps Rack's 1 V/oct standard with 0 V at middle C, in every tuning (the developer's: "the only thing that should be tied to 0V is that it's where VCV racks 1v/oct is based on which equals Middle C").
+- The Stickiness header names an uneven tuning's limit in the same form as in equal tunings, and switching tuning carries the scale over by position in the period.
+
 ### M1e - Quantizer Latch in Cents
 
 - The latch compares its input in cents against the tuning table's midpoints between allowed notes, keeping each channel's note as a table entry and a period, so Unequal Tunings can build on it.
