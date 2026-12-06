@@ -60,6 +60,7 @@ Checks for a change:
 - **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
 - **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them. Core code must compile as C++11, and a test comparing its output with the module's allows a small tolerance.
 - **Audio thread:** `process()` allocates nothing, takes no locks, and builds no strings or logs.
+- **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. Only a one-off action that does something outside the module uses Rack's closing item.
 
 ## Worktrees
 
@@ -76,3 +77,7 @@ Checks for a change:
 ## For the advisor
 
 - These areas are risky by default, so a read-only report comes before any change: the quantizer latch and `process()`'s per-sample path, patch JSON (`dataToJson`, `dataFromJson`, and the core JSON helpers), and the scale tables and mask writers.
+
+## Overrides
+
+- **A disabled control's reason** (`~/.claude/rules/ui-and-design.md`, "Block nonsense instead of supporting it"): Rack's menu items have no tooltips, so a greyed menu item shows its reason as its right-hand text, through the shared item's `enabledWhen`.

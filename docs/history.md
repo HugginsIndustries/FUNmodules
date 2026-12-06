@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Make every module's menus use the shared stay-open items
+
+- `CLAUDE.md` says every module's menu items are the shared `hi::ui::menu` items, and overrides the standard's tooltip rule: a greyed menu item shows its reason as right-hand text, since Rack's menus have no tooltips.
+
 ### Improvement: Keep PolyQuanta's menus open while its settings change
 
 - Clicking a setting in PolyQuanta's menus applies it and keeps the menu open, so several can be changed at once (the developer's: "i think it should extend to most of the menu to make using it a better experience"); only the panel layout export and Rack's own items still close it.
