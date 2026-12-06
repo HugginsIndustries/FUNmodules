@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
+#include <limits>
 #include <random>
 #include <string>
 #include <thread>
@@ -65,6 +66,7 @@ void testCheckTableRejectsMalformed() {
     struct Case { const char* what; void (*breakIt)(TuningTable&); };
     const Case cases[] = {
         {"a period of 0", [](TuningTable& t) { t.periodCents = 0.0; }},
+        {"a period too large for a float", [](TuningTable& t) { t.periodCents = 1e42; t.periodOct = std::numeric_limits<float>::infinity(); }},
         {"no notes", [](TuningTable& t) { t.offsets.clear(); }},
         {"a first note above 0", [](TuningTable& t) { t.offsets[0] = 5.0; }},
         {"descending notes", [](TuningTable& t) { std::swap(t.offsets[3], t.offsets[4]); }},

@@ -20,6 +20,11 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
     - `noteCents` and `noteVolts` give a note's pitch, `nextAllowedNote` its allowed neighbour, and `nearestAllowedNote` the allowed note nearest an input, in cents, in O(log n).
     - `noteBounds` finds the notes within a range limit, and `boundNote` keeps a note between them, for Pre's round modes.
   - `TablePublisher`: hands tables from the UI thread to `process()` without a lock or allocation on the audio thread, and frees each table once `process()` has acquired a newer one.
+  - `ScalaParser`: `parseScala` reads a Scala `.scl` file's text into a `TuningTable` of its notes and period, named after its description, with every note allowed, or rejects it with a `ScalaError`, the file's line and a reason in words. PolyQuanta's Scale menu will call it to import a file (planned).
+    - It reads the format as its description, https://www.huygens-fokker.org/scala/scl_format.html, gives it: `!` comment lines, the description, the note count, then one value per line, cents when it has a `.`, otherwise a ratio `n/d` with one slash, or `n`, with anything after a value ignored.
+    - Where that description says nothing, it drops a UTF-8 BOM, reads LF or CRLF, skips blank lines, and ignores text after the count and lines past it. It rejects a count of 0, which the description allows, since a tuning needs a period.
+    - Numbers are read digit by digit into doubles, so long numerators don't overflow and the process's locale doesn't change them.
+    - The last value is the period, after the implicit 1/1. A period whose octaves overflow a float is too large, as `checkTable` also holds. The notes are checked in file order, as **Descending Scala files are rejected** in `docs/design.md` says, never sorted, and `checkTable` checks the result.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
   - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
     - `MenuHelpers`' `StayOpenItem` is the menu item for every setting and submenu in PolyQuanta's menus, which implements **Menus stay open** in `docs/design.md`.
@@ -93,7 +98,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 ## Tests
 
-- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then `tests/LatchComparisonTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`.
+- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then `tests/LatchComparisonTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`, then the Scala parser's tests in `tests/ScalaParserTests.cpp`.
 - `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference, and `tests/StepLatch.cpp` the latch from before it moved to cents, on those searches, as the latch comparison tests' reference.
 - The table differential tests compare the tables' lookups with the quantizer's linear searches, about 48 million checks:
   - every EDO from 1 to 120 with all notes, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
@@ -113,5 +118,6 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.
 - The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.
   - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `make -C tests/harness golden-check` records both golden files again and fails on any difference.
+- The Scala parser's tests parse the hand-written `.scl` files in `tests/scala/`, four tunings and four malformed files, against each one's expected table or error and line, and each edge case of the format from strings.
 - `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. It holds the golden recorders and the CPU benchmark. Linux x64 only.
 - CI (`.github/workflows/build.yml`) runs `make core_tests`, then builds the plugin for Windows, Linux, and macOS.

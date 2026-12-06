@@ -1,0 +1,9 @@
+! descending.scl
+!
+A scale whose third note is below its second
+ 4
+!
+ 400.0
+ 300.0
+ 700.0
+ 2/1

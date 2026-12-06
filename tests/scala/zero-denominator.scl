@@ -1,0 +1,8 @@
+! zero-denominator.scl
+!
+A ratio that divides by 0
+ 3
+!
+ 5/4
+ 3/0
+ 2/1

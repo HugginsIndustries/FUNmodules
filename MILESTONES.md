@@ -92,7 +92,7 @@ Last milestone completed: M1e
 
 ### M1g - Scala Import
 
-- **Status**: ⏳ Planned
+- **Status**: 🚧 In Progress
 - **Goal**: Users load Scala `.scl` files and built-in just-intonation presets as PolyQuanta tunings.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
 - **Design**: Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Tuning controls lock while imported, in `docs/design.md`.
@@ -101,7 +101,7 @@ Last milestone completed: M1e
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Parser | ⏳ Planned | A headless `.scl` parser that builds a table or rejects the file with a reason |
+| Parser | ✅ Complete | A headless `.scl` parser that builds a table or rejects the file with a reason |
 | Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Scale menu |
 | Presets | ⏳ Planned | Built-in just-intonation presets, the TET presets corrected, and the redundant Harmonic Series presets removed |
 
@@ -119,8 +119,20 @@ Last milestone completed: M1e
 
 **Acceptance**
 
-- Parser tests cover CRLF, a UTF-8 BOM, trailing whitespace, a declared count that disagrees with the lines (rejected), negative cents, descending scales (rejected), near-duplicate entries (deduplicated), `n/0`, `0/1`, non-numeric text, single-entry files, huge numerators, and lines past the declared count (ignored).
+- Parser tests cover CRLF, a UTF-8 BOM, trailing whitespace, a declared count that exceeds the lines (rejected), negative cents, descending scales (rejected), near-duplicate entries (deduplicated), `n/0`, `0/1`, non-numeric text, single-entry files, huge numerators, and lines past the declared count (ignored), in `tests/ScalaParserTests.cpp`.
 - Each golden file parses to its expected table or error, in core tests.
+
+**Evidence**
+
+- `parseScala` in `src/core/ScalaParser.hpp` builds a table of the file's notes and period with every note allowed, or rejects the file with a `ScalaError`, its line and a reason; nothing calls it yet.
+- Its reading rules were checked against the format's description, https://www.huygens-fokker.org/scala/scl_format.html: a ratio has one slash and a value with a point is cents, so `3/2/5` and `1.2.3` are rejected, and the description's own example values read as their values.
+- The description allows a count of 0 and lists `-5.0` and `10/20` as values; the parser rejects a count of 0, since a tuning needs a period, and notes below 1/1, as **Descending Scala files are rejected** says.
+- Where the description says nothing, the parser drops a UTF-8 BOM, reads CRLF, skips blank lines, ignores text after the count and lines past it, and takes the last value as the period.
+- `checkTable` rejects a period whose octaves overflow a float, for every table, and the parser reports one as too large on its line.
+- The notes aren't sorted, though the Scope says so: an order check replaces the sort, as **Descending Scala files are rejected** says, and that entry in `docs/design.md` says a note below 1/1 descends and near-duplicates merge.
+- `tests/ScalaParserTests.cpp` parses the golden files in `tests/scala/` (12-TET major, 19-EDO, just major, just Bohlen-Pierce with a 3/1 period, and four malformed files) and every Acceptance edge case from strings.
+- 30 copies of the parser, each with one rule broken, each failed at least one of the parser's tests, built with the core tests' compiler and run without the rest of the core tests; the worktree's parser was never edited (measured 2026-12-05).
+- `make quick`, which compiles the parser as C++11 with the SDK's flags without warnings, and `make core_tests` pass.
 
 #### Import menu slice
 
@@ -131,6 +143,11 @@ Last milestone completed: M1e
 - On failure the parse error is shown and the current tuning stays.
 - The EDO and TET controls are greyed out while an imported scale is active.
 - The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item, and the EDO and TET items it locks use `enabledWhen` with their reason.
+
+**Traps**
+
+- The parser passes a file's description through unchanged.
+- The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail (inferred).
 
 **Acceptance**
 

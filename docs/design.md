@@ -31,7 +31,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **1 V/oct from middle C.** Every output follows Rack's 1 V/oct standard with 0 V at middle C, in every tuning, so any oscillator plays the notes in tune; nothing else is tied to 0 V.
 - **Scales keep their shape across tunings.** Switching tuning carries the scale over by each note's position in the period, so its shape stretches to fit the new period; between tunings with the same period, notes land near their old pitches.
 - **Patches hold their tunings.** A patch saves an imported tuning's notes and period, never a file path, so it loads anywhere; EDO, TET and MOS tunings are saved as their settings and rebuilt on load.
-- **Descending Scala files are rejected.** A `.scl` file whose notes descend is rejected with a message, not sorted.
+- **Descending Scala files are rejected.** A `.scl` file whose notes descend is rejected with a message, not sorted. A note below 1/1, such as negative cents, descends from the implicit 1/1. A note within 0.01¢ of the one before it is the same note, so it's dropped rather than rejected, and one within 0.01¢ of the period is the next period's 1/1.
 - **Failed imports keep the current tuning.** A file that fails to load is rejected with its reason, and the current tuning stays.
 - **Imported tunings show their description.** MOS detection doesn't run on an imported tuning; the Scale menu's header shows the file's description instead.
 - **Tuning controls lock while imported.** While an imported tuning is active, the EDO and TET controls are greyed out, so a change can't discard the import.

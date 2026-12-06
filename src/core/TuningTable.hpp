@@ -13,7 +13,7 @@ namespace hi { namespace dsp {
 constexpr double kMinNoteGapCents = 0.01;
 
 struct TuningTable {
-    double periodCents = 1200.0;           // the period, above 0
+    double periodCents = 1200.0;           // the period, above 0, with periodOct finite
     // The tuning's notes in one period, in cents above note 0, which sounds at 0 V: ascending,
     // offsets[0] == 0, every one below periodCents, and no two within kMinNoteGapCents, the last and
     // the next period's first included.

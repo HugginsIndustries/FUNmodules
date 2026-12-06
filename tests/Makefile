@@ -4,6 +4,8 @@ CXXFLAGS ?= -std=c++17 -O2 -Wall
 CXXFLAGS += -DUNIT_TESTS -I../src -I../src/core
 # Latch trajectory goldens, as an absolute path so the binary runs from any directory.
 CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
+# The Scala parser's golden .scl files, likewise.
+CXXFLAGS += -DPQ_SCALA_FILES='"$(CURDIR)/scala"'
 LDFLAGS ?=
 # The publisher's test runs a second thread.
 CXXFLAGS += -pthread
@@ -18,6 +20,7 @@ SRCS := main.cpp \
 	SlewTests.cpp \
 	TuningTableTests.cpp \
 	TableDifferentialTests.cpp \
+	ScalaParserTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/QuantLatch.cpp \
@@ -27,6 +30,7 @@ SRCS := main.cpp \
 	../src/core/Strum.cpp \
 	../src/core/TuningTable.cpp \
 	../src/core/TablePublisher.cpp \
+	../src/core/ScalaParser.cpp \
 	../src/core/EdoTetPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp

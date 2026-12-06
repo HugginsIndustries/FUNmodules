@@ -101,6 +101,7 @@ void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root) {
 
 const char* checkTable(const TuningTable& t) {
     if (!(t.periodCents > 0.0)) return "the period is not above 0";
+    if (!std::isfinite(t.periodCents) || !std::isfinite(t.periodOct)) return "the period is too large";
     if (t.offsets.empty()) return "there are no notes";
     if (t.offsets[0] != 0.0) return "the first note is not 0 cents";
     for (size_t i = 1; i < t.offsets.size(); ++i)

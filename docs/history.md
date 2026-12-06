@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### M1g: Parse Scala .scl files into tuning tables
+
+- Scala Import's Parser slice: a Rack-free parser turns a `.scl` file's text into a tuning table or rejects it with its line and a reason; nothing calls it yet, so it landed after review without a test in Rack.
+- It was built alongside Unequal Tunings, since it needs only the existing tables.
+- Its reading rules were checked against the Scala program's own description of the format, https://www.huygens-fokker.org/scala/scl_format.html, the first lookup under the developer's new rule to use high-quality published sources and cite them; that found one difference, now fixed: a value with a second `/` or `.` is an error.
+- Notes must ascend: a descending file, a note below 1/1 included, is rejected rather than sorted, per **Descending Scala files are rejected**.
+- The review found an untested merge loop, a period too large for a float, and a cut that could split a UTF-8 character; all three are fixed and tested, and the Import menu slice now notes that an old file's description may not be valid UTF-8 for a patch.
+
 ### Docs: Settle how Root, the stickiness limit and tuning switches work in unequal tunings
 
 - In a tuning with uneven steps, Root moves the whole tuning so its first note lands on the root, which needs a pitch origin in the table; Unequal Tunings builds it.
