@@ -21,21 +21,23 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Scales
 
-- **MOS detection.** The Scale menu's header shows any mode of a MOS scale of 2 to 24 notes, with its note count and generator, in any EDO or TET. Of a generator and its inverse it shows the one that stacks up from the root over most of the scale, and the smaller one when they tie, so in 12-EDO Ionian shows generator 7 and Aeolian generator 5.
+- **MOS detection.** The Scale menu's header shows any mode of a MOS scale of 2 to 24 notes, with its note count and generator, in any EDO or non-octave tuning. Of a generator and its inverse it shows the one that stacks up from the root over most of the scale, and the smaller one when they tie, so in 12-EDO Ionian shows generator 7 and Aeolian generator 5.
 - **The picked preset names the scale.** When two presets hold the same notes, as 53-EDO's Pythagorean Major and Maqām: Ajam do, the Scale menu's header and checkmark name the one last picked.
 - **Scales keep a note.** A scale always has at least one note, since logically a scale with no notes would leave a quantized channel nothing to play. "Clear to Root" leaves only the root, and the Degrees menu's last ticked note, and Invert Selection while every note is ticked, are disabled with their reason. A mask with no notes plays every step, so stickiness and the round modes work. When the scale has the wrong number of notes, the Degrees menu shows every note ticked, which is what plays, and editing starts from there.
 - **Aligned notes follow the root.** "Select aligned 12-EDO notes" picks the steps that line up with 12-EDO counted from the root, as every preset follows the root: with 24-EDO and root 1 it selects the odd steps.
 
 ## Tunings
 
-- **Root moves unequal tunings.** In an imported tuning, whose steps may be uneven, Root moves the whole tuning so its first note lands on the root, so a just major scale with Root D is just major on D, and the Root menu lists the 12 note names at their 12-EDO pitches. In EDO and TET, Root moves the scale by steps instead. Transposing by cents is the pre-quantize offset's job.
+- **Tunings on their own terms.** EDO tunings are simple, since they divide the octave by definition. Every other kind of tuning is handled the way that makes the most sense for it and sounds best, and nothing is copied from a limit that only came from playing it on a 12-note keyboard, such as a historical temperament's key colours.
+- **One Tuning menu.** The Tuning menu holds every tuning, grouped by kind in submenus: EDO, Non-octave, Just intonation and Historical temperaments, then "Import Scala scale (.scl)…". Its header names the tuning playing, such as "12-EDO (100.00¢)", "Bohlen-Pierce" or "Pythagorean", and each group's item shows its pick while that group plays. EDO keeps its name, the precise term, and equal tunings with another period are non-octave rather than TET, which musicians also use for EDO, as in 12-TET. Pythagorean, built from pure fifths, is just intonation. Just intonation, the historical temperaments and imported Scala files are unequal tunings, each a list of notes and a period.
+- **Root moves unequal tunings.** In an unequal tuning, built-in or imported, Root moves the whole tuning so its first note lands on the root, so a just major scale with Root D is just major on D, and a historical temperament has its best intervals in the root's key. The Root menu lists the 12 note names at their 12-EDO pitches. In EDO and non-octave tunings, Root moves the scale by steps instead. Transposing by cents is the pre-quantize offset's job.
 - **1 V/oct from middle C.** Every output follows Rack's 1 V/oct standard with 0 V at middle C, in every tuning, so any oscillator plays the notes in tune; nothing else is tied to 0 V.
 - **Scales keep their shape across tunings.** Switching tuning carries the root and the scale over by each note's position in the period, so its shape stretches to fit the new period; between tunings with the same period, notes land near their old pitches. A scale that plays every note plays every note of the new tuning.
-- **Patches hold their tunings.** A patch saves an imported tuning's notes and period, never a file path, so it loads anywhere; EDO, TET and MOS tunings are saved as their settings and rebuilt on load.
+- **Patches hold their tunings.** A patch saves an imported tuning's notes and period, never a file path, so it loads anywhere; EDO, non-octave and MOS tunings are saved as their settings and rebuilt on load.
 - **Descending Scala files are rejected.** A `.scl` file whose notes descend is rejected with a message, not sorted. A note below 1/1, such as negative cents, descends from the implicit 1/1. A note within 0.01¢ of the one before it is the same note, so it's dropped rather than rejected, and one within 0.01¢ of the period is the next period's 1/1.
 - **Failed imports keep the current tuning.** A file that fails to load is rejected with its reason, and the current tuning stays.
-- **Imported tunings show their description.** MOS detection doesn't run on an imported tuning; the Scale menu's header shows the file's description instead.
-- **Tuning controls lock while imported.** While an imported tuning is active, the EDO and TET controls are greyed out, so a change can't discard the import.
+- **Imported tunings show their description.** The Tuning menu's header shows an imported file's description, and MOS detection doesn't run on an imported tuning.
+- **Imported tunings can be left.** Picking another tuning while an imported one plays switches to it, carrying the scale over as any tuning change does, and the imported tuning is gone until its file is imported again.
 
 ## Patches
 
@@ -44,7 +46,3 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Menus
 
 - **Menus stay open.** A click on one of a module's own settings in its menus applies it and keeps the menu open, so several settings, such as the EDO, scale and root, can be changed without reopening it. A submenu's parent item that picks one value shows it, such as "Round  Nearest", and the Scale item shows the scale's name with its MOS, so the menu needs no status line. Everything the open menu shows follows each change: ticks, those values, and greyed items with their reasons. A one-off action of the module's that does something outside it, such as exporting the panel layout, closes the menu, and so do Rack's own items in the same menus, such as Initialize, Randomize and Bypass, and a knob's Initialize.
-
-## Open questions
-
-- **Root in historical temperaments.** A historical temperament, such as Werckmeister III or quarter-comma meantone, is tuned to the keyboard, with its pure and tempered intervals at fixed notes. Either Root moves the whole tuning, as it does an imported tuning, so the temperament's character follows the key, or Root picks the key within the fixed temperament, as on a keyboard tuned that way, so each key keeps its historical colour.

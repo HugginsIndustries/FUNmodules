@@ -15,17 +15,17 @@ Last milestone completed: M1f
 ### M1g - Scala Import
 
 - **Status**: 🚧 In Progress
-- **Goal**: Users play built-in uneven tunings, just-intonation and historical, and load Scala `.scl` files, as PolyQuanta tunings.
+- **Goal**: Users pick every tuning from one Tuning menu, play built-in just-intonation and historical tunings, and load Scala `.scl` files.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
-- **Design**: Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Tuning controls lock while imported, in `docs/design.md`.
+- **Design**: Tunings on their own terms, One Tuning menu, Root moves unequal tunings, Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Imported tunings can be left, in `docs/design.md`.
 
 #### Slices
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
 | Parser | ✅ Complete | A headless `.scl` parser that builds a table or rejects the file with a reason |
-| Presets | ⏳ Planned | Built-in uneven tunings, just-intonation and historical, the TET presets corrected, and the redundant Harmonic Series presets removed |
-| Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Scale menu |
+| Presets | ⏳ Planned | One Tuning menu with built-in just-intonation and historical tunings, the non-octave presets corrected, and the redundant Harmonic Series presets removed |
+| Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Tuning menu |
 
 #### Parser slice
 
@@ -60,47 +60,52 @@ Last milestone completed: M1f
 
 **Scope**
 
-- Built-in presets: Otonal 8–16 (2/1: 1/1 9/8 5/4 11/8 3/2 13/8 7/4 15/8), Utonal 16–8 (2/1: 1/1 16/15 8/7 16/13 4/3 16/11 8/5 16/9), and Odd harmonics in tritave (3/1: 1/1 5/3 7/3).
+- One Tuning menu replaces "Tuning system", "EDO" and "TET presets (non-octave)", as **One Tuning menu** in `docs/design.md` says: its EDO submenu holds today's EDO menu, Non-octave the TET presets, and Just intonation and Historical temperaments the built-in tunings below.
+- Built-in just presets: Otonal 8–16 (2/1: 1/1 9/8 5/4 11/8 3/2 13/8 7/4 15/8), Utonal 16–8 (2/1: 1/1 16/15 8/7 16/13 4/3 16/11 8/5 16/9), and Odd harmonics in tritave (3/1: 1/1 5/3 7/3).
 - The "Harmonic Series (16-tone)" and "(32-tone)" TET presets are removed: they are equal divisions of the octave that N-EDO already covers.
 - Carlos Alpha and Carlos Beta take their published step sizes, found in a source and cited in the code, instead of exactly 9 and 11 steps per 3:2.
 - The Golden Ratio and Fibonacci presets divide exact φ (1.6180339887…) instead of 1.618.
-- Built-in historical 12-note tunings: Pythagorean, 5-limit just intonation, quarter-comma meantone, Werckmeister III and Vallotti, with their values taken from published sources and cited in the code. Being 12-note, they work with the 12-EDO scale presets, so Pythagorean with Major plays Pythagorean major.
+- Built-in 12-note tunings: Pythagorean and 5-limit just intonation under Just intonation, and quarter-comma meantone, Werckmeister III and Vallotti under Historical temperaments, with their values taken from published sources and cited in the code. Being 12-note, they work with the 12-EDO scale presets, so Pythagorean with Major plays Pythagorean major.
+- The built-in just and historical tunings play as unequal tunings, in the tuning mode imported tunings use, and Root moves them, as **Root moves unequal tunings** says.
+- Switching to or from an unequal tuning carries the scale and the root over, as **Scales keep their shape across tunings** and **Imported tunings can be left** say.
+- Names follow the menu: tuning mode 2 and everything named for imports (`kTuningImported`, `ImportedTuning`, `importedTable`, and the `importedNotes`, `importedPeriodCents` and `importedName` patch keys) are renamed for unequal tunings, and TET for non-octave tunings, through code, tests, golden files, docs and labels such as the offset knob's "Semitones (EDO/TET accurate)". Patches saved by dev builds lose the renamed keys, as **Old patches** allows.
 
 **Traps**
 
 - Patches save a TET preset as its step count and period, so patches that used the removed presets still load (inferred).
 - Carlos Alpha is 77.995¢ per step today against a published value of about 77.965¢, and Carlos Beta 63.81¢ against about 63.83¢, so the error reaches about 2¢ over five octaves. The published values are from memory (inferred).
 - Carlos Gamma (20 steps per 3:2, 35.10¢) and Bohlen-Pierce (13 steps per 3:1) already match their definitions.
-- A historical temperament is tuned to the keyboard, with its pure and tempered intervals at fixed notes, so moving the whole tuning with Root, as **Root moves unequal tunings** does for imported tunings, moves where those intervals fall; the open question **Root in historical temperaments** in `docs/design.md` settles it before this slice is built.
+- `changeTuning` returns at once while tuning mode 2 plays, so today every tuning item does nothing there.
+- `mask::retuned` counts equal steps and treats the root as a step, so switching to or from an unequal tuning needs positions from its offsets and its root's note name converted (inferred).
+- The root, a step in EDO and non-octave tunings, becomes the 12-EDO note an unequal tuning reads mod 12, so a root above 11 left by a finer EDO lands on another note unless the switch sets it, such as to the note nearest the old root's pitch.
+- The Degrees rows name their notes as equal steps (`degreeNote`), so an unequal tuning's rows show wrong note names (inferred).
+- MOS detection, the Scale header's preset name and the MOS presets run on tuning mode 2 as on an EDO of its note count, and the Scale menu lists the TET's presets for it (`scaleValueText`, `detectCurrentMOS`, the Scale submenu) (inferred).
 
 **Acceptance**
 
 - Each preset's table matches its ratios, in a core test.
-- Each TET preset's step size matches its published value, in a core test.
+- Each non-octave preset's step size matches its published value, in a core test.
 - Each historical tuning's notes match their published values, in a core test.
+- Switching between an unequal tuning and an EDO or non-octave tuning, both ways, carries the scale and the root over, in a core test.
+- The Tuning menu offers each group's tunings, and its header names the tuning playing, in a test.
 - Spot check: picking Otonal 8–16 plays the harmonic-series notes.
-- Spot check: picking Pythagorean, then Major, plays Pythagorean major.
+- Spot check: picking Pythagorean, then Major, plays Pythagorean major with the Tuning menu's header reading Pythagorean, and picking 19 from EDO then keeps the major scale's shape.
 
 #### Import menu slice
 
 **Scope**
 
-- The Scale submenu gets "Import Scala scale (.scl)…", which opens the Rack SDK's file dialog, from the same `system::` family `PanelExport` uses.
-- On success the table is built and published, the scale becomes custom, the MOS cache is cleared, and the Scale menu's header shows the file's description.
+- The Tuning menu gets "Import Scala scale (.scl)…", which opens the Rack SDK's file dialog, from the same `system::` family `PanelExport` uses.
+- On success the table is built and published, the scale becomes custom, the MOS cache is cleared, and the Tuning menu's header shows the file's description.
 - On failure the parse error is shown and the current tuning stays.
-- The EDO and TET controls are greyed out while an imported scale is active.
-- The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item, and the EDO and TET items it locks use `enabledWhen` with their reason.
+- The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item.
 
 **Traps**
 
 - The parser passes a file's description through unchanged.
-- The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail; `coreToJson` would then save no `importedName`, and the tuning would reload unnamed (inferred).
-- The module plays an imported tuning in tuning mode 2 (`hi::dsp::kTuningImported`) from its `importedTuning`, which patches save; an import copies `parseScala`'s offsets, period and name into it, sets the mode and calls `scaleChanged()`.
-- An import has to decide what happens to the scale and the root: the scale can be carried by each note's position in the period, which needs positions from the file's notes since `mask::retuned` counts equal steps, cleared to every note, or kept only when the note counts match; the root, a step in EDO and TET, becomes the 12-EDO note an imported tuning reads mod 12, so a root above 11 left by a finer EDO lands on another note unless the import sets it, such as to the note nearest the old root's pitch.
-- The Degrees rows name their notes as equal steps (`degreeNote`), so an imported tuning's rows show wrong note names (inferred).
-- MOS detection, the Scale header's preset name and the MOS presets run on an imported tuning as on an EDO of its note count, and the Scale menu lists the TET's presets for it (`scaleValueText`, `detectCurrentMOS`, the Scale submenu) (inferred).
-- The lock must cover every caller of the module's `changeTuning`, the EDO items, the Tuning system's EDO and TET items and the TET presets: `changeTuning` does nothing while an imported tuning plays, so an item left unlocked would look clickable and change nothing.
-- `mask::retuned` counts equal steps and treats the root as a step, so leaving an imported tuning for an EDO or TET would need positions from its offsets and its root's note name converted (inferred).
+- The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail; `coreToJson` would then save no name, and the tuning would reload unnamed (inferred).
+- The module plays an imported tuning as an unequal tuning, tuning mode 2, which patches save; an import copies `parseScala`'s offsets, period and name into it, sets the mode and calls `scaleChanged()`.
+- An import carries the scale and the root over the way switching to a built-in unequal tuning does, with the file's notes as the positions.
 
 **Acceptance**
 

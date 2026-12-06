@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Plan one Tuning menu, and settle Root in historical temperaments
+
+- Root moves every unequal tuning, built-in or imported, historical temperaments included, so a temperament plays its best intervals in the root's key instead of keeping each key's colour; **Tunings on their own terms** records the principle and closes the open question (the developer's: "everything outside of EDO should be handled in whatever way makes the most sense and produces the best result").
+- One Tuning menu replaces "Tuning system", "EDO" and "TET presets (non-octave)", grouped as EDO, Non-octave, Just intonation and Historical temperaments, with the Scala import there rather than in the Scale menu (the developer's: the menus "feel a bit confusing because "EDO" and "TET" are often used interchangeably").
+- The built-in just and historical tunings play in the mode imported tunings use, so the Presets slice renames it and its patch keys for unequal tunings, and TET for non-octave tunings.
+- Tuning controls no longer lock while a Scala file plays: the built-in unequal tunings need switching out of that mode anyway, and importing the file again undoes leaving it.
+
 ### Docs: Plan built-in historical tunings first in Scala Import, and name module-check in CLAUDE.md
 
 - Scala Import's Presets slice now comes before its Import menu, and adds built-in historical 12-note tunings: Pythagorean, 5-limit just intonation, quarter-comma meantone, Werckmeister III and Vallotti (the developer's: "there should be at least some uneven tunings built in to the module without needing to import Scala").
