@@ -40,7 +40,6 @@ PROGS := bench golden
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE \
         -Wl,--wrap=_ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE \
-        -Wl,--wrap=_ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE \
         -Wl,--wrap=_ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb
 
 .PHONY: all run golden golden-check clean

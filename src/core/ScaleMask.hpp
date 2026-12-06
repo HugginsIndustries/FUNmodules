@@ -23,10 +23,13 @@ NearestNote nearestNote(int step, int N, float periodOct);
 NearestNote degreeNote(int row, int root, int N, float periodOct);
 
 // The Scale and EDO menus' mask writers. Each returns a root-relative mask with one entry per step,
-// so the scale follows the root.
+// so the scale follows the root, and with at least one step on, since a scale always keeps a note.
 namespace mask {
-// The mask as the editors read it: `mask` when it has N entries, otherwise every step off.
+// The mask as it plays, which the editors start from: every step on when it has the wrong length or
+// no step on (hi::dsp::playsEveryNote), otherwise `mask`.
 std::vector<uint8_t> current(const std::vector<uint8_t>& mask, int N);
+// Whether step `row` is on in the mask as it plays, as current() reads it, without copying the mask.
+bool isOn(const std::vector<uint8_t>& mask, int N, int row);
 // A preset scale: its mask, cut or padded with off steps to N entries.
 std::vector<uint8_t> fromPreset(const Scale& scale, int N);
 // A MOS preset: the given steps on, ignoring any outside 0..N-1.
@@ -34,11 +37,17 @@ std::vector<uint8_t> fromSteps(const std::vector<int>& steps, int N);
 // "Select aligned 12-EDO notes": the steps that line up with 12-EDO counted from the root, which is
 // every (N / 12)-th step when 12 divides N, and otherwise each step within 5 cents of a semitone.
 std::vector<uint8_t> aligned12(int N);
-// "Select All Notes" and "Clear All Notes".
-std::vector<uint8_t> filled(int N, bool on);
-// "Invert Selection": every step of the current mask flipped.
+// "Select All Notes": every step on.
+std::vector<uint8_t> full(int N);
+// "Clear to Root": only the root on.
+std::vector<uint8_t> rootOnly(int N);
+// Whether "Invert Selection" keeps a note: not when every step of the current mask is on.
+bool canInvert(const std::vector<uint8_t>& mask, int N);
+// "Invert Selection": every step of the current mask flipped, or the current mask when !canInvert.
 std::vector<uint8_t> inverted(const std::vector<uint8_t>& mask, int N);
-// A Degrees row: entry `row` of the current mask flipped.
+// Whether Degrees row `row` can be flipped and keep a note: not when it's the current mask's only step on.
+bool canToggle(const std::vector<uint8_t>& mask, int N, int row);
+// A Degrees row: entry `row` of the current mask flipped, or the current mask when !canToggle.
 std::vector<uint8_t> toggled(const std::vector<uint8_t>& mask, int N, int row);
 // An EDO change: each step of the current mask moved to the nearest step of Ndst, or to the top
 // step when it rounds up to Ndst.

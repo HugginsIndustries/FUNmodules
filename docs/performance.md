@@ -17,24 +17,24 @@ Measured 2026-12-05 on an AMD Ryzen 9 7950X.
 
 | Scenario | ns/sample | % of budget |
 |---|---:|---:|
-| Quantize off (slew and offset only) | 198 | 1.0% |
-| 12-EDO chromatic, LFO | 433 | 2.1% |
-| 12-EDO major, LFO | 429 | 2.1% |
-| 12-EDO major, LFO, Post/Nearest | 409 | 2.0% |
-| 12-EDO major, LFO, Pre/Directional | 503 | 2.4% |
-| 12-EDO major, held | 399 | 1.9% |
-| 31-EDO 7-note, LFO | 430 | 2.1% |
-| 53-EDO 7-note, LFO | 430 | 2.1% |
-| 120-EDO 7-note, LFO | 432 | 2.1% |
-| 120-EDO 7-note, LFO, Post/Nearest | 410 | 2.0% |
-| 120-EDO 7-note, LFO, Pre/Directional | 507 | 2.4% |
-| 120-EDO 7-note, LFO, Pre/Nearest | 401 | 1.9% |
-| 120-EDO 7-note, LFO, slew off | 393 | 1.9% |
-| 120-EDO 7-note, held | 407 | 2.0% |
-| 120-EDO 7-note, seq | 412 | 2.0% |
-| 120-EDO chromatic, LFO | 452 | 2.2% |
+| Quantize off (slew and offset only) | 189 | 0.9% |
+| 12-EDO chromatic, LFO | 424 | 2.0% |
+| 12-EDO major, LFO | 415 | 2.0% |
+| 12-EDO major, LFO, Post/Nearest | 397 | 1.9% |
+| 12-EDO major, LFO, Pre/Directional | 466 | 2.2% |
+| 12-EDO major, held | 392 | 1.9% |
+| 31-EDO 7-note, LFO | 410 | 2.0% |
+| 53-EDO 7-note, LFO | 408 | 2.0% |
+| 120-EDO 7-note, LFO | 403 | 1.9% |
+| 120-EDO 7-note, LFO, Post/Nearest | 386 | 1.9% |
+| 120-EDO 7-note, LFO, Pre/Directional | 470 | 2.3% |
+| 120-EDO 7-note, LFO, Pre/Nearest | 388 | 1.9% |
+| 120-EDO 7-note, LFO, slew off | 372 | 1.8% |
+| 120-EDO 7-note, held | 385 | 1.8% |
+| 120-EDO 7-note, seq | 389 | 1.9% |
+| 120-EDO chromatic, LFO | 429 | 2.1% |
 
-- The quantizer's step lookups read its tuning table in O(1), so a quantized channel costs the same at any EDO and in any scale: every quantized row takes 390–510 ns.
+- The quantizer's step lookups read its tuning table in O(1), so a quantized channel costs the same at any EDO and in any scale: every quantized row takes 370–470 ns.
 - Pre/Directional also re-snaps its nudges: about 8 more `snapEDO` calls per sample, at about 16 ns each.
 - `nearestAllowedStep` runs only when a latch re-seeds or switches.
 
@@ -42,13 +42,13 @@ Measured 2026-12-05 on an AMD Ryzen 9 7950X.
 
 Measured 2026-12-05.
 
-| Scenario | `nearestAllowedStep` | `nextAllowedStep` | `isAllowedStep` | `snapEDO` |
-|---|---:|---:|---:|---:|
-| Post/Directional, LFO (any N) | 0–0.1 | 40–46 | 16 | 16 |
-| Post/Directional, held or seq | 0 | 32 | 16 | 16 |
-| Post/Nearest | 0 | 32 | 16 | 16 |
-| Pre/Directional | 0 | 32 | 16 | 24 |
-| Pre/Nearest | 0 | 32 | 16 | 16 |
+| Scenario | `nearestAllowedStep` | `nextAllowedStep` | `snapEDO` |
+|---|---:|---:|---:|
+| Post/Directional, LFO (any N) | 0–0.1 | 40–46 | 16 |
+| Post/Directional, held or seq | 0 | 32 | 16 |
+| Post/Nearest | 0 | 32 | 16 |
+| Pre/Directional | 0 | 32 | 24 |
+| Pre/Nearest | 0 | 32 | 16 |
 
 ## Cost per call
 
@@ -57,9 +57,9 @@ Measured 2026-12-05 on an AMD Ryzen 9 7950X, over 2 million calls with random in
 | N, 7-note scale | `nearestAllowedStep` | `nextAllowedStep` | `snapEDO` |
 |---|---:|---:|---:|
 | 12 | 8.9 ns | 2.4 ns | 15.8 ns |
-| 31 | 6.4 ns | 2.4 ns | 17.5 ns |
-| 53 | 5.4 ns | 2.4 ns | 16.8 ns |
-| 120 | 4.6 ns | 2.4 ns | 16.2 ns |
+| 31 | 6.2 ns | 2.4 ns | 17.5 ns |
+| 53 | 5.0 ns | 2.4 ns | 16.9 ns |
+| 120 | 4.1 ns | 2.4 ns | 16.2 ns |
 
 - With a chromatic scale, `nearestAllowedStep` and `nextAllowedStep` take about 2.4 ns and `snapEDO` about 4 ns at any N.
-- `isAllowedStep` takes about 2.4 ns, and `knobToSec`, a `powf`, 3.4 ns; `process()` runs it only when a slew knob moves.
+- `knobToSec`, a `powf`, takes 3.8 ns; `process()` runs it only when a slew knob moves.

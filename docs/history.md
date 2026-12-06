@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Improvement: Keep at least one note in PolyQuanta's scale
+
+- A scale always keeps at least one note, as **Scales keep a note** in `docs/design.md` says, since an empty scale left a quantized channel nothing to play (the developer's: "\"no notes selected\" should probably not be allowed").
+- "Clear to Root" replaces "Clear All Notes", and the last ticked Degrees row and Invert of a full scale are greyed out with the reason as right-hand text, since Rack's menus have no tooltips; the developer's test found that text fine.
+- A scale with no notes, or one left with the wrong length by a tuning change, plays every step under one rule that the tables, editors, checkmark and status line share, so opening Degrees after a tuning change no longer clears the scale.
+- The code that existed only for an empty scale is gone, which made every benchmark row 2–6% faster.
+- Ctrl-click keeps Rack's menus open, so the Degrees and Invert actions check again on click and publish nothing when refused; while testing, the developer asked for most of the menu to stay open on a plain click, which comes next on its own branch.
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.4.
+
 ### M1d - Tuning Tables
 
 - The quantizer looks up allowed steps in tuning tables built on the UI thread and handed to `process()` without a lock, so its CPU use no longer grows with the tuning's size or the scale's gaps; `docs/performance.md` has the numbers.

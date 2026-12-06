@@ -1,4 +1,6 @@
 #include "ScaleMask.hpp"
+#include "TuningTable.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace hi { namespace music {
@@ -23,7 +25,11 @@ NearestNote degreeNote(int row, int root, int N, float periodOct) {
 
 namespace mask {
 std::vector<uint8_t> current(const std::vector<uint8_t>& mask, int N) {
-    return ((int)mask.size() == N) ? mask : std::vector<uint8_t>((size_t)N, 0);
+    return hi::dsp::playsEveryNote(mask.data(), (int)mask.size(), N) ? full(N) : mask;
+}
+
+bool isOn(const std::vector<uint8_t>& mask, int N, int row) {
+    return hi::dsp::playsEveryNote(mask.data(), (int)mask.size(), N) || mask[(size_t)row] != 0;
 }
 
 std::vector<uint8_t> fromPreset(const Scale& scale, int N) {
@@ -54,19 +60,37 @@ std::vector<uint8_t> aligned12(int N) {
     return out;
 }
 
-std::vector<uint8_t> filled(int N, bool on) {
-    return std::vector<uint8_t>((size_t)N, on ? 1 : 0);
+std::vector<uint8_t> full(int N) {
+    return std::vector<uint8_t>((size_t)N, 1);
+}
+
+std::vector<uint8_t> rootOnly(int N) {
+    std::vector<uint8_t> out((size_t)N, 0);
+    out[0] = 1;
+    return out;
+}
+
+bool canInvert(const std::vector<uint8_t>& mask, int N) {
+    const std::vector<uint8_t> cur = current(mask, N);
+    return std::find(cur.begin(), cur.end(), 0) != cur.end();
 }
 
 std::vector<uint8_t> inverted(const std::vector<uint8_t>& mask, int N) {
     std::vector<uint8_t> out = current(mask, N);
-    for (auto& bit : out) bit = 1 - bit;
+    if (!canInvert(out, N)) return out;
+    for (auto& bit : out) bit = bit ? 0 : 1;
     return out;
+}
+
+bool canToggle(const std::vector<uint8_t>& mask, int N, int row) {
+    if (row < 0 || row >= N) return false;
+    const std::vector<uint8_t> cur = current(mask, N);
+    return !cur[(size_t)row] || std::count_if(cur.begin(), cur.end(), [](uint8_t b) { return b != 0; }) > 1;
 }
 
 std::vector<uint8_t> toggled(const std::vector<uint8_t>& mask, int N, int row) {
     std::vector<uint8_t> out = current(mask, N);
-    if (row >= 0 && row < N) out[(size_t)row] = 1 - out[(size_t)row];
+    if (canToggle(out, N, row)) out[(size_t)row] = out[(size_t)row] ? 0 : 1;
     return out;
 }
 

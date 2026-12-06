@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -240,11 +241,11 @@ void testMaskWriters() {
         checkWriter("Preset \"Scale: Major\"", 12, root, mask::fromPreset(*findScale(12, "Scale: Major"), 12), major);
         checkWriter("MOS preset generator 7, 7 notes", 12, root, mask::fromSteps(hi::music::mos::generateCycle(12, 7, 7), 12), {0, 2, 4, 6, 7, 9, 11});
         checkWriter("Select aligned 12-EDO notes", 12, root, mask::aligned12(12), {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
-        checkWriter("Select All Notes", 12, root, mask::filled(12, true), {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
-        checkWriter("Clear All Notes", 12, root, mask::filled(12, false), {});
+        checkWriter("Select All Notes", 12, root, mask::full(12), {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
+        checkWriter("Clear to Root", 12, root, mask::rootOnly(12), {0});
         checkWriter("Invert Selection of major", 12, root, mask::inverted(maskOf(12, major), 12), {1, 3, 6, 8, 10});
-        std::vector<uint8_t> toggledMask = mask::filled(12, false);
-        for (int d : major) toggledMask = mask::toggled(toggledMask, 12, d);
+        std::vector<uint8_t> toggledMask = mask::rootOnly(12);
+        for (int d : major) if (d != 0) toggledMask = mask::toggled(toggledMask, 12, d);
         checkWriter("Degrees rows of major", 12, root, toggledMask, major);
 
         // An EDO change keeps the scale and moves the root to the nearest step of the new EDO
@@ -262,8 +263,8 @@ void testMaskWriters() {
         checkWriter("Select aligned 12-EDO notes", 24, root, mask::aligned12(24), {0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22});
         checkWriter("Invert Selection of Rast", 24, root, mask::inverted(maskOf(24, rast24), 24),
                     {1, 2, 3, 5, 6, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 22, 23});
-        std::vector<uint8_t> toggledMask = mask::filled(24, false);
-        for (int d : rast24) toggledMask = mask::toggled(toggledMask, 24, d);
+        std::vector<uint8_t> toggledMask = mask::rootOnly(24);
+        for (int d : rast24) if (d != 0) toggledMask = mask::toggled(toggledMask, 24, d);
         checkWriter("Degrees rows of Rast", 24, root, toggledMask, rast24);
     }
     for (int root = 0; root < 53; ++root)
@@ -274,9 +275,71 @@ void testMaskWriters() {
     // A degree that rounds up to the new EDO's step count lands on its top step
     check(stepsOf(mask::resampled(maskOf(12, {0, 11}), 12, 5)) == std::vector<int>({0, 4}),
           "12- to 5-EDO moves degree 11 to the top step");
-    // A mask whose length isn't the step count reads as every step off
-    check(stepsOf(mask::inverted(maskOf(12, {0}), 24)) == stepsOf(mask::filled(24, true)),
-          "Inverting a 12-entry mask in 24-EDO turns every step on");
+}
+
+// A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
+// a step on, and the editors start from the mask as it plays.
+void testScalesKeepANote() {
+    namespace mask = hi::music::mask;
+    const std::vector<uint8_t> major = maskOf(12, {0, 2, 4, 5, 7, 9, 11});
+    const std::vector<uint8_t> full12 = mask::full(12);
+
+    // The last note's Degrees row can't be unticked, and every other row can
+    const std::vector<uint8_t> root = mask::rootOnly(12);
+    check(!mask::canToggle(root, 12, 0) && mask::toggled(root, 12, 0) == root, "the only note can't be unticked");
+    check(mask::canToggle(root, 12, 5) && stepsOf(mask::toggled(root, 12, 5)) == std::vector<int>({0, 5}), "another row ticks");
+    const std::vector<uint8_t> fifthOnly = mask::toggled(maskOf(12, {0, 7}), 12, 0);
+    check(stepsOf(fifthOnly) == std::vector<int>({7}) && !mask::canToggle(fifthOnly, 12, 7),
+          "the root can be unticked while another note is on, and then that note is the last");
+    check(!mask::canToggle(mask::full(1), 1, 0), "a 1-EDO scale keeps its one note");
+
+    // Invert is refused when every note is on
+    check(!mask::canInvert(full12, 12) && mask::inverted(full12, 12) == full12, "inverting a full scale is refused");
+    check(mask::canInvert(major, 12), "a scale with a note off can be inverted");
+
+    // The editors read a mask of the wrong length, or with no note, as every note, which is what plays
+    check(mask::current(major, 12) == major, "a scale reads as itself");
+    check(mask::current(major, 9) == mask::full(9), "a 12-entry mask in a 9-step tuning reads as every step");
+    check(mask::current(maskOf(12, {}), 12) == full12, "an empty mask reads as every step");
+    check(mask::current(std::vector<uint8_t>(), 12) == full12, "no mask reads as every step");
+    check(stepsOf(mask::toggled(major, 9, 3)) == std::vector<int>({0, 1, 2, 4, 5, 6, 7, 8}),
+          "after a tuning change, a Degrees row unticks from every step");
+    check(!mask::canInvert(major, 9), "after a tuning change, Invert is refused");
+    // The Degrees rows' live ticks read the mask as it plays, as current() does
+    bool liveTicks = true;
+    for (const auto& c : {std::make_pair(major, 12), std::make_pair(major, 9), std::make_pair(maskOf(12, {}), 12)})
+        for (int row = 0; row < c.second; ++row)
+            liveTicks = liveTicks && mask::isOn(c.first, c.second, row) == (mask::current(c.first, c.second)[(size_t)row] != 0);
+    check(liveTicks, "isOn reads a step as current() does");
+    // The status line and the Scale menu's checkmark name the scale as it plays
+    check(hi::music::scale::detectMatchingScale(mask::current(maskOf(12, {}), 12), 12, -1) == findScale(12, "Scale: Chromatic"),
+          "an empty 12-EDO mask, read as it plays, names Chromatic");
+
+    // An EDO change from a mask of the wrong length resamples every note, not none
+    check(stepsOf(mask::resampled(maskOf(9, {0, 3}), 12, 24)) == std::vector<int>({0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22}),
+          "an EDO change from a mask of the wrong length resamples every step of the old EDO");
+
+    // Every preset has its root on, and so a note
+    for (int edo = 1; edo <= 120; ++edo) {
+        const hi::music::Scale* scales = hi::music::scalesEDO(edo);
+        for (int i = 0; i < hi::music::numScalesEDO(edo); ++i)
+            check(!scales[i].mask.empty() && scales[i].mask[0] != 0, edoName(edo) + " \"" + scales[i].name + "\" has its root");
+    }
+
+    // No run of Degrees toggles, inverts and Clear to Root leaves a scale without a note
+    std::mt19937 rng(11);
+    for (int N : {1, 2, 12, 31}) {
+        std::vector<uint8_t> m = mask::rootOnly(N);
+        bool kept = true;
+        for (int k = 0; k < 2000; ++k) {
+            const unsigned op = rng() % 20;
+            if (op == 0) m = mask::inverted(m, N);
+            else if (op == 1) m = mask::rootOnly(N);
+            else m = mask::toggled(m, N, (int)(rng() % (unsigned)N));
+            kept = kept && std::find(m.begin(), m.end(), 1) != m.end();
+        }
+        check(kept, edoName(N) + ": edits always keep a note");
+    }
 }
 
 } // namespace
@@ -289,6 +352,7 @@ int run_scale_tests() {
     testDegreeNotes();
     testMOSDetection();
     testMaskWriters();
+    testScalesKeepANote();
     if (failures) std::fprintf(stderr, "%d scale test(s) failed.\n", failures);
     return failures ? 1 : 0;
 }

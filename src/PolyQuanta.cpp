@@ -211,6 +211,10 @@ static std::string degreeLabel(int row, int root, int N, float periodOct) {
     if (std::fabs(cents) < 0.1f) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
     return rack::string::f("%d (%s %+.0f¢)", row + 1, kNames[nn.pitchClass], cents);
 }
+
+// Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no
+// notes. Rack's menu items have no tooltips, so the item shows it as its right-hand text.
+static const char* const kScaleKeepsANote = "A scale needs at least one note";
 }}} // namespace hi::ui::notes
 
 // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
@@ -2891,9 +2895,9 @@ namespace hi { namespace music { namespace mos {
         mod->mosCache.g = 0;                                             // Initialize MOS parameters
         if(!mod->useCustomScale){ return false; }                       // Only analyze custom scales
         
-        // Any mode of a MOS scale, with its note count and generator
+        // Any mode of a MOS scale, with its note count and generator, in the scale as it plays
         int m = 0, g = 0;
-        if(!findMOS(mod->customMaskGeneric, N, m, g)) return false;      // Not a MOS (cache already updated)
+        if(!findMOS(hi::music::mask::current(mod->customMaskGeneric, N), N, m, g)) return false;   // Not a MOS (cache already updated)
         mod->mosCache.found = true; 
         mod->mosCache.m = m; 
         mod->mosCache.g = g;
@@ -3681,8 +3685,9 @@ struct PolyQuantaWidget : ModuleWidget {
                     int idx = (m->scaleIndex >= 0 && m->scaleIndex < hi::music::numScalesEDO(steps)) ? m->scaleIndex : 0;
                     scaleStr = hi::music::scalesEDO(steps)[idx].name;
                 } else if (m->useCustomScale) {
-                    // Custom scale - try to detect if it matches a predefined scale
-                    const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, steps, m->scaleIndex);
+                    // Custom scale - the preset that holds the scale as it plays, if any
+                    const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(
+                        hi::music::mask::current(m->customMaskGeneric, steps), steps, m->scaleIndex);
                     if (matchingScale) {
                         scaleStr = matchingScale->name;
                     } else {
@@ -3877,13 +3882,12 @@ struct PolyQuantaWidget : ModuleWidget {
                     const hi::music::Scale* scales = hi::music::scalesEDO(scaleEdo);
                     int count = hi::music::numScalesEDO(scaleEdo);
                     sm->addChild(rack::createSubmenuItem(category, "", [m, scales, count, selectPresetScale](rack::ui::Menu* smScales) {
+                        // The preset that holds the scale as it plays, which gets the checkmark
+                        const hi::music::Scale* matchingScale = m->useCustomScale
+                            ? hi::music::scale::detectMatchingScale(hi::music::mask::current(m->customMaskGeneric, m->scaleSteps()), m->scaleSteps(), m->scaleIndex)
+                            : nullptr;
                         for (int i = 0; i < count; ++i) {
-                            // Check if this scale matches the current custom scale
-                            bool isMatching = false;
-                            if (m->useCustomScale) {
-                                const hi::music::Scale* matchingScale = hi::music::scale::detectMatchingScale(m->customMaskGeneric, m->scaleSteps(), m->scaleIndex);
-                                isMatching = (matchingScale == &scales[i]);
-                            }
+                            const bool isMatching = (matchingScale == &scales[i]);
                             
                             smScales->addChild(rack::createCheckMenuItem(scales[i].name, "", 
                                 [isMatching]{ return isMatching; },
@@ -3958,28 +3962,22 @@ struct PolyQuantaWidget : ModuleWidget {
                         }
                     }));
 
-                // The mask as the Degrees editor shows it; a mask of the wrong length is stored as all off first.
-                auto getCurrentMask = [m]() -> std::vector<uint8_t> {
-                    const int N = m->scaleSteps();
-                    if ((int)m->customMaskGeneric.size() != N) {
-                        m->customMaskGeneric.assign((size_t)N, 0);
-                        m->scaleChanged();
-                    }
-                    return m->customMaskGeneric;
-                };
-                
-                // Custom Scale Editor - Direct menu items
+                // Custom Scale Editor - Direct menu items. The editors start from the mask as it plays
+                // (mask::current), and none leaves the scale without a note.
                 sm->addChild(rack::createMenuItem("Select All Notes", "", [m]{
-                    m->setScaleMask(hi::music::mask::filled(m->scaleSteps(), true));
+                    m->setScaleMask(hi::music::mask::full(m->scaleSteps()));
                 }));
                 
-                sm->addChild(rack::createMenuItem("Clear All Notes", "", [m]{
-                    m->setScaleMask(hi::music::mask::filled(m->scaleSteps(), false));
+                sm->addChild(rack::createMenuItem("Clear to Root", "", [m]{
+                    m->setScaleMask(hi::music::mask::rootOnly(m->scaleSteps()));
                 }));
                 
-                sm->addChild(rack::createMenuItem("Invert Selection", "", [m]{
+                const bool canInvert = hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps());
+                sm->addChild(rack::createMenuItem("Invert Selection", canInvert ? "" : hi::ui::notes::kScaleKeepsANote, [m]{
+                    // A Ctrl-click keeps the menu open with its disabled state as built, so check again
+                    if (!hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps())) return;
                     m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
-                }));
+                }, !canInvert));
                 
                 // 12-EDO Alignment Helper (EDO Mode Only)
                 if (m->tuningMode == 0) {
@@ -3989,20 +3987,26 @@ struct PolyQuantaWidget : ModuleWidget {
                 }
                     
                 // Individual Degree Editor with proper division
-                sm->addChild(rack::createSubmenuItem("Degrees", "", [m, getCurrentMask](rack::ui::Menu* smDeg){
+                sm->addChild(rack::createSubmenuItem("Degrees", "", [m](rack::ui::Menu* smDeg){
                     const int N = m->scaleSteps();
-                    getCurrentMask();
                     
-                    // Row i toggles mask entry i, the step i steps above the root, and names that note
+                    // Row i toggles mask entry i, the step i steps above the root, and names that note.
+                    // The rows tick the scale as it plays, read live, since a Ctrl-click keeps the menu
+                    // open; the only ticked row is disabled as the menu is built.
                     const float period = m->periodOct();
-                    hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period, getCurrentMask](rack::ui::Menu* dst, int first, int last) {
-                        auto mask = getCurrentMask();
+                    hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period](rack::ui::Menu* dst, int first, int last) {
+                        const std::vector<uint8_t> mask = hi::music::mask::current(m->customMaskGeneric, N);
                         for (int i = first; i <= last; ++i) {
                             std::string label = hi::ui::notes::degreeLabel(i, m->rootNote, N, period);
-                            bool enabled = (i < (int)mask.size()) ? mask[i] : false;
-                            dst->addChild(rack::createCheckMenuItem(label, "",
-                                [enabled]{ return enabled; },
-                                [m, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, m->scaleSteps(), i)); }));
+                            const bool canToggle = hi::music::mask::canToggle(mask, N, i);
+                            dst->addChild(rack::createCheckMenuItem(label, canToggle ? "" : hi::ui::notes::kScaleKeepsANote,
+                                [m, N, i]{ return hi::music::mask::isOn(m->customMaskGeneric, N, i); },
+                                [m, N, i]{
+                                    // The disabled state is as built, so a Ctrl-click checks again
+                                    if (!hi::music::mask::canToggle(m->customMaskGeneric, N, i)) return;
+                                    m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, N, i));
+                                },
+                                !canToggle));
                         }
                     });
                 }));

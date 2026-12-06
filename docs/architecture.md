@@ -12,12 +12,12 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
-  - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call; the 12-EDO notes its degrees name, which the Degrees and Root menus and the status line show; and the preset a mask is named after.
+  - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call, and whether an edit keeps a note; the 12-EDO notes its degrees name, which the Degrees and Root menus and the status line show; and the preset a mask is named after.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
-  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed and how far the next allowed note is either way.
+  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, and how far the next allowed note is either way.
     - `makeEqualTable` builds EDO and TET tunings, and `checkTable` checks a table's invariants.
     - `snapTable` snaps in cents.
-    - The quantizer's step lookups (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`, `isAllowedStep`) read it in O(1), through `QuantConfig`, the quantizer's view of the table for one call.
+    - The quantizer's step lookups (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`) read it in O(1), through `QuantConfig`, the quantizer's view of the table for one call.
   - `TablePublisher`: hands tables from the UI thread to `process()` without a lock or allocation on the audio thread, and frees each table once `process()` has acquired a newer one.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
   - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
@@ -51,11 +51,15 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 - A tuning is an EDO, or a TET of N steps per period of `tetPeriodOct` octaves, with a root and a scale mask.
 - Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer, each a pure function in `ScaleMask` that the menus call, stores them that way, and every lookup reads them that way.
-- A mask whose length doesn't match the tuning's step count is treated as chromatic.
+- A mask with no notes, or whose length doesn't match the tuning's step count, plays every step, which implements **Scales keep a note** in `docs/design.md`:
+  - `playsEveryNote` in `TuningTable` holds the rule. `setScale` applies it to every table, so a table's scale always has a note and the lookups have no case for an empty one.
+  - The scale editors, the Scale menu's checkmark, and the status line's scale name and MOS read the mask through `mask::current`, by the same rule, so they show what plays and opening the Degrees menu writes nothing.
+- No mask writer leaves the mask without a note: "Clear to Root" keeps the root, and `toggled` and `inverted` return the mask as it plays (`mask::current`) when they would empty it.
+  - `canToggle` and `canInvert` disable the items **Scales keep a note** names, with the reason as right-hand text, since Rack's menu items have no tooltips.
+  - A Ctrl-click keeps a Rack menu open with its items as built, so the Degrees and Invert actions check again and publish nothing when the edit would empty the scale, and the Degrees rows' ticks read the live mask through `mask::isOn`.
 - `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post, which implements **Stickiness** in `docs/design.md`:
   - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched step.
   - Stickiness is set in cents and converted to steps with the period. It is capped at 20 cents or 40% of a step, whichever is smaller, and the status line shows that cap.
-  - A latched step outside the scale, as when every note is cleared, re-seeds from the input on every call.
 - The round mode acts after the latch. Up and Down play the allowed step above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
   - Each channel's direction tracker, `trackDirection`, sets the direction once the input moves 1e-5 V from where it last moved, and keeps it until the input moves that far back or stays put for 10 ms.
   - A change in one sample of more than half a step of the tuning or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
@@ -80,8 +84,8 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 - `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`.
 - `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference.
-- The table differential tests compare the tables' lookups with the quantizer's linear searches, about 128 million checks:
-  - every EDO from 1 to 120 with all notes, none, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
+- The table differential tests compare the tables' lookups with the quantizer's linear searches, about 96 million checks:
+  - every EDO from 1 to 120 with all notes, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
   - points at every midpoint between allowed notes near 0, near each bound and near ±10 V, each ±1e-9, 1e-7 and 1e-5 V off, plus seeded random points;
   - the step lookups must match exactly, and `snapTable` must play the same note except within 1e-6 V of a midpoint, with identical output in periods that are a power of 2 octaves and within one float ulp in others;
   - every snap, old and new, plays allowed notes, never falls as its input rises, snaps a snapped value to itself, and moves one period with its input.

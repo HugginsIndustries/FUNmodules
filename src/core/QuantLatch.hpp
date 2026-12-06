@@ -134,8 +134,8 @@ struct QuantLatch {
 private:
     LatchCall call;                        // set by beginCall()
 
-    // Seeds channel c's latch after a reset, re-seeds a step outside the scale, then runs
-    // schmittStep(); returns the latched step.
+    // Seeds channel c's latch after a reset, then runs schmittStep(); returns the latched step, which
+    // is always in the scale, since a table's scale always has a note.
     int updateLatch(int c, double fs);
 };
 

@@ -62,9 +62,6 @@ int QuantLatch::updateLatch(int c, double fs) {
         k.latchedStep = nearestAllowedStep((float)fs, qc);
         k.latchedInit = true;
     }
-    // A latched step outside the scale, as when every note is cleared, re-seeds from the input.
-    if (!isAllowedStep(k.latchedStep, qc))
-        k.latchedStep = nearestAllowedStep((float)fs, qc);
     k.latchedStep = schmittStep(k.latchedStep, fs, call.hysteresisSteps, qc);
     return k.latchedStep;
 }

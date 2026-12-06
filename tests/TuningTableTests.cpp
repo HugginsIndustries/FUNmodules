@@ -71,6 +71,7 @@ void testCheckTableRejectsMalformed() {
         {"two notes within 0.01 cents", [](TuningTable& t) { t.offsets[5] = t.offsets[4] + 0.005; }},
         {"a last note within 0.01 cents of the period", [](TuningTable& t) { t.offsets.back() = 1199.995; }},
         {"a scale of the wrong size", [](TuningTable& t) { t.allowed.pop_back(); }},
+        {"a scale with no notes", [](TuningTable& t) { t.allowed.assign(t.allowed.size(), 0); }},
     };
     for (const Case& c : cases) {
         TuningTable t = good;
@@ -80,8 +81,8 @@ void testCheckTableRejectsMalformed() {
 }
 
 // The scale arrays: the root rotates the root-relative mask onto the notes, nextUp and nextDn count to
-// the next allowed note either way, a mask of the wrong length or the custom scale off allows every
-// note, and an empty mask allows none.
+// the next allowed note either way, and a mask of the wrong length, an empty mask or the custom scale
+// off allows every note, since a scale always keeps a note.
 void testScale() {
     const TuningTable d = edo(12, kMajor, 2);          // D major: D E F# G A B C#
     std::vector<int> on;
@@ -125,10 +126,17 @@ void testScale() {
         }
     }
 
-    const TuningTable empty = edo(12, std::vector<uint8_t>(12, 0));
-    bool none = true;
-    for (int i = 0; i < 12; ++i) none = none && !empty.allowed[(size_t)i] && empty.nextUp[(size_t)i] == 0 && empty.nextDn[(size_t)i] == 0;
-    check(none, "an empty mask allows no note, and nextUp and nextDn are 0");
+    for (int n : {1, 12, 31}) {
+        const TuningTable empty = edo(n, std::vector<uint8_t>((size_t)n, 0), 5 % n);
+        const TuningTable full = edo(n, std::vector<uint8_t>((size_t)n, 1), 5 % n);
+        check(empty.allowed == full.allowed && empty.nextUp == full.nextUp && empty.nextDn == full.nextDn,
+              std::to_string(n) + "-EDO: an empty mask allows every note, as a full one does");
+        const TuningTable emptySettings = hi::dsp::tableForSettings(0, n, 9, 0.f, 0, true, std::vector<uint8_t>((size_t)n, 0));
+        check(emptySettings.allowed == full.allowed, std::to_string(n) + "-EDO: the settings' empty mask allows every note");
+    }
+    check(hi::dsp::playsEveryNote(nullptr, 0, 12) && hi::dsp::playsEveryNote(kMajor.data(), 7, 12) &&
+          hi::dsp::playsEveryNote(std::vector<uint8_t>(12, 0).data(), 12, 12) && !hi::dsp::playsEveryNote(kMajor.data(), 12, 12),
+          "a missing, wrong-length or empty mask plays every note, and a scale plays its own");
 }
 
 // tableForSettings keeps the quantizer's fallbacks.
@@ -146,7 +154,7 @@ void testSettingsFallbacks() {
 float volts(double cents) { return (float)(cents / 1200.0); }
 
 // snapTable: the nearest allowed note in cents, across period boundaries both ways, the upper one on
-// an exact tie, the nearest note with no note allowed, and the bound's fallbacks.
+// an exact tie, and the bound's fallbacks.
 void testSnapTable() {
     using hi::dsp::snapTable;
     const TuningTable chromatic = edo(12, std::vector<uint8_t>(12, 1));
@@ -171,13 +179,9 @@ void testSnapTable() {
     const TuningTable noRoot7 = edo(7, degMask(7, {1, 2, 3, 4, 5, 6}));
     check(snapTable(0.f, noRoot7) == volts(1200.0 / 7.0), "an exact tie across a period boundary goes up despite rounding");
 
-    const TuningTable empty = edo(12, std::vector<uint8_t>(12, 0));
-    check(snapTable(0.37f, empty) == volts(400.0), "no note allowed: the nearest note");
-
     check(snapTable(0.6f, cMajor, 0.5f, true) == volts(500.0), "bound 0.5 V: G above F# plays F, the highest allowed note within it");
     check(snapTable(-0.6f, cMajor, 0.5f, true) == volts(-500.0),
           "bound 0.5 V: F below -F# plays G, the lowest allowed note within it");
-    check(snapTable(0.6f, empty, 0.5f, true) == 0.5f, "bound with no note allowed: the highest note within the bound");
     const TuningTable onlyFs = edo(12, degMask(12, {6}));
     check(snapTable(0.6f, onlyFs, 0.25f, true) == 0.25f, "bound with no allowed note within it: the highest note within it");
     check(snapTable(-0.6f, onlyFs, 0.25f, true) == -0.25f, "bound with no allowed note within it, below: the lowest note within it");
@@ -197,9 +201,6 @@ void testStepTieRule() {
           "an odd gap's midpoint goes upward above 0 and downward below it");
     check(hi::dsp::nextAllowedStep(4, +1, edo(12, kMajor)) == 5 && hi::dsp::nextAllowedStep(12, -1, edo(12, kMajor)) == 11,
           "nextAllowedStep steps to the neighbouring scale note");
-    const TuningTable empty = edo(12, std::vector<uint8_t>(12, 0));
-    check(hi::dsp::nextAllowedStep(4, +1, empty) == 4 && hi::dsp::nearestAllowedStep(4.4f, empty) == 4 && !hi::dsp::isAllowedStep(4, empty),
-          "no step allowed: next stays, nearest rounds, nothing is allowed");
     const TuningTable four = edo(4, std::vector<uint8_t>(4, 1));
     check(hi::dsp::snapEDO(-0.125f, four) == -0.25f, "snapEDO keeps round()'s step below at a half step below 0");
 }

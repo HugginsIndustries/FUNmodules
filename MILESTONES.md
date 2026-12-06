@@ -111,6 +111,7 @@ Last milestone completed: M1d
 
 - With 12-EDO major, picking the Carlos Alpha preset outputs all 9 of its 9 steps, because a mask of the wrong length falls back to chromatic (measured before promotion).
 - Going from 12- to 5-EDO maps B (1100¢) to 960¢ instead of wrapping it to the octave, and the major scale keeps 5 of its 7 notes (measured before promotion).
+- `changeEdo` in TET mode resamples the mask and the root from the stale `edo`, not the TET's step count, so leaving a TET for an EDO doesn't keep the scale (inferred).
 - The root rotating an uneven tuning likely means rotating its `offsets`, not only the allowed notes. A rotated just tuning usually has no note at 0 V, which breaks `offsets[0] == 0`, which `snapTable`'s period search relies on, so this milestone may need a pitch origin in the table or a different meaning for the root (inferred).
 
 **Acceptance**

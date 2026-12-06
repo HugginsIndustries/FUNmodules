@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - **PolyQuanta uses less CPU**: PolyQuanta's CPU use no longer grows with the size of the tuning or the gaps in the scale. With 16 channels at 48 kHz, every quantizer setting now takes about 2% of one CPU core, also in 120-EDO with a sparse scale.
+- **Scales always keep a note**: PolyQuanta's scale can no longer be left empty. "Clear All Notes" is now "Clear to Root" and leaves only the root, and in the Scale menu the last ticked note under Degrees, and Invert Selection while every note is ticked, are greyed out with the reason. A patch whose scale has no notes plays every note. After a tuning change, the Degrees menu shows every note ticked, which is what plays.
 - **Simplified EDO Scale Functions**: Replaced 120-case switch statements with elegant arrays of lambda functions. Reduced both functions from 100+ lines to 8 lines while maintaining functionality.
 - **Enhanced Root Note Display**: Updated Quantization status to show root note names with 12-EDO approximations and cent deviations. Shows "Root G" instead of "Root 14" for intuitive microtonal feedback.
 - **Smart Scale Detection**: Added intelligent scale detection that identifies when custom scales match predefined scales. Status line shows actual scale name instead of "Custom" and menu items display checkmarks for current selection.
@@ -21,8 +22,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **MOS Generator Presets**: Added comprehensive MOS (Moment of Symmetry) generator presets for all EDO options from 5 to 120 with mathematically correct generators for optimal scale generation in microtonal tuning systems.
 - **Added More Scales**: Many more scale options available for multiple EDOs (WIP).
 - **Added Chords**: Added basic implementation of chords under 12-EDO scales menu. Possibly to be expanded into it's own section (WIP).
-
-### Changed
 - **PolyQuanta panel width**: Increased panel width from 12HP to 14HP and repositioned components for improved layout and usability.
 - **Core test build is Rack-SDK optional**: `make core_tests` now proxies to a standalone `tests/Makefile`, so headless test builds succeed even when `plugin.mk` is unavailable (Codex/CI containers).
 - **PolyQuanta header/implementation separation**: Created PolyQuanta.hpp header file and moved forward declarations and core includes from PolyQuanta.cpp to the header, following C++ best practices for cleaner code organization.

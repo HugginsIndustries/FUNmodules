@@ -7,13 +7,11 @@
 
 #ifdef COUNT
 extern "C" {
-static long cNearest = 0, cNext = 0, cIsAllowed = 0, cSnap = 0;
+static long cNearest = 0, cNext = 0, cSnap = 0;
 int   __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float, const hi::dsp::QuantConfig&);
 int   __wrap__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float b, const hi::dsp::QuantConfig& q) { ++cNearest; return __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(b, q); }
 int   __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int, int, const hi::dsp::QuantConfig&);
 int   __wrap__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int a, int b, const hi::dsp::QuantConfig& q) { ++cNext; return __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(a, b, q); }
-bool  __real__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(int, const hi::dsp::QuantConfig&);
-bool  __wrap__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(int a, const hi::dsp::QuantConfig& q) { ++cIsAllowed; return __real__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(a, q); }
 float __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float, const hi::dsp::QuantConfig&, float, bool);
 float __wrap__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(float a, const hi::dsp::QuantConfig& q, float b, bool c) { ++cSnap; return __real__ZN2hi3dsp7snapEDOEfRKNS0_11QuantConfigEfb(a, q, b, c); }
 }
@@ -60,13 +58,13 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     // warm-up 0.25 s
     for (int s = 0; s < SR / 4; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)(s % nS) * 16 + c], c); h.step(); }
 #ifdef COUNT
-    cNearest = cNext = cIsAllowed = cSnap = 0;
+    cNearest = cNext = cSnap = 0;
 #endif
     auto t0 = std::chrono::steady_clock::now();
     for (int s = 0; s < nS; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)s * 16 + c], c); h.step(); }
     auto t1 = std::chrono::steady_clock::now();
 #ifdef COUNT
-    if (counts) { counts[0] = cNearest; counts[1] = cNext; counts[2] = cIsAllowed; counts[3] = cSnap; }
+    if (counts) { counts[0] = cNearest; counts[1] = cNext; counts[2] = cSnap; }
 #else
     (void)counts;
 #endif
@@ -99,7 +97,6 @@ static void micro() {
             };
             T("nearestAllowedStep", [&](float f) { sink = sink + hi::dsp::nearestAllowedStep(f, qc); });
             T("nextAllowedStep(+1)", [&](float f) { sink = sink + hi::dsp::nextAllowedStep((int)std::round(f), +1, qc); });
-            T("isAllowedStep", [&](float f) { sink = sink + hi::dsp::isAllowedStep((int)std::round(f), qc); });
             T("snapEDO", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc); });
             T("snapEDO bound=true", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc, 10.f, true); });
         }
@@ -133,9 +130,9 @@ int main(int argc, char** argv) {
         {"Post Dir 12 major held",          1, 0, 12, 1, 1, true, true},
     };
 #ifdef COUNT
-    std::printf("%-34s %10s %10s %10s %10s   (calls per process())\n", "scenario", "nearest", "next", "isAllowed", "snapEDO");
-    for (auto& k : sc) { long c[4] = {0}; runScn(k, nS, c);
-        std::printf("%-34s %10.1f %10.1f %10.1f %10.1f\n", k.name, c[0] / (double)nS, c[1] / (double)nS, c[2] / (double)nS, c[3] / (double)nS); }
+    std::printf("%-34s %10s %10s %10s   (calls per process())\n", "scenario", "nearest", "next", "snapEDO");
+    for (auto& k : sc) { long c[3] = {0}; runScn(k, nS, c);
+        std::printf("%-34s %10.1f %10.1f %10.1f\n", k.name, c[0] / (double)nS, c[1] / (double)nS, c[2] / (double)nS); }
 #else
     double base = 1e9; for (int r = 0; r < 3; ++r) base = std::min(base, baseline(nS));
     std::printf("harness input-copy overhead: %.1f ns/sample (subtracted below)\n", base);

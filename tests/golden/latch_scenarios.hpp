@@ -152,9 +152,8 @@ inline std::vector<Scenario> buildScenarios() {
         hold(s.in, 0.f, 1000);
         hold(s.in, u20(mcToU20(60000)), 600); }
 
-    // Every note cleared ("Clear All Notes"): the quantizer rounds to the nearest EDO step, and Pre's
-    // nudges move that one step.
-    {   Scenario& s = add("cleared_mask", "no allowed notes: Post rounds to the nearest step in every mode; Pre's Up, Down and Directional nudge it one step");
+    // A mask with no note plays every step, as chromatic, with stickiness and the round modes.
+    {   Scenario& s = add("cleared_mask", "no note in the mask: plays every step, as chromatic, with stickiness and the round modes");
         s.mask = std::vector<uint8_t>(12, 0);
         ramp(s.in, mcToU20(-120000), mcToU20(1320000), 2400);
         ramp(s.in, mcToU20(1320000), mcToU20(-120000), 2400); }

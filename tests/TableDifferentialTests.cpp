@@ -78,11 +78,11 @@ std::vector<std::vector<uint8_t>> mosPresets(int n) {
     return out;
 }
 
-// All on, empty, one note, then the given MOS presets and `randomCount` seeded random masks.
+// All on, one note, then the given MOS presets and `randomCount` seeded random masks. No mask is empty,
+// since a table plays an empty mask as every note, as the linear searches didn't.
 std::vector<std::vector<uint8_t>> masksFor(int n, const std::vector<std::vector<uint8_t>>& mos, int randomCount, std::mt19937& rng) {
     std::vector<std::vector<uint8_t>> out;
     out.push_back(std::vector<uint8_t>((size_t)n, 1));
-    out.push_back(std::vector<uint8_t>((size_t)n, 0));
     std::vector<uint8_t> single((size_t)n, 0);
     single[rng() % (unsigned)n] = 1;
     out.push_back(single);
@@ -91,13 +91,11 @@ std::vector<std::vector<uint8_t>> masksFor(int n, const std::vector<std::vector<
     return out;
 }
 
-// Volts from v to the nearest midpoint between adjacent allowed steps, or between adjacent steps when
-// none is allowed.
+// Volts from v to the nearest midpoint between adjacent allowed steps.
 double midpointDistance(const TuningTable& t, float v) {
     const double stepsPerVolt = (double)t.size() / (double)t.periodOct;
     const double fs = (double)v * stepsPerVolt;
     const int s = (int)std::floor(fs);
-    if (t.nextUp[0] == 0) return std::fabs(fs - (s + 0.5)) / stepsPerVolt;
     const int a = hi::dsp::isAllowedStep(s, t) ? s : hi::dsp::nextAllowedStep(s, -1, t);   // at or below fs
     const int below = hi::dsp::nextAllowedStep(a, -1, t), b = hi::dsp::nextAllowedStep(a, +1, t);
     const int above = hi::dsp::nextAllowedStep(b, +1, t);
@@ -113,7 +111,6 @@ struct Point { float v; double midDistance; };
 std::vector<Point> pointsFor(const TuningTable& t, std::mt19937& rng) {
     const int n = t.size();
     const double stepVolts = (double)t.periodOct / n;
-    const bool any = t.nextUp[0] != 0;
     std::vector<double> centres = {0.0, 10.0, -10.0};
     for (float b : kBounds) { centres.push_back(b); centres.push_back(-b); }
     std::vector<Point> out;
@@ -122,7 +119,7 @@ std::vector<Point> pointsFor(const TuningTable& t, std::mt19937& rng) {
         bool havePrev = false;
         int prev = 0;
         for (int s = lo; s <= hi; ++s) {
-            if (any && !hi::dsp::isAllowedStep(s, t)) continue;
+            if (!hi::dsp::isAllowedStep(s, t)) continue;
             if (std::fabs(s * stepVolts) <= 10.5) out.push_back(Point{(float)(s * stepVolts), 0.0});
             if (havePrev) {
                 const double mid = 0.5 * (prev + s) * stepVolts;
@@ -162,12 +159,11 @@ struct Snaps { std::vector<float> out, again, up; };
 void checkProperties(const TuningTable& t, const std::vector<Point>& pts, const Snaps& snaps, const char* snap) {
     const int n = t.size();
     const double stepsPerVolt = (double)n / (double)t.periodOct;
-    const bool any = t.nextUp[0] != 0;
     ctx.snap = snap;
     for (size_t i = 0; i < pts.size(); ++i) {
         ctx.v = pts[i].v;
         const int step = (int)std::lround((double)snaps.out[i] * stepsPerVolt);
-        check(!any || hi::dsp::isAllowedStep(step, t), "plays an allowed step", snaps.out[i]);
+        check(hi::dsp::isAllowedStep(step, t), "plays an allowed step", snaps.out[i]);
         check(i == 0 || snaps.out[i] >= snaps.out[i - 1], "a rising input doesn't fall", snaps.out[i], i ? snaps.out[i - 1] : NAN);
         check(snaps.again[i] == snaps.out[i], "snapping a snapped value gives it back", snaps.again[i], snaps.out[i]);
         if (pts[i].midDistance > kShiftClear && std::fabs(pts[i].v) <= 9.f)
