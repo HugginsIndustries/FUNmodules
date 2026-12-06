@@ -152,7 +152,7 @@ Last milestone completed: M1d
 | --- | --- | --- |
 | Parser | ⏳ Planned | A headless `.scl` parser that builds a table or rejects the file with a reason |
 | Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Scale menu |
-| Presets | ⏳ Planned | Built-in just-intonation presets, and the redundant Harmonic Series presets removed |
+| Presets | ⏳ Planned | Built-in just-intonation presets, the TET presets corrected, and the redundant Harmonic Series presets removed |
 
 #### Parser slice
 
@@ -192,14 +192,19 @@ Last milestone completed: M1d
 
 - Built-in presets: Otonal 8–16 (2/1: 1/1 9/8 5/4 11/8 3/2 13/8 7/4 15/8), Utonal 16–8 (2/1: 1/1 16/15 8/7 16/13 4/3 16/11 8/5 16/9), and Odd harmonics in tritave (3/1: 1/1 5/3 7/3).
 - The "Harmonic Series (16-tone)" and "(32-tone)" TET presets are removed: they are equal divisions of the octave that N-EDO already covers.
+- Carlos Alpha and Carlos Beta take their published step sizes, found in a source and cited in the code, instead of exactly 9 and 11 steps per 3:2.
+- The Golden Ratio and Fibonacci presets divide exact φ (1.6180339887…) instead of 1.618.
 
 **Traps**
 
 - Patches save a TET preset as its step count and period, so patches that used the removed presets still load (inferred).
+- Carlos Alpha is 77.995¢ per step today against a published value of about 77.965¢, and Carlos Beta 63.81¢ against about 63.83¢, so the error reaches about 2¢ over five octaves. The published values are from memory (inferred).
+- Carlos Gamma (20 steps per 3:2, 35.10¢) and Bohlen-Pierce (13 steps per 3:1) already match their definitions.
 
 **Acceptance**
 
 - Each preset's table matches its ratios, in a core test.
+- Each TET preset's step size matches its published value, in a core test.
 - Spot check: picking Otonal 8–16 plays the harmonic-series notes.
 
 #### Release checks

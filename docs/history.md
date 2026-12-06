@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Docs: Plan the TET preset corrections with Scala Import's presets
+
+- Carlos Alpha and Beta's step sizes and the Golden Ratio and Fibonacci presets' rounded φ are corrected in Scala Import's Presets slice, beside the Harmonic Series removal, rather than on their own branch now (the developer's: "i think we'll fix them when Unequal Tunings are actually fully supported").
+
 ### Docs: Make every module's menus use the shared stay-open items
 
 - `CLAUDE.md` says every module's menu items are the shared `hi::ui::menu` items, and overrides the standard's tooltip rule: a greyed menu item shows its reason as right-hand text, since Rack's menus have no tooltips.
