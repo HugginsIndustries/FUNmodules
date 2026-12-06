@@ -178,17 +178,17 @@ void dataFromJson(json_t* root) override {
 
 ### 7. Context Menu
 
-Add advanced controls to the context menu:
+Add advanced controls to the context menu with the shared items in `src/core/ui/MenuHelpers.hpp`, which keep the menu open when a setting is clicked, as **Menus stay open** in `docs/design.md` describes:
 
 ```cpp
+#include "core/ui/MenuHelpers.hpp"
+
 void appendContextMenu(Menu* menu) override {
     YourModule* module = dynamic_cast<YourModule*>(this->module);
     if (!module) return;
 
     menu->addChild(new MenuSeparator);
-    menu->addChild(createBoolMenuItem("Some Option", "", 
-        [=]() { return module->someOption; }, 
-        [=](bool val) { module->someOption = val; }));
+    menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));
 }
 ```
 

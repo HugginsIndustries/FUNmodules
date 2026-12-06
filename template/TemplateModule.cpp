@@ -2,10 +2,8 @@
  * @file TemplateModule.cpp
  * @author Your Name (your.email@example.com)
  * @brief TemplateModule — A blank VCV Rack 2 module template
- * @version 1.0.0
- * @date 2025-01-XX
  * @license GPL-3.0-or-later
- * @sdk VCV Rack 2.6.4
+ * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
  * 
  * @copyright
@@ -294,14 +292,16 @@ struct TemplateModuleWidget : ModuleWidget {
         // Add separator
         menu->addChild(new MenuSeparator);
 
-        // Add your context menu items here
+        // Add your context menu items here, with the shared items from "core/ui/MenuHelpers.hpp",
+        // which keep the menu open when a setting is clicked (Menus stay open in docs/design.md).
         // Examples:
-        // menu->addChild(createBoolMenuItem("Some Option", "", [=]() { return module->someOption; }, [=](bool val) { module->someOption = val; }));
-        // 
-        // menu->addChild(createIndexSubmenuItem("Some Mode", "", [=]() { return module->someMode; }, [=](int val) { module->someMode = val; }, {
-        //     "Mode 1",
-        //     "Mode 2", 
-        //     "Mode 3"
+        // menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));
+        //
+        // menu->addChild(hi::ui::menu::createSubmenuItem("Some Mode", [=](Menu* sm) {
+        //     const char* const labels[] = {"Mode 1", "Mode 2", "Mode 3"};
+        //     for (int i = 0; i < 3; ++i)
+        //         sm->addChild(hi::ui::menu::createCheckItem(labels[i], "",
+        //             [=]() { return module->someMode == i; }, [=]() { module->someMode = i; }));
         // }));
     }
 };

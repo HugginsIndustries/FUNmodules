@@ -2,10 +2,8 @@
  * @file TemplateModule.hpp
  * @author Your Name (your.email@example.com)
  * @brief TemplateModule header - A blank VCV Rack 2 module template
- * @version 1.0.0
- * @date 2025-01-XX
  * @license GPL-3.0-or-later
- * @sdk VCV Rack 2.6.4
+ * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
  * 
  * @copyright

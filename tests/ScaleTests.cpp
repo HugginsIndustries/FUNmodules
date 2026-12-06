@@ -43,7 +43,7 @@ bool sameScaleByDefinition(int edo, const char* a, const char* b) {
 }
 
 // Each EDO lists exactly its own scales: the expected count, a mask of one entry per step, and no
-// two scales with the same mask unless they are the same scale, so the status line can name each.
+// two scales with the same mask unless they are the same scale, so the Scale menu's header can name each.
 void testTables() {
     for (int edo = 1; edo <= 120; ++edo) {
         int expected = 1;
@@ -108,7 +108,7 @@ int scaleIndexOf(int edo, const char* name) {
     return s ? (int)(s - hi::music::scalesEDO(edo)) : -1;
 }
 
-// A picked preset names the scale on the status line and ticks its row in the Scale menu, both from
+// A picked preset names the scale on the Scale menu's header and ticks its row, both from
 // detectMatchingScale, also when another preset holds the same notes.
 void testPickedPresetNamesTheScale() {
     const char* const sameNotes[] = {"Pythagorean Major", "Maqām: Ajam"};
@@ -311,7 +311,7 @@ void testScalesKeepANote() {
         for (int row = 0; row < c.second; ++row)
             liveTicks = liveTicks && mask::isOn(c.first, c.second, row) == (mask::current(c.first, c.second)[(size_t)row] != 0);
     check(liveTicks, "isOn reads a step as current() does");
-    // The status line and the Scale menu's checkmark name the scale as it plays
+    // The Scale menu's header and checkmark name the scale as it plays
     check(hi::music::scale::detectMatchingScale(mask::current(maskOf(12, {}), 12), 12, -1) == findScale(12, "Scale: Chromatic"),
           "an empty 12-EDO mask, read as it plays, names Chromatic");
 

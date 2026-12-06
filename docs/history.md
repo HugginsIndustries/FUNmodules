@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### Improvement: Keep PolyQuanta's menus open while its settings change
+
+- Clicking a setting in PolyQuanta's menus applies it and keeps the menu open, so several can be changed at once (the developer's: "i think it should extend to most of the menu to make using it a better experience"); only the panel layout export and Rack's own items still close it.
+- The stay-open item is shared in `src/core/ui`, so other modules can use it (the developer's: "i'd put it into core so it can be used on other modules too"), and the module template's menu example uses it.
+- Everything an open menu shows follows each change: ticks, greyed items with their reasons, and submenu headers that show their current value, which the developer asked for.
+- From the developer's tests, the status lines went: the Scale header shows the scale's name and MOS, EDO its step size, Stickiness its limit, and Signal chain its order in words, and the EDO options dropped "-EDO" (the developer's).
+- `docs/design.md` follows the standard's new entry format, without statuses or marks of whose decision each was.
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.6.
+
 ### Improvement: Keep at least one note in PolyQuanta's scale
 
 - A scale always keeps at least one note, as **Scales keep a note** in `docs/design.md` says, since an empty scale left a quantized channel nothing to play (the developer's: "\"no notes selected\" should probably not be allowed").

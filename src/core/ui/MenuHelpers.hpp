@@ -1,16 +1,63 @@
 #pragma once
 /*
- * MenuHelpers.hpp — Header‑only relocation of small menu convenience
- * functions from PolyQuanta.cpp. These wrap Rack UI calls to insert
- * labeled sections and boolean pointer menu items while preserving
- * enable/disable state logic. Implementation is verbatim.
+ * MenuHelpers.hpp — the menu pieces every module's context menus share: the stay-open menu item
+ * with its factories, long lists split into submenus, section headers, and slider quantities bound
+ * to a float.
  */
 #include "../../plugin.hpp"
+#include <functional>
+#include <string>
 namespace hi { namespace ui { namespace menu {
-    using Menu = rack::ui::Menu; using MenuSeparator = rack::ui::MenuSeparator; using MenuItem = rack::ui::MenuItem;
-    static inline void addSection(Menu* m, const char* label) { m->addChild(new MenuSeparator); m->addChild(rack::createMenuLabel(label)); }
-    static inline MenuItem* addBoolPtr(Menu* m, const char* title, bool* ptr) { auto* item = rack::createBoolPtrMenuItem(title, "", ptr); m->addChild(item); return item; }
-    static inline MenuItem* addBoolPtr(Menu* m, const char* title, bool* ptr, const std::function<bool()>& enabled) { auto* item = addBoolPtr(m, title, ptr); if (enabled) item->disabled = !enabled(); return item; }
+    using Menu = rack::ui::Menu;
+
+    // A menu item that keeps its menu open when clicked, so several settings can be changed
+    // without reopening it, as **Menus stay open** in docs/design.md describes. Rack closes a menu
+    // when an item's action event is still consumed after onAction, so onAction unconsumes it; a
+    // Ctrl-click, which Rack doesn't consume, stays open too.
+    // The text, right-hand text, tick and enabled state are functions, read every frame in step(),
+    // so the open menu follows each change. A disabled item ignores clicks and shows its reason, if
+    // it has one, as its right-hand text, since Rack's menu items have no tooltips.
+    // With buildSubmenu set the item opens a submenu, which Rack builds again each time the item is
+    // hovered.
+    struct StayOpenItem : rack::ui::MenuItem {
+        std::function<std::string()> getText;
+        std::function<std::string()> getRightText;
+        std::function<bool()> isChecked;          // empty: no tick
+        std::function<bool()> isEnabled;          // empty: always enabled
+        std::string disabledReason;               // the right-hand text while disabled, if not empty
+        std::function<void()> action;             // empty: does nothing, as a submenu's parent
+        std::function<void(Menu*)> buildSubmenu;  // empty: opens no submenu
+
+        // Disables the item while `enabled` returns false, with `reason` as its right-hand text.
+        StayOpenItem* enabledWhen(std::function<bool()> enabled, std::string reason = "");
+        // Shows what `value` returns as the right-hand text: on a submenu's parent, the value the
+        // submenu picks, in the short form its ticked row shows, or "" when no row is ticked.
+        StayOpenItem* withValue(std::function<std::string()> value);
+        void step() override;
+        void onAction(const ActionEvent& e) override;
+        Menu* createChildMenu() override;
+    };
+
+    // The factories, which mirror Rack's createMenuItem helpers. Each item's text and right-hand
+    // text are fixed; set getText or getRightText for text that changes while the menu is open.
+    // An item that runs `action`.
+    StayOpenItem* createItem(std::string text, std::string rightText, std::function<void()> action);
+    // An item that runs `action`, ticked while `checked` returns true.
+    StayOpenItem* createCheckItem(std::string text, std::string rightText,
+                                  std::function<bool()> checked, std::function<void()> action);
+    // An item that flips *ptr, ticked while it's true.
+    StayOpenItem* createBoolPtrItem(std::string text, bool* ptr);
+    // A submenu's parent: `build` fills the submenu each time it opens.
+    StayOpenItem* createSubmenuItem(std::string text, std::function<void(Menu*)> build);
+
+    // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
+    // submenus for up to 72, and in three above that. Each submenu is titled with its first and last
+    // row's numbers, the rows counted from firstNumber, as the rows label themselves.
+    void addRowsInSubmenus(Menu* menu, int N, int firstNumber,
+                           const std::function<void(Menu*, int, int)>& addRows);
+
+    // A separator, then a label naming the section that follows.
+    void addSection(Menu* m, const char* label);
 }}} // namespace hi::ui::menu
 //───────────────────────────────────────────────────────────────────────────────
 // Helper Quantity for menu sliders bound directly to a float*

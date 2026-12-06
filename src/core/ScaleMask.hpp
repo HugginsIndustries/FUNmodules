@@ -56,8 +56,8 @@ std::vector<uint8_t> resampled(const std::vector<uint8_t>& mask, int Nsrc, int N
 int resampledRoot(int root, int Nsrc, int Ndst);
 } // namespace mask
 
-// Naming a mask after the preset that holds its scale, on the status line and with the Scale
-// menu's checkmark.
+// Naming a mask after the preset that holds its scale, on the Scale menu's header and with its
+// checkmark.
 namespace scale {
 // Whether two masks of the same length hold the same scale, each read from its first note on.
 bool masksEqual(const std::vector<uint8_t>& mask1, const std::vector<uint8_t>& mask2);

@@ -12,7 +12,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
-  - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call, and whether an edit keeps a note; the 12-EDO notes its degrees name, which the Degrees and Root menus and the status line show; and the preset a mask is named after.
+  - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call, and whether an edit keeps a note; the 12-EDO notes its degrees name, which the Degrees and Root menus show; and the preset a mask is named after.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
   - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, and how far the next allowed note is either way.
     - `makeEqualTable` builds EDO and TET tunings, and `checkTable` checks a table's invariants.
@@ -21,6 +21,14 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - `TablePublisher`: hands tables from the UI thread to `process()` without a lock or allocation on the audio thread, and frees each table once `process()` has acquired a newer one.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
   - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
+    - `MenuHelpers`' `StayOpenItem` is the menu item for every setting and submenu in PolyQuanta's menus, which implements **Menus stay open** in `docs/design.md`.
+      - Rack closes a menu when an item's action event is still consumed after `onAction`. `StayOpenItem::onAction` runs the action and unconsumes it; a Ctrl-click, which Rack doesn't consume, stays open too.
+      - Its `step()` reads its text, right-hand text, tick and enabled state from functions every frame. A disabled item shows its reason, if any, as its right-hand text, and Rack ignores clicks on it.
+      - `createItem`, `createCheckItem`, `createBoolPtrItem` and `createSubmenuItem` mirror Rack's helpers. `enabledWhen` adds the enabled state and its reason, and `withValue` gives a submenu's parent the value its submenu picks, in the short form its ticked row shows.
+      - Rack builds a submenu again each time its parent item is hovered, so a submenu that lists something set elsewhere in the menu, such as the Degrees rows after an EDO change, is current when it opens.
+      - Rack places a submenu beside its parent item once, as it opens, so the parent item keeps it there every frame when a change resizes the open menu.
+      - `addRowsInSubmenus` splits a long list, such as the Root and Degrees rows, into numbered submenus.
+      - A one-off action outside the module, such as the panel export, is Rack's own item, which closes the menu.
 - `res/`: panel SVGs and images.
 - `template/`: a starting point for a new module, with its own README. `helpers/`: the scale converter tool, with its own README.
 
@@ -53,13 +61,12 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer, each a pure function in `ScaleMask` that the menus call, stores them that way, and every lookup reads them that way.
 - A mask with no notes, or whose length doesn't match the tuning's step count, plays every step, which implements **Scales keep a note** in `docs/design.md`:
   - `playsEveryNote` in `TuningTable` holds the rule. `setScale` applies it to every table, so a table's scale always has a note and the lookups have no case for an empty one.
-  - The scale editors, the Scale menu's checkmark, and the status line's scale name and MOS read the mask through `mask::current`, by the same rule, so they show what plays and opening the Degrees menu writes nothing.
+  - The scale editors, the Scale menu's checkmark, and its header's scale name and MOS read the mask through `mask::current`, by the same rule, so they show what plays and opening the Degrees menu writes nothing.
 - No mask writer leaves the mask without a note: "Clear to Root" keeps the root, and `toggled` and `inverted` return the mask as it plays (`mask::current`) when they would empty it.
-  - `canToggle` and `canInvert` disable the items **Scales keep a note** names, with the reason as right-hand text, since Rack's menu items have no tooltips.
-  - A Ctrl-click keeps a Rack menu open with its items as built, so the Degrees and Invert actions check again and publish nothing when the edit would empty the scale, and the Degrees rows' ticks read the live mask through `mask::isOn`.
+  - `canToggle` and `canInvert` disable the items **Scales keep a note** names, with the reason as right-hand text, since Rack's menu items have no tooltips. The menu reads them every frame, as it does the Degrees rows' ticks through `mask::isOn`, so they follow each edit while the menu stays open.
 - `QuantLatch` picks each channel's step with one Schmitt latch, `schmittStep`, shared by Pre and Post, which implements **Stickiness** in `docs/design.md`:
   - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched step.
-  - Stickiness is set in cents and converted to steps with the period. It is capped at 20 cents or 40% of a step, whichever is smaller, and the status line shows that cap.
+  - Stickiness is set in cents and converted to steps with the period. It is capped at 20 cents or 40% of a step, whichever is smaller, and the Stickiness menu's header shows that cap.
 - The round mode acts after the latch. Up and Down play the allowed step above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
   - Each channel's direction tracker, `trackDirection`, sets the direction once the input moves 1e-5 V from where it last moved, and keeps it until the input moves that far back or stays put for 10 ms.
   - A change in one sample of more than half a step of the tuning or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
@@ -68,7 +75,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - The quantizer reads only its tuning table, never the module's tuning settings or mask:
   - `scaleChanged()` builds a table from the tuning, root and scale and publishes it. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, and the constructor builds the first table.
   - `process()` acquires the newest table once per call, before anything else, and reads it until its next call, so a menu action that replaces the mask vector can't free memory `process()` is reading. The latch and the offsets' Semitone snapping both read it.
-  - The status line reads the newest table for the stickiness cap.
+  - The Stickiness menu's header reads the newest table for the stickiness cap.
 - `process()` calls the latch's `beginCall` once per call, which computes what every channel shares (the quantizer's view of the table, the stickiness in steps, the direction tracker's sizes and Pre's nudge sizes) and runs the config-change detector, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
 - The detector resets every channel's latch once when the table differs from its last run's, so any change to the tuning, root or scale resets the latches.
 - The latch's divisions by N in Pre and Post stay as written: the goldens pin their float results, and under `-funsafe-math-optimizations` GCC's reciprocal pass can turn divisions by one value into one reciprocal, moving some outputs by 1 ulp.

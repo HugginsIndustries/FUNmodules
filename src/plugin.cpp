@@ -2,10 +2,8 @@
  * @file plugin.cpp
  * @author Christian Huggins (hugginsindustry@gmail.com)
  * @brief Plugin for VCV Rack 2 :)
- * @version 2.0.2
- * @date 2025-09-19
  * @license GPL-3.0-or-later
- * @sdk VCV Rack 2.6.4
+ * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
  * 
  * @copyright

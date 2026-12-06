@@ -55,7 +55,7 @@ inline DirectionSizes directionSizes(double stepsPerVolt, float sampleRate) {
 }
 
 // Largest stickiness the latch applies, in cents: 20 cents, or 40% of one step when that is
-// smaller. The module's status line shows the same cap.
+// smaller. The module's Stickiness menu header shows the same cap.
 inline float stickinessCapCents(int N, float periodOct) {
     const float capOfStep = 0.4f * 1200.f * (periodOct / (float)N);
     return capOfStep < 20.f ? capOfStep : 20.f;

@@ -80,7 +80,7 @@ Last milestone completed: M1d
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Stickiness | ⏳ Planned | Stickiness clamped per boundary, and the status line names the binding limit |
+| Stickiness | ⏳ Planned | Stickiness clamped per boundary, and the Stickiness menu's header names the binding limit |
 | Tuning changes | ⏳ Planned | Tuning-mode and TET preset changes keep the scale |
 | Persistence | ⏳ Planned | Saved tables, and patch JSON without code for older patches |
 
@@ -89,7 +89,7 @@ Last milestone completed: M1d
 **Scope**
 
 - Stickiness is clamped per boundary: between entries i and i+1 it stays strictly below half their interval.
-- The status line shows the binding limit, for example "Stickiness 5.0¢ (max 12.4¢ at tightest interval)".
+- The Stickiness menu's header shows the binding limit, for example "5¢ (max 12.4¢ at tightest interval)".
 
 **Traps**
 
@@ -176,14 +176,15 @@ Last milestone completed: M1d
 **Scope**
 
 - The Scale submenu gets "Import Scala scale (.scl)…", which opens the Rack SDK's file dialog, from the same `system::` family `PanelExport` uses.
-- On success the table is built and published, the scale becomes custom, the MOS cache is cleared, and the status area shows the file's description.
+- On success the table is built and published, the scale becomes custom, the MOS cache is cleared, and the Scale menu's header shows the file's description.
 - On failure the parse error is shown and the current tuning stays.
 - The EDO and TET controls are greyed out while an imported scale is active.
+- The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item, and the EDO and TET items it locks use `enabledWhen` with their reason.
 
 **Acceptance**
 
 - Importing a valid file sets the tuning and a malformed one leaves it unchanged, in tests of the import function.
-- Spot check: importing a `.scl` file plays its notes, and the status line shows its description.
+- Spot check: importing a `.scl` file plays its notes, and the Scale menu's header shows its description.
 
 #### Presets slice
 

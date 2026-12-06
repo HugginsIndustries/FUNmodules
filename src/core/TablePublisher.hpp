@@ -27,7 +27,7 @@ public:
     // Audio thread, once per process() call: the newest published table, valid until the next acquire().
     const TuningTable& acquire();
 
-    // UI thread: the newest published table, as the status line reads it.
+    // UI thread: the newest published table, as the menus read it.
     const TuningTable& latest() const { return live.back()->table; }
 
     // UI thread: how many tables are held, the newest included.

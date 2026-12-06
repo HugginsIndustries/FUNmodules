@@ -3,10 +3,8 @@
  * @author Christian Huggins (hugginsindustry@gmail.com)
  * @brief PolyQuanta — 16-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
  *        dual-mode globals, syncable randomization, strum, range conditioning, and pop-free poly fades.
- * @version 2.0.2
- * @date 2025-09-19
  * @license GPL-3.0-or-later
- * @sdk VCV Rack 2.6.4
+ * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
  * 
  * @copyright
