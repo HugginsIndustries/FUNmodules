@@ -9,13 +9,15 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - The file's header comment maps its parts: params and ports, `process()`, `dataToJson()` and `dataFromJson()`, the widget, and each menu section.
   - Menu actions run on Rack's UI thread; `process()` runs on the audio thread.
 - `src/core/`: the module's logic that `core_tests` builds and tests without Rack.
-  - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
+  - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, and the core unit tests under `UNIT_TESTS`.
+  - `CoreState`: the quantizer's settings as patches save them, with their JSON helpers. It's the only core header that includes Jansson.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
   - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call, and whether an edit keeps a note; the 12-EDO notes its degrees name, which the Degrees and Root menus show; and the preset a mask is named after.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
-  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, how far the next allowed note is either way, and the midpoints to those notes, which the latch's thresholds start from.
-    - `makeEqualTable` builds EDO and TET tunings, and `checkTable` checks a table's invariants.
+  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, how far the next allowed note is either way, the midpoints to those notes, which the latch's thresholds start from, and the most stickiness each of those boundaries holds.
+    - `makeEqualTable` builds EDO and TET tunings, `importedTable` an imported tuning's listed notes and period, and `checkTable` checks a table's invariants.
+    - `originCents` is the pitch of note 0, which every note and midpoint counts from: 0 in EDO and TET, and Root's 12-EDO pitch in an imported tuning, which implements **Root moves unequal tunings** in `docs/design.md`. Adding an origin of 0 changes no bit, so EDO and TET lookups are as before.
     - A note is a `TableNote`, an entry and its period, ordered by pitch. `noteNumber` and `noteOfNumber` convert it to and from its number across periods, which is its step in an equal tuning.
     - `noteCents` and `noteVolts` give a note's pitch, `nextAllowedNote` its allowed neighbour, and `nearestAllowedNote` the allowed note nearest an input, in cents, in O(log n).
     - `noteBounds` finds the notes within a range limit, and `boundNote` keeps a note between them, for Pre's round modes.
@@ -63,7 +65,10 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 ## Quantizer
 
-- A tuning is an EDO, or a TET of N steps per period of `tetPeriodOct` octaves, with a root and a scale mask.
+- A tuning is an EDO, a TET of N steps per period of `tetPeriodOct` octaves, or an imported tuning (`hi::dsp::TuningMode`), with a root and a scale mask.
+  - In EDO and TET the root is a step, and the table rotates the mask onto it. In an imported tuning it's a 12-EDO note, read mod 12, which moves the tuning (`originCents`), and the mask applies from the tuning's first note; the Root menu lists the 12 note names.
+  - The module keeps an imported tuning's notes, period and name in an `hi::dsp::ImportedTuning`. Nothing sets one yet but a loaded patch.
+- Every tuning change goes through the module's `changeTuning`: the EDO items, the Tuning system's EDO and TET items and the TET presets. It does nothing while an imported tuning plays, whose root is a 12-EDO note and whose notes aren't equal steps. `mask::retuned` moves the root to the new step nearest its position in the period, then each note of the scale to the step nearest its own position, root plus degree, so rounding the two apart can't add up; a scale that plays every note plays every note of the new tuning. That implements **Scales keep their shape across tunings** in `docs/design.md`.
 - Masks are root-relative: bit *i* is *i* steps above the root. Every mask writer, each a pure function in `ScaleMask` that the menus call, stores them that way, and every lookup reads them that way.
 - A mask with no notes, or whose length doesn't match the tuning's step count, plays every step, which implements **Scales keep a note** in `docs/design.md`:
   - `playsEveryNote` in `TuningTable` holds the rule. `setScale` applies it to every table, so a table's scale always has a note and the lookups have no case for an empty one.
@@ -75,7 +80,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - The input is its volts times 1200, exact in double. The thresholds are the table's midpoints to the next allowed note either way, counted from the start of the latched note's period, plus or minus the stickiness in cents.
   - Its threshold comparisons are strict, so an input parked exactly on a threshold holds the latched note, and so does an input on the midpoint itself, as `onMidpoint` reads it.
   - A seed, and a move past a threshold, go to `nearestAllowedNote`'s note, or to the neighbour when that is further.
-  - Stickiness is capped at 20 cents or 40% of the tuning's average step, whichever is smaller, and the Stickiness menu's header shows that cap.
+  - The stickiness is clamped at each boundary to the table's `maxStickUp` or `maxStickDn`, which implements **Stickiness limit** in `docs/design.md`. `setScale` fills them, and `maxStickiness`, the smallest over the scale, which the Stickiness menu's header shows floored to a tenth of a cent.
   - Every note plays one voltage, converted from its cents to float once by `noteVolts`, whether it's latched or played as a neighbour.
 - `onMidpoint` counts an input that is the float nearest the midpoint of two neighbouring scale notes as on the midpoint, since a float can't hold most midpoints exactly. A seed or a jump onto a midpoint takes `nearestAllowedNote`'s tie rule, and a latch already on either neighbour holds it, as stickiness above 0 does, so the float's rounding never decides a note there: A# into C major after C plays B in every octave, also at 0 cents.
   - On the midpoint, `nearestAllowedNote`'s upper note wins, except below 0 V between notes an odd number of notes apart, where the lower one does: the step quantizer's tie rule, from its rounding of half steps away from 0.
@@ -87,19 +92,23 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - The quantizer reads only its tuning table, never the module's tuning settings or mask:
   - `scaleChanged()` builds a table from the tuning, root and scale and publishes it. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, and the constructor builds the first table.
   - `process()` acquires the newest table once per call, before anything else, and reads it until its next call, so a menu action that replaces the mask vector can't free memory `process()` is reading. The latch and the offsets' Semitone snapping both read it.
-  - The Stickiness menu's header reads the newest table for the stickiness cap.
+  - The Stickiness menu's header reads the newest table for the stickiness limit.
 - `process()` calls the latch's `beginCall` once per call, which computes what every channel shares (the stickiness, the direction tracker's sizes and Pre's sizes, with the notes within the range limit found again only when the table or the limit changes) and runs the config-change detector, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
 - The detector resets every channel's latch once when the table differs from its last run's, so any change to the tuning, root or scale resets the latches.
 
 ## Persistence
 
-- `dataToJson()` and `dataFromJson()` save the module's state in the patch. The tuning, scale, and quantizer settings go through `CoreState` and its JSON helpers.
-- Keys that `CoreState` finds missing take its defaults.
+- `dataToJson()` and `dataFromJson()` save the module's state in the patch. The tuning, scale and root, the quantizer's settings, and each channel's quantize enable and octave shift go through `CoreState` and its JSON helpers, `coreToJson` and `coreFromJson`, and nowhere else.
+- EDO and TET tunings save their settings and are rebuilt on load; an imported tuning also saves its notes (`importedNotes`, in cents from its first note), its period (`importedPeriodCents`) and its name (`importedName`), which implements **Patches hold their tunings** in `docs/design.md`.
+  - Rack writes patches with Jansson's default of 17 significant digits, so reals, the notes' cents included, load bit for bit.
+- A key a patch lacks keeps its default, and no code reads keys that only earlier versions wrote, which implements **Old patches** in `docs/design.md`.
+- `CoreState.hpp` includes Jansson directly: the Rack SDK's in the plugin, and the system's in the core tests, which link it.
 
 ## Tests
 
-- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then `tests/LatchComparisonTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`, then the Scala parser's tests in `tests/ScalaParserTests.cpp`.
-- `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference, and `tests/StepLatch.cpp` the latch from before it moved to cents, on those searches, as the latch comparison tests' reference.
+- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then `tests/LatchComparisonTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`, then the Scala parser's tests in `tests/ScalaParserTests.cpp`, then the patch JSON round trips in `tests/PatchJsonTests.cpp`, which write and read `CoreState` as Rack writes a patch.
+- `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference, and `tests/StepLatch.cpp` the latch from before it moved to cents, on those searches and with its stickiness cap of 40% of the average step, as the latch comparison tests' reference.
+- The latch's unit tests check that at the most stickiness every allowed note is reachable from both directions, in every EDO and TET preset with every note and with seeded random scales, in just-intonation tables, and in seeded random tables with intervals down to the 0.01-cent minimum, in the periods at 0 V and at ±10 V.
 - The table differential tests compare the tables' lookups with the quantizer's linear searches, about 48 million checks:
   - every EDO from 1 to 120 with all notes, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
   - points at every midpoint between allowed notes near 0, near each bound and near ±10 V, each ±1e-9, 1e-7 and 1e-5 V off, plus seeded random points;
@@ -119,5 +128,5 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.
   - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `make -C tests/harness golden-check` records both golden files again and fails on any difference.
 - The Scala parser's tests parse the hand-written `.scl` files in `tests/scala/`, four tunings and four malformed files, against each one's expected table or error and line, and each edge case of the format from strings.
-- `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. It holds the golden recorders and the CPU benchmark. Linux x64 only.
+- `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. It holds the golden recorders, the CPU benchmark, and `module_check`, which checks the real module's tuning switches and its patch save and load into a new module. Linux x64 only.
 - CI (`.github/workflows/build.yml`) runs `make core_tests`, then builds the plugin for Windows, Linux, and macOS.

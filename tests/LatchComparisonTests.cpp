@@ -44,7 +44,7 @@ void fail(const std::string& what) {
 struct Config { int tuningMode; int n; float periodOct; int root; std::vector<uint8_t> mask; };
 
 hi::dsp::TuningTable tableFor(const Config& c) {
-    return hi::dsp::tableForSettings(c.tuningMode, c.n, c.n, c.periodOct, c.root, true, c.mask);
+    return hi::dsp::tableForSettings(c.tuningMode, c.n, c.n, c.periodOct, {}, c.root, c.mask);
 }
 
 struct Sequence { std::string name; std::vector<float> in; int switchAt = -1; };

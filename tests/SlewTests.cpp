@@ -103,7 +103,7 @@ void testShapeRateMul() {
 // too. A 10 s glide to a held 7 V lands on it as well.
 void testPostLandsOnHeldNote() {
     const std::vector<uint8_t> major = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
-    const hi::dsp::TuningTable table = hi::dsp::tableForSettings(0, 12, 9, 0.f, 0, true, major);
+    const hi::dsp::TuningTable table = hi::dsp::tableForSettings(0, 12, 9, 0.f, {}, 0, major);
     hi::dsp::LatchSettings ls;
     ls.table = &table;
     ls.quantRoundMode = 1; ls.stickinessCents = 5.f;

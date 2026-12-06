@@ -59,9 +59,8 @@ bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut) {
 }}} // namespace hi::music::mos
 
 namespace hi { namespace dsp { namespace poly {
-int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int maxCh) {
-    int n = forcePolyOut ? maxCh : (inputConnected ? inputChannels : maxCh);
-    return std::min(n, maxCh);
+int processWidth(bool inputConnected, int inputChannels, int maxCh) {
+    return std::min(inputConnected ? inputChannels : maxCh, maxCh);
 }
 }}} // namespace hi::dsp::poly
 #include <cassert>
@@ -133,87 +132,6 @@ float apply(float v, Mode mode, float clipLimit, bool soft) {
 }}} // namespace hi::dsp::range
 
 // -----------------------------------------------------------------------------
-// Verbatim relocation of quantization/tuning JSON packing helpers.
-// (compiled out in UNIT_TESTS) These functions reproduce EXACT key names and
-// value semantics previously handled inside PolyQuanta.cpp. No new keys, no
-// renames, no structural changes. Order of insertion matches original sequence
-// to preserve human patch diffs as much as feasible. Behavior: byte‑for‑byte
-// identical JSON for quantization-related fields.
-// -----------------------------------------------------------------------------
-#if !defined(UNIT_TESTS)
-namespace hi { namespace dsp {
-void coreToJson(json_t* root, const CoreState& s) noexcept {
-    // Quantization meta
-    json_object_set_new(root, "quantStrength", json_real(s.quantStrength));
-    json_object_set_new(root, "quantRoundMode", json_integer(s.quantRoundMode));
-    json_object_set_new(root, "stickinessCents", json_real(s.stickinessCents));
-    // Tuning system
-    json_object_set_new(root, "edo", json_integer(s.edo));
-    json_object_set_new(root, "tuningMode", json_integer(s.tuningMode));
-    json_object_set_new(root, "tetSteps", json_integer(s.tetSteps));
-    json_object_set_new(root, "tetPeriodOct", json_real(s.tetPeriodOct));
-    // Custom scale flags
-    json_object_set_new(root, "useCustomScale", s.useCustomScale ? json_true() : json_false());
-    // Custom mask
-    if (!s.customMaskGeneric.empty()) {
-        json_t* arr = json_array();
-        for (size_t i = 0; i < s.customMaskGeneric.size(); ++i)
-            json_array_append_new(arr, json_integer((int)s.customMaskGeneric[i]));
-        json_object_set_new(root, "customMaskGenericN", json_integer((int)s.customMaskGeneric.size()));
-        json_object_set_new(root, "customMaskGeneric", arr);
-    }
-    // Per-channel quantize enables + octave shifts
-    for (int i = 0; i < 16; ++i) {
-        char key[32];
-        std::snprintf(key, sizeof(key), "qzEnabled%d", i+1);
-        json_object_set_new(root, key, s.qzEnabled[i] ? json_true() : json_false());
-        std::snprintf(key, sizeof(key), "postOctShift%d", i+1);
-        json_object_set_new(root, key, json_integer(s.postOctShift[i]));
-    }
-    // Scale/root
-    json_object_set_new(root, "rootNote", json_integer(s.rootNote));
-    json_object_set_new(root, "scaleIndex", json_integer(s.scaleIndex));
-}
-
-void coreFromJson(const json_t* root, CoreState& s) noexcept {
-    auto getInt=[&](const char* k, int& dst){ if (auto* j = json_object_get(root, k)) { if (json_is_integer(j)) dst = (int)json_integer_value(j); } };
-    auto getFloat=[&](const char* k, float& dst){ if (auto* j = json_object_get(root, k)) { if (json_is_number(j)) dst = (float)json_number_value(j); } };
-    auto getBool=[&](const char* k, bool& dst){ if (auto* j = json_object_get(root, k)) { dst = json_is_true(j); } };
-    // Quantization meta
-    getFloat("quantStrength", s.quantStrength);
-    getInt("quantRoundMode", s.quantRoundMode);
-    getFloat("stickinessCents", s.stickinessCents);
-    // Tuning system
-    getInt("edo", s.edo); getInt("tuningMode", s.tuningMode); getInt("tetSteps", s.tetSteps); getFloat("tetPeriodOct", s.tetPeriodOct);
-    // Custom scale flags
-    getBool("useCustomScale", s.useCustomScale);
-    // Custom mask
-    s.customMaskGeneric.clear();
-    if (auto* arr = json_object_get(root, "customMaskGeneric")) {
-        if (json_is_array(arr)) {
-            size_t len = json_array_size(arr);
-            s.customMaskGeneric.resize(len);
-            for (size_t i = 0; i < len; ++i) {
-                json_t* v = json_array_get(arr, i);
-                s.customMaskGeneric[i] = (uint8_t)((int)json_integer_value(v) ? 1 : 0);
-            }
-        }
-    }
-    // Per-channel quantize enable + octave shift
-    for (int i = 0; i < 16; ++i) {
-        char key[32];
-        std::snprintf(key, sizeof(key), "qzEnabled%d", i+1);
-        if (auto* j = json_object_get(root, key)) s.qzEnabled[i] = json_is_true(j);
-        std::snprintf(key, sizeof(key), "postOctShift%d", i+1);
-        if (auto* j = json_object_get(root, key)) if (json_is_integer(j)) s.postOctShift[i] = (int)json_integer_value(j);
-    }
-    // Scale/root
-    getInt("rootNote", s.rootNote); getInt("scaleIndex", s.scaleIndex);
-}
-}} // namespace hi::dsp
-#endif // !UNIT_TESTS
-
-// -----------------------------------------------------------------------------
 // Headless core unit tests (compiled ONLY when UNIT_TESTS is defined)
 // IMPORTANT: This section is PURELY ADDITIVE and does NOT alter any shipping
 // functionality. It supplies a tiny deterministic assertion suite invoked by
@@ -249,7 +167,7 @@ int pqtests::run_core_tests() {
     float v = 1.0f; float st = glide::voltsToSemitones(v); float v2 = glide::semitonesToVolts(st); _assertClose(v, v2, 1e-5f, "volts<->semitones");
         int g = hi::music::mos::gcdInt(53, 12); assert(g==1);
         auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
-        int w = hi::dsp::poly::processWidth(false, false, 0, 16); assert(w==16);
+        int w = hi::dsp::poly::processWidth(false, 0, 16); assert(w==16);
     }
     // --- B1..B5: Strum helper tests (relocated) ---
     {

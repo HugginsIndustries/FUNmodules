@@ -8,6 +8,14 @@ namespace steplatch {
 
 namespace {
 
+// The stickiness cap the step latch applied: 20 cents, or 40% of the tuning's average step when that is
+// smaller, with rack::clamp's definition.
+float clampf(float x, float a, float b) { return std::fmax(std::fmin(x, b), a); }
+float stickinessCapCents(int N, float periodOct) {
+    const float capOfStep = 0.4f * 1200.f * (periodOct / (float)N);
+    return capOfStep < 20.f ? capOfStep : 20.f;
+}
+
 int nearestStep(float fs, const linear::Config& qc) { return linear::nearestAllowedStep((int)std::round(fs), fs, qc); }
 
 int schmittStep(int latched, double fs, float hysteresisSteps, const linear::Config& qc) {
@@ -23,7 +31,7 @@ int schmittStep(int latched, double fs, float hysteresisSteps, const linear::Con
 } // namespace
 
 float stickinessSteps(float stickinessCents, int N, float periodOct) {
-    const float cents = hi::dsp::clampf(stickinessCents, 0.f, hi::dsp::stickinessCapCents(N, periodOct));
+    const float cents = clampf(stickinessCents, 0.f, stickinessCapCents(N, periodOct));
     return (cents * (float)N) / (1200.f * periodOct);
 }
 

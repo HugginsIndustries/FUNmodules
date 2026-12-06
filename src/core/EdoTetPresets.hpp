@@ -2,12 +2,8 @@
 /*
  * EdoTetPresets.hpp — Single source of truth for curated EDO (equal divisions
  * of the octave) and selected TET (alternative period) preset groups used by
- * PolyQuanta. ORDER IS STABLE and MUST NOT CHANGE to preserve UI + JSON/back
- * compatibility. New presets, if ever added, must be appended only.
- *
- * The bodies of these functions / structs were moved verbatim from
- * PolyQuanta.cpp. Logic, data, strings, and ordering are
- * unchanged.
+ * PolyQuanta's menus, in the order the menus list them. Patches save a TET
+ * as its step count and period, never as its place in these lists.
  */
 #include <vector>
 

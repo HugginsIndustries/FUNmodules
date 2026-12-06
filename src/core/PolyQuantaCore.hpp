@@ -9,14 +9,6 @@
 #include <unordered_set>
 #include <set>
 
-// JSON bridge (verbatim relocation of quantization field packing/unpacking)
-// Provide json_t without forcing Rack dependency when building headless tests.
-// Headless tests don’t link Jansson; JSON functions are compiled out.
-#ifndef UNIT_TESTS
-#  include "plugin.hpp"   // provides json_t from Rack SDK
-#else
-struct json_t;             // forward declaration so signatures compile in tests
-#endif
 
 // PolyQuantaCore: pure DSP helpers extracted from PolyQuanta.cpp.
 // IMPORTANT: All functions and constants are moved verbatim (logic, math,
@@ -57,38 +49,6 @@ float clipLimitFromIndex(int idx);
 float apply(float v, Mode mode, float clipLimit, bool soft);
 }}} // namespace hi::dsp::range
 
-namespace hi { namespace dsp {
-// -----------------------------------------------------------------------------
-// CoreState captures ONLY quantization/tuning/scale/mask/rounding/
-// hysteresis/root-alignment fields exactly as previously serialized in
-// PolyQuanta.cpp. NO new fields; types unchanged to preserve JSON identity.
-// -----------------------------------------------------------------------------
-struct CoreState {
-	// Quantization meta
-	float  quantStrength = 1.f;          // "quantStrength"
-	int    quantRoundMode = 0;           // "quantRoundMode"
-	float  stickinessCents = 5.f;        // "stickinessCents"
-	// Tuning / system
-	int    edo = 12;                     // "edo"
-	int    tuningMode = 0;               // "tuningMode"
-	int    tetSteps = 9;                 // "tetSteps"
-	float  tetPeriodOct = 0.f;           // "tetPeriodOct" (default set by module ctor; kept here for round‑trip)
-	bool   useCustomScale = false;       // "useCustomScale"
-	std::vector<uint8_t> customMaskGeneric; // "customMaskGeneric" + length key
-	// Per‑channel enable + octave shift
-	bool   qzEnabled[16] = {false};      // keys: qzEnabled1..qzEnabled16
-	int    postOctShift[16] = {0};       // keys: postOctShift1..postOctShift16
-	// Scale/root selection
-	int    rootNote = 0;                 // "rootNote"
-	int    scaleIndex = 0;               // "scaleIndex"
-};
-
-// Write EXACT existing keys/values (no renames, order preserved as much as possible).
-void coreToJson(json_t* root, const CoreState& s) noexcept;
-// Read SAME keys; apply defaults for missing ones. NO behavior change.
-void coreFromJson(const json_t* root, CoreState& s) noexcept;
-}} // namespace hi::dsp
-
 // -----------------------------------------------------------------------------
 // MOS (Moment of Symmetry) helpers and lightweight poly
 // width helper moved from top of PolyQuanta.cpp. Behavior unchanged. Public
@@ -110,7 +70,8 @@ bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut);
 }}} // namespace hi::music::mos
 
 namespace hi { namespace dsp { namespace poly {
-int processWidth(bool forcePolyOut, bool inputConnected, int inputChannels, int maxCh = 16); // relocated
+// The channels to process: the input's when it's connected, otherwise maxCh, at most maxCh.
+int processWidth(bool inputConnected, int inputChannels, int maxCh = 16);
 }}} // namespace hi::dsp::poly
 
 // -----------------------------------------------------------------------------

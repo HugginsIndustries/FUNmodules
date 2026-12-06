@@ -10,12 +10,6 @@
 
 namespace hi { namespace dsp {
 
-// Same definition as rack::clamp(float, float, float) in the Rack SDK's math.hpp, so core code
-// computes identical values without including Rack.
-inline float clampf(float x, float a, float b) {
-    return std::fmax(std::fmin(x, b), a);
-}
-
 // Module settings the latch reads on every call (filled from PolyQuanta members).
 struct LatchSettings {
     const TuningTable* table = nullptr;    // the tuning and scale process() acquired; must be set
@@ -46,18 +40,13 @@ inline DirectionSizes directionSizes(double stepCents, float sampleRate) {
     return d;
 }
 
-// Largest stickiness the latch applies, in cents: 20 cents, or 40% of the tuning's average step (its period
-// over its note count) when that is smaller. The module's Stickiness menu header shows the same cap.
-inline float stickinessCapCents(int N, float periodOct) {
-    const float capOfStep = 0.4f * 1200.f * (periodOct / (float)N);
-    return capOfStep < 20.f ? capOfStep : 20.f;
-}
-
 // One update of the Schmitt latch for an input of `volts`, in cents (volts * 1200, exact in double).
 // The latch leaves `latched` once the input passes the midpoint to the next allowed note up or down
-// (the table's midUp and midDn) by more than stickinessCents, and then goes straight to the allowed note
-// nearest the input. Comparisons are strict, so an input parked on a threshold holds the latched note, and
-// so does an input on the midpoint itself (onMidpoint in TuningTable.hpp).
+// (the table's midUp and midDn) by more than the stickiness, and then goes straight to the allowed note
+// nearest the input. The stickiness is stickinessCents, at least 0, clamped at each boundary to the most
+// it holds (the table's maxStickUp and maxStickDn). Comparisons are strict, so an input parked on a
+// threshold holds the latched note, and so does an input on the midpoint itself (onMidpoint in
+// TuningTable.hpp).
 TableNote schmittStep(TableNote latched, float volts, double stickinessCents, const TuningTable& t);
 
 // Per-channel latch and direction state.
@@ -77,7 +66,7 @@ struct QuantChannel {
 // What every channel shares in one process() call, computed once by QuantLatch::beginCall().
 struct LatchCall {
     LatchSettings settings;
-    double stickinessCents = 0.0;          // the setting, clamped to 0..stickinessCapCents()
+    double stickinessCents = 0.0;          // the setting, at least 0; schmittStep() clamps it at each boundary
     DirectionSizes direction;              // the direction tracker's sizes for this tuning
     // Pre's round modes: the table's average step in volts (its period over its note count, a step in an
     // equal tuning), how far past the latched note, in those steps, Up and Down count as past it, and the

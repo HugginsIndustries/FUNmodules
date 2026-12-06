@@ -41,7 +41,7 @@ const std::vector<uint8_t> kMajor = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
 // at equal steps and the TET's period exactly as the quantizer computes it.
 void testGeneratedTablesHoldInvariants() {
     for (int n = 1; n <= 120; ++n) {
-        const TuningTable t = hi::dsp::tableForSettings(0, n, 9, 0.f, 0, true, std::vector<uint8_t>((size_t)n, 1));
+        const TuningTable t = hi::dsp::tableForSettings(0, n, 9, 0.f, {}, 0, std::vector<uint8_t>((size_t)n, 1));
         const char* broken = hi::dsp::checkTable(t);
         check(broken == nullptr, std::to_string(n) + "-EDO holds the invariants" + (broken ? std::string(": ") + broken : ""));
         check(t.size() == n && t.periodCents == 1200.0 && t.periodOct == 1.f, std::to_string(n) + "-EDO has n notes per 1200 cents");
@@ -52,7 +52,7 @@ void testGeneratedTablesHoldInvariants() {
     std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
     for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
     for (const auto& tet : tets) {
-        const TuningTable t = hi::dsp::tableForSettings(1, 12, tet.steps, tet.periodOct, 0, true, std::vector<uint8_t>((size_t)tet.steps, 1));
+        const TuningTable t = hi::dsp::tableForSettings(1, 12, tet.steps, tet.periodOct, {}, 0, std::vector<uint8_t>((size_t)tet.steps, 1));
         const char* broken = hi::dsp::checkTable(t);
         check(broken == nullptr, std::string(tet.name) + " holds the invariants" + (broken ? std::string(": ") + broken : ""));
         check(t.size() == tet.steps && t.periodOct == tet.periodOct, std::string(tet.name) + " has its steps and exact period");
@@ -84,8 +84,8 @@ void testCheckTableRejectsMalformed() {
 }
 
 // The scale arrays: the root rotates the root-relative mask onto the notes, nextUp and nextDn count to
-// the next allowed note either way, and a mask of the wrong length, an empty mask or the custom scale
-// off allows every note, since a scale always keeps a note.
+// the next allowed note either way, and a mask of the wrong length or an empty mask allows every note,
+// since a scale always keeps a note.
 void testScale() {
     const TuningTable d = edo(12, kMajor, 2);          // D major: D E F# G A B C#
     std::vector<int> on;
@@ -101,10 +101,9 @@ void testScale() {
     check(single.nextUp[5] == 12 && single.nextDn[5] == 12, "a single note's next note is itself a period away");
 
     const TuningTable wrongLength = hi::dsp::makeEqualTable(12, 1200.0, kMajor.data(), 7, 0);
-    const TuningTable off = hi::dsp::tableForSettings(0, 12, 9, 0.f, 0, false, kMajor);
     bool allOn = true;
-    for (int i = 0; i < 12; ++i) allOn = allOn && wrongLength.allowed[(size_t)i] && off.allowed[(size_t)i] && wrongLength.nextUp[(size_t)i] == 1;
-    check(allOn, "a mask of the wrong length, or the custom scale off, allows every note");
+    for (int i = 0; i < 12; ++i) allOn = allOn && wrongLength.allowed[(size_t)i] && wrongLength.nextUp[(size_t)i] == 1;
+    check(allOn, "a mask of the wrong length allows every note");
 
     // At every root of several step counts, allowed is the mask rotated by the root, and nextUp and nextDn
     // count to the next allowed note as a scan does.
@@ -134,7 +133,7 @@ void testScale() {
         const TuningTable full = edo(n, std::vector<uint8_t>((size_t)n, 1), 5 % n);
         check(empty.allowed == full.allowed && empty.nextUp == full.nextUp && empty.nextDn == full.nextDn,
               std::to_string(n) + "-EDO: an empty mask allows every note, as a full one does");
-        const TuningTable emptySettings = hi::dsp::tableForSettings(0, n, 9, 0.f, 0, true, std::vector<uint8_t>((size_t)n, 0));
+        const TuningTable emptySettings = hi::dsp::tableForSettings(0, n, 9, 0.f, {}, 0, std::vector<uint8_t>((size_t)n, 0));
         check(emptySettings.allowed == full.allowed, std::to_string(n) + "-EDO: the settings' empty mask allows every note");
     }
     check(hi::dsp::playsEveryNote(nullptr, 0, 12) && hi::dsp::playsEveryNote(kMajor.data(), 7, 12) &&
@@ -145,11 +144,11 @@ void testScale() {
 // tableForSettings keeps the quantizer's fallbacks.
 void testSettingsFallbacks() {
     const std::vector<uint8_t> none;
-    const TuningTable unsetEdo = hi::dsp::tableForSettings(0, 0, 9, 0.f, 0, true, none);
+    const TuningTable unsetEdo = hi::dsp::tableForSettings(0, 0, 9, 0.f, {}, 0, none);
     check(unsetEdo.size() == 12 && unsetEdo.periodCents == 1200.0, "an unset EDO is 12-EDO");
-    const TuningTable unsetTet = hi::dsp::tableForSettings(1, 12, 0, 0.f, 0, true, none);
+    const TuningTable unsetTet = hi::dsp::tableForSettings(1, 12, 0, 0.f, {}, 0, none);
     check(unsetTet.size() == 9 && unsetTet.periodOct == std::log2(3.f / 2.f), "an unset TET is 9 steps of log2(3/2) octaves");
-    const TuningTable tet = hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), 0, true, none);
+    const TuningTable tet = hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), {}, 0, none);
     check(tet.size() == 13 && tet.periodOct == std::log2(3.f) && tet.periodCents == 1200.0 * (double)std::log2(3.f),
           "a TET keeps its steps and its exact period");
 }
@@ -225,6 +224,57 @@ void testBoundNote() {
     check(boundNote(-6, quarter, onlyFs) == -3, "bound with no allowed note within it, below: the lowest note within it");
 }
 
+// A 5-limit just major tuning, as an import would hold it.
+hi::dsp::ImportedTuning justMajor() {
+    hi::dsp::ImportedTuning j;
+    for (double ratio : {1.0, 9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0})
+        j.offsets.push_back(1200.0 * std::log2(ratio));
+    j.periodCents = 1200.0;
+    j.name = "Just major";
+    return j;
+}
+
+// Root moves an imported tuning (Root moves unequal tunings): with Root D a just major table's first note
+// plays 200 cents above middle C, 0 V, and every note keeps its ratio to it, in every period; the scale
+// counts from the first note, and the lookups count from the origin. EDO and TET tables keep origin 0.
+void testImportedTableOrigin() {
+    const hi::dsp::ImportedTuning just = justMajor();
+    const std::vector<uint8_t> none;
+    const TuningTable d = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 2, none);
+    check(hi::dsp::checkTable(d) == nullptr, "just major on D holds the invariants");
+    check(d.originCents == 200.0 && d.name == "Just major", "Root D puts the first note 200 cents above middle C");
+    bool ratios = true, nearest = true;
+    for (int period = -3; period <= 3; ++period)
+        for (int e = 0; e < d.size(); ++e) {
+            hi::dsp::TableNote k;
+            k.entry = e; k.period = period;
+            ratios = ratios && hi::dsp::noteCents(k, d) == 200.0 + 1200.0 * period + just.offsets[(size_t)e];
+            nearest = nearest && hi::dsp::nearestAllowedNote(hi::dsp::noteVolts(k, d), d) == k;
+        }
+    check(ratios, "every note is 200 cents plus its ratio above middle C, in every period");
+    check(nearest, "an input on each note plays that note");
+    auto nearestAt = [&](double cents) { return hi::dsp::noteNumber(hi::dsp::nearestAllowedNote(volts(cents), d), d); };
+    check(nearestAt(0.0) == -1, "middle C, nearer the C# at 88 cents than the B at -94, plays that C#");
+    check(nearestAt(150.0) == 0 && nearestAt(140.0) == -1, "the C#-D midpoint, at 144 cents, counts from the origin");
+
+    const TuningTable c = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 14, none);
+    check(c.originCents == 200.0, "a root above 11 wraps to its note name");
+    const TuningTable scale = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 2, degMask(7, {0, 2, 4}));
+    check(scale.allowed == std::vector<uint8_t>({1, 0, 1, 0, 1, 0, 0}), "the scale counts from the first note, whatever the root");
+
+    // The range limit's notes count from the origin: the highest note within 1 V and the lowest within -1 V
+    const hi::dsp::NoteBounds b = hi::dsp::noteBounds(1.f, d);
+    const double top = hi::dsp::noteCents(b.top, d), bottom = hi::dsp::noteCents(b.bottom, d);
+    hi::dsp::TableNote above = b.top, below = b.bottom;
+    above.entry = (above.entry + 1) % d.size(); if (above.entry == 0) ++above.period;
+    below.entry = (below.entry + d.size() - 1) % d.size(); if (below.entry == d.size() - 1) --below.period;
+    check(top <= 1200.0 && hi::dsp::noteCents(above, d) > 1200.0, "the bound's top is the highest note within 1 V");
+    check(bottom >= -1200.0 && hi::dsp::noteCents(below, d) < -1200.0, "the bound's bottom is the lowest note within -1 V");
+
+    check(edo(12, kMajor, 5).originCents == 0.0 && hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), just, 5, none).originCents == 0.0,
+          "EDO and TET tables keep origin 0, whatever the root");
+}
+
 // The publisher hands process() the newest table and frees the older ones once process() moved past them.
 void testPublisher() {
     hi::dsp::TablePublisher pub(edo(12, kMajor));
@@ -275,6 +325,7 @@ int run_tuning_table_tests() {
     testMidpoints();
     testNearestAllowedNote();
     testBoundNote();
+    testImportedTableOrigin();
     testPublisher();
     testPublisherAcrossThreads();
     if (failures) std::fprintf(stderr, "Tuning table tests: %d failed\n", failures);

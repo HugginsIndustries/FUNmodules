@@ -25,12 +25,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       # tests/Makefile lists the test sources; `make core_tests` builds and runs them
-      # without the Rack SDK, the same way as locally.
+      # without the Rack SDK, the same way as locally, with the system's Jansson for the
+      # patch JSON round trips.
       - name: Build and run core tests (UNIT_TESTS)
         run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y g++ make
+          sudo apt-get install -y g++ make libjansson-dev
           make core_tests
 
   # ---- 2) Windows build with MSYS2/MINGW64 ----

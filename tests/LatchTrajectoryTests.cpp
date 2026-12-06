@@ -82,8 +82,8 @@ int run_latch_trajectory_tests() {
         }
         // Fresh latch, configured the way golden.cpp configures the module.
         hi::dsp::QuantLatch latch;
-        const hi::dsp::TuningTable table = hi::dsp::tableForSettings(sc.tuningMode, sc.edo, sc.tetSteps, sc.tetPeriodOct,
-                                                                     sc.root, sc.useCustomScale, sc.mask);
+        const hi::dsp::TuningTable table = hi::dsp::tableForSettings(sc.tuningMode, sc.edo, sc.tetSteps, sc.tetPeriodOct, {},
+                                                                     sc.root, sc.mask);
         hi::dsp::LatchSettings s;
         s.table = &table;
         s.quantRoundMode = sc.round; s.stickinessCents = sc.stick;

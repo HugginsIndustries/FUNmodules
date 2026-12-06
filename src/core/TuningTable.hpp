@@ -1,8 +1,8 @@
 #pragma once
 // TuningTable: a tuning's notes in cents with its period, which of them the scale allows, and the
 // quantizer latch's thresholds between them, built off the audio thread so the latch doesn't scan the
-// scale. makeEqualTable builds EDO and TET tunings; unequal tunings, such as Scala files, can fill the
-// same table. Its lookups work in cents, so they hold for any tuning.
+// scale. makeEqualTable builds EDO and TET tunings, and importedTable tunings of listed notes, such as
+// Scala files, whose intervals may be uneven. Its lookups work in cents, so they hold for any tuning.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -12,24 +12,42 @@ namespace hi { namespace dsp {
 // Two notes closer than this, in cents, are one note.
 constexpr double kMinNoteGapCents = 0.01;
 
+// The most stickiness a boundary between two scale notes holds: 20 cents, or 40% of the narrowest
+// interval between neighbouring notes of the tuning from one to the other, whichever is smaller. 40% keeps
+// it below half of every interval, so at the most stickiness an input on a note still reaches it from
+// either side, with a margin for the input's float rounding; in an equal tuning every interval is a step.
+constexpr double kMaxStickinessCents = 20.0;
+constexpr double kMaxStickinessOfInterval = 0.4;
+
+// PolyQuanta's tuning modes, as patches save them in "tuningMode".
+enum TuningMode { kTuningEdo = 0, kTuningTet = 1, kTuningImported = 2 };
+
 struct TuningTable {
     double periodCents = 1200.0;           // the period, above 0, with periodOct finite
-    // The tuning's notes in one period, in cents above note 0, which sounds at 0 V: ascending,
-    // offsets[0] == 0, every one below periodCents, and no two within kMinNoteGapCents, the last and
-    // the next period's first included.
+    // The pitch of note 0 of period 0, in cents above 0 V, middle C, which every note and midpoint counts
+    // from: 0 in EDO and TET, whose root moves the scale, and Root's 12-EDO pitch in an imported tuning,
+    // whose root moves the tuning (Root moves unequal tunings in docs/design.md).
+    double originCents = 0.0;
+    // The tuning's notes in one period, in cents above note 0: ascending, offsets[0] == 0, every one below
+    // periodCents, and no two within kMinNoteGapCents, the last and the next period's first included.
     std::vector<double> offsets;
     std::string name;                      // the tuning's name, such as "12-EDO"
-    float periodOct = 1.f;                 // the period in octaves, in float: the stickiness cap, Pre's average step, the offsets' step snap and the menus read it
+    float periodOct = 1.f;                 // the period in octaves, in float: Pre's average step, the offsets' step snap and the menus read it
     // The scale, root applied, with at least one note: allowed[i] says whether note i is in it, and
     // nextUp[i] and nextDn[i] count the notes from note i to the next allowed note above and below it,
     // 1 to the note count.
     std::vector<uint8_t> allowed;
     std::vector<int> nextUp, nextDn;
     // The midpoints between note i and the next allowed note above and below it, in cents from the start
-    // of note i's period, which the latch's thresholds start from. Counting from the note's own period
+    // of note i's period (originCents plus whole periods), which the latch's thresholds start from. Counting from the note's own period
     // keeps a midpoint that a float input can sit on exactly, as the step latch's midpoints were, where
     // the notes' cents from 0 V would round: -300 cents between 14-EDO's notes -6 and -1 is one.
     std::vector<double> midUp, midDn;
+    // The most stickiness the boundary between note i and the next allowed note above and below it holds,
+    // in cents (kMaxStickinessCents), and the smallest of them over the scale's notes, the limit a
+    // stickiness setting meets first, which the Stickiness menu's header shows.
+    std::vector<double> maxStickUp, maxStickDn;
+    double maxStickiness = kMaxStickinessCents;
 
     int size() const { return (int)offsets.size(); }
 };
@@ -43,14 +61,27 @@ bool playsEveryNote(const uint8_t* mask, int maskLen, int n);
 // of the root-relative mask allows note (root + i) mod n, or every note when playsEveryNote.
 TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int maskLen, int root);
 
-// The table for PolyQuanta's tuning settings, with the quantizer's fallbacks: 12 steps for an unset EDO,
-// 9 steps and a period of log2(3/2) octaves for an unset TET, and every step allowed when the custom
-// scale is off or its mask plays every note.
-TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, int rootNote,
-                             bool useCustomScale, const std::vector<uint8_t>& mask);
+// An imported tuning: its notes in cents above its first note, which is 0, with its period, holding
+// TuningTable's invariants, and its name.
+struct ImportedTuning {
+    std::vector<double> offsets;
+    double periodCents = 1200.0;
+    std::string name;
+};
+
+// The table for an imported tuning, moved so its first note sounds at Root's 12-EDO pitch, rootNote mod 12
+// semitones above middle C, with the root-relative scale `mask` applied from its first note, or every note
+// when playsEveryNote.
+TuningTable importedTable(const ImportedTuning& tuning, int rootNote, const uint8_t* mask, int maskLen);
+
+// The table for PolyQuanta's tuning settings (TuningMode), with the quantizer's fallbacks: 12 steps for an
+// unset EDO, 9 steps and a period of log2(3/2) octaves for an unset TET, and every step allowed when the
+// mask plays every note.
+TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, const ImportedTuning& imported,
+                             int rootNote, const std::vector<uint8_t>& mask);
 
 // Sets the table's scale: `allowed` from the root-relative mask as makeEqualTable describes, and
-// nextUp, nextDn, midUp and midDn from it.
+// nextUp, nextDn, midUp, midDn, maxStickUp, maxStickDn and maxStickiness from it.
 void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root);
 
 // The first invariant of TuningTable that `t` breaks, in a few words, or nullptr when it holds them all.
@@ -80,9 +111,9 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
 }
 
 // A note's pitch in cents above 0 V, and in volts, converted to float once: the one conversion every
-// note plays with.
+// note plays with. With originCents 0, as in EDO and TET, adding it changes no bit.
 inline double noteCents(TableNote k, const TuningTable& t) {
-    return (double)k.period * t.periodCents + t.offsets[(size_t)k.entry];
+    return t.originCents + (double)k.period * t.periodCents + t.offsets[(size_t)k.entry];
 }
 inline float noteVolts(TableNote k, const TuningTable& t) { return (float)(noteCents(k, t) / 1200.0); }
 

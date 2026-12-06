@@ -8,14 +8,16 @@ namespace hi { namespace dsp {
 
 TableNote schmittStep(TableNote latched, float volts, double stickinessCents, const TuningTable& t) {
     const double cents = (double)volts * 1200.0;
-    const double periodStart = (double)latched.period * t.periodCents;
-    const double midUp = t.midUp[(size_t)latched.entry], midDn = t.midDn[(size_t)latched.entry];
+    const double periodStart = t.originCents + (double)latched.period * t.periodCents;
+    const size_t e = (size_t)latched.entry;
+    const double midUp = t.midUp[e], midDn = t.midDn[e];
+    const double stickUp = std::min(stickinessCents, t.maxStickUp[e]), stickDn = std::min(stickinessCents, t.maxStickDn[e]);
     // An input on the midpoint (onMidpoint) holds the latched note, as any stickiness above 0 does, so with
     // none a latch on either neighbour keeps it whichever side the float rounds to; a seed or a jump onto
     // the midpoint takes nearestAllowedNote's tie rule
-    if (cents > periodStart + (midUp + stickinessCents) && !onMidpoint(volts, periodStart + midUp))
+    if (cents > periodStart + (midUp + stickUp) && !onMidpoint(volts, periodStart + midUp))
         return std::max(nextAllowedNote(latched, +1, t), nearestAllowedNote(volts, t));
-    if (cents < periodStart + (midDn - stickinessCents) && !onMidpoint(volts, periodStart + midDn))
+    if (cents < periodStart + (midDn - stickDn) && !onMidpoint(volts, periodStart + midDn))
         return std::min(nextAllowedNote(latched, -1, t), nearestAllowedNote(volts, t));
     return latched;
 }
@@ -25,7 +27,7 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     const TuningTable& t = *s.table;
     const int N = t.size();
     const float period = t.periodOct;
-    call.stickinessCents = (double)clampf(s.stickinessCents, 0.f, stickinessCapCents(N, period));
+    call.stickinessCents = std::max(0.0, (double)s.stickinessCents);
     call.direction = directionSizes(t.periodCents / (double)N, s.sampleRate);
     call.voltsPerStep = period / static_cast<float>(N);
     call.stepTolSteps = std::max(1e-5f, call.voltsPerStep * 1e-3f) / call.voltsPerStep;   // 0.1% of a step, at least 1e-5 V

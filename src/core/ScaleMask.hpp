@@ -49,11 +49,16 @@ std::vector<uint8_t> inverted(const std::vector<uint8_t>& mask, int N);
 bool canToggle(const std::vector<uint8_t>& mask, int N, int row);
 // A Degrees row: entry `row` of the current mask flipped, or the current mask when !canToggle.
 std::vector<uint8_t> toggled(const std::vector<uint8_t>& mask, int N, int row);
-// An EDO change: each step of the current mask moved to the nearest step of Ndst, or to the top
-// step when it rounds up to Ndst.
-std::vector<uint8_t> resampled(const std::vector<uint8_t>& mask, int Nsrc, int Ndst);
-// An EDO change: the root moved to the nearest step of Ndst.
-int resampledRoot(int root, int Nsrc, int Ndst);
+// A root and a root-relative mask after a tuning change.
+struct Retuned {
+    int root;
+    std::vector<uint8_t> mask;
+};
+// A tuning change from Nsrc to Ndst steps per period (Scales keep their shape across tunings in
+// docs/design.md): the root moves to the step of Ndst nearest its position in the period, then each note of
+// the scale as it plays (current) to the step nearest its own position, so it lands within half a new step
+// of its old pitch, around the period; a scale that plays every note plays every note of the new tuning.
+Retuned retuned(const std::vector<uint8_t>& mask, int root, int Nsrc, int Ndst);
 } // namespace mask
 
 // Naming a mask after the preset that holds its scale, on the Scale menu's header and with its

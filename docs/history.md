@@ -2,6 +2,17 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-06
+
+### M1f - Unequal Tunings
+
+- PolyQuanta handles tuning tables with uneven intervals: stickiness is limited per boundary between scale notes, tables carry a pitch origin so an imported tuning moves with Root, and patches save an imported tuning's notes, period and name; uneven tunings themselves arrive with Scala Import.
+- Switching tunings carries the root and each scale note to the nearest new step by pitch, and a scale of every note stays every note; the review found that the first version rounded root and note separately and dropped a note in finer tunings.
+- In equal tunings everything plays bit for bit as before, and the Stickiness header now shows its limit to a tenth of a cent.
+- The core tests link the system's Jansson to round-trip patch saving, and a harness check drives the real module's tuning switches and save and load.
+- Code that only loaded older patches is gone, as **Old patches** allows.
+- The developer's test passed on 2026-12-06, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.8, on a copy of a patch: Carlos Alpha from 12-EDO C major kept 7 of its 9 notes, and 31-EDO's Stickiness header read "max 15.4¢".
+
 ## 2026-12-05
 
 ### M1g: Parse Scala .scl files into tuning tables

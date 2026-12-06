@@ -26,7 +26,6 @@ struct Scenario {
     int tetSteps = 9;             // TET steps per period (tuningMode 1)
     float tetPeriodOct = 0.f;     // TET period in octaves (tuningMode 1)
     int root = 0;                 // root step
-    bool useCustomScale = true;   // false = a patch saved without the key, which loads with it off: the mask is ignored and the quantizer is chromatic
     std::vector<uint8_t> mask;    // root-relative degree mask, size N
     int pos = 1;                  // 0 = Pre, 1 = Post
     int round = 0;                // quantRoundMode: 0 Directional, 1 Nearest, 2 Up, 3 Down
@@ -177,19 +176,9 @@ inline std::vector<Scenario> buildScenarios() {
         ramp(s.in, mcToU20(-60000), mcToU20(1050000), 2400);
         ramp(s.in, mcToU20(1050000), mcToU20(-60000), 2400); }
 
-    // Patches saved without "useCustomScale" load with it off: the mask is ignored, so the
-    // quantizer is chromatic, with the same latch.
-    for (int st : {0, 5, 20}) {
-        Scenario& s = add(st == 0 ? "legacy_chatter_s0" : (st == 5 ? "legacy_chatter_s5" : "legacy_chatter_s20"), "useCustomScale off: chromatic, same latch");
-        s.useCustomScale = false; s.mask = chromatic; s.stick = (float)st;
-        tri(s.in, mcToU20(50000), mcToU20(3000), 480, 4800); }
-    {   Scenario& s = add("legacy_sweep", "useCustomScale off: chromatic, same latch");
-        s.useCustomScale = false; s.mask = chromatic;
-        ramp(s.in, mcToU20(-120000), mcToU20(1320000), 2400);
-        ramp(s.in, mcToU20(1320000), mcToU20(-120000), 2400); }
     // Carlos Alpha step is 78c; +-15c around the first boundary (39c) stays inside 20c stickiness.
-    {   Scenario& s = add("legacy_tet_alpha_chatter_s20", "useCustomScale off: +-15c around a TET boundary stays inside 20c stickiness");
-        s.useCustomScale = false; s.tuningMode = 1; s.tetSteps = 9; s.tetPeriodOct = ALPHA_PERIOD;
+    {   Scenario& s = add("tet_alpha_chatter_s20", "+-15c around a TET boundary stays inside 20c stickiness");
+        s.tuningMode = 1; s.tetSteps = 9; s.tetPeriodOct = ALPHA_PERIOD;
         s.stick = 20.f; s.mask = std::vector<uint8_t>(9, 1);
         tri(s.in, mcToU20(39000), mcToU20(15000), 480, 4800); }
 

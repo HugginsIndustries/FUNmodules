@@ -94,21 +94,22 @@ std::vector<uint8_t> toggled(const std::vector<uint8_t>& mask, int N, int row) {
     return out;
 }
 
-std::vector<uint8_t> resampled(const std::vector<uint8_t>& mask, int Nsrc, int Ndst) {
+Retuned retuned(const std::vector<uint8_t>& mask, int root, int Nsrc, int Ndst) {
+    auto nearestStep = [Nsrc, Ndst](int step) { return (int)std::round((double)step * (double)Ndst / (double)Nsrc); };
+    Retuned out;
+    const int oldRoot = wrapStep(root, Nsrc);
+    out.root = wrapStep(nearestStep(oldRoot), Ndst);
     const std::vector<uint8_t> src = current(mask, Nsrc);
-    std::vector<uint8_t> out((size_t)Ndst, 0);
+    if (std::find(src.begin(), src.end(), 0) == src.end()) {   // every note plays
+        out.mask = full(Ndst);
+        return out;
+    }
+    // Each note from its own pitch, root + i, so rounding the root and the degree apart can't add their errors
+    out.mask.assign((size_t)Ndst, 0);
     for (int i = 0; i < Nsrc; ++i) if (src[(size_t)i]) {
-        int j = (int)std::round((double)i * (double)Ndst / (double)Nsrc);
-        if (j >= Ndst) j = Ndst - 1;
-        out[(size_t)j] = 1;
+        out.mask[(size_t)wrapStep(nearestStep(oldRoot + i) - out.root, Ndst)] = 1;
     }
     return out;
-}
-
-int resampledRoot(int root, int Nsrc, int Ndst) {
-    const int oldRoot = wrapStep(root, Nsrc);
-    const int newRoot = (int)std::round((double)oldRoot * (double)Ndst / (double)Nsrc);
-    return wrapStep(newRoot, Ndst);
 }
 } // namespace mask
 

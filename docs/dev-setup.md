@@ -6,7 +6,7 @@
 
 Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent packages.
 
-- Install the toolchain: `sudo pacman -S --needed base-devel git jq zip unzip zstd`. Add `bear` for `make compiledb`.
+- Install the toolchain: `sudo pacman -S --needed base-devel git jq zip unzip zstd jansson`. The core tests link Jansson. Add `bear` for `make compiledb`.
 - Get the official Rack SDK for your Rack version from [vcvrack.com/downloads](https://vcvrack.com/downloads), for example `Rack-SDK-2.6.6-lin-x64.zip` unzipped to `~/dev/Rack-SDK`.
 - Copy `.env.example` to `.env` and set `RACK_DIR` and `RACK_SDK` to the SDK's absolute path.
   - `.env` uses Make syntax: absolute paths, no `~`, no quotes.
@@ -18,7 +18,7 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 
 ### Windows (MSYS2)
 
-- Install MSYS2, open a MINGW64 shell, and run `pacman -S --needed base-devel make zip unzip jq mingw-w64-x86_64-toolchain`.
+- Install MSYS2, open a MINGW64 shell, and run `pacman -S --needed base-devel make zip unzip jq mingw-w64-x86_64-toolchain mingw-w64-x86_64-jansson`.
 - Set the environment once, in PowerShell: `setx RACK_SDK "C:\dev\Rack-SDK"`, `setx RACK_USER_DIR "C:\Users\YOURNAME\AppData\Local\Rack2"`, and `setx RACK_EXE "C:\Program Files\VCV\Rack2Free\Rack.exe"`.
 - In a MINGW64 shell, build with `make -j"$(nproc)"` and install with `make install RACK_USER_DIR="$RACK_USER_DIR"`.
 - `uname -s` shows `MINGW64_NT-...` in the right shell.
@@ -34,7 +34,7 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 
 - `make` or `make -j"$(nproc)" all`: builds `plugin.so` (`plugin.dll` on Windows) in the repo root.
 - `make quick`: the same build, in parallel on every core.
-- `make core_tests`: builds and runs `build/core_tests` through `tests/Makefile`, without the Rack SDK. Success prints `All core tests passed.` `make -C tests run` does the same.
+- `make core_tests`: builds and runs `build/core_tests` through `tests/Makefile`, without the Rack SDK, linking the system's Jansson for the patch JSON round trips. Success prints `All core tests passed.` `make -C tests run` does the same.
 - `make dist`: packages the plugin into `dist/` as a `.vcvplugin`.
 - `make install`: packages, then copies the package into Rack's user plugins folder.
 - `make clean`: removes `build/`, the plugin library, and `dist/`. To force a rebuild without losing `dist/`, remove `build/` instead.
@@ -42,6 +42,7 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 - `make -C tests/harness`: builds the harness in `build/harness/`. It compiles the real `src/PolyQuanta.cpp` with the plugin's flags and links the SDK's `libRack`, so it needs `.env`. Linux x64 only.
   - `make -C tests/harness golden`: records the latch trajectory goldens from `process()` to `build/harness/latch_trajectories.txt`, and the slew goldens to `build/harness/slew_goldens.txt`. The committed copies are in `tests/golden/`.
   - `make -C tests/harness golden-check`: records both again and fails, naming the file, if either differs from its committed copy.
+  - `make -C tests/harness module-check`: checks the real module's tuning switch from a TET to an EDO, that an imported tuning ignores tuning switches, and that a patch it saves loads into a new module with the same table and settings.
   - `make -C tests/harness run`: runs the CPU benchmark pinned to core 4 and the call counter, writing `build/harness/*.out`. It takes a few minutes.
   - `make -C tests/harness clean`: removes `build/harness/`.
 - `scripts/set-version.sh v2.<minor>.<patch>[-dev.<N>]`, such as `scripts/set-version.sh v2.1.0-dev.1`: sets the plugin's version, and is the only thing that writes it. Runs on Linux and in MSYS2.

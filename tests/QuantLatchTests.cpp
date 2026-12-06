@@ -4,6 +4,10 @@
 // latch's output over whole input sequences is covered by the trajectory goldens
 // (LatchTrajectoryTests.cpp) and the comparison with the step latch (LatchComparisonTests.cpp).
 #include "../src/core/QuantLatch.hpp"
+#include "../src/core/EdoTetPresets.hpp"
+#include <algorithm>
+#include <initializer_list>
+#include <random>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -19,7 +23,7 @@ void check(bool ok, const std::string& what) {
 
 // The table for an EDO with a root-relative mask.
 hi::dsp::TuningTable edoTable(int n, const std::vector<uint8_t>& mask, int root = 0) {
-    return hi::dsp::tableForSettings(0, n, 9, 0.f, root, true, mask);
+    return hi::dsp::tableForSettings(0, n, 9, 0.f, {}, root, mask);
 }
 
 // Latch settings for a table, Nearest, stickiness 5 cents.
@@ -68,9 +72,8 @@ void testConfigDetector() {
         {"root", edoTable(12, major, 2)},
         {"mask edit", edoTable(12, minor, 2)},
         {"same settings rebuilt", edoTable(12, minor, 2)},
-        {"custom scale off", hi::dsp::tableForSettings(0, 12, 9, 0.f, 2, false, minor)},
         {"EDO", edoTable(24, std::vector<uint8_t>(24, 1))},
-        {"TET", hi::dsp::tableForSettings(1, 24, 13, std::log2(3.f), 0, true, std::vector<uint8_t>(13, 1))},
+        {"TET", hi::dsp::tableForSettings(1, 24, 13, std::log2(3.f), {}, 0, std::vector<uint8_t>(13, 1))},
     };
     for (const Change& k : changes) {
         const hi::dsp::LatchSettings s = settingsFor(k.table);
@@ -84,7 +87,7 @@ void testConfigDetector() {
 // Stickiness is set in cents, so in Carlos Alpha (9 steps of a fifth, 78 cents each) 20 cents
 // holds the latched step until the input is 20 cents past the 39-cent boundary, in Pre and Post.
 void testStickinessFollowsPeriod() {
-    const hi::dsp::TuningTable alpha = hi::dsp::tableForSettings(1, 12, 9, std::log2(1.5f), 0, true, std::vector<uint8_t>(9, 1));
+    const hi::dsp::TuningTable alpha = hi::dsp::tableForSettings(1, 12, 9, std::log2(1.5f), {}, 0, std::vector<uint8_t>(9, 1));
     hi::dsp::LatchSettings s = settingsFor(alpha);
     s.stickinessCents = 20.f;
     const float boundary = 1200.f * alpha.periodOct / 18.f;   // midpoint of steps 0 and 1, in cents
@@ -222,45 +225,47 @@ void testJumpToMidpointGoesUp() {
 }
 
 // On a tuning with uneven intervals, a 5-limit just major scale, a slow ramp moves up at each midpoint
-// between neighbouring notes plus the stickiness, down at each minus it, and plays each note's own pitch.
+// between neighbouring notes plus the stickiness, down at each minus it, and plays each note's own pitch,
+// with Root C and with Root D, which moves the tuning 200 cents up (Root moves unequal tunings).
 void testUnevenTuning() {
-    hi::dsp::TuningTable just;
-    just.periodCents = 1200.0;
-    just.periodOct = 1.f;
+    hi::dsp::ImportedTuning justMajor;
     for (double ratio : {1.0, 9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0})
-        just.offsets.push_back(1200.0 * std::log2(ratio));
-    hi::dsp::setScale(just, nullptr, 0, 0);
-    check(hi::dsp::checkTable(just) == nullptr, "the just major table holds the invariants");
+        justMajor.offsets.push_back(1200.0 * std::log2(ratio));
     const double stick = 5.0;
-    for (int pos = 0; pos < 2; ++pos) {
-        const std::string where = pos == 0 ? "Pre" : "Post";
-        hi::dsp::QuantLatch latch;
-        hi::dsp::LatchSettings s = settingsFor(just);
-        s.stickinessCents = (float)stick;
-        std::vector<double> upAt, downAt;
-        bool pitches = true;
-        int last = 0;
-        auto run = [&](double cents, std::vector<double>& movedAt) {
-            latch.beginCall(s);
-            const float y = centsToVolts(cents);
-            const float out = pos == 0 ? latch.processPre(0, y) : latch.processPost(0, y);
-            const TableNote latched = latch.ch[0].latched;
-            const int k = noteNumber(latched, just);
-            pitches = pitches && out == centsToVolts(latched.period * 1200.0 + just.offsets[(size_t)latched.entry]);
-            if (k != last) movedAt.push_back(cents);
-            last = k;
-        };
-        for (int c = 0; c <= 1300 * 100; ++c) run(c / 100.0, upAt);
-        for (int c = 1300 * 100; c >= 0; --c) run(c / 100.0, downAt);
-        std::vector<double> mids;
-        for (int i = 0; i < 7; ++i) mids.push_back(0.5 * (just.offsets[(size_t)i] + (i < 6 ? just.offsets[(size_t)i + 1] : 1200.0)));
-        bool upOk = upAt.size() == 7, downOk = downAt.size() == 7;
-        for (size_t i = 0; upOk && i < 7; ++i) upOk = upAt[i] > mids[i] + stick && upAt[i] - 0.01 <= mids[i] + stick;
-        for (size_t i = 0; downOk && i < 7; ++i) downOk = downAt[i] < mids[6 - i] - stick && downAt[i] + 0.01 >= mids[6 - i] - stick;
-        check(upOk, where + ": a rising ramp moves up at each midpoint plus the stickiness");
-        check(downOk, where + ": a falling ramp moves down at each midpoint minus the stickiness");
-        check(pitches, where + ": each note plays its own pitch");
-    }
+    for (int root : {0, 2})
+        for (int pos = 0; pos < 2; ++pos) {
+            const hi::dsp::TuningTable just = hi::dsp::importedTable(justMajor, root, nullptr, 0);
+            check(hi::dsp::checkTable(just) == nullptr, "the just major table holds the invariants");
+            const double origin = 100.0 * root;
+            const std::string where = std::string(pos == 0 ? "Pre" : "Post") + " with Root " + (root == 0 ? "C" : "D");
+            hi::dsp::QuantLatch latch;
+            hi::dsp::LatchSettings s = settingsFor(just);
+            s.stickinessCents = (float)stick;
+            std::vector<double> upAt, downAt;
+            bool pitches = true;
+            int last = 0;
+            auto run = [&](double cents, std::vector<double>& movedAt) {
+                latch.beginCall(s);
+                const float y = centsToVolts(cents);
+                const float out = pos == 0 ? latch.processPre(0, y) : latch.processPost(0, y);
+                const TableNote latched = latch.ch[0].latched;
+                const int k = noteNumber(latched, just);
+                pitches = pitches && out == centsToVolts(origin + latched.period * 1200.0 + justMajor.offsets[(size_t)latched.entry]);
+                if (k != last) movedAt.push_back((double)y * 1200.0);   // the input the latch saw
+                last = k;
+            };
+            for (int c = 0; c <= 1300 * 100; ++c) run(origin + c / 100.0, upAt);
+            for (int c = 1300 * 100; c >= 0; --c) run(origin + c / 100.0, downAt);
+            std::vector<double> mids;
+            for (int i = 0; i < 7; ++i) mids.push_back(origin + 0.5 * (justMajor.offsets[(size_t)i] + (i < 6 ? justMajor.offsets[(size_t)i + 1] : 1200.0)));
+            bool upOk = upAt.size() == 7, downOk = downAt.size() == 7;
+            // each move on the first ramp step past its threshold, which is 0.01 cents plus the float's rounding
+            for (size_t i = 0; upOk && i < 7; ++i) upOk = upAt[i] > mids[i] + stick && upAt[i] - 0.011 <= mids[i] + stick;
+            for (size_t i = 0; downOk && i < 7; ++i) downOk = downAt[i] < mids[6 - i] - stick && downAt[i] + 0.011 >= mids[6 - i] - stick;
+            check(upOk, where + ": a rising ramp moves up at each midpoint plus the stickiness");
+            check(downOk, where + ": a falling ramp moves down at each midpoint minus the stickiness");
+            check(pitches, where + ": each note plays its own pitch");
+        }
 }
 
 // Pre's Up, Down and Directional play the next allowed note across a gap wider than one step, within the
@@ -413,13 +418,161 @@ void testDirectionTracker() {
     }
 }
 
-// The stickiness cap is 20 cents, or 40% of a step when that is smaller.
-void testStickinessCap() {
-    check(hi::dsp::stickinessCapCents(12, 1.f) == 20.f, "12-EDO cap is 20 cents");
-    check(hi::dsp::stickinessCapCents(5, 1.f) == 20.f, "5-EDO cap is 20 cents");
-    check(std::fabs(hi::dsp::stickinessCapCents(120, 1.f) - 4.f) < 1e-4f, "120-EDO cap is 40% of 10 cents");
-    check(std::fabs(hi::dsp::stickinessCapCents(53, 1.f) - 480.f / 53.f) < 1e-4f, "53-EDO cap is 40% of a step");
-    check(hi::dsp::stickinessCapCents(9, std::log2(1.5f)) == 20.f, "Carlos Alpha cap is 20 cents");
+// A table of listed notes, in cents from 0, with its period and the scale `mask` (every note when empty).
+hi::dsp::TuningTable listedTable(const std::vector<double>& offsets, double periodCents, const std::vector<uint8_t>& mask = {}) {
+    hi::dsp::TuningTable t;
+    t.offsets = offsets;
+    t.periodCents = periodCents;
+    t.periodOct = (float)(periodCents / 1200.0);
+    hi::dsp::setScale(t, mask.empty() ? nullptr : mask.data(), (int)mask.size(), 0);
+    return t;
+}
+
+// A just-intonation table from its ratios, the first 1/1, and its period ratio.
+hi::dsp::TuningTable ratioTable(std::initializer_list<double> ratios, double periodRatio) {
+    std::vector<double> offsets;
+    for (double r : ratios) offsets.push_back(1200.0 * std::log2(r));
+    return listedTable(offsets, 1200.0 * std::log2(periodRatio));
+}
+
+// The limit each boundary holds: 20 cents, or 40% of the narrowest interval its two notes span. In an
+// equal tuning that is the old cap, 20 cents or 40% of a step, within the rounding of its offsets; one tight
+// interval lowers only the boundaries that span it.
+void testStickinessLimit() {
+    // The cap from before the limit was per boundary, in float
+    auto oldCap = [](int n, float periodOct) { return std::min(20.f, 0.4f * 1200.f * (periodOct / (float)n)); };
+    std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
+    for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
+    for (int n = 1; n <= 120; ++n) tets.push_back(hi::music::tets::Tet{"EDO", n, 1.f});
+    for (const auto& tet : tets) {
+        const hi::dsp::TuningTable t = hi::dsp::tableForSettings(tet.periodOct == 1.f ? 0 : 1, tet.steps, tet.steps, tet.periodOct, {}, 0,
+                                                                 std::vector<uint8_t>((size_t)tet.steps, 1));
+        const double cap = (double)oldCap(tet.steps, t.periodOct);
+        bool same = std::fabs(t.maxStickiness - cap) < 2e-6;
+        for (int i = 0; i < t.size(); ++i)
+            same = same && std::fabs(t.maxStickUp[(size_t)i] - cap) < 2e-6 && std::fabs(t.maxStickDn[(size_t)i] - cap) < 2e-6;
+        check(same, std::string(tet.name) + " " + std::to_string(tet.steps) + ": every boundary's limit is the old cap");
+    }
+    check(edoTable(12, std::vector<uint8_t>(12, 1)).maxStickiness == 20.0, "12-EDO's limit is 20 cents");
+    check(edoTable(120, std::vector<uint8_t>(120, 1)).maxStickiness == 4.0, "120-EDO's limit is 40% of 10 cents");
+
+    // 12-EDO with an extra note at 110 cents, 10 above C# and 90 below D
+    std::vector<double> offsets;
+    for (int i = 0; i < 12; ++i) { offsets.push_back(100.0 * i); if (i == 1) offsets.push_back(110.0); }
+    const hi::dsp::TuningTable tight = listedTable(offsets, 1200.0);
+    check(tight.maxStickUp[1] == 4.0 && tight.maxStickDn[2] == 4.0, "the 10-cent interval's boundary holds 4 cents");
+    check(tight.maxStickUp[0] == 20.0 && tight.maxStickUp[2] == 20.0 && tight.maxStickDn[1] == 20.0, "the other boundaries hold 20 cents");
+    check(tight.maxStickiness == 4.0, "the table's limit is the tight boundary's");
+    auto entryAfter = [&](const hi::dsp::TuningTable& t, int from, double cents) {
+        return hi::dsp::schmittStep(note(from), centsToVolts(cents), 20.0, t).entry;
+    };
+    check(entryAfter(tight, 0, 69.9) == 0 && entryAfter(tight, 0, 70.1) == 1, "C moves up at its midpoint plus 20 cents");
+    check(entryAfter(tight, 1, 108.9) == 1 && entryAfter(tight, 1, 109.1) == 2, "C# moves up to 110 at their midpoint plus 4 cents");
+    check(entryAfter(tight, 2, 175.1) == 3 && entryAfter(tight, 2, 174.9) == 2, "110 moves up to D at their midpoint plus 20 cents");
+    check(entryAfter(tight, 2, 101.1) == 2 && entryAfter(tight, 2, 100.9) == 1, "110 moves down to C# at their midpoint minus 4 cents");
+    // With 110 out of the scale, the C#-D boundary spans the 10-cent interval, so it holds 4 cents
+    std::vector<uint8_t> mask(13, 1);
+    mask[2] = 0;
+    const hi::dsp::TuningTable gapped = listedTable(offsets, 1200.0, mask);
+    check(entryAfter(gapped, 1, 153.9) == 1 && entryAfter(gapped, 1, 154.1) == 3, "across the gap, C# moves up to D at their midpoint plus 4 cents");
+    check(gapped.maxStickiness == 4.0, "the gapped table's limit is 4 cents");
+}
+
+// At the most stickiness every allowed note of a table is reachable from both directions: from a latch on
+// the allowed note below it, and on the one above it, an input on the note's own voltage moves the latch
+// onto it. Every EDO and TET preset with every note and with seeded random scales, just-intonation tables,
+// and seeded random tables with intervals down to the 0.01-cent minimum, the last two also imported with
+// Roots C#, F# and B, which move their notes off 0 V, in the periods at 0 V and at +-10 V, where a float's
+// rounding is coarsest.
+void testEveryNoteReachable() {
+    std::mt19937 rng(20261205);
+    auto randomMask = [&](int n) {
+        std::vector<uint8_t> m((size_t)n, 0);
+        for (auto& b : m) b = (rng() % 3 == 0) ? 1 : 0;
+        m[(size_t)(rng() % (unsigned)n)] = 1;
+        return m;
+    };
+    struct Named { std::string name; hi::dsp::TuningTable table; };
+    std::vector<Named> tables;
+    std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
+    for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
+    for (int n = 1; n <= 120; ++n) tets.push_back(hi::music::tets::Tet{"EDO", n, 1.f});
+    for (const auto& tet : tets) {
+        const int mode = tet.periodOct == 1.f ? 0 : 1;
+        const std::string name = std::string(tet.name) + " " + std::to_string(tet.steps);
+        tables.push_back({name, hi::dsp::tableForSettings(mode, tet.steps, tet.steps, tet.periodOct, {}, 0, std::vector<uint8_t>((size_t)tet.steps, 1))});
+        for (int k = 0; k < 2; ++k)
+            tables.push_back({name + " random scale", hi::dsp::tableForSettings(mode, tet.steps, tet.steps, tet.periodOct, {}, (int)(rng() % 12), randomMask(tet.steps))});
+    }
+    const size_t firstListed = tables.size();
+    const hi::dsp::TuningTable just = ratioTable({1.0, 9.0 / 8, 5.0 / 4, 4.0 / 3, 3.0 / 2, 5.0 / 3, 15.0 / 8}, 2.0);
+    tables.push_back({"just major", just});
+    tables.push_back({"otonal 8-16", ratioTable({1.0, 9.0 / 8, 10.0 / 8, 11.0 / 8, 12.0 / 8, 13.0 / 8, 14.0 / 8, 15.0 / 8}, 2.0)});
+    tables.push_back({"utonal 16-8", ratioTable({1.0, 16.0 / 15, 16.0 / 14, 16.0 / 13, 16.0 / 12, 16.0 / 11, 16.0 / 10, 16.0 / 9}, 2.0)});
+    tables.push_back({"odd harmonics in tritave", ratioTable({1.0, 5.0 / 3, 7.0 / 3}, 3.0)});
+    for (int k = 0; k < 40; ++k) {
+        const double period = 300.0 + (double)(rng() % 2101);
+        std::vector<double> offsets = {0.0};
+        for (;;) {
+            const double gap = (rng() % 4 == 0) ? 0.0101 + 0.0001 * (double)(rng() % 400) : 0.0101 + 0.01 * (double)(rng() % 6000);
+            if (offsets.back() + gap > period - 0.0101) break;
+            offsets.push_back(offsets.back() + gap);
+        }
+        hi::dsp::TuningTable t = listedTable(offsets, period);
+        tables.push_back({"random table " + std::to_string(k), t});
+        tables.push_back({"random table " + std::to_string(k) + " random scale", listedTable(offsets, period, randomMask(t.size()))});
+    }
+    // The listed tables imported with Roots C#, F# and B, so their notes count from a pitch origin
+    const size_t lastListed = tables.size();
+    for (size_t i = firstListed; i < lastListed; ++i) {
+        const hi::dsp::TuningTable t = tables[i].table;
+        hi::dsp::ImportedTuning imported;
+        imported.offsets = t.offsets;
+        imported.periodCents = t.periodCents;
+        for (int root : {1, 6, 11})
+            tables.push_back({tables[i].name + " with root " + std::to_string(root), hi::dsp::importedTable(imported, root, t.allowed.data(), t.size())});
+    }
+
+    for (const Named& named : tables) {
+        const hi::dsp::TuningTable& t = named.table;
+        const char* broken = hi::dsp::checkTable(t);
+        check(broken == nullptr, named.name + " holds the invariants" + (broken ? std::string(": ") + broken : ""));
+        if (broken) continue;
+        const int top = (int)std::floor((12000.0 - t.originCents) / t.periodCents);
+        const int bottom = (int)std::floor((-12000.0 - t.originCents) / t.periodCents);
+        int unreachable = 0;
+        std::string first;
+        for (int period : {bottom, bottom + 1, -1, 0, top - 1, top}) {
+            for (int e = 0; e < t.size(); ++e) {
+                TableNote k = note(e, period);
+                if (!t.allowed[(size_t)e] || std::fabs(hi::dsp::noteCents(k, t)) > 12000.0) continue;
+                const float v = hi::dsp::noteVolts(k, t);
+                for (double stick : {20.0, 1000.0})
+                    for (int dir : {-1, +1}) {
+                        const TableNote from = hi::dsp::nextAllowedNote(k, dir, t);
+                        if (hi::dsp::schmittStep(from, v, stick, t) != k && unreachable++ == 0)
+                            first = " (note " + std::to_string(e) + " in period " + std::to_string(period) + " from " +
+                                    (dir > 0 ? "above" : "below") + " at " + std::to_string((int)stick) + " cents)";
+                    }
+            }
+        }
+        check(unreachable == 0, named.name + ": every note is reachable from both directions at the most stickiness" + first);
+    }
+
+    // The same through the latch, which takes the setting as it is
+    hi::dsp::LatchSettings s = settingsFor(just);
+    s.stickinessCents = 20.f;
+    bool reached = true;
+    for (int e = 0; e < just.size(); ++e) {
+        hi::dsp::QuantLatch latch;
+        const TableNote k = note(e), below = hi::dsp::nextAllowedNote(k, -1, just);
+        latch.beginCall(s);
+        latch.processPost(0, hi::dsp::noteVolts(below, just));
+        latch.beginCall(s);
+        latch.processPost(0, hi::dsp::noteVolts(k, just));
+        reached = reached && latch.ch[0].latched == k;
+    }
+    check(reached, "just major: the latch at 20 cents reaches every note from below");
 }
 
 } // namespace
@@ -436,7 +589,8 @@ int run_quant_latch_tests() {
     testPreNudges();
     testDirectionTracker();
     testStickinessFollowsPeriod();
-    testStickinessCap();
+    testStickinessLimit();
+    testEveryNoteReachable();
     if (failures) std::fprintf(stderr, "QuantLatch tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

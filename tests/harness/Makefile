@@ -2,13 +2,15 @@
 # compiler flags, links the Rack SDK's libRack and drives PolyQuanta::process() directly.
 # Not part of `make core_tests`. Linux x64 only (libRack.so via rpath).
 #
-#   make -C tests/harness         build bench, bench_count and golden
+#   make -C tests/harness         build bench, bench_count, golden, slew_golden and module_check
 #   make -C tests/harness run     build, run bench and bench_count, write build/harness/*.out
 #   make -C tests/harness golden  write build/harness/latch_trajectories.txt (latch trajectory
 #                                 goldens) and build/harness/slew_goldens.txt (slew goldens);
 #                                 the committed copies are in tests/golden/
 #   make -C tests/harness golden-check  record both again and fail if either differs from
 #                                 its committed copy
+#   make -C tests/harness module-check  check the real module's tuning switch and patch save
+#                                 and load
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -35,13 +37,13 @@ LDLIBS := -L$(RACK_DIR) -lRack -Wl,-rpath,$(RACK_DIR)
 # Plugin sources other than PolyQuanta.cpp, which harness_common.hpp includes directly.
 CORE := $(REPO)/src/plugin.cpp $(wildcard $(REPO)/src/core/*.cpp) $(wildcard $(REPO)/src/core/ui/*.cpp)
 OBJS := $(patsubst $(REPO)/src/%.cpp,$(OUT)/obj/%.o,$(CORE))
-PROGS := bench golden
+PROGS := bench golden module_check
 
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
         -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
 
-.PHONY: all run golden golden-check clean
+.PHONY: all run golden golden-check module-check clean
 all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
@@ -80,6 +82,10 @@ golden-check: golden
 	diff -q $(REPO)/tests/golden/latch_trajectories.txt $(OUT)/latch_trajectories.txt
 	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
 	@echo "Both goldens match tests/golden/."
+
+# The real module's tuning switch and patch save and load, which the core tests can't reach.
+module-check: $(OUT)/module_check
+	$(OUT)/module_check
 
 clean:
 	rm -rf $(OUT)

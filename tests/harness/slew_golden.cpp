@@ -188,7 +188,7 @@ void runScenario(const Scenario& sc) {
     m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
     for (int c = 0; c < 16; ++c) m->qzEnabled[c] = true;
     m->tuningMode = 0; m->edo = 12; m->rootNote = 0;
-    m->useCustomScale = true; m->customMaskGeneric = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
+    m->customMaskGeneric = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     m->scaleChanged();
     m->quantizerPos = sc.pos; m->quantRoundMode = 1; m->stickinessCents = 5.f;
     sc.setup(*m);

@@ -24,7 +24,7 @@
  * - Alloc-free and lock-free in the audio thread.
  * - Deterministic per-channel loop for up to 16 channels.
  * - Pop-free channel-count transitions (fade-managed).
- * - JSON-stable state for preset compatibility.
+ * - Patch state saved as JSON; a missing key keeps its default (Old patches in docs/design.md).
  *
  * # Signal Flow (per channel)
  * `In → [Pre-range: Scale/Offset] → [Global attenuverter (optional)] → Slew (pitch-safe opt.)
@@ -43,7 +43,8 @@
  * **Params (groups)**
  * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — time (exp mapping).
  * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — voltage offset; per-channel snap modes.
- * - (Legacy) Per-channel Quantize toggles: `QZ1_PARAM … QZ16_PARAM` — kept for preset compat.
+ * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
+ *   later params' ids, so knobs saved in patches keep their places; each channel's quantizing is in its menu.
  * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — curve shape (log/lin/exp).
  * - Randomization: `RND_PARAM` (momentary), `RND_TIME_PARAM` (free/log or sync ratios),
  *   `RND_AMT_PARAM` (0–100%), `RND_AUTO_PARAM` (on/off), `RND_SYNC_PARAM` (free vs sync).
@@ -96,12 +97,12 @@
  *   current mode selectors.
  * - **Randomization**: `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree`, `rndTimeRawSync`,
  *   `randMaxPct`, scope flags for Slews/Offsets/Shapes.
- * - **Per-channel**: `preScale[16]`, `preOffset[16]`, `qzEnabled[16]`, `postOctShift[16]`,
- *   `slewDisabledMask` (bitfield), per-channel `snapOffsetMode`.
- * - **Quantizer**: `quantizerPos` (Pre/Post), `quantStrength` (0..1).
- * - **Tuning** via CoreState: `edo`, `tuningMode`, `tetSteps`, `tetPeriodOct`, `rootNote`,
- *   `scaleIndex`, masks for 12/24/generic.
- * - **Migrations**: legacy QZ* preserved; classic “Quantize→Slew” patches map to **Pre**.
+ * - **Per-channel**: `preScale[16]`, `preOffset[16]`, `slewDisabledMask` (bitfield), per-channel
+ *   `snapOffsetMode`.
+ * - **Quantizer**: `quantizerPos` (Pre/Post).
+ * - **Via CoreState**: `quantStrength`, `quantRoundMode`, `stickinessCents`, `edo`, `tuningMode`,
+ *   `tetSteps`, `tetPeriodOct`, an imported tuning's notes, period and name, the scale mask,
+ *   `rootNote`, `scaleIndex`, and each channel's `qzEnabled` and `postOctShift`.
  *
  * # UI & Menus (highlights)
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
@@ -191,7 +192,7 @@ static RootAlignment rootAlignment(int step, int N, int tuningMode, float period
     const hi::music::NearestNote nn = hi::music::nearestNote(step, N, periodOct);
     const float err = std::fabs(nn.offsetSemis);
     // In an EDO divisible by 12, exactly every (N / 12)-th step is a 12-EDO note.
-    const bool exact = (tuningMode == 0 && N % 12 == 0) ? (step % (N / 12)) == 0 : err <= 1e-6f;
+    const bool exact = (tuningMode == hi::dsp::kTuningEdo && N % 12 == 0) ? (step % (N / 12)) == 0 : err <= 1e-6f;
     RootAlignment a;
     a.kind = exact ? RootAlignment::Exact : (err <= 0.05f ? RootAlignment::Near : RootAlignment::Far);
     a.pitchClass = nn.pitchClass;
@@ -486,8 +487,8 @@ struct PolyQuanta : Module {
         SL11_PARAM, SL12_PARAM, OFF11_PARAM, OFF12_PARAM, // Channel 11-12
         SL13_PARAM, SL14_PARAM, OFF13_PARAM, OFF14_PARAM, // Channel 13-14
         SL15_PARAM, SL16_PARAM, OFF15_PARAM, OFF16_PARAM, // Channel 15-16
-        // Per-channel quantization enable parameters (legacy - now handled via menu)
-        // These were originally front-panel buttons but are now controlled via context menus
+        // Unused placeholders where per-channel quantize buttons were: they keep the ids of the params after
+        // them, so knobs saved in patches keep their places. Each channel's quantizing is in its menu (qzEnabled).
         QZ1_PARAM, QZ2_PARAM, QZ3_PARAM, QZ4_PARAM,       // Channels 1-4
         QZ5_PARAM, QZ6_PARAM, QZ7_PARAM, QZ8_PARAM,       // Channels 5-8
         QZ9_PARAM, QZ10_PARAM, QZ11_PARAM, QZ12_PARAM,    // Channels 9-12
@@ -615,11 +616,10 @@ struct PolyQuanta : Module {
     static constexpr float STRUM_TARGET_TOL = 1e-4f; // Strum target change hysteresis (volts)
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // MODE TRACKING AND MIGRATION FLAGS - State change detection and compatibility
+    // MODE TRACKING - State change detection
     // ═══════════════════════════════════════════════════════════════════════════
     
     bool prevPitchSafeGlide = false;     // Track pitch-safe glide mode changes, which reassign strum delays
-    bool migratedQZ = false;             // One-time migration flag from old button params
 
     // ═══════════════════════════════════════════════════════════════════════════
     // QUANTIZER CONFIGURATION - Musical quantization behavior and signal chain order
@@ -644,7 +644,7 @@ struct PolyQuanta : Module {
     // 3 = Down: always floor to next lower note (chromatic runs downward)
     
     // Hysteresis (stickiness) prevents rapid switching between adjacent notes during slow slides
-    float stickinessCents = 5.f;            // User range: 0-20 cents (auto-clamped to 40% of the average step)
+    float stickinessCents = 5.f;            // User range: 0-20 cents, clamped at each boundary to the table's limit (maxStickUp, maxStickDn)
 
     // ═══════════════════════════════════════════════════════════════════════════
     // TUNING SYSTEM CONFIGURATION - EDO/TET settings and scale definitions
@@ -653,7 +653,7 @@ struct PolyQuanta : Module {
     // process() keeps quantizing with the old table.
     
     // Tuning system type selector
-    int tuningMode = 0;                      // 0 = EDO (octave-based), 1 = TET (non-octave)
+    int tuningMode = hi::dsp::kTuningEdo;    // hi::dsp::TuningMode: EDO (octave-based), TET (non-octave) or imported
     
     // EDO (Equal Division of Octave) - traditional Western and microtonal systems
     int edo = 12;                            // Default: 12-EDO (standard Western tuning)
@@ -663,18 +663,14 @@ struct PolyQuanta : Module {
     int   tetSteps = 9;                      // Default: Carlos Alpha (9 divisions of perfect fifth)
     float tetPeriodOct = std::log2(3.f/2.f); // Period size in octaves (log2 of frequency ratio)
                                             // Perfect fifth ≈ 0.5849625 octaves
+
+    // The imported tuning's notes, period and name, which tuning mode 2 plays
+    hi::dsp::ImportedTuning importedTuning;
     
     // ═══════════════════════════════════════════════════════════════════════════
     // SCALE SYSTEM - Custom and predefined musical scales
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Scale source selection (always use custom scales with unified selection)
-    bool useCustomScale = true;              // Always true - unified scale selection system
-    
-    // Scale mask preservation is now always enabled by default
-    
-
-
     // Custom scale storage - unified vector-based system for all EDOs
     std::vector<uint8_t> customMaskGeneric; // Dynamic array: 0/1 flag per scale degree
 
@@ -693,7 +689,6 @@ struct PolyQuanta : Module {
         int      edo         = 0;            // EDO value when cached
         int      tetSteps    = 0;            // TET steps when cached
         int      rootNote    = 0;            // Root note when cached
-        bool     useCustom   = false;        // Custom scale usage when cached
         uint64_t maskHash    = 0;            // Hash fingerprint of scale mask configuration
     } mosCache;
 
@@ -707,7 +702,7 @@ struct PolyQuanta : Module {
 
     // The quantizer's table for the current tuning, root and scale.
     hi::dsp::TuningTable tableForSettings() const {
-        return hi::dsp::tableForSettings(tuningMode, edo, tetSteps, tetPeriodOct, rootNote, useCustomScale, customMaskGeneric);
+        return hi::dsp::tableForSettings(tuningMode, edo, tetSteps, tetPeriodOct, importedTuning, rootNote, customMaskGeneric);
     }
     
     // The tuning's period in octaves, as the quantizer uses it: the newest table's. UI thread only.
@@ -715,9 +710,10 @@ struct PolyQuanta : Module {
         return tables.latest().periodOct;
     }
 
-    // The tuning's steps per period as the scale menus use it, 12 when unset.
+    // The tuning's notes per period as the scale menus use it, 12 when unset.
     int scaleSteps() const {
-        const int N = (tuningMode == 0) ? edo : tetSteps;
+        const int N = (tuningMode == hi::dsp::kTuningImported) ? (int)importedTuning.offsets.size()
+                    : (tuningMode == hi::dsp::kTuningEdo) ? edo : tetSteps;
         return N > 0 ? N : 12;
     }
 
@@ -727,7 +723,7 @@ struct PolyQuanta : Module {
         bool valid = false;
         int N = 0;                                // scaleSteps()
         int scaleIndex = 0;
-        uint64_t maskHash = 0;                    // hashMask(N): the mask, the root and useCustomScale
+        uint64_t maskHash = 0;                    // hashMask(N): the mask and the root
         const hi::music::Scale* preset = nullptr;
     } presetCache;
 
@@ -741,32 +737,35 @@ struct PolyQuanta : Module {
             presetCache.N = N;
             presetCache.scaleIndex = scaleIndex;
             presetCache.maskHash = h;
-            presetCache.preset = useCustomScale
-                ? hi::music::scale::detectMatchingScale(hi::music::mask::current(customMaskGeneric, N), N, scaleIndex)
-                : nullptr;
+            presetCache.preset = hi::music::scale::detectMatchingScale(hi::music::mask::current(customMaskGeneric, N), N, scaleIndex);
         }
         return presetCache.preset;
     }
 
-    // Stores a mask from the Scale menu's writers and turns the custom scale on. The mask is
-    // copy-assigned, as the writers always did, so one no longer than the current mask keeps its buffer.
+    // Stores a mask from the Scale menu's writers. The mask is copy-assigned, as the writers always did,
+    // so one no longer than the current mask keeps its buffer.
     void setScaleMask(const std::vector<uint8_t>& mask) {
         customMaskGeneric = mask;
-        useCustomScale = true;
         scaleChanged();
     }
 
-    // Switches to EDO `e`, moving the root and, with a custom scale, each of its steps to the nearest
-    // step of the new EDO.
-    void changeEdo(int e) {
-        const int oldEdo = std::max(1, edo);
-        tuningMode = 0;
-        rootNote = hi::music::mask::resampledRoot(rootNote, oldEdo, e);
-        if (useCustomScale) {
-            const std::vector<uint8_t> dst = hi::music::mask::resampled(customMaskGeneric, oldEdo, e);
-            customMaskGeneric = dst;
+    // Switches to an EDO of `steps` steps (kTuningEdo) or a TET of `steps` steps per period of
+    // `tetPeriod` octaves (kTuningTet), carrying the root and each note of the scale over from the current
+    // tuning by its position in the period (Scales keep their shape across tunings in docs/design.md). Does
+    // nothing while an imported tuning plays (Tuning controls lock while imported), whose root is a 12-EDO
+    // note and whose notes aren't equal steps, which retuned would misread.
+    void changeTuning(int mode, int steps, float tetPeriod) {
+        if (tuningMode == hi::dsp::kTuningImported) return;
+        const hi::music::mask::Retuned carried = hi::music::mask::retuned(customMaskGeneric, rootNote, scaleSteps(), steps);
+        rootNote = carried.root;
+        customMaskGeneric = carried.mask;
+        tuningMode = mode;
+        if (mode == hi::dsp::kTuningEdo) {
+            edo = steps;
+        } else {
+            tetSteps = steps;
+            tetPeriodOct = tetPeriod;
         }
-        edo = e;
         scaleChanged();
     }
 
@@ -776,13 +775,7 @@ struct PolyQuanta : Module {
         uint64_t h = 1469598103934665603ull;  // FNV-1a hash basis constant
         auto fnv1a = [&h](uint64_t v){ h ^= v; h *= 1099511628211ull; };  // FNV-1a hash function
         fnv1a((uint64_t)N);                   // Include division count
-        fnv1a((uint64_t)useCustomScale);      // Include custom scale flag
         fnv1a((uint64_t)rootNote);            // Include current root note
-        // Hash the appropriate mask based on EDO size
-        if (!useCustomScale) {
-            fnv1a(0xFFFFFFFFull);           // Standard marker for non-custom scales
-            return h;
-        }
         // Hash custom mask for all EDO sizes using unified vector system
         size_t len = customMaskGeneric.size();
         for(size_t i=0;i<std::min<size_t>(len,(size_t)N);++i) 
@@ -817,7 +810,6 @@ struct PolyQuanta : Module {
     // Per-mode knob position memory - preserves settings when switching timing modes
     float rndTimeRawFree = 0.5f;             // Free-running mode: raw knob value (0.0-1.0)
     float rndTimeRawSync = 0.5f;             // Sync mode: raw knob value (0.0-1.0)
-    float rndTimeRawLoaded = 0.5f;           // Legacy: single stored value for compatibility
     bool  prevRndSyncMode = false;           // Previous sync mode state for change detection
     double rndNextFireTime = -1.0;           // Scheduled randomization time (sync mode, absolute, kept in double precision)
     
@@ -855,7 +847,6 @@ struct PolyQuanta : Module {
     // Map channel index (0-15) to interleaved parameter enum IDs
 	static const int SL_PARAM[16];           // Slew time parameter indices
 	static const int OFF_PARAM[16];          // Offset voltage parameter indices
-    static const int QZ_PARAM[16];           // Legacy quantize button parameter indices
 
     // ═══════════════════════════════════════════════════════════════════════════
     // QUANTIZATION STATE - Per-channel quantizer behavior and history
@@ -1465,7 +1456,8 @@ struct PolyQuanta : Module {
     // JSON Persistence: dataToJson() - Save Module State
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Saves all module options, dual-mode states/banks, quantization settings, per-channel toggles 
-    // and octave shifts, and randomize locks/allows. Keys are stable for forward/backward compatibility.
+    // and octave shifts, and randomize locks/allows. A key a patch lacks keeps its default when loaded
+    // (Old patches in docs/design.md).
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         
@@ -1493,9 +1485,6 @@ struct PolyQuanta : Module {
             }
             json_object_set_new(rootJ, "snapOffsetModeCh", arr);
         }
-        
-        // Legacy compatibility: write boolean for old versions (true only if semitone mode)
-        hi::util::jsonh::writeBool(rootJ, "snapOffsets", snapOffsetMode == 1);
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Dual-Mode Global Controls (Slew and Offset)
@@ -1543,26 +1532,11 @@ struct PolyQuanta : Module {
         // Persist per-mode raw time knob values for dual-mode time parameter
         json_object_set_new(rootJ, "rndTimeRawFree", json_real(rndTimeRawFree));      // Free-running time mode value
         json_object_set_new(rootJ, "rndTimeRawSync", json_real(rndTimeRawSync));      // Clock sync mode value
-        json_object_set_new(rootJ, "rndTimeRaw", json_real(params[RND_TIME_PARAM].getValue())); // Legacy compatibility
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Quantization and Octave Shift Settings
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        for (int i = 0; i < 16; ++i) {
-            char key[32];
-            // Save quantization enable state for each channel
-            std::snprintf(key, sizeof(key), "qzEnabled%d", i + 1);
-            hi::util::jsonh::writeBool(rootJ, key, qzEnabled[i]);
-            
-            // Save post-quantization octave shift for each channel
-            std::snprintf(key, sizeof(key), "postOctShift%d", i + 1);
-            json_object_set_new(rootJ, key, json_integer(postOctShift[i]));
-        }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Quantization Core State Delegation
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (scales, tuning, etc.) to core DSP module for persistence
+        // Delegate quantization settings (tuning, scale, per-channel enables and octave shifts) to the core
         {
             hi::dsp::CoreState cs;                                      // Create core state structure
             fillCoreStateFromModule(*this, cs);                        // Copy module state to core structure
@@ -1606,8 +1580,6 @@ struct PolyQuanta : Module {
             json_object_set_new(rootJ, "slewDisabledMask", json_integer(slewDisabledMask));
         }
         
-        // Note: rootNote/scaleIndex are now serialized via CoreState delegation above
-        
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel Pre-Range Transform Settings
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1641,19 +1613,13 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // JSON Persistence: dataFromJson() - Restore Module State
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Restores all saved fields with legacy compatibility. Also restores dual-mode bank values to knobs 
-    // and modes to switches. Performs one-time migrations guarded by flags as needed.
+    // Restores every saved field; a missing key keeps its default (Old patches in docs/design.md). Also
+    // restores dual-mode bank values to knobs and modes to switches.
     void dataFromJson(json_t* rootJ) override {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Core Module Configuration Restoration
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Handle legacy forcePolyOut => forcedChannels migration
-        if (auto* j = json_object_get(rootJ, "forcedChannels")) {
-            forcedChannels = (int)json_integer_value(j);                   // Read new format
-        } else {
-            bool legacyForce = hi::util::jsonh::readBool(rootJ, "forcePolyOut", false);
-            if (legacyForce) forcedChannels = 16;                          // Legacy: force 16 channels
-        }
+        if (auto* j = json_object_get(rootJ, "forcedChannels")) forcedChannels = (int)json_integer_value(j);
         
         // Restore core module settings with fallback defaults
         sumToMonoOut = hi::util::jsonh::readBool(rootJ, "sumToMonoOut", sumToMonoOut);
@@ -1668,34 +1634,16 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Offset Snap Mode Configuration Restoration
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Read new enum format; if absent, fall back to legacy boolean
         if (auto* jm = json_object_get(rootJ, "snapOffsetMode")) {
             if (json_is_integer(jm)) snapOffsetMode = (int)json_integer_value(jm);
         }
-        
-        // Restore per-channel modes (new format). If missing, seed from global/legacy.
-        bool seededFromLegacy = false;
         if (auto* arr = json_object_get(rootJ, "snapOffsetModeCh")) {
             if (json_is_array(arr) && json_array_size(arr) == 16) {
                 for (int i = 0; i < 16; ++i) {
                     auto* v = json_array_get(arr, i);
                     if (v && json_is_integer(v)) snapOffsetModeCh[i] = (int)json_integer_value(v);
                 }
-                seededFromLegacy = true;
             }
-        }
-        
-        // Handle legacy compatibility if per-channel modes weren't found
-        if (!seededFromLegacy) {
-            // Legacy paths: use old enum or boolean format
-            int legacyMode = snapOffsetMode;
-            if (legacyMode == 0) {
-                // Check for even older boolean format
-                bool legacyBool = hi::util::jsonh::readBool(rootJ, "snapOffsets", false);
-                if (legacyBool) legacyMode = 1;                         // Convert legacy boolean to semitone mode
-            }
-            // Seed all channels with the legacy global mode
-            for (int i = 0; i < 16; ++i) snapOffsetModeCh[i] = legacyMode;
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1753,11 +1701,6 @@ struct PolyQuanta : Module {
         // Restore per-mode raw time knob values for dual-mode time parameter
         if (auto* j = json_object_get(rootJ, "rndTimeRawFree")) rndTimeRawFree = (float)json_number_value(j);
         if (auto* j = json_object_get(rootJ, "rndTimeRawSync")) rndTimeRawSync = (float)json_number_value(j);
-        if (auto* j = json_object_get(rootJ, "rndTimeRaw")) rndTimeRawLoaded = (float)json_number_value(j); // Legacy single value
-        
-        // Handle legacy compatibility: if new per-mode values weren't found, seed both from legacy
-        if (rndTimeRawFree < 0.f || rndTimeRawFree > 1.f) rndTimeRawFree = rndTimeRawLoaded;
-        if (rndTimeRawSync < 0.f || rndTimeRawSync > 1.f) rndTimeRawSync = rndTimeRawLoaded;
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Parameter Value Restoration: Apply Loaded Values to Physical Controls
@@ -1769,23 +1712,9 @@ struct PolyQuanta : Module {
         if (RND_SYNC_PARAM < PARAMS_LEN) params[RND_SYNC_PARAM].setValue(rndSyncMode ? 1.f : 0.f);
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Quantization and Octave Shift Settings Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        for (int i = 0; i < 16; ++i) {
-            char key[32];
-            // Restore quantization enable state for each channel
-            std::snprintf(key, sizeof(key), "qzEnabled%d", i + 1);
-            qzEnabled[i] = hi::util::jsonh::readBool(rootJ, key, qzEnabled[i]);
-            
-            // Restore post-quantization octave shift for each channel
-            std::snprintf(key, sizeof(key), "postOctShift%d", i + 1);
-            if (auto* jv = json_object_get(rootJ, key)) postOctShift[i] = (int)json_integer_value(jv);
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Quantization Core State Restoration
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (scales, tuning, etc.) restoration to core DSP module
+        // Delegate quantization settings (tuning, scale, per-channel enables and octave shifts) to the core
         {
             hi::dsp::CoreState cs;                                      // Create core state structure with defaults
             hi::dsp::coreFromJson(rootJ, cs);                          // Deserialize core state from JSON
@@ -1821,7 +1750,7 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel Slew Enable State Restoration (Compact Bitmask)
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Restore slew enable states from compact 16-bit bitmask (backward compatible: missing key defaults to all enabled)
+        // Restore slew enable states from compact 16-bit bitmask (a missing key leaves every channel's slew on)
         {
             uint16_t slewDisabledMask = 0;
             if (auto* j = json_object_get(rootJ, "slewDisabledMask")) {
@@ -1859,26 +1788,9 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Additional Module Settings Restoration
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Note: rootNote/scaleIndex are restored via CoreState delegation above
         if (auto* j = json_object_get(rootJ, "polyFadeSec")) polyFadeSec = (float)json_number_value(j);
-        
-        // Restore quantizer position with backward compatibility
         if (auto* jq = json_object_get(rootJ, "quantizerPos")) {
             if (json_is_integer(jq)) quantizerPos = (int)json_integer_value(jq);
-        } else {
-            quantizerPos = QuantizerPos::Pre;                               // Legacy: preserve old Quantize→Slew chain
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // One-Time Migration Handling
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Placeholder for future migrations (currently no direct param storage across sessions)
-        if (!migratedQZ) {
-            for (int i = 0; i < 16; ++i) {
-                // Future migration logic would go here
-                // Currently no action needed as quantization settings are handled via CoreState
-            }
-            migratedQZ = true;                                              // Mark migration as completed
         }
     }
 
@@ -2070,7 +1982,7 @@ struct PolyQuanta : Module {
             if (forcedChannels > 0)
             desiredProcN = rack::math::clamp(forcedChannels, 1, 16);    // User-forced channel count
             else
-            desiredProcN = hi::dsp::poly::processWidth(false, inConn, inCh, 16); // Auto-detect from input
+            desiredProcN = hi::dsp::poly::processWidth(inConn, inCh, 16); // Auto-detect from input
         int desiredOutN = sumToMonoOut ? 1 : desiredProcN;             // Mono sum or match processing width
 
     // Note: We intentionally use polyTrans.* directly below (no local aliases)
@@ -2715,14 +2627,14 @@ static void fillCoreStateFromModule(const PolyQuanta& m, hi::dsp::CoreState& cs)
     // Tuning System Configuration
     // ───────────────────────────────────────────────────────────────────────────────────────
     cs.edo = m.edo;                                                   // Equal Division of Octave steps
-    cs.tuningMode = m.tuningMode;                                     // 0=EDO, 1=TET (Tetrachordal)
-    cs.tetSteps = m.tetSteps;                                         // Steps in tetrachordal period
-    cs.tetPeriodOct = m.tetPeriodOct;                                 // Tetrachordal period in octaves
+    cs.tuningMode = m.tuningMode;                                     // hi::dsp::TuningMode
+    cs.tetSteps = m.tetSteps;                                         // Steps per TET period
+    cs.tetPeriodOct = m.tetPeriodOct;                                 // TET period in octaves
+    cs.imported = m.importedTuning;                                   // The imported tuning
     
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Custom Scale Configuration
     // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.useCustomScale = m.useCustomScale;                            // Enable custom scale mode
     cs.customMaskGeneric = m.customMaskGeneric;                      // Custom scale mask for all EDOs
     
     // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2758,13 +2670,13 @@ static void applyCoreStateToModule(const hi::dsp::CoreState& cs, PolyQuanta& m) 
     // ───────────────────────────────────────────────────────────────────────────────────────
     m.edo = cs.edo;                                                   // Restore EDO steps
     m.tuningMode = cs.tuningMode;                                     // Restore tuning mode
-    m.tetSteps = cs.tetSteps;                                         // Restore tetrachordal steps
-    m.tetPeriodOct = cs.tetPeriodOct;                                 // Restore tetrachordal period
+    m.tetSteps = cs.tetSteps;                                         // Restore TET steps
+    m.tetPeriodOct = cs.tetPeriodOct;                                 // Restore TET period
+    m.importedTuning = cs.imported;                                   // Restore the imported tuning
     
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Custom Scale Configuration Restoration
     // ───────────────────────────────────────────────────────────────────────────────────────
-    m.useCustomScale = cs.useCustomScale;                            // Restore custom scale mode
     m.customMaskGeneric = cs.customMaskGeneric;                      // Restore custom scale mask (vector copy)
     
     // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2820,22 +2732,6 @@ const int PolyQuanta::OFF_PARAM[16] = {
     PolyQuanta::OFF15_PARAM, PolyQuanta::OFF16_PARAM                 // Channels 15-16
 };
 
-/**
- * @brief Maps channel indices (0-15) to legacy quantize parameter enum IDs
- * @note Required as out-of-class definition for C++11 compliance
- * @deprecated These parameters are maintained for backward compatibility only
- */
-const int PolyQuanta::QZ_PARAM[16] = {
-    PolyQuanta::QZ1_PARAM,  PolyQuanta::QZ2_PARAM,                   // Channels 1-2 (legacy)
-    PolyQuanta::QZ3_PARAM,  PolyQuanta::QZ4_PARAM,                   // Channels 3-4 (legacy)
-    PolyQuanta::QZ5_PARAM,  PolyQuanta::QZ6_PARAM,                   // Channels 5-6 (legacy)
-    PolyQuanta::QZ7_PARAM,  PolyQuanta::QZ8_PARAM,                   // Channels 7-8 (legacy)
-    PolyQuanta::QZ9_PARAM,  PolyQuanta::QZ10_PARAM,                  // Channels 9-10 (legacy)
-    PolyQuanta::QZ11_PARAM, PolyQuanta::QZ12_PARAM,                  // Channels 11-12 (legacy)
-    PolyQuanta::QZ13_PARAM, PolyQuanta::QZ14_PARAM,                  // Channels 13-14 (legacy)
-    PolyQuanta::QZ15_PARAM, PolyQuanta::QZ16_PARAM                   // Channels 15-16 (legacy)
-};
-
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // MOS (Moment of Symmetry) Helper Functions
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -2857,7 +2753,7 @@ namespace hi { namespace music { namespace mos {
     bool detectCurrentMOS(PolyQuanta* mod, int& mOut, int& gOut){
         if(!mod) return false;                                            // Validate input
         // Determine tuning system parameters
-        int N = (mod->tuningMode == 0 ? mod->edo : mod->tetSteps);        // Get division count
+        const int N = mod->scaleSteps();                                  // Notes per period
         if(N < 2) { 
             mod->mosCache.valid = false; 
             return false;                                                 // No MOS in fewer than 2 steps
@@ -2873,7 +2769,6 @@ namespace hi { namespace music { namespace mos {
             mod->mosCache.edo == mod->edo &&
             mod->mosCache.tetSteps == mod->tetSteps &&
             mod->mosCache.rootNote == mod->rootNote &&
-            mod->mosCache.useCustom == mod->useCustomScale &&
             mod->mosCache.maskHash == h;
         
         if(keyMatch){
@@ -2894,13 +2789,10 @@ namespace hi { namespace music { namespace mos {
         mod->mosCache.edo = mod->edo;                                    // Store EDO value
         mod->mosCache.tetSteps = mod->tetSteps;                          // Store TET steps
         mod->mosCache.rootNote = mod->rootNote;                          // Store root note
-        mod->mosCache.useCustom = mod->useCustomScale;                   // Store custom scale flag
         mod->mosCache.maskHash = h;                                      // Store mask hash
         mod->mosCache.found = false;                                     // Initialize as not found
         mod->mosCache.m = 0; 
         mod->mosCache.g = 0;                                             // Initialize MOS parameters
-        if(!mod->useCustomScale){ return false; }                       // Only analyze custom scales
-        
         // Any mode of a MOS scale, with its note count and generator, in the scale as it plays
         int m = 0, g = 0;
         if(!findMOS(hi::music::mask::current(mod->customMaskGeneric, N), N, m, g)) return false;   // Not a MOS (cache already updated)
@@ -2918,16 +2810,9 @@ namespace hi { namespace music { namespace mos {
 // carries its category, such as "Chord:" or "Maqām:", which it keeps, except "Scale:", which the
 // header already says.
 static std::string scaleValueText(PolyQuanta* m) {
-    const int steps = (m->tuningMode == 0) ? m->edo : m->tetSteps;
+    // The preset that holds the scale as it plays, if any
     std::string scaleStr = "Custom";
-    if (m->tuningMode == 0 && (steps == 12 || steps == 24) && !m->useCustomScale) {
-        // 12- and 24-EDO preset scales
-        int idx = (m->scaleIndex >= 0 && m->scaleIndex < hi::music::numScalesEDO(steps)) ? m->scaleIndex : 0;
-        scaleStr = hi::music::scalesEDO(steps)[idx].name;
-    } else if (m->useCustomScale) {
-        // Custom scale - the preset that holds the scale as it plays, if any
-        if (const hi::music::Scale* matchingScale = m->playingPreset()) scaleStr = matchingScale->name;
-    }
+    if (const hi::music::Scale* matchingScale = m->playingPreset()) scaleStr = matchingScale->name;
     static const std::string kScalePrefix = "Scale: ";
     if (scaleStr.compare(0, kScalePrefix.size(), kScalePrefix) == 0) scaleStr.erase(0, kScalePrefix.size());
     int mosM = 0, mosG = 0;
@@ -3682,12 +3567,12 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             menu->addChild(hi::ui::menu::createSubmenuItem("Tuning system", [m](rack::ui::Menu* sm){
                 sm->addChild(hi::ui::menu::createCheckItem("EDO (octave)", "", 
-                    [m]{ return m->tuningMode == 0; }, 
-                    [m]{ m->tuningMode = 0; m->scaleChanged(); }));
+                    [m]{ return m->tuningMode == hi::dsp::kTuningEdo; }, 
+                    [m]{ m->changeTuning(hi::dsp::kTuningEdo, m->edo, 1.f); }));
                 sm->addChild(hi::ui::menu::createCheckItem("TET (non-octave)", "", 
-                    [m]{ return m->tuningMode == 1; }, 
-                    [m]{ m->tuningMode = 1; m->scaleChanged(); }));
-            })->withValue([m]{ return std::string(m->tuningMode == 0 ? "EDO" : m->tuningMode == 1 ? "TET" : ""); }));
+                    [m]{ return m->tuningMode == hi::dsp::kTuningTet; }, 
+                    [m]{ m->changeTuning(hi::dsp::kTuningTet, m->tetSteps, m->tetPeriodOct); }));
+            })->withValue([m]{ return std::string(m->tuningMode == hi::dsp::kTuningEdo ? "EDO" : m->tuningMode == hi::dsp::kTuningTet ? "TET" : ""); }));
             // ───────────────────────────────────────────────────────────────────────────────────────
             // EDO (Equal Division of Octave) Selection Menu
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3751,8 +3636,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     int e = q.edo;
                     sm->addChild(hi::ui::menu::createCheckItem(
                         edoLabel(e), q.desc,
-                        [m, e]{ return m->tuningMode == 0 && m->edo == e; },
-                        [m, e]{ m->changeEdo(e); }   // keeps the root and the custom scale
+                        [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
+                        [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
                     ));
                 }
                 
@@ -3766,8 +3651,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     for (int e = a; e <= b; ++e) {
                         dst->addChild(hi::ui::menu::createCheckItem(
                             edoLabel(e), "",
-                            [m, e]{ return m->tuningMode == 0 && m->edo == e; },
-                            [m, e]{ m->changeEdo(e); }   // keeps the root and the custom scale
+                            [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
+                            [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
                         ));
                     }
                 };
@@ -3780,14 +3665,22 @@ struct PolyQuantaWidget : ModuleWidget {
                 sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
                 sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
             })->withValue([m, edoLabel]{
-                return (m->tuningMode == 0 && m->edo >= 1 && m->edo <= 120) ? edoLabel(m->edo) : std::string();
+                return (m->tuningMode == hi::dsp::kTuningEdo && m->edo >= 1 && m->edo <= 120) ? edoLabel(m->edo) : std::string();
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Root Note Configuration Menu
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C)
+            // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C). In an imported
+            // tuning Root moves the tuning to one of the 12 notes (Root moves unequal tunings in docs/design.md).
             menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
+                if (m->tuningMode == hi::dsp::kTuningImported) {
+                    for (int n = 0; n < 12; ++n)
+                        sm->addChild(hi::ui::menu::createCheckItem(hi::ui::notes::kNames[n], "",
+                            [m, n]{ return m->rootNote == n; },
+                            [m, n]{ m->rootNote = n; m->scaleChanged(); }));
+                    return;
+                }
                 const int N = m->scaleSteps();
                 const float period = m->periodOct();
                 const int tuningMode = m->tuningMode;
@@ -3799,6 +3692,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     }
                 });
             })->withValue([m]{
+                if (m->tuningMode == hi::dsp::kTuningImported)
+                    return std::string(m->rootNote >= 0 && m->rootNote < 12 ? hi::ui::notes::kNames[m->rootNote] : "");
                 const int N = m->scaleSteps();
                 if (m->rootNote < 0 || m->rootNote >= N) return std::string();
                 return hi::ui::notes::rootLabel(m->rootNote, N, m->tuningMode, m->periodOct());
@@ -3834,7 +3729,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 };
                 
                 // Show appropriate scales based on current tuning system
-                if (m->tuningMode == 0) {
+                if (m->tuningMode == hi::dsp::kTuningEdo) {
                     // EDO tuning systems
                     int edo = m->edo;
                     
@@ -3913,7 +3808,7 @@ struct PolyQuantaWidget : ModuleWidget {
                                 hi::ui::notes::kScaleKeepsANote));
                 
                 // 12-EDO Alignment Helper (EDO Mode Only)
-                if (m->tuningMode == 0) {
+                if (m->tuningMode == hi::dsp::kTuningEdo) {
                     sm->addChild(hi::ui::menu::createItem("Select aligned 12-EDO notes", "", [m]{
                         m->setScaleMask(hi::music::mask::aligned12(std::max(1, m->edo)));
                     }));
@@ -3944,7 +3839,7 @@ struct PolyQuantaWidget : ModuleWidget {
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // Whether TET preset t is the tuning
             auto isTet = [m](const hi::music::tets::Tet& t){
-                return m->tuningMode == 1 && m->tetSteps == t.steps && std::fabs(m->tetPeriodOct - t.periodOct) < 1e-6f;
+                return m->tuningMode == hi::dsp::kTuningTet && m->tetSteps == t.steps && std::fabs(m->tetPeriodOct - t.periodOct) < 1e-6f;
             };
             menu->addChild(hi::ui::menu::createSubmenuItem("TET presets (non-octave)", [m, isTet](rack::ui::Menu* sm){
                 // Helper function to add TET preset menu items
@@ -3953,13 +3848,7 @@ struct PolyQuantaWidget : ModuleWidget {
                     std::string label = rack::string::f("%s — %d steps / period, %.1f cents/step", t.name, t.steps, cents);
                     sm->addChild(hi::ui::menu::createCheckItem(label, "", 
                         [isTet, &t]{ return isTet(t); },
-                        [m, &t]{ 
-                            m->tuningMode = 1; 
-                            m->tetSteps = t.steps; 
-                            m->tetPeriodOct = t.periodOct;
-                            m->rootNote %= std::max(1, m->tetSteps);
-                            m->scaleChanged();
-                        }));
+                        [m, &t]{ m->changeTuning(hi::dsp::kTuningTet, t.steps, t.periodOct); }));   // keeps the root and the custom scale
                 };
                 
                 // Carlos family of non-octave temperaments
@@ -4023,14 +3912,14 @@ struct PolyQuantaWidget : ModuleWidget {
                         [m, v]{ m->stickinessCents = v; }));
                 }
             })->withValue([m]{
-                // The setting, which may be none of the presets, and the cap the latch applies, from
-                // the quantizer's own table
-                const hi::dsp::TuningTable& table = m->tables.latest();
-                const float maxStick = std::floor(hi::dsp::stickinessCapCents(table.size(), table.periodOct));
-                const float v = m->stickinessCents;
-                const std::string setting = (std::fabs(v - std::round(v)) < 0.05f) ? rack::string::f("%.0f¢", v)
-                                                                                   : rack::string::f("%.1f¢", v);
-                return rack::string::f("%s (max %.0f¢)", setting.c_str(), maxStick);
+                // The setting, which may be none of the presets, and the limit it meets first, from the
+                // quantizer's own table, floored to a tenth so it never shows more than the latch applies
+                // (beyond 1e-7 cents, which keeps a limit such as 120-EDO's 4 cents from showing 3.9)
+                auto centsText = [](double v) {
+                    return (std::fabs(v - std::round(v)) < 0.05) ? rack::string::f("%.0f¢", v) : rack::string::f("%.1f¢", v);
+                };
+                const double maxStick = std::floor(m->tables.latest().maxStickiness * 10.0 + 1e-6) / 10.0;
+                return rack::string::f("%s (max %s)", centsText(m->stickinessCents).c_str(), centsText(maxStick).c_str());
             }));
             
             // ═══════════════════════════════════════════════════════════════════════════════════════

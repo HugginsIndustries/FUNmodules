@@ -10,6 +10,8 @@ LDFLAGS ?=
 # The publisher's test runs a second thread.
 CXXFLAGS += -pthread
 LDFLAGS += -pthread
+# CoreState's JSON, which the patch JSON round trips test, uses the system's Jansson, as the plugin uses the Rack SDK's.
+LDLIBS += -ljansson
 
 SRCS := main.cpp \
 	ScaleTests.cpp \
@@ -21,8 +23,10 @@ SRCS := main.cpp \
 	TuningTableTests.cpp \
 	TableDifferentialTests.cpp \
 	ScalaParserTests.cpp \
+	PatchJsonTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
+	../src/core/CoreState.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/ScaleMask.cpp \
@@ -45,7 +49,7 @@ run: $(OUT)
 
 $(OUT): $(SRCS) $(HDRS)
 	@mkdir -p ../build
-	@$(CXX) $(CXXFLAGS) $(SRCS) -o $(OUT) $(LDFLAGS)
+	@$(CXX) $(CXXFLAGS) $(SRCS) -o $(OUT) $(LDFLAGS) $(LDLIBS)
 
 clean:
 	@rm -f $(OUT)

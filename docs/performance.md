@@ -13,34 +13,34 @@ PolyQuanta's current CPU use with 16 channels. Each figure gives the date and ma
 
 ## Time per sample
 
-Measured 2026-12-05 on an AMD Ryzen 9 7950X.
+Measured 2026-12-06 on an AMD Ryzen 9 7950X.
 
 | Scenario | ns/sample | % of budget |
 |---|---:|---:|
-| Quantize off (slew and offset only) | 192 | 0.9% |
-| 12-EDO chromatic, LFO | 340 | 1.6% |
-| 12-EDO major, LFO | 344 | 1.7% |
-| 12-EDO major, LFO, Post/Nearest | 328 | 1.6% |
-| 12-EDO major, LFO, Pre/Directional | 340 | 1.6% |
-| 12-EDO major, held | 335 | 1.6% |
-| 31-EDO 7-note, LFO | 342 | 1.6% |
-| 53-EDO 7-note, LFO | 339 | 1.6% |
-| 120-EDO 7-note, LFO | 339 | 1.6% |
-| 120-EDO 7-note, LFO, Post/Nearest | 323 | 1.6% |
-| 120-EDO 7-note, LFO, Pre/Directional | 339 | 1.6% |
-| 120-EDO 7-note, LFO, Pre/Nearest | 328 | 1.6% |
-| 120-EDO 7-note, LFO, slew off | 308 | 1.5% |
-| 120-EDO 7-note, held | 343 | 1.6% |
-| 120-EDO 7-note, seq | 343 | 1.6% |
-| 120-EDO chromatic, LFO | 366 | 1.8% |
+| Quantize off (slew and offset only) | 191 | 0.9% |
+| 12-EDO chromatic, LFO | 349 | 1.7% |
+| 12-EDO major, LFO | 347 | 1.7% |
+| 12-EDO major, LFO, Post/Nearest | 339 | 1.6% |
+| 12-EDO major, LFO, Pre/Directional | 349 | 1.7% |
+| 12-EDO major, held | 343 | 1.6% |
+| 31-EDO 7-note, LFO | 348 | 1.7% |
+| 53-EDO 7-note, LFO | 349 | 1.7% |
+| 120-EDO 7-note, LFO | 349 | 1.7% |
+| 120-EDO 7-note, LFO, Post/Nearest | 340 | 1.6% |
+| 120-EDO 7-note, LFO, Pre/Directional | 349 | 1.7% |
+| 120-EDO 7-note, LFO, Pre/Nearest | 335 | 1.6% |
+| 120-EDO 7-note, LFO, slew off | 318 | 1.5% |
+| 120-EDO 7-note, held | 346 | 1.7% |
+| 120-EDO 7-note, seq | 345 | 1.7% |
+| 120-EDO chromatic, LFO | 368 | 1.8% |
 
-- The latch compares its input in cents with the tuning table's midpoints and calls nothing out of line on most samples, so a quantized channel costs the same at any EDO and in any scale: every quantized row takes 300–370 ns.
+- The latch compares its input in cents with the tuning table's midpoints, clamping the stickiness to each boundary's limit, and calls nothing out of line on most samples, so a quantized channel costs the same at any EDO and in any scale: every quantized row takes 300–370 ns.
 - Pre/Directional costs the same as Post/Directional: its round modes play the latched note's neighbour instead of re-snapping a nudge.
 - `nearestAllowedNote` runs only when a latch seeds or crosses a threshold, most often in 120-EDO chromatic with an LFO, and `boundNote` only for a Pre neighbour past the range limit.
 
 ## Calls per `process()`
 
-Measured 2026-12-05.
+Measured 2026-12-06.
 
 | Scenario | `nearestAllowedNote` | `boundNote` |
 |---|---:|---:|
@@ -53,15 +53,15 @@ Measured 2026-12-05.
 
 ## Cost per call
 
-Measured 2026-12-05 on an AMD Ryzen 9 7950X, over 2 million calls with random inputs within ±2 octaves.
+Measured 2026-12-06 on an AMD Ryzen 9 7950X, over 2 million calls with random inputs within ±2 octaves.
 
 | N, 7-note scale | `nearestAllowedNote` | `boundNote` |
 |---|---:|---:|
-| 12 | 27.0 ns | 11.9 ns |
-| 31 | 32.7 ns | 12.2 ns |
-| 53 | 34.9 ns | 12.1 ns |
-| 120 | 38.9 ns | 12.2 ns |
+| 12 | 27.9 ns | 12.0 ns |
+| 31 | 33.7 ns | 12.2 ns |
+| 53 | 35.6 ns | 12.2 ns |
+| 120 | 39.5 ns | 12.2 ns |
 
-- `nearestAllowedNote` searches the period's notes in O(log n): 30–42 ns with a chromatic scale, from 12- to 120-EDO.
+- `nearestAllowedNote` searches the period's notes, counted from the table's pitch origin, in O(log n): 32–44 ns with a chromatic scale, from 12- to 120-EDO.
 - `boundNote`'s time includes converting the input to a note; the latch calls it only past the range limit, after checking the limit inline.
-- `knobToSec`, a `powf`, takes 3.5 ns; `process()` runs it only when a slew knob moves.
+- `knobToSec`, a `powf`, takes 3.4 ns; `process()` runs it only when a slew knob moves.

@@ -13,10 +13,11 @@ int wrapIndex(int i, int n) {
     return r < 0 ? r + n : r;
 }
 
-// The note at or below `cents`.
+// The note at or below `cents`, counted from the table's origin.
 TableNote noteAtOrBelow(const TuningTable& t, double cents) {
-    double period = std::floor(cents / t.periodCents);
-    double rem = cents - period * t.periodCents;
+    const double fromOrigin = cents - t.originCents;
+    double period = std::floor(fromOrigin / t.periodCents);
+    double rem = fromOrigin - period * t.periodCents;
     if (rem >= t.periodCents) { period += 1.0; rem -= t.periodCents; }
     else if (rem < 0.0) { period -= 1.0; rem += t.periodCents; }
     // offsets[0] == 0 <= rem, so the note is in this period
@@ -60,19 +61,30 @@ TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int m
     return t;
 }
 
-TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, int rootNote,
-                             bool useCustomScale, const std::vector<uint8_t>& mask) {
+TuningTable importedTable(const ImportedTuning& tuning, int rootNote, const uint8_t* mask, int maskLen) {
+    TuningTable t;
+    t.periodCents = tuning.periodCents;
+    t.periodOct = (float)(tuning.periodCents / 1200.0);
+    t.originCents = 100.0 * (double)wrapIndex(rootNote, 12);
+    t.offsets = tuning.offsets;
+    t.name = tuning.name;
+    setScale(t, mask, maskLen, 0);
+    return t;
+}
+
+TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, const ImportedTuning& imported,
+                             int rootNote, const std::vector<uint8_t>& mask) {
+    if (tuningMode == kTuningImported) return importedTable(imported, rootNote, mask.data(), (int)mask.size());
     int n;
     float periodOct;
-    if (tuningMode == 0) {
+    if (tuningMode == kTuningEdo) {
         n = edo > 0 ? edo : 12;
         periodOct = 1.f;
     } else {
         n = tetSteps > 0 ? tetSteps : 9;
         periodOct = tetPeriodOct > 0.f ? tetPeriodOct : std::log2(3.f / 2.f);
     }
-    return makeEqualTable(n, 1200.0 * (double)periodOct, useCustomScale ? mask.data() : nullptr,
-                          useCustomScale ? (int)mask.size() : 0, rootNote);
+    return makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), (int)mask.size(), rootNote);
 }
 
 void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root) {
@@ -97,6 +109,24 @@ void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root) {
         t.midUp[(size_t)i] = 0.5 * (t.offsets[(size_t)i] + t.offsets[(size_t)up.entry] + (double)up.period * t.periodCents);
         t.midDn[(size_t)i] = 0.5 * (t.offsets[(size_t)i] + t.offsets[(size_t)dn.entry] + (double)dn.period * t.periodCents);
     }
+    // The interval from each note to the next one up, and the stickiness limit of each boundary from the
+    // narrowest of them that the boundary's two notes span (kMaxStickinessCents)
+    std::vector<double> interval((size_t)n);
+    for (int i = 0; i < n; ++i)
+        interval[(size_t)i] = (i + 1 < n ? t.offsets[(size_t)i + 1] : t.periodCents) - t.offsets[(size_t)i];
+    auto limitOver = [&](int first, int count) {
+        double narrowest = interval[(size_t)wrapIndex(first, n)];
+        for (int k = 1; k < count; ++k) narrowest = std::min(narrowest, interval[(size_t)wrapIndex(first + k, n)]);
+        return std::min(kMaxStickinessCents, kMaxStickinessOfInterval * narrowest);
+    };
+    t.maxStickUp.assign((size_t)n, 0.0);
+    t.maxStickDn.assign((size_t)n, 0.0);
+    t.maxStickiness = kMaxStickinessCents;
+    for (int i = 0; i < n; ++i) {
+        t.maxStickUp[(size_t)i] = limitOver(i, t.nextUp[(size_t)i]);
+        t.maxStickDn[(size_t)i] = limitOver(i - t.nextDn[(size_t)i], t.nextDn[(size_t)i]);
+        if (t.allowed[(size_t)i]) t.maxStickiness = std::min(t.maxStickiness, t.maxStickUp[(size_t)i]);
+    }
 }
 
 const char* checkTable(const TuningTable& t) {
@@ -111,7 +141,8 @@ const char* checkTable(const TuningTable& t) {
         if (t.offsets[i] - t.offsets[i - 1] < kMinNoteGapCents) return "two notes are within 0.01 cents";
     if (t.periodCents - t.offsets.back() < kMinNoteGapCents) return "the last note is within 0.01 cents of the period";
     const size_t n = t.offsets.size();
-    if (t.allowed.size() != n || t.nextUp.size() != n || t.nextDn.size() != n || t.midUp.size() != n || t.midDn.size() != n)
+    if (t.allowed.size() != n || t.nextUp.size() != n || t.nextDn.size() != n || t.midUp.size() != n || t.midDn.size() != n ||
+        t.maxStickUp.size() != n || t.maxStickDn.size() != n)
         return "the scale doesn't have one entry per note";
     if (std::all_of(t.allowed.begin(), t.allowed.end(), [](uint8_t a) { return a == 0; })) return "the scale has no notes";
     return nullptr;
@@ -122,7 +153,7 @@ TableNote nearestAllowedNote(float volts, const TuningTable& t) {
     const TableNote at = noteAtOrBelow(t, cents);
     const TableNote lo = allowedAtOrBelow(at, t);
     const TableNote hi = nextAllowedNote(at, +1, t);
-    const double mid = (double)lo.period * t.periodCents + t.midUp[(size_t)lo.entry];
+    const double mid = t.originCents + (double)lo.period * t.periodCents + t.midUp[(size_t)lo.entry];
     if (onMidpoint(volts, mid))
         return ((noteNumber(hi, t) - noteNumber(lo, t)) % 2 != 0 && mid < 0.0) ? lo : hi;
     return cents > mid ? hi : lo;

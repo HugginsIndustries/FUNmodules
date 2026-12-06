@@ -10,85 +10,7 @@ An outline of upcoming releases and the milestones each one ships, in order. Eac
 
 ## Active Milestones
 
-Last milestone completed: M1e
-
-### M1f - Unequal Tunings
-
-- **Status**: ⏳ Planned
-- **Goal**: The quantizer handles tables with uneven intervals, tuning changes keep the scale, and patches save every kind of table.
-- **Depends on**: Quantizer Latch in Cents, whose cents latch handles uneven intervals.
-- **Design**: Root moves unequal tunings, 1 V/oct from middle C, Scales keep their shape across tunings, Patches hold their tunings and Old patches, in `docs/design.md`.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Stickiness | ⏳ Planned | Stickiness clamped per boundary, and the Stickiness menu's header names the binding limit |
-| Tuning changes | ⏳ Planned | Tuning-mode and TET preset changes keep the scale |
-| Persistence | ⏳ Planned | Saved tables, and patch JSON without code for older patches |
-
-#### Stickiness slice
-
-**Scope**
-
-- Stickiness is clamped per boundary: between entries i and i+1 it stays strictly below half their interval.
-- The Stickiness menu's header shows the binding limit in the same form as in equal tunings, for example "5¢ (max 12.4¢)".
-
-**Traps**
-
-- Today stickiness is clamped to 0–20¢, then to 0.4·stepCents, and that 40% cap only binds above 24-EDO.
-- The tightest interval of the otonal and utonal presets is 111.73¢ (16/15), so the 20¢ ceiling rarely binds for built-in tables. It matters for dense imported scales.
-- The 40% stickiness cap counts in the table's average step, its period over its note count, which is a step only in an equal tuning.
-- `nearestAllowedNote`'s tie rule, the lower note below 0 V between notes an odd number of notes apart, is the step quantizer's rounding of half steps away from 0, which only means something in an equal tuning.
-
-**Acceptance**
-
-- At maximum stickiness every entry of every table is reachable from both directions, in a property test.
-
-#### Tuning changes slice
-
-**Scope**
-
-- Changing the tuning mode or picking a TET preset resamples the mask by each note's position in the period.
-- The resample wraps a degree that rounds to the target size to 0 instead of clamping it to the top step.
-- In a tuning with uneven steps, Root moves the tuning: the table gains a pitch origin, the root's 12-EDO pitch, which its notes and midpoints count from, and the Root menu lists the 12 note names.
-
-**Traps**
-
-- With 12-EDO major, picking the Carlos Alpha preset outputs all 9 of its 9 steps, because a mask of the wrong length falls back to chromatic (measured before promotion).
-- Going from 12- to 5-EDO maps B (1100¢) to 960¢ instead of wrapping it to the octave, and the major scale keeps 5 of its 7 notes (measured before promotion).
-- `changeEdo` in TET mode resamples the mask and the root from the stale `edo`, not the TET's step count, so leaving a TET for an EDO doesn't keep the scale (inferred).
-- With a pitch origin, an uneven tuning usually has no note at 0 V. `offsets[0] == 0`, which `noteAtOrBelow`'s period search and the midpoint arrays, counted from each note's period, rely on, then holds only when counted from the origin (inferred).
-
-**Acceptance**
-
-- Switching to TET, or picking a TET preset, keeps the scale's shape, in a core test.
-- A degree that rounds past the top step wraps to 0, in a core test.
-- With Root D, a just major table's first note plays 200¢ above middle C and the others keep their ratios to it, in a core test.
-
-#### Persistence slice
-
-**Scope**
-
-- Generated tables keep saving `edo`, `tuningMode`, `tetSteps`, `tetPeriodOct`, `customMaskGeneric` and `rootNote`, and are rebuilt on load.
-- Imported tables save their full offsets and period.
-- `qzEnabled*` and `postOctShift*` are written and read once, not by both `dataToJson`/`dataFromJson` and the core JSON helpers.
-- Code that exists only for older patches goes: legacy keys written or read in `dataToJson`, `dataFromJson` and the core JSON helpers, their fallbacks, and comments that keep a table's or preset list's order for old patches, such as in `EdoTetPresets.hpp`.
-
-**Traps**
-
-- The JSON helpers are compiled out under `UNIT_TESTS`, so round-trip tests need their own build or a relaxed guard.
-- The second write of `qzEnabled*` and `postOctShift*` replaces the first, so the duplicate is harmless today.
-- A patch saved by v2.0.2 with a preset scale stored the preset's index in v2.0.2's own lists and no mask, so it loads chromatic; that's expected until the VCV Library release.
-
-**Acceptance**
-
-- A patch saves and loads its tuning, scale and root exactly, in a round-trip test.
-- A patch with an imported table saves and loads it exactly, in a round-trip test.
-
-#### Not included
-
-- The direction tracker's jump size of half a step and Pre's 0.1%-of-a-step test of whether the input is past the latched note stay on the table's average step.
+Last milestone completed: M1f
 
 ### M1g - Scala Import
 
@@ -147,7 +69,13 @@ Last milestone completed: M1e
 **Traps**
 
 - The parser passes a file's description through unchanged.
-- The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail (inferred).
+- The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail; `coreToJson` would then save no `importedName`, and the tuning would reload unnamed (inferred).
+- The module plays an imported tuning in tuning mode 2 (`hi::dsp::kTuningImported`) from its `importedTuning`, which patches save; an import copies `parseScala`'s offsets, period and name into it, sets the mode and calls `scaleChanged()`.
+- An import has to decide what happens to the scale and the root: the scale can be carried by each note's position in the period, which needs positions from the file's notes since `mask::retuned` counts equal steps, cleared to every note, or kept only when the note counts match; the root, a step in EDO and TET, becomes the 12-EDO note an imported tuning reads mod 12, so a root above 11 left by a finer EDO lands on another note unless the import sets it, such as to the note nearest the old root's pitch.
+- The Degrees rows name their notes as equal steps (`degreeNote`), so an imported tuning's rows show wrong note names (inferred).
+- MOS detection, the Scale header's preset name and the MOS presets run on an imported tuning as on an EDO of its note count, and the Scale menu lists the TET's presets for it (`scaleValueText`, `detectCurrentMOS`, the Scale submenu) (inferred).
+- The lock must cover every caller of the module's `changeTuning`, the EDO items, the Tuning system's EDO and TET items and the TET presets: `changeTuning` does nothing while an imported tuning plays, so an item left unlocked would look clickable and change nothing.
+- `mask::retuned` counts equal steps and treats the root as a step, so leaving an imported tuning for an EDO or TET would need positions from its offsets and its root's note name converted (inferred).
 
 **Acceptance**
 

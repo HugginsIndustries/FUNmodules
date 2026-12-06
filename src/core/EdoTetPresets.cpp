@@ -2,9 +2,8 @@
 #include <algorithm> // std::find
 #include <cmath>      // std::log2
 /*
- * EdoTetPresets.cpp — Definitions for curated EDO and TET preset groups.
- * Moved verbatim from PolyQuanta.cpp. Do not alter ordering or
- * string contents; they are relied upon by UI and persistence.
+ * EdoTetPresets.cpp — Definitions for curated EDO and TET preset groups, in
+ * the order the menus list them.
  */
 namespace hi { namespace music { namespace edo {
 // Curated EDO presets grouped by usefulness

@@ -25,7 +25,7 @@ struct H {
     // Configure tuning + scale. mask is root-relative (index 0 = root), as stored by the module.
     void cfgEDO(int edo, int root, const std::vector<uint8_t>& mask) {
         m->tuningMode = 0; m->edo = edo; m->rootNote = root;
-        m->useCustomScale = true; m->customMaskGeneric = mask;
+        m->customMaskGeneric = mask;
         m->scaleChanged();                  // as the menus do after writing the tuning and mask
     }
     // Every channel's "Slew processing enabled" menu option off, so no knob setting glides.

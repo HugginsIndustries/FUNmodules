@@ -138,7 +138,7 @@ const Tuning kTunings[] = {
 
 // The quantizer's table for `t` with `root` and a root-relative mask.
 hi::dsp::TuningTable tableFor(const Tuning& t, int root, const std::vector<uint8_t>& mask) {
-    return hi::dsp::tableForSettings(t.tuningMode, t.steps, t.steps, t.periodOct, root, true, mask);
+    return hi::dsp::tableForSettings(t.tuningMode, t.steps, t.steps, t.periodOct, {}, root, mask);
 }
 
 // Each Degrees row names the note that sounds when only that row is on: the one step in the first
@@ -248,13 +248,10 @@ void testMaskWriters() {
         for (int d : major) if (d != 0) toggledMask = mask::toggled(toggledMask, 12, d);
         checkWriter("Degrees rows of major", 12, root, toggledMask, major);
 
-        // An EDO change keeps the scale and moves the root to the nearest step of the new EDO
-        const int root24 = mask::resampledRoot(root, 12, 24);
-        check(root24 == 2 * root, "12- to 24-EDO keeps root " + std::to_string(root) + " on the same pitch");
-        checkWriter("12-EDO major changed to 24-EDO", 24, root24, mask::resampled(maskOf(12, major), 12, 24), {0, 4, 8, 10, 14, 18, 22});
-        const int root19 = mask::resampledRoot(root, 12, 19);
-        check(std::fabs(root19 / 19.0 - root / 12.0) <= 0.5 / 19.0, "12- to 19-EDO moves root " + std::to_string(root) + " to the nearest step");
-        checkWriter("12-EDO major changed to 19-EDO", 19, root19, mask::resampled(maskOf(12, major), 12, 19), {0, 3, 6, 8, 11, 14, 17});
+        // An EDO change to a multiple keeps the scale and the root on their pitches
+        const mask::Retuned to24 = mask::retuned(maskOf(12, major), root, 12, 24);
+        check(to24.root == 2 * root, "12- to 24-EDO keeps root " + std::to_string(root) + " on the same pitch");
+        checkWriter("12-EDO major changed to 24-EDO", 24, to24.root, to24.mask, {0, 4, 8, 10, 14, 18, 22});
     }
     for (int root = 0; root < 24; ++root) {
         checkWriter("Preset \"Maqām: Rast\"", 24, root, mask::fromPreset(*findScale(24, "Maqām: Rast"), 24), rast24);
@@ -272,9 +269,80 @@ void testMaskWriters() {
     check(allowedSteps(24, 1, mask::aligned12(24)) == std::vector<int>({1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23}),
           "24-EDO aligned notes at root 1 are the odd steps");
 
-    // A degree that rounds up to the new EDO's step count lands on its top step
-    check(stepsOf(mask::resampled(maskOf(12, {0, 11}), 12, 5)) == std::vector<int>({0, 4}),
-          "12- to 5-EDO moves degree 11 to the top step");
+    // A note that rounds up to the new tuning's step count wraps to the period's start, a period up
+    check(stepsOf(mask::retuned(maskOf(12, {0, 11}), 0, 12, 5).mask) == std::vector<int>({0}),
+          "12- to 5-EDO moves B onto C, a period up");
+    check(stepsOf(mask::retuned(maskOf(12, major), 0, 12, 5).mask) == std::vector<int>({0, 1, 2, 3, 4}),
+          "12-EDO major in 5-EDO plays every step, B on C");
+    check(stepsOf(mask::retuned(maskOf(12, major), 0, 12, 19).mask) == std::vector<int>({0, 3, 6, 8, 11, 14, 17}),
+          "12-EDO C major in 19-EDO plays its nearest steps");
+}
+
+// Switching tuning, to an EDO, a TET or a TET preset, carries the scale over by each note's position in the
+// period (Scales keep their shape across tunings): between every pair of 1- to 60-step tunings with seeded
+// random scales and roots, every note of the new scale lies within half a new step of an old note's pitch,
+// around the period, every old note lands on one, and the root on its nearest step. A scale that plays every
+// note plays every note of the new tuning.
+void testTuningChangesKeepTheShape() {
+    namespace mask = hi::music::mask;
+    std::mt19937 rng(1205);
+    // Whether step a of na and step b of nb are within half a step of nb of each other, around the period
+    auto near = [](int a, int na, int b, int nb) {
+        double d = std::fabs((double)a / na - (double)b / nb);
+        d -= std::floor(d);
+        d = std::min(d, 1.0 - d);
+        return d <= 0.5 / nb + 1e-12;
+    };
+    int far = 0;
+    std::string first;
+    for (int from = 1; from <= 60; ++from)
+        for (int to = 1; to <= 60; ++to) {
+            std::vector<uint8_t> m((size_t)from, 0);
+            for (auto& bit : m) bit = (rng() % 3 == 0) ? 1 : 0;
+            m[0] = 1;
+            const int root = (int)(rng() % (unsigned)from);
+            const mask::Retuned r = mask::retuned(m, root, from, to);
+            if (std::find(m.begin(), m.end(), 0) == m.end()) continue;   // every note: checked below
+            const std::string where = std::to_string(from) + " to " + std::to_string(to) + " at root " + std::to_string(root);
+            for (int j = 0; j < to; ++j) {
+                if (!r.mask[(size_t)j]) continue;
+                bool fromOld = false;
+                for (int i = 0; i < from; ++i) fromOld = fromOld || (m[(size_t)i] && near(root + i, from, r.root + j, to));
+                if (!fromOld && far++ == 0) first = where + ": new degree " + std::to_string(j);
+            }
+            for (int i = 0; i < from; ++i) {
+                if (!m[(size_t)i]) continue;
+                bool landed = false;
+                for (int j = 0; j < to; ++j) landed = landed || (r.mask[(size_t)j] && near(root + i, from, r.root + j, to));
+                if (!landed && far++ == 0) first = where + ": degree " + std::to_string(i);
+            }
+            if (!near(root, from, r.root, to) && far++ == 0) first = where + ": the root";
+        }
+    check(far == 0, "a tuning change keeps every note and the root within half a new step of their pitches" + (first.empty() ? "" : " (" + first + ")"));
+
+    // With root F#, C lands on 19-EDO's C, not a step above it
+    const mask::Retuned fSharp = mask::retuned(maskOf(12, {0, 6}), 6, 12, 19);
+    check(fSharp.root == 10 && fSharp.mask[9] && !fSharp.mask[10], "12-EDO F# and C in 19-EDO play steps 10 and 0");
+
+    // A scale that plays every note, empty or full, plays every note of the new tuning
+    bool everyNote = true;
+    for (int from : {1, 9, 12, 31})
+        for (int to : {5, 12, 13, 53})
+            for (const std::vector<uint8_t>& m : {std::vector<uint8_t>(), maskOf(from, {}), std::vector<uint8_t>((size_t)from, 1)}) {
+                const mask::Retuned r = mask::retuned(m, 1 % from, from, to);
+                everyNote = everyNote && stepsOf(mask::current(r.mask, to)).size() == (size_t)to;
+            }
+    check(everyNote, "a scale that plays every note keeps playing every note, as a new module's empty scale going to Bohlen-Pierce");
+
+    // 12-EDO C major to Carlos Alpha, 9 steps of a fifth, plays 7 of its steps, not all 9
+    const std::vector<int> major = {0, 2, 4, 5, 7, 9, 11};
+    const mask::Retuned alpha = mask::retuned(maskOf(12, major), 0, 12, 9);
+    check(alpha.root == 0 && stepsOf(alpha.mask) == std::vector<int>({0, 2, 3, 4, 5, 7, 8}), "12-EDO C major in Carlos Alpha holds its shape");
+    const Tuning alphaTuning = {"Carlos Alpha", 1, 9, std::log2(1.5f)};
+    const hi::dsp::TuningTable alphaTable = tableFor(alphaTuning, alpha.root, alpha.mask);
+    int playing = 0;
+    for (uint8_t a : alphaTable.allowed) playing += a;
+    check(playing == 7, "C major carried to Carlos Alpha plays 7 of its 9 steps");
 }
 
 // A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
@@ -315,9 +383,9 @@ void testScalesKeepANote() {
     check(hi::music::scale::detectMatchingScale(mask::current(maskOf(12, {}), 12), 12, -1) == findScale(12, "Scale: Chromatic"),
           "an empty 12-EDO mask, read as it plays, names Chromatic");
 
-    // An EDO change from a mask of the wrong length resamples every note, not none
-    check(stepsOf(mask::resampled(maskOf(9, {0, 3}), 12, 24)) == std::vector<int>({0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22}),
-          "an EDO change from a mask of the wrong length resamples every step of the old EDO");
+    // A tuning change from a mask of the wrong length, which plays every note, plays every note of the new one
+    check(stepsOf(mask::current(mask::retuned(maskOf(9, {0, 3}), 0, 12, 24).mask, 24)).size() == 24,
+          "a tuning change from a mask of the wrong length plays every step of the new tuning");
 
     // Every preset has its root on, and so a note
     for (int edo = 1; edo <= 120; ++edo) {
@@ -352,6 +420,7 @@ int run_scale_tests() {
     testDegreeNotes();
     testMOSDetection();
     testMaskWriters();
+    testTuningChangesKeepTheShape();
     testScalesKeepANote();
     if (failures) std::fprintf(stderr, "%d scale test(s) failed.\n", failures);
     return failures ? 1 : 0;
