@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Module Template**: Complete template package for creating new VCV Rack 2 modules based on PolyQuanta architecture.
 
 ### Changed
+- **PolyQuanta uses less CPU**: PolyQuanta's CPU use no longer grows with the size of the tuning or the gaps in the scale. With 16 channels at 48 kHz, every quantizer setting now takes about 2% of one CPU core, also in 120-EDO with a sparse scale.
 - **Simplified EDO Scale Functions**: Replaced 120-case switch statements with elegant arrays of lambda functions. Reduced both functions from 100+ lines to 8 lines while maintaining functionality.
 - **Enhanced Root Note Display**: Updated Quantization status to show root note names with 12-EDO approximations and cent deviations. Shows "Root G" instead of "Root 14" for intuitive microtonal feedback.
 - **Smart Scale Detection**: Added intelligent scale detection that identifies when custom scales match predefined scales. Status line shows actual scale name instead of "Custom" and menu items display checkmarks for current selection.
@@ -31,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Enhanced MOS Presets Menu**: Redesigned MOS presets menu with comprehensive access to all available scales. Shows generators as submenus with mode sizes and L/S patterns, with best options marked with stars (★). Fixed incorrect generators for all EDOs 5-120 to use proper coprime generators.
 
 ### Fixed
+- **Changing the scale while playing**: Changing PolyQuanta's tuning, root or scale from its menus while it plays no longer risks crashing Rack or playing a wrong note for a moment.
 - **PolyQuanta sync randomization precision**: Promoted the clock/multiplication timekeeping to double precision so long-running subdivisions keep firing on schedule.
 - **PolyQuanta rounding nudges honor tuning**: Directional/Ceil/Floor rounding now derives the nudge size from the active tuning step instead of assuming 12-EDO semitones, keeping non-12 scales aligned.
 - **Quantizer limit bounding respects scale masks**: When `boundToLimit` clamps voltages at the range edges, the quantizer now searches for the nearest allowed degree inside the window before falling back to the boundary, preventing masked steps from leaking through at the limits.

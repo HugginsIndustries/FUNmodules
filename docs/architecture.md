@@ -9,11 +9,16 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - The file's header comment maps its parts: params and ports, `process()`, `dataToJson()` and `dataFromJson()`, the widget, and each menu section.
   - Menu actions run on Rack's UI thread; `process()` runs on the audio thread.
 - `src/core/`: the module's logic that `core_tests` builds and tests without Rack.
-  - `PolyQuantaCore`: the quantizer's pure functions (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`, `isAllowedStep`), MOS helpers, poly width, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
+  - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, `CoreState` with its JSON helpers, and the core unit tests under `UNIT_TESTS`.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array. `EdoTetPresets`: the TET presets.
   - `ScaleMask`: the scale mask's writers, which the Scale and EDO menus call; the 12-EDO notes its degrees name, which the Degrees and Root menus and the status line show; and the preset a mask is named after.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
+  - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed and how far the next allowed note is either way.
+    - `makeEqualTable` builds EDO and TET tunings, and `checkTable` checks a table's invariants.
+    - `snapTable` snaps in cents.
+    - The quantizer's step lookups (`snapEDO`, `nearestAllowedStep`, `nextAllowedStep`, `isAllowedStep`) read it in O(1), through `QuantConfig`, the quantizer's view of the table for one call.
+  - `TablePublisher`: hands tables from the UI thread to `process()` without a lock or allocation on the audio thread, and frees each table once `process()` has acquired a newer one.
   - `Strum`: strum timing. `PanelExport`: the panel snapshot export.
   - `src/core/ui/`: shared menu helpers and parameter quantities, such as the slew-time quantity. These use Rack.
 - `res/`: panel SVGs and images.
@@ -24,6 +29,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 - Per channel: input → range scale and offset → global attenuverter → slew → quantizer (Pre or Post the slew, blended by strength) → global and range offsets → output limiting.
 - Up to 16 channels, with the width forced or following the input. Width changes fade to avoid clicks.
 - `process()` allocates nothing and takes no locks.
+- The channel lights update every 16 samples, through a `ClockDivider`, smoothing over that time.
 
 ## Slew
 
@@ -32,6 +38,7 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - Its value is a double, so a long glide lands exactly on its target instead of stopping where a sample's step falls below half a float ulp.
 - The glide time is the channel's knob plus the global slew add, plus the strum delay in time-stretch mode.
   - `knobToSec` maps a knob at 0 to 0 s, which implements **Zero slew** in `docs/design.md`, and above 0 runs exponentially from 0.1 ms to 10 s.
+  - `process()` keeps each slew knob's time, and Slew add's, in a `KnobTime`, which recomputes it only when the knob moves.
   - At or below 0.1 ms, or with the channel's slew turned off, there is no glide, and the slew follows its target, so a glide turned on later starts from the current value.
 - The rise and fall shape knobs scale the rate in their direction by `shapeRateMul`, so they change the glide time, not its curve.
 - Strum assigns a channel a delay only when its target moves more than 1e-4 V from the previous sample's, or the pitch-safe flag that patches carry changes, which implements **Strum on note changes** in `docs/design.md`. During a start delay the slew isn't advanced, and the output holds.
@@ -54,11 +61,15 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
   - A change in one sample of more than half a step of the tuning or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
   - Pre nudges its output half a step and re-snaps it; Post plays the latched step's allowed neighbour.
   - Across a gap wider than one step, Pre's re-snap lands back on the latched step, so its Up, Down and Directional act like Nearest there. Planned: the nudge takes the next allowed step instead.
-- `process()` builds the latch's settings once per call, runs the config-change detector, `checkConfig`, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
-- The detector resets every channel's latch once when the tuning, root, scale index, custom-scale flag, or scale revision differs from its last run.
-  - `scaleChanged()` bumps the scale revision. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, so a mask edit resets the latches.
-- `makeQuantConfig` stays inline: out of line, GCC's reciprocal pass rewrites Post's divisions by N and moves some outputs by 1 ulp.
-- Planned: tables of allowed pitches in cents, built off the audio thread, replace the linear step searches, and the latch moves to cents, so unequal tunings and Scala files work.
+- The quantizer reads only its tuning table, never the module's tuning settings or mask:
+  - `scaleChanged()` builds a table from the tuning, root and scale and publishes it. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, and the constructor builds the first table.
+  - `process()` acquires the newest table once per call, before anything else, and reads it until its next call, so a menu action that replaces the mask vector can't free memory `process()` is reading. The latch and the offsets' Semitone snapping both read it.
+  - The status line reads the newest table for the stickiness cap.
+- `process()` calls the latch's `beginCall` once per call, which computes what every channel shares (the quantizer's view of the table, the stickiness in steps, the direction tracker's sizes and Pre's nudge sizes) and runs the config-change detector, then calls `processPre` or `processPost` for each quantized channel and `release` for every other channel, those beyond the poly width included, so its latch and direction re-seed when it is quantized again.
+- The detector resets every channel's latch once when the table differs from its last run's, so any change to the tuning, root or scale resets the latches.
+- The latch's divisions by N in Pre and Post stay as written: the goldens pin their float results, and under `-funsafe-math-optimizations` GCC's reciprocal pass can turn divisions by one value into one reciprocal, moving some outputs by 1 ulp.
+- The step lookups keep the linear searches' float arithmetic and tie rule, so they give exactly the same steps and voltages: an exact tie goes upward, except at a midpoint on a half step below 0 V, where `round()` picks the step below.
+- Planned: the latch moves to cents, reading the table's notes, so unequal tunings and Scala files work.
 
 ## Persistence
 
@@ -67,7 +78,13 @@ How the code works now: its layers, conventions, systems, and data layouts. Plan
 
 ## Tests
 
-- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`.
+- `tests/main.cpp` runs the core unit tests in `PolyQuantaCore.cpp`, then the scale data tests in `tests/ScaleTests.cpp`, then the latch's unit tests in `tests/QuantLatchTests.cpp`, then `tests/LatchTrajectoryTests.cpp`, then the slew stage's tests in `tests/SlewTests.cpp`, then the tuning table and publisher tests in `tests/TuningTableTests.cpp`, whose publisher test runs a second thread, then `tests/TableDifferentialTests.cpp`.
+- `tests/LinearSearches.cpp` keeps the quantizer's linear step searches from before the tuning tables, as the differential tests' reference.
+- The table differential tests compare the tables' lookups with the quantizer's linear searches, about 128 million checks:
+  - every EDO from 1 to 120 with all notes, none, one, each MOS preset and 6 seeded random masks, at every root up to 12-EDO and one seeded root above, and each other period (log2(3/2), log2(3) and 0.5 octaves) with fewer masks;
+  - points at every midpoint between allowed notes near 0, near each bound and near ±10 V, each ±1e-9, 1e-7 and 1e-5 V off, plus seeded random points;
+  - the step lookups must match exactly, and `snapTable` must play the same note except within 1e-6 V of a midpoint, with identical output in periods that are a power of 2 octaves and within one float ulp in others;
+  - every snap, old and new, plays allowed notes, never falls as its input rises, snaps a snapped value to itself, and moves one period with its input.
 - The latch trajectory tests replay recorded input through `QuantLatch` and compare each sample with `tests/golden/latch_trajectories.txt`: the step exactly and the output within 1e-5 V.
   - The scenarios are in `tests/golden/latch_scenarios.hpp`.
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.

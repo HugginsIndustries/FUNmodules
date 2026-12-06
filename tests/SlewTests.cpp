@@ -37,6 +37,18 @@ void testKnobTaper() {
     check(std::fabs(secToKnob(knobToSec(0.6f)) - 0.6f) < 1e-5f, "secToKnob inverts knobToSec");
 }
 
+// A cached knob time equals knobToSec() for every knob position, as the knob moves and when it stops.
+void testKnobTimeCache() {
+    hi::dsp::glide::KnobTime cached;
+    bool same = true;
+    for (int i = 0; i <= 1000; ++i) {
+        const float knob = (float)((i * 37) % 1001) / 1000.f;      // jumps around the range
+        same = same && cached.get(knob) == hi::dsp::glide::knobToSec(knob) && cached.get(knob) == hi::dsp::glide::knobToSec(knob);
+    }
+    check(same, "a cached knob time equals knobToSec at every position, moved or held");
+    check(hi::dsp::glide::KnobTime().get(0.f) == 0.f, "a fresh cache gives 0 s for a knob at 0");
+}
+
 // With the channel knob and the global slew add both at 0, as process() sums them, a step lands
 // on its target on its first sample; either knob above 0 glides.
 void testKnobsAtZero() {
@@ -91,22 +103,23 @@ void testShapeRateMul() {
 // too. A 10 s glide to a held 7 V lands on it as well.
 void testPostLandsOnHeldNote() {
     const std::vector<uint8_t> major = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
+    const hi::dsp::TuningTable table = hi::dsp::tableForSettings(0, 12, 9, 0.f, 0, true, major);
     hi::dsp::LatchSettings ls;
-    ls.tuningMode = 0; ls.edo = 12; ls.rootNote = 0; ls.useCustomScale = true; ls.customMaskGeneric = &major;
+    ls.table = &table;
     ls.quantRoundMode = 1; ls.stickinessCents = 5.f;
     hi::dsp::QuantLatch latch;
     hi::dsp::glide::Slew s;
     s.reset(0.f);
     float slewed = 0.f, quantized = 0.f;
     for (int i = 0; i < 48000; ++i) {                          // 1 s on C4
-        latch.checkConfig(ls);
+        latch.beginCall(ls);
         slewed = s.process(0.f, 0.05f, 1.f, 1.f, kDt);
-        quantized = latch.processPost(0, slewed, ls);
+        quantized = latch.processPost(0, slewed);
     }
     for (int i = 0; i < 2 * 48000; ++i) {                      // 2 s on A3
-        latch.checkConfig(ls);
+        latch.beginCall(ls);
         slewed = s.process(-0.25f, 0.05f, 1.f, 1.f, kDt);
-        quantized = latch.processPost(0, slewed, ls);
+        quantized = latch.processPost(0, slewed);
     }
     check(quantized == -0.25f, "Post plays the held A3");
     check(slewed == -0.25f, "in Post the slew lands on the held A3");
@@ -135,6 +148,7 @@ namespace pqtests {
 // Returns 0 when every slew test passes.
 int run_slew_tests() {
     testKnobTaper();
+    testKnobTimeCache();
     testKnobsAtZero();
     testExponentialStep();
     testShapeRateMul();

@@ -1,7 +1,7 @@
 #pragma once
 // ScaleMask — the scale mask's writers, its degrees and the notes they name, without Rack.
 // A mask is root-relative: entry i is the step i steps above the root, as the quantizer reads it
-// (see _isAllowedStepRootRel in PolyQuantaCore.cpp).
+// (see setScale in TuningTable.cpp).
 #include "ScaleDefs.hpp"
 #include <cstdint>
 #include <vector>

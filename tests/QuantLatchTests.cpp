@@ -17,11 +17,15 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  QuantLatch test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// Latch settings for 12-EDO with the given root-relative mask, Nearest, stickiness 5 cents.
-hi::dsp::LatchSettings settingsFor(const std::vector<uint8_t>* mask) {
+// The table for an EDO with a root-relative mask.
+hi::dsp::TuningTable edoTable(int n, const std::vector<uint8_t>& mask, int root = 0) {
+    return hi::dsp::tableForSettings(0, n, 9, 0.f, root, true, mask);
+}
+
+// Latch settings for a table, Nearest, stickiness 5 cents.
+hi::dsp::LatchSettings settingsFor(const hi::dsp::TuningTable& table) {
     hi::dsp::LatchSettings s;
-    s.tuningMode = 0; s.edo = 12; s.tetSteps = 9; s.tetPeriodOct = std::log2(1.5f);
-    s.rootNote = 0; s.scaleIndex = 0; s.useCustomScale = true; s.customMaskGeneric = mask;
+    s.table = &table;
     s.quantRoundMode = 1; s.stickinessCents = 5.f;
     return s;
 }
@@ -38,59 +42,59 @@ int callsThatReset(hi::dsp::QuantLatch& latch, const hi::dsp::LatchSettings& s, 
     int resets = 0;
     for (int i = 0; i < calls; ++i) {
         const int before = initialisedCount(latch);
-        latch.checkConfig(s);
+        latch.beginCall(s);
         if (initialisedCount(latch) < before) ++resets;
-        for (int c = 0; c < channels; ++c) latch.processPost(c, 0.1f * (float)c, s);
+        for (int c = 0; c < channels; ++c) latch.processPost(c, 0.1f * (float)c);
     }
     return resets;
 }
 
-// The detector resets every channel once per config change, never while the config holds.
+// The detector resets every channel once per new table, never while the table holds. The module
+// publishes a new table on every change to the tuning, root or scale, a mask edit or a rebuild of the
+// same settings included.
 void testConfigDetector() {
     const int CH = 4;
     const std::vector<uint8_t> major = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
-    hi::dsp::LatchSettings s = settingsFor(&major);
+    const std::vector<uint8_t> minor = {1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0};
+    const hi::dsp::TuningTable first = edoTable(12, major);
     hi::dsp::QuantLatch latch;
 
-    callsThatReset(latch, s, CH, 1);
+    callsThatReset(latch, settingsFor(first), CH, 1);
     check(initialisedCount(latch) == CH, "every quantized channel seeds its latch on its first call");
-    check(callsThatReset(latch, s, CH, 100) == 0, "an unchanged config keeps every latch");
+    check(callsThatReset(latch, settingsFor(first), CH, 100) == 0, "an unchanged table keeps every latch");
 
-    // Each setting the detector compares, changed in turn (cumulatively).
-    struct Change { const char* name; void (*apply)(hi::dsp::LatchSettings&); };
+    struct Change { const char* name; hi::dsp::TuningTable table; };
     const Change changes[] = {
-        {"root", [](hi::dsp::LatchSettings& t) { t.rootNote = 2; }},
-        {"scale index", [](hi::dsp::LatchSettings& t) { t.scaleIndex = 3; }},
-        {"scale revision (mask edit)", [](hi::dsp::LatchSettings& t) { t.scaleRevision += 1; }},
-        {"custom scale flag", [](hi::dsp::LatchSettings& t) { t.useCustomScale = !t.useCustomScale; }},
-        {"EDO", [](hi::dsp::LatchSettings& t) { t.edo = 24; }},
-        {"TET steps", [](hi::dsp::LatchSettings& t) { t.tetSteps = 13; }},
-        {"TET period", [](hi::dsp::LatchSettings& t) { t.tetPeriodOct = std::log2(3.f); }},
-        {"tuning mode", [](hi::dsp::LatchSettings& t) { t.tuningMode = 1; }},
+        {"root", edoTable(12, major, 2)},
+        {"mask edit", edoTable(12, minor, 2)},
+        {"same settings rebuilt", edoTable(12, minor, 2)},
+        {"custom scale off", hi::dsp::tableForSettings(0, 12, 9, 0.f, 2, false, minor)},
+        {"EDO", edoTable(24, std::vector<uint8_t>(24, 1))},
+        {"TET", hi::dsp::tableForSettings(1, 24, 13, std::log2(3.f), 0, true, std::vector<uint8_t>(13, 1))},
     };
     for (const Change& k : changes) {
-        k.apply(s);
-        latch.checkConfig(s);
-        check(initialisedCount(latch) == 0, std::string(k.name) + " change resets all 16 latches");
-        for (int c = 0; c < CH; ++c) latch.processPost(c, 0.1f * (float)c, s);
-        check(callsThatReset(latch, s, CH, 10) == 0, std::string(k.name) + " change resets the latches only once");
+        const hi::dsp::LatchSettings s = settingsFor(k.table);
+        latch.beginCall(s);
+        check(initialisedCount(latch) == 0, std::string(k.name) + ": a new table resets all 16 latches");
+        for (int c = 0; c < CH; ++c) latch.processPost(c, 0.1f * (float)c);
+        check(callsThatReset(latch, s, CH, 10) == 0, std::string(k.name) + ": a new table resets the latches only once");
     }
 }
 
 // Stickiness is set in cents, so in Carlos Alpha (9 steps of a fifth, 78 cents each) 20 cents
 // holds the latched step until the input is 20 cents past the 39-cent boundary, in Pre and Post.
 void testStickinessFollowsPeriod() {
-    const std::vector<uint8_t> all(9, 1);
-    hi::dsp::LatchSettings s = settingsFor(&all);
-    s.tuningMode = 1; s.tetSteps = 9; s.tetPeriodOct = std::log2(1.5f); s.stickinessCents = 20.f;
-    const float boundary = 1200.f * s.tetPeriodOct / 18.f;   // midpoint of steps 0 and 1, in cents
+    const hi::dsp::TuningTable alpha = hi::dsp::tableForSettings(1, 12, 9, std::log2(1.5f), 0, true, std::vector<uint8_t>(9, 1));
+    hi::dsp::LatchSettings s = settingsFor(alpha);
+    s.stickinessCents = 20.f;
+    const float boundary = 1200.f * alpha.periodOct / 18.f;   // midpoint of steps 0 and 1, in cents
     for (int pos = 0; pos < 2; ++pos) {
         const std::string where = pos == 0 ? "Pre" : "Post";
         hi::dsp::QuantLatch latch;
         auto stepAt = [&](float cents) {
-            latch.checkConfig(s);
+            latch.beginCall(s);
             const float v = cents / 1200.f;
-            if (pos == 0) latch.processPre(0, v, s); else latch.processPost(0, v, s);
+            if (pos == 0) latch.processPre(0, v); else latch.processPost(0, v);
             return latch.ch[0].latchedStep;
         };
         check(stepAt(0.f) == 0, where + ": seeds on step 0");
@@ -103,10 +107,8 @@ void testStickinessFollowsPeriod() {
 
 // schmittStep() in C minor pentatonic {0, 3, 5, 7, 10}, 12-EDO, stickiness 10 cents (0.1 step).
 void testSchmittStep() {
-    static const uint8_t pent[12] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0};
-    hi::dsp::QuantConfig qc;
-    qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-    qc.customMaskGeneric = pent; qc.customMaskLen = 12;
+    const hi::dsp::TuningTable pent = edoTable(12, {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0});
+    const hi::dsp::QuantConfig qc = hi::dsp::quantConfig(pent);
     const float hs = hi::dsp::stickinessSteps(10.f, 12, 1.f);
 
     // An input wavering inside the stickiness band around the C-Eb midpoint (1.5 steps) holds
@@ -154,7 +156,7 @@ void testDirectionTracker() {
     double fs = 4.1;
     int wrong = 0;
     for (int i = 0; i < 20000; ++i) {
-        const int d = latch.trackDirection(0, fs, 12.0, sr);
+        const int d = latch.trackDirection(0, fs, hi::dsp::directionSizes(12.0, sr));
         if (i > 20 && d != +1) ++wrong;
         fs += 1e-5;
     }
@@ -164,59 +166,58 @@ void testDirectionTracker() {
     wrong = 0;
     for (int i = 0; i < 2048; ++i) {
         if (i % 64 == 0) fs += 0.005;
-        if (latch.trackDirection(0, fs, 12.0, sr) != +1) ++wrong;
+        if (latch.trackDirection(0, fs, hi::dsp::directionSizes(12.0, sr)) != +1) ++wrong;
     }
     check(wrong == 0, "a stepped rise keeps its direction");
 
     // Once the input stops, the direction lasts the hold time, then clears.
     fs += 0.005;
-    latch.trackDirection(0, fs, 12.0, sr);
+    latch.trackDirection(0, fs, hi::dsp::directionSizes(12.0, sr));
     int lastRising = -1;
     for (int i = 1; i <= hold + 10; ++i)
-        if (latch.trackDirection(0, fs, 12.0, sr) == +1) lastRising = i;
+        if (latch.trackDirection(0, fs, hi::dsp::directionSizes(12.0, sr)) == +1) lastRising = i;
     check(lastRising == hold, "a held input keeps its direction for the hold time, then none");
 
     // Moving back past the threshold reverses the direction.
-    latch.trackDirection(0, fs + 0.01, 12.0, sr);
-    check(latch.trackDirection(0, fs + 0.01 - 2.0 * move, 12.0, sr) == -1, "moving back reverses the direction");
+    latch.trackDirection(0, fs + 0.01, hi::dsp::directionSizes(12.0, sr));
+    check(latch.trackDirection(0, fs + 0.01 - 2.0 * move, hi::dsp::directionSizes(12.0, sr)) == -1, "moving back reverses the direction");
 
     // A change of more than half a step in one call is a jump and clears the direction; a smaller
     // one is travel.
-    check(latch.trackDirection(0, fs + 0.4, 12.0, sr) == +1, "a change of 0.4 steps is travel");
-    check(latch.trackDirection(0, fs + 1.4, 12.0, sr) == 0, "a change of one step is a jump");
+    check(latch.trackDirection(0, fs + 0.4, hi::dsp::directionSizes(12.0, sr)) == +1, "a change of 0.4 steps is travel");
+    check(latch.trackDirection(0, fs + 1.4, hi::dsp::directionSizes(12.0, sr)) == 0, "a change of one step is a jump");
 
     // In 5-EDO, whose step is 240 cents, the jump size is capped at 50 cents: a semitone keypress
     // (0.42 steps) is a jump, and 24 cents (0.1 steps) in one call is still travel.
     {
         hi::dsp::QuantLatch coarse;
         const double held = 2.0;
-        for (int i = 0; i < 100; ++i) coarse.trackDirection(0, held, 5.0, sr);
-        check(coarse.trackDirection(0, held + 5.0 / 12.0, 5.0, sr) == 0, "5-EDO: a semitone keypress is a jump");
-        check(coarse.trackDirection(0, held + 5.0 / 12.0 + 0.1, 5.0, sr) == +1, "5-EDO: 24 cents in one call is travel");
+        for (int i = 0; i < 100; ++i) coarse.trackDirection(0, held, hi::dsp::directionSizes(5.0, sr));
+        check(coarse.trackDirection(0, held + 5.0 / 12.0, hi::dsp::directionSizes(5.0, sr)) == 0, "5-EDO: a semitone keypress is a jump");
+        check(coarse.trackDirection(0, held + 5.0 / 12.0 + 0.1, hi::dsp::directionSizes(5.0, sr)) == +1, "5-EDO: 24 cents in one call is travel");
     }
 
     // The direction restarts when the tuning changes and when the channel is released: the next
     // call returns no direction and anchors at the input.
     {
         hi::dsp::QuantLatch r;
-        hi::dsp::LatchSettings s;
-        s.edo = 12;
-        r.checkConfig(s);
+        const hi::dsp::TuningTable edo12 = edoTable(12, std::vector<uint8_t>(12, 1));
+        const hi::dsp::TuningTable edo19 = edoTable(19, std::vector<uint8_t>(19, 1));
+        r.beginCall(settingsFor(edo12));
         double x = 4.0;
-        for (int i = 0; i < 100; ++i) { r.trackDirection(0, x, 12.0, sr); x += 1e-3; }
-        check(r.trackDirection(0, x, 12.0, sr) == +1, "restart: the input is rising before the change");
-        s.edo = 19;
-        r.checkConfig(s);
+        for (int i = 0; i < 100; ++i) { r.trackDirection(0, x, hi::dsp::directionSizes(12.0, sr)); x += 1e-3; }
+        check(r.trackDirection(0, x, hi::dsp::directionSizes(12.0, sr)) == +1, "restart: the input is rising before the change");
+        r.beginCall(settingsFor(edo19));
         x += 1e-3;
-        check(r.trackDirection(0, x, 12.0, sr) == 0, "a changed tuning restarts the direction");
-        check(r.trackDirection(0, x - 2.0 * move, 12.0, sr) == -1, "a changed tuning re-anchors the direction at the input");
+        check(r.trackDirection(0, x, hi::dsp::directionSizes(12.0, sr)) == 0, "a changed tuning restarts the direction");
+        check(r.trackDirection(0, x - 2.0 * move, hi::dsp::directionSizes(12.0, sr)) == -1, "a changed tuning re-anchors the direction at the input");
 
-        for (int i = 0; i < 100; ++i) { x += 1e-3; r.trackDirection(0, x, 12.0, sr); }
-        check(r.trackDirection(0, x + 1e-3, 12.0, sr) == +1, "restart: the input is rising before the release");
+        for (int i = 0; i < 100; ++i) { x += 1e-3; r.trackDirection(0, x, hi::dsp::directionSizes(12.0, sr)); }
+        check(r.trackDirection(0, x + 1e-3, hi::dsp::directionSizes(12.0, sr)) == +1, "restart: the input is rising before the release");
         r.release(0);
         x += 2e-3;
-        check(r.trackDirection(0, x, 12.0, sr) == 0, "a released channel restarts its direction");
-        check(r.trackDirection(0, x - 2.0 * move, 12.0, sr) == -1, "a released channel re-anchors the direction at the input");
+        check(r.trackDirection(0, x, hi::dsp::directionSizes(12.0, sr)) == 0, "a released channel restarts its direction");
+        check(r.trackDirection(0, x - 2.0 * move, hi::dsp::directionSizes(12.0, sr)) == -1, "a released channel re-anchors the direction at the input");
     }
 
     // Fast LFOs keep their direction: a 10 Vpp triangle at 50 Hz in 5- and 12-EDO and at 5 Hz in
@@ -230,7 +231,7 @@ void testDirectionTracker() {
             const int p = i % period;
             const double v = (p < period / 2) ? -5.0 + 20.0 * p / period : 5.0 - 20.0 * (p - period / 2) / period;
             const int want = (p < period / 2) ? +1 : -1;
-            const int d = fast.trackDirection(0, v * l.N, (double)l.N, sr);
+            const int d = fast.trackDirection(0, v * l.N, hi::dsp::directionSizes((double)l.N, sr));
             if (i > 0 && p != 0 && p != period / 2 && d != want) ++mismatches;
         }
         check(mismatches == 0, std::to_string(l.N) + "-EDO: a fast LFO keeps its direction");

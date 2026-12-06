@@ -8,6 +8,7 @@
 #include <map>
 #include <unordered_set>
 #include <set>
+#include "TuningTable.hpp" // QuantConfig and the quantizer's step lookups
 
 // JSON bridge (verbatim relocation of quantization field packing/unpacking)
 // Provide json_t without forcing Rack dependency when building headless tests.
@@ -58,19 +59,6 @@ float apply(float v, Mode mode, float clipLimit, bool soft);
 }}} // namespace hi::dsp::range
 
 namespace hi { namespace dsp {
-// Quantization config and snapper supporting arbitrary period sizes (EDO/TET)
-struct QuantConfig {
-	int edo = 12; float periodOct = 1.f; int root = 0;
-	// The root-relative scale mask; none, or a length other than edo, allows every step.
-	const uint8_t* customMaskGeneric = nullptr; int customMaskLen = 0;
-};
-// Snap a voltage to the nearest allowed EDO/TET degree per QuantConfig.
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit = 10.f, bool boundToLimit = false);
-// Helper predicates (exposed because PolyQuanta.cpp logic references them for hysteresis/latched decisions)
-bool isAllowedStep(int s, const QuantConfig& qc);
-int nextAllowedStep(int start, int dir, const QuantConfig& qc);
-int nearestAllowedStep(int sGuess, float fs, const QuantConfig& qc);
-
 // -----------------------------------------------------------------------------
 // CoreState captures ONLY quantization/tuning/scale/mask/rounding/
 // hysteresis/root-alignment fields exactly as previously serialized in

@@ -22,6 +22,7 @@
 #include "plugin.hpp" // Include the main plugin header which provides access to VCV Rack's Module class and basic types
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
 #include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
+#include "core/TablePublisher.hpp" // Hands the quantizer's tuning tables from the UI thread to process()
 #include "core/Slew.hpp" // Per-channel slew stage and the slew-time knob taper
 #include "core/ScaleDefs.hpp" // Centralized musical scale definitions
 #include "core/ScaleMask.hpp" // Scale mask degrees and the notes they name

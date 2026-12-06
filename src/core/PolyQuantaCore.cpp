@@ -5,116 +5,6 @@
 #include <climits> // relocated MOS uses INT_MAX
 #include "ScaleDefs.hpp" // centralized scale definitions (single source of truth)
 
-namespace hi { namespace dsp {
-// FIX: robust modulo for negatives (pitch-class math)
-static inline int _modWrap(int x, int m) {
-  int r = x % m;
-  return (r < 0) ? r + m : r;
-}
-
-// The mask rule, which every lookup reads and every writer in ScaleMask.hpp stores: a mask is
-// root-relative, so entry i allows the step i steps above the root, in every period. A mask whose
-// length isn't the step count allows every step.
-static inline bool _isAllowedStepRootRel(int step, const QuantConfig& qc) {
-  const int edo = (qc.edo > 0 ? qc.edo : 12);
-  const int rootShift = qc.root; // Always follow selected root for custom masks
-  const int pcRel = _modWrap(step - rootShift, edo);
-  
-  // Always use custom mask path (unified scale selection)
-  if (qc.customMaskGeneric && qc.customMaskLen == edo) return qc.customMaskGeneric[pcRel] != 0;
-  return true; // no custom mask set ⇒ chromatic
-}
-
-// FIX: strictly choose nearest ALLOWED degree (never chromatic)
-static int _nearestAllowedStepRoot(int sGuess, float fs, const QuantConfig& qc) {
-  if (_isAllowedStepRootRel(sGuess, qc)) return sGuess;
-  const int maxScan = (qc.edo > 0 ? qc.edo : 12) + 1;
-  int best = sGuess; float bestDist = std::numeric_limits<float>::infinity();
-  for (int d = 1; d <= maxScan; ++d) {
-    int up = sGuess + d, dn = sGuess - d;
-    if (_isAllowedStepRootRel(up, qc)) { float du = fabsf((float)up - fs); if (du < bestDist) { bestDist = du; best = up; } }
-    if (_isAllowedStepRootRel(dn, qc)) { float dd = fabsf(fs - (float)dn); if (dd < bestDist) { bestDist = dd; best = dn; } }
-    if (bestDist == 0.f) break;
-  }
-  return best;
-}
-
-// (Verbatim moved from PolyQuanta.cpp; formatting and logic preserved)
-float snapEDO(float volts, const QuantConfig& qc, float boundLimit, bool boundToLimit) {
-    const int edo = qc.edo;
-    const float periodSize = qc.periodOct; // Typically 1.f (octave) but can differ.
-
-    // Convert volts to a step index; the mask handles the root.
-    const float stepsPerVolt = (float)edo / periodSize; // number of EDO steps per volt span
-    float rawSteps = volts * stepsPerVolt;
-    int baseStep = (int)std::round(rawSteps); // halves round away from zero
-    // FIX: nearest ALLOWED step (root-relative), then feed hysteresis
-    int quantStep = _nearestAllowedStepRoot(baseStep, rawSteps, qc);
-
-    // Bound quantized step within a symmetric range if requested.
-    if (boundToLimit) {
-        // Compute min/max step that map inside ±boundLimit volts.
-        int maxStep = (int)std::floor(boundLimit * stepsPerVolt);
-        int minStep = -maxStep;
-        if (quantStep > maxStep) {
-            bool found = false;
-            for (int step = maxStep; step >= minStep; --step) {
-                if (_isAllowedStepRootRel(step, qc)) { quantStep = step; found = true; break; }
-            }
-            if (!found) quantStep = maxStep; // fallback: behave like legacy clamp
-        } else if (quantStep < minStep) {
-            bool found = false;
-            for (int step = minStep; step <= maxStep; ++step) {
-                if (_isAllowedStepRootRel(step, qc)) { quantStep = step; found = true; break; }
-            }
-            if (!found) quantStep = minStep; // fallback: behave like legacy clamp
-        }
-    }
-
-    // Map steps back to volts, accounting for period size; the pitch stays absolute.
-    float snapped = (float)quantStep / stepsPerVolt;
-    return snapped;
-}
-// Return whether pitch-class step s is allowed under qc (root/mask aware)
-bool isAllowedStep(int s, const QuantConfig& qc) {
-    int N = (qc.edo <= 0) ? 12 : qc.edo; 
-    if (N <= 0) return true; 
-    
-    int root = qc.root % N; 
-    if (root < 0) root += N;
-    
-    int pc = s % N; 
-    if (pc < 0) pc += N;
-    
-    int idxBit = (pc - root) % N; 
-    if (idxBit < 0) idxBit += N;
-    
-    // Always use custom mask path (unified scale selection)
-    if (!qc.customMaskGeneric || qc.customMaskLen < N) {
-        return true; // no custom mask set ⇒ chromatic
-    }
-    return qc.customMaskGeneric[idxBit] != 0;
-}
-int nextAllowedStep(int start, int dir, const QuantConfig& qc) {
-    int N = (qc.edo <= 0) ? 12 : qc.edo; if (N <= 0) return start; if (dir == 0) return start; // invalid dir
-    for (int k = 1; k <= N; ++k) {
-        int s = start + dir * k;
-        if (isAllowedStep(s, qc)) return s;
-    }
-    return start;
-}
-int nearestAllowedStep(int sGuess, float fs, const QuantConfig& qc) {
-    int N = (qc.edo <= 0) ? 12 : qc.edo; if (N <= 0) return 0; int s0 = (int)std::round(fs); int best = s0; float bestDist = 1e9f;
-    for (int d = 0; d <= N; ++d) {
-        int c1 = s0 + d, c2 = s0 - d; if (isAllowedStep(c1, qc)) { float dist = std::fabs(fs - (float)c1); if (dist < bestDist) { bestDist = dist; best = c1; if (d == 0) break; } }
-        // On exact ties the first candidate (upward search) remains best.
-        if (d > 0 && isAllowedStep(c2, qc)) { float dist = std::fabs(fs - (float)c2); if (dist < bestDist) { bestDist = dist; best = c2; } }
-        if (bestDist < 1e-6f) break;
-    }
-    return best;
-}
-
-}} // namespace hi::dsp
 #include <unordered_set>
 #include <set>
 #include <map>
@@ -362,13 +252,13 @@ int pqtests::run_core_tests() {
         int w = hi::dsp::poly::processWidth(false, false, 0, 16); assert(w==16);
     }
     // --- 12-EDO boundary mapping ---
-    // Build QuantConfig for ordinary 12-EDO (period 1 V/oct). Verify snapped
+    // Build the table for ordinary 12-EDO (period 1 V/oct). Verify snapped
     // outputs over canonical grid are monotonic and produce the expected 13
     // unique boundary voltages (0, 1/12, ..., 1). We explicitly test the half‑way
     // points (n + 0.5)/12 map upward (std::round tie away from zero) preserving
     // existing shipping behavior.
     {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
+        const TuningTable qc = makeEqualTable(12, 1200.0, nullptr, 0, 0);
         const float step = 1.f / 12.f;
         std::vector<float> uniques;
         for (int k = 0; k <= 12; ++k) {
@@ -394,10 +284,9 @@ int pqtests::run_core_tests() {
     // --- Scale_NoChromaticLeak_12EDO test ---
     // FIX: Verify C minor pentatonic never emits chromatic notes
     {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 0;
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
+        // C minor pentatonic {0,3,5,7,10}
+        static const uint8_t pentatonic[12] = {1,0,0,1,0,1,0,1,0,0,1,0};
+        const TuningTable qc = makeEqualTable(12, 1200.0, pentatonic, 12, 0);
         // Build dense ramp 0→1 V (2000 steps) and verify all outputs are in {0,3,5,7,10} relative to root
         std::set<int> allowedPCs = {0,3,5,7,10}; // C minor pentatonic pitch classes
         for (int k = 0; k <= 2000; ++k) {
@@ -412,15 +301,14 @@ int pqtests::run_core_tests() {
     // --- BoundLimit_Pentatonic_RespectsMask ---
     // Regression: when clamping to ±boundLimit with a sparse mask, ensure we stay on allowed steps.
     {
-        hi::dsp::QuantConfig qc; qc.edo = 12; qc.periodOct = 1.f; qc.root = 1; // transpose mask so the octave boundary is disallowed
-        // C minor pentatonic {0,3,5,7,10} - convert to vector format
-        qc.customMaskGeneric = new uint8_t[12]{1,0,0,1,0,1,0,1,0,0,1,0};
-        qc.customMaskLen = 12;
+        // C minor pentatonic {0,3,5,7,10}, root 1, so the octave boundary is disallowed
+        static const uint8_t pentatonic[12] = {1,0,0,1,0,1,0,1,0,0,1,0};
+        const TuningTable qc = makeEqualTable(12, 1200.0, pentatonic, 12, 1);
         const float boundLimit = 1.f; // ±1 V window → ±12 semitones
-        const float stepsPerVolt = (float)qc.edo / qc.periodOct;
+        const float stepsPerVolt = (float)qc.size() / qc.periodOct;
         float snappedHi = snapEDO(boundLimit, qc, boundLimit, true);
         int stepHi = (int)std::round(snappedHi * stepsPerVolt);
-        assert(_isAllowedStepRootRel(stepHi, qc) && "Upper bound clamp emitted disallowed degree");
+        assert(isAllowedStep(stepHi, qc) && "Upper bound clamp emitted disallowed degree");
         int maxStep = (int)std::floor(boundLimit * stepsPerVolt);
         assert(stepHi <= maxStep && "Upper bound exceeded computed range");
     }
@@ -487,11 +375,10 @@ int pqtests::run_core_tests() {
     // isAllowedStep() and direct mask lookup AND that snapEDO only lands on allowed steps for a
     // selection of probe voltages spanning the period.
     {
-        QuantConfig qc; qc.edo = 13; qc.periodOct = 1.f; qc.root = 0;
         static uint8_t mask13[13] = {0};
         int allowedIdx[] = {0,3,4,7,8,11,12};
         for (int i : allowedIdx) mask13[i] = 1;
-        qc.customMaskGeneric = mask13; qc.customMaskLen = 13;
+        const TuningTable qc = makeEqualTable(13, 1200.0, mask13, 13, 0);
         // Parity across all steps
         for (int s = 0; s < 13; ++s) {
             bool api = hi::dsp::isAllowedStep(s, qc);
@@ -505,9 +392,9 @@ int pqtests::run_core_tests() {
             for (float v : probes) {
                 float snapped = snapEDO(v, qc);
                 // Convert snapped volts back to (possibly >13) step domain then wrap.
-                float stepsF = snapped * qc.edo; // since periodOct = 1
+                float stepsF = snapped * qc.size(); // since periodOct = 1
                 int sIdx = (int)std::round(stepsF);
-                sIdx %= qc.edo; if (sIdx < 0) sIdx += qc.edo;
+                sIdx %= qc.size(); if (sIdx < 0) sIdx += qc.size();
                 assert(mask13[sIdx] && "snapEDO produced disallowed step under generic mask");
             }
         }

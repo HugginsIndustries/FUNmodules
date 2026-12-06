@@ -10,106 +10,7 @@ An outline of upcoming releases and the milestones each one ships, in order. Eac
 
 ## Active Milestones
 
-Last milestone completed: M1c
-
-### M1d - Tuning Tables
-
-- **Status**: ⏳ Planned
-- **Goal**: The quantizer looks up allowed steps in tables built off the audio thread, so its CPU use no longer grows with the EDO.
-
-#### Decisions
-
-- A tuning is a sorted cents table plus a period: `TuningTable { periodCents, offsets, name }`, with ascending offsets, `offsets[0] == 0`, and every offset below `periodCents`. EDO, TET, MOS and Scala files are generators that feed it.
-- Tables are built on the UI side when the tuning changes, on menu actions, `dataFromJson` and `onReset`, and published to `process()` by swapping a pointer to an immutable table. `process()` never allocates or builds a table.
-- Lookups keep today's tie rule: on an exact tie the upward candidate wins.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Tables | ⏳ Planned | Tables, the equal-tuning generator, and fast lookups, used only by tests |
-| Differential tests | ⏳ Planned | Tests that the tables match today's functions across every tuning |
-| Cut-over | ⏳ Planned | `process()` reads the published table, and the linear searches are gone |
-| Hoisted invariants | ⏳ Planned | Per-sample constants computed once per call, and lights updated less often |
-
-#### Tables slice
-
-**Scope**
-
-- `TuningTable` and `makeEqualTable(n, periodCents, mask, maskLen, root)` in `src/core`, covering EDO (`periodCents` = 1200) and TET (`1200 · tetPeriodOct`). The mask feeds the generator, with its meaning unchanged.
-- The generator checks the invariants once: ascending, first entry exactly 0, last entry below `periodCents`, `periodCents` above 0, and no two entries within 0.01¢.
-- `snapTable(volts, table, boundLimit, boundToLimit)`: cents = volts·1200, period index = floor(cents / periodCents), the nearest entry to the remainder including the next period's first entry, and output = (period index · periodCents + entry) / 1200.
-- Lookups that replace `nearestAllowedStep`, using the sorted entries, and `nextAllowedStep`, using per-degree `nextUp` and `nextDn` arrays, each O(1) or O(log n).
-- The publication path that builds tables on the UI side and swaps them in.
-- New sources are added to `tests/Makefile`.
-
-**Traps**
-
-- The wrap to the next period's first entry is required: near the top of a period it is often closer than the last entry, and leaving it out gives an error at every period boundary.
-- `boundToLimit` must reproduce `snapEDO`'s fallback, including clamping to the bound when no allowed step is in range.
-- The per-sample change detector runs on the audio thread, so it can't build tables.
-- `nearestAllowedStep` has no early exit: whenever the rounded step is outside the scale it probes 2(N+1) candidates, each with three integer `%`. `docs/performance.md` has its cost per call and calls per sample.
-
-**Acceptance**
-
-- Generated tables hold the invariants for every EDO from 1 to 120 and for the TET presets, in core tests.
-- Nothing in `process()` uses the tables yet, and the latch goldens are unchanged.
-
-#### Differential tests slice
-
-**Scope**
-
-- Core tests that compare `snapTable` with `snapEDO`, and the table lookups with `nearestAllowedStep` and `nextAllowedStep`, over EDO 1–120, every root, masks (all on, each MOS preset, about 20 seeded random, single note, empty), `periodOct` of 1, log2(3/2), log2(3) and 0.5, and `boundToLimit` off and on with bounds of 10, 2 and 0.5 V.
-- Sample points: the midpoint of each adjacent allowed pair and the midpoint ± 1e-9, 1e-7 and 1e-5, a few hundred seeded random points per configuration, and exactly ±10 V and 0.
-
-**Traps**
-
-- Uniform sweeps spend their points mid-step, where both always agree.
-
-**Acceptance**
-
-- `snapTable` equals `snapEDO` within 1e-9 V, and the lookups equal the old functions including the tie rule, across the whole matrix, in core tests.
-- For old and new alike: the output is always an allowed step, non-decreasing input gives non-decreasing output, snapping twice equals snapping once, and adding exactly one period to the input moves the output by exactly one period, in core tests.
-
-#### Cut-over slice
-
-**Scope**
-
-- `nearestAllowedStep`, `nextAllowedStep` and `snapEDO` are served from the published table, keeping their signatures, and their old linear bodies are deleted.
-- `process()` reads the current table pointer once per call.
-- `process()` no longer reads the mask vector the menu replaces.
-
-**Traps**
-
-- Menu actions run on the UI thread and replace `customMaskGeneric` while `process()` holds its `data()`, and Rack doesn't lock the engine for menu callbacks, so a reallocation can free the buffer mid-read.
-- In Post, `snapEDO` is only called on allowed steps, so a table `snapEDO` alone barely changes Post's CPU use (measured before promotion).
-
-**Acceptance**
-
-- All tests pass and the latch goldens are unchanged.
-- `process()` allocates nothing, checked in review.
-- 120-EDO with a 7-note scale takes less time than the numbers in `docs/performance.md`, and the 12-EDO and chromatic rows are no slower, with old and new builds run alternately and the new numbers replacing the old.
-
-#### Hoisted invariants slice
-
-**Scope**
-
-- `QuantConfig`, the stickiness clamps and the step size are built once per `process()` call, not per channel.
-- `knobToSec` results are recomputed only when their knob moves.
-- The lights update through a `ClockDivider`.
-
-**Traps**
-
-- `knobToSec` calls `powf` 17 times per sample; `docs/performance.md` has its cost.
-- The expected gain is about 0.1–0.3 µs per sample (inferred).
-
-**Acceptance**
-
-- The latch goldens are unchanged, and no benchmark row is slower.
-
-#### Not included
-
-- An early exit in today's nearest-step search, since the table lookups replace it.
+Last milestone completed: M1d
 
 ### M1e - Quantizer Latch in Cents
 
@@ -138,6 +39,9 @@ Last milestone completed: M1c
 - The midpoint and threshold comparisons are the likeliest place for the output to drift, since exact ties hold the latched step.
 - On an unequal table an entry index alone doesn't give the pitch, hence the period index.
 - The cents path uses double throughout and converts to float only at the output; the Schmitt step already compares in double.
+- The entries the latch steps between are the table's allowed notes, not `offsets`, which hold every note of the tuning; `TuningTable` in `docs/architecture.md` describes the scale arrays.
+- `QuantConfig` and its four lookup overloads only mirror the table for the step latch, and can go once the latch reads cents.
+- "Identical output" meets two differences unless the output conversion keeps today's `(float)step / stepsPerVolt` arithmetic: in periods that aren't a power of 2 a cents conversion is one float ulp off at about 19% of points, and within one float ulp of a midpoint a cents snap can pick the other note (measured).
 
 **Acceptance**
 
@@ -153,7 +57,7 @@ Last milestone completed: M1c
 **Traps**
 
 - The nudge re-snaps back across a whole-tone gap, so Pre Up, Down, and Directional act like Nearest there: in C major, Pre/Up with F4+20¢ plays F4, and Pre/Down with D#4 plays E4 (measured before promotion).
-- The nudge's eight searches per sample cost about 2.4 µs at 120-EDO (measured before promotion).
+- The nudge's eight `snapEDO` calls per sample cost about 16 ns each at any EDO, now that the lookups are O(1) (measured).
 
 **Acceptance**
 
@@ -207,6 +111,7 @@ Last milestone completed: M1c
 
 - With 12-EDO major, picking the Carlos Alpha preset outputs all 9 of its 9 steps, because a mask of the wrong length falls back to chromatic (measured before promotion).
 - Going from 12- to 5-EDO maps B (1100¢) to 960¢ instead of wrapping it to the octave, and the major scale keeps 5 of its 7 notes (measured before promotion).
+- The root rotating an uneven tuning likely means rotating its `offsets`, not only the allowed notes. A rotated just tuning usually has no note at 0 V, which breaks `offsets[0] == 0`, which `snapTable`'s period search relies on, so this milestone may need a pitch origin in the table or a different meaning for the root (inferred).
 
 **Acceptance**
 

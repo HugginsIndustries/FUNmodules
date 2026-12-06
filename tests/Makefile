@@ -5,20 +5,29 @@ CXXFLAGS += -DUNIT_TESTS -I../src -I../src/core
 # Latch trajectory goldens, as an absolute path so the binary runs from any directory.
 CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
 LDFLAGS ?=
+# The publisher's test runs a second thread.
+CXXFLAGS += -pthread
+LDFLAGS += -pthread
 
 SRCS := main.cpp \
 	ScaleTests.cpp \
 	QuantLatchTests.cpp \
 	LatchTrajectoryTests.cpp \
 	SlewTests.cpp \
+	TuningTableTests.cpp \
+	TableDifferentialTests.cpp \
+	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/ScaleMask.cpp \
 	../src/core/Slew.cpp \
-	../src/core/Strum.cpp
+	../src/core/Strum.cpp \
+	../src/core/TuningTable.cpp \
+	../src/core/TablePublisher.cpp \
+	../src/core/EdoTetPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
-HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp
 OUT := ../build/core_tests
 
 .PHONY: all run clean

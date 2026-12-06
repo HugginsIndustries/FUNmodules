@@ -17,26 +17,25 @@ Measured 2026-12-05 on an AMD Ryzen 9 7950X.
 
 | Scenario | ns/sample | % of budget |
 |---|---:|---:|
-| Quantize off (slew and offset only) | 340 | 1.6% |
-| 12-EDO chromatic, LFO | 722 | 3.5% |
-| 12-EDO major, LFO | 775 | 3.7% |
-| 12-EDO major, LFO, Post/Nearest | 726 | 3.5% |
-| 12-EDO major, LFO, Pre/Directional | 982 | 4.7% |
-| 12-EDO major, held | 713 | 3.4% |
-| 31-EDO 7-note, LFO | 1,132 | 5.4% |
-| 53-EDO 7-note, LFO | 1,543 | 7.4% |
-| 120-EDO 7-note, LFO | 3,028 | 14.5% |
-| 120-EDO 7-note, LFO, Post/Nearest | 2,378 | 11.4% |
-| 120-EDO 7-note, LFO, Pre/Directional | 4,859 | 23.3% |
-| 120-EDO 7-note, LFO, Pre/Nearest | 2,414 | 11.6% |
-| 120-EDO 7-note, LFO, slew off | 2,937 | 14.1% |
-| 120-EDO 7-note, held | 2,253 | 10.8% |
-| 120-EDO 7-note, seq | 2,293 | 11.0% |
-| 120-EDO chromatic, LFO | 753 | 3.6% |
+| Quantize off (slew and offset only) | 198 | 1.0% |
+| 12-EDO chromatic, LFO | 433 | 2.1% |
+| 12-EDO major, LFO | 429 | 2.1% |
+| 12-EDO major, LFO, Post/Nearest | 409 | 2.0% |
+| 12-EDO major, LFO, Pre/Directional | 503 | 2.4% |
+| 12-EDO major, held | 399 | 1.9% |
+| 31-EDO 7-note, LFO | 430 | 2.1% |
+| 53-EDO 7-note, LFO | 430 | 2.1% |
+| 120-EDO 7-note, LFO | 432 | 2.1% |
+| 120-EDO 7-note, LFO, Post/Nearest | 410 | 2.0% |
+| 120-EDO 7-note, LFO, Pre/Directional | 507 | 2.4% |
+| 120-EDO 7-note, LFO, Pre/Nearest | 401 | 1.9% |
+| 120-EDO 7-note, LFO, slew off | 393 | 1.9% |
+| 120-EDO 7-note, held | 407 | 2.0% |
+| 120-EDO 7-note, seq | 412 | 2.0% |
+| 120-EDO chromatic, LFO | 452 | 2.2% |
 
-- Each quantized channel looks up the allowed steps either side of its latched step on every sample, and Post's Up, Down and Directional look up one more when they play a neighbour, so the cost grows with the size of the scale's gaps in steps. Chromatic scales stay cheap at any N.
-- At 120-EDO with a 7-note scale, `nextAllowedStep` takes most of the time in Post and in Pre/Nearest: 32–40 calls per sample at about 55 ns each.
-- Pre/Directional also re-snaps its nudges: about 8 more `snapEDO` calls per sample on values off the scale, at about 300 ns each at 120-EDO with a 7-note scale, which cost more than its `nextAllowedStep` calls.
+- The quantizer's step lookups read its tuning table in O(1), so a quantized channel costs the same at any EDO and in any scale: every quantized row takes 390–510 ns.
+- Pre/Directional also re-snaps its nudges: about 8 more `snapEDO` calls per sample, at about 16 ns each.
 - `nearestAllowedStep` runs only when a latch re-seeds or switches.
 
 ## Calls per `process()`
@@ -57,10 +56,10 @@ Measured 2026-12-05 on an AMD Ryzen 9 7950X, over 2 million calls with random in
 
 | N, 7-note scale | `nearestAllowedStep` | `nextAllowedStep` | `snapEDO` |
 |---|---:|---:|---:|
-| 12 | 48 ns | 11 ns | 26 ns |
-| 31 | 180 ns | 24 ns | 76 ns |
-| 53 | 331 ns | 30 ns | 130 ns |
-| 120 | 810 ns | 55 ns | 298 ns |
+| 12 | 8.9 ns | 2.4 ns | 15.8 ns |
+| 31 | 6.4 ns | 2.4 ns | 17.5 ns |
+| 53 | 5.4 ns | 2.4 ns | 16.8 ns |
+| 120 | 4.6 ns | 2.4 ns | 16.2 ns |
 
-- With a chromatic scale, each of these takes about 4–5 ns at any N.
-- `isAllowedStep` takes about 3.4 ns, and `knobToSec`, a `powf`, 3.4 ns.
+- With a chromatic scale, `nearestAllowedStep` and `nextAllowedStep` take about 2.4 ns and `snapEDO` about 4 ns at any N.
+- `isAllowedStep` takes about 2.4 ns, and `knobToSec`, a `powf`, 3.4 ns; `process()` runs it only when a slew knob moves.

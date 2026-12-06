@@ -4,6 +4,16 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-05
 
+### M1d - Tuning Tables
+
+- The quantizer looks up allowed steps in tuning tables built on the UI thread and handed to `process()` without a lock, so its CPU use no longer grows with the tuning's size or the scale's gaps; `docs/performance.md` has the numbers.
+- `process()` no longer reads the scale mask a menu can reallocate, which since v2.0.2 could crash Rack or play a wrong note when the tuning or scale changed during play.
+- Output stays bit for bit the same, as both golden files show, and differential tests compare the tables with the old linear searches, which stay in the tests as their reference.
+- A table holds the tuning's notes, with 0 first, and the scale as per-note arrays, since a scale can leave out its root; the lookups keep today's tie rule exactly, including the step below at a half-step midpoint under 0 V.
+- The full old-against-new comparison would have taken about 12 minutes, so it's sampled to keep the core tests near 10 seconds, every root up to 12-EDO and one above, with the table's own tests covering every root.
+- Opening the Degrees submenu after a tuning change still clears the leftover scale here; the developer decided instead that a scale always keeps at least one note, built on its own branch (the developer's: "i feel like "no notes selected" should probably not be allowed because logically that would mean nothing reaches the output for quantized channels which makes no sense").
+- The developer's test passed on 2026-12-05, on the CachyOS desktop with VCV Rack Pro 2.6.6: their own 16-channel 12-EDO patch sounded as before, with much lower CPU use.
+
 ### Docs: Remove the pull request template
 
 - The pull request template described the pull-request workflow the project no longer uses, since branches land by squash merge on main.

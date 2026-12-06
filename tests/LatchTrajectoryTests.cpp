@@ -82,19 +82,19 @@ int run_latch_trajectory_tests() {
         }
         // Fresh latch, configured the way golden.cpp configures the module.
         hi::dsp::QuantLatch latch;
+        const hi::dsp::TuningTable table = hi::dsp::tableForSettings(sc.tuningMode, sc.edo, sc.tetSteps, sc.tetPeriodOct,
+                                                                     sc.root, sc.useCustomScale, sc.mask);
         hi::dsp::LatchSettings s;
-        s.tuningMode = sc.tuningMode; s.edo = sc.edo; s.tetSteps = sc.tetSteps;
-        s.tetPeriodOct = sc.tetPeriodOct; s.rootNote = sc.root; s.scaleIndex = 0;
-        s.useCustomScale = sc.useCustomScale; s.customMaskGeneric = &sc.mask;
+        s.table = &table;
         s.quantRoundMode = sc.round; s.stickinessCents = sc.stick;
         s.clipLimit = 10.f; // module default range (clipVppIndex 0)
         size_t r = 0;
         int bad = 0;
         for (int i = 0; i < (int)sc.in.size(); ++i) {
             while (r + 1 < g.rows.size() && g.rows[r + 1].sample <= i) ++r; // golden row in force
-            latch.checkConfig(s); // once per process() call, as the module runs it
-            const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i], s)
-                                            : latch.processPost(0, sc.in[i], s);
+            latch.beginCall(s); // once per process() call, as the module runs it
+            const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i])
+                                            : latch.processPost(0, sc.in[i]);
             const int step = latch.ch[0].latchedStep;
             const Row& e = g.rows[r];
             if (step != e.step || !(std::fabs(out - e.out) <= VOLT_TOL)) {

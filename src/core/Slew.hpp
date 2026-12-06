@@ -11,6 +11,18 @@ float knobToSec(float knob);
 // The knob position for a glide time; times at or below consts::MIN_SEC give 0.
 float secToKnob(float sec);
 
+// knobToSec() for one knob, recomputed only when the knob moves, since process() reads every slew knob
+// on every sample and each conversion is a powf.
+struct KnobTime {
+    float knob = -1.f;                     // the knob the cached time is for; knobToSec(-1) is 0, as cached
+    float sec = 0.f;
+
+    float get(float k) {
+        if (k != knob) { knob = k; sec = knobToSec(k); }
+        return sec;
+    }
+};
+
 // Rate multiplier for a rise or fall shape knob in [-1, 1]. It scales the glide's rate in that
 // direction, so it changes the glide time, not the glide's curve: 0 gives 1, Log (below 0) speeds
 // the glide up, to (e^8 - 1) / 8, about 373 times, at -1, and Exp (above 0) slows it, to 4/7 at +1.

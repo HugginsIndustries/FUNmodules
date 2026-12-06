@@ -8,8 +8,8 @@
 #ifdef COUNT
 extern "C" {
 static long cNearest = 0, cNext = 0, cIsAllowed = 0, cSnap = 0;
-int   __real__ZN2hi3dsp18nearestAllowedStepEifRKNS0_11QuantConfigE(int, float, const hi::dsp::QuantConfig&);
-int   __wrap__ZN2hi3dsp18nearestAllowedStepEifRKNS0_11QuantConfigE(int a, float b, const hi::dsp::QuantConfig& q) { ++cNearest; return __real__ZN2hi3dsp18nearestAllowedStepEifRKNS0_11QuantConfigE(a, b, q); }
+int   __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float, const hi::dsp::QuantConfig&);
+int   __wrap__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(float b, const hi::dsp::QuantConfig& q) { ++cNearest; return __real__ZN2hi3dsp18nearestAllowedStepEfRKNS0_11QuantConfigE(b, q); }
 int   __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int, int, const hi::dsp::QuantConfig&);
 int   __wrap__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(int a, int b, const hi::dsp::QuantConfig& q) { ++cNext; return __real__ZN2hi3dsp15nextAllowedStepEiiRKNS0_11QuantConfigE(a, b, q); }
 bool  __real__ZN2hi3dsp13isAllowedStepEiRKNS0_11QuantConfigE(int, const hi::dsp::QuantConfig&);
@@ -87,8 +87,9 @@ static void micro() {
     for (int N : {12, 31, 53, 120}) {
         std::vector<uint8_t> mk = makeMask(N, 1), ch = allOn(N);
         for (int which = 0; which < 2; ++which) {
-            hi::dsp::QuantConfig qc; qc.edo = N; qc.periodOct = 1.f; qc.root = 3 % N;
-            const std::vector<uint8_t>& m = which ? mk : ch; qc.customMaskGeneric = m.data(); qc.customMaskLen = N;
+            const std::vector<uint8_t>& m = which ? mk : ch;
+            const hi::dsp::TuningTable table = hi::dsp::makeEqualTable(N, 1200.0, m.data(), N, 3 % N);
+            const hi::dsp::QuantConfig qc = hi::dsp::quantConfig(table);
             std::mt19937 rng(7); std::uniform_real_distribution<float> U(-2.f * N, 2.f * N);
             const int K = 2000000; std::vector<float> fs((size_t)K); for (auto& f : fs) f = U(rng);
             volatile long sink = 0; volatile float fsink = 0;
@@ -96,7 +97,7 @@ static void micro() {
                 auto t0 = std::chrono::steady_clock::now(); for (int i = 0; i < K; ++i) fn(fs[(size_t)i]); auto t1 = std::chrono::steady_clock::now();
                 std::printf("  N=%3d %-9s %-22s %7.1f ns\n", N, which ? "7-note" : "chromatic", nm, std::chrono::duration<double, std::nano>(t1 - t0).count() / K);
             };
-            T("nearestAllowedStep", [&](float f) { sink = sink + hi::dsp::nearestAllowedStep((int)std::round(f), f, qc); });
+            T("nearestAllowedStep", [&](float f) { sink = sink + hi::dsp::nearestAllowedStep(f, qc); });
             T("nextAllowedStep(+1)", [&](float f) { sink = sink + hi::dsp::nextAllowedStep((int)std::round(f), +1, qc); });
             T("isAllowedStep", [&](float f) { sink = sink + hi::dsp::isAllowedStep((int)std::round(f), qc); });
             T("snapEDO", [&](float f) { fsink = fsink + hi::dsp::snapEDO(f / N, qc); });

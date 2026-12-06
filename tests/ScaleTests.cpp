@@ -135,9 +135,9 @@ const Tuning kTunings[] = {
     {"a TET of 16 steps over an octave", 1, 16, 1.f},
 };
 
-// The quantizer's settings for `t` with `root` and a root-relative mask.
-hi::dsp::QuantConfig configFor(const Tuning& t, int root, const std::vector<uint8_t>& mask) {
-    return hi::dsp::makeQuantConfig(t.tuningMode, t.steps, t.steps, t.periodOct, root, true, mask);
+// The quantizer's table for `t` with `root` and a root-relative mask.
+hi::dsp::TuningTable tableFor(const Tuning& t, int root, const std::vector<uint8_t>& mask) {
+    return hi::dsp::tableForSettings(t.tuningMode, t.steps, t.steps, t.periodOct, root, true, mask);
 }
 
 // Each Degrees row names the note that sounds when only that row is on: the one step in the first
@@ -149,9 +149,9 @@ void testDegreeNotes() {
             for (int row = 0; row < N; ++row) {
                 std::vector<uint8_t> mask((size_t)N, 0);
                 mask[(size_t)row] = 1;
-                const hi::dsp::QuantConfig qc = configFor(t, root, mask);
+                const hi::dsp::TuningTable table = tableFor(t, root, mask);
                 int sounding = -1;
-                for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, qc)) sounding = s;
+                for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, table)) sounding = s;
                 const double semis = sounding * 12.0 * t.periodOct / N;
                 const long nearest = std::lround(semis);
                 const int pitchClass = (int)(((nearest % 12) + 12) % 12);
@@ -210,9 +210,9 @@ void testMOSDetection() {
 // The steps the quantizer allows in the first period of an EDO with `root` and `mask`.
 std::vector<int> allowedSteps(int N, int root, const std::vector<uint8_t>& mask) {
     const Tuning t = {"", 0, N, 1.f};
-    const hi::dsp::QuantConfig qc = configFor(t, root, mask);
+    const hi::dsp::TuningTable table = tableFor(t, root, mask);
     std::vector<int> out;
-    for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, qc)) out.push_back(s);
+    for (int s = 0; s < N; ++s) if (hi::dsp::isAllowedStep(s, table)) out.push_back(s);
     return out;
 }
 

@@ -157,7 +157,6 @@
 #include <map>           // For associative containers (key-value pairs)
 #include <cmath>         // For mathematical functions like round, log2, pow
 #include <vector>        // For dynamic arrays
-#include <atomic>        // For the scale revision shared with process()
 #include <string>        // For string manipulation
 #include <functional>    // For std::function in the menu helpers
 #include <algorithm>     // For algorithms like min_element, sort, unique
@@ -563,6 +562,12 @@ struct PolyQuanta : Module {
     dsp::SchmittTrigger rndGateTrig; // Detects external randomization trigger/clock signals
 
     float lastOut[16]      = {0};  // Last output voltage per channel for continuity
+    // Each slew knob's glide time and the global Slew add's, recomputed only when the knob moves
+    hi::dsp::glide::KnobTime slewKnobTime[16];
+    hi::dsp::glide::KnobTime slewAddKnobTime;
+    // The channel lights update every kLightDivision samples
+    static constexpr int kLightDivision = 16;
+    dsp::ClockDivider lightDivider;
     // Set by seedChannelsFromTargets() after a width change: the channel's next pass starts its last
     // output, strum change detector and slew from its target instead of from stale values
     bool seedFromTarget[16] = {false};
@@ -661,6 +666,8 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════
     // TUNING SYSTEM CONFIGURATION - EDO/TET settings and scale definitions
     // ═══════════════════════════════════════════════════════════════════════════
+    // Every writer of the tuning, scale, mask and root settings below must call scaleChanged(), or
+    // process() keeps quantizing with the old table.
     
     // Tuning system type selector
     int tuningMode = 0;                      // 0 = EDO (octave-based), 1 = TET (non-octave)
@@ -688,11 +695,6 @@ struct PolyQuanta : Module {
     // Custom scale storage - unified vector-based system for all EDOs
     std::vector<uint8_t> customMaskGeneric; // Dynamic array: 0/1 flag per scale degree
 
-    // Bumped by scaleChanged() on the UI thread; process() passes it to the latch's config-change
-    // detector, so a mask edit resets the latches once. Release/acquire so the audio thread sees
-    // the new mask once it sees the new revision.
-    std::atomic<uint32_t> scaleRevision{0};
-
     // ═══════════════════════════════════════════════════════════════════════════
     // MOS DETECTION CACHE - Moment of Symmetry analysis for UI display optimization
     // ═══════════════════════════════════════════════════════════════════════════
@@ -713,15 +715,21 @@ struct PolyQuanta : Module {
     } mosCache;
 
     // Call after every change to the scale or tuning, mask edits included: invalidates the MOS
-    // cache and bumps scaleRevision, which resets the quantizer latches.
+    // cache, and builds and publishes the quantizer's table, which process() picks up on its next
+    // call and which resets the latches.
     void scaleChanged() {
         mosCache.valid = false;
-        scaleRevision.fetch_add(1, std::memory_order_release);
+        tables.publish(tableForSettings());
+    }
+
+    // The quantizer's table for the current tuning, root and scale.
+    hi::dsp::TuningTable tableForSettings() const {
+        return hi::dsp::tableForSettings(tuningMode, edo, tetSteps, tetPeriodOct, rootNote, useCustomScale, customMaskGeneric);
     }
     
-    // The tuning's period in octaves, with the quantizer's fallback for an unset TET period.
+    // The tuning's period in octaves, as the quantizer uses it: the newest table's. UI thread only.
     float periodOct() const {
-        return (tuningMode == 0) ? 1.f : ((tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f));
+        return tables.latest().periodOct;
     }
 
     // The tuning's steps per period as the scale menus use it, 12 when unset.
@@ -875,11 +883,15 @@ struct PolyQuanta : Module {
     // GLOBAL QUANTIZATION SETTINGS - Root note and scale selection
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Musical root note for quantization (scale degree 0)
+    // Musical root note for quantization (scale degree 0); writers call scaleChanged(), as above
     int rootNote = 0;                        // Index: 0..(edo-1). For 12-EDO: 0=C, 1=C#, ..., 11=B
     
     // Preset scale selection index for current EDO
     int scaleIndex = 0;                      // The preset last picked, in its EDO's table; it only names the scale (see ScaleDefs.hpp)
+
+    // The quantizer's tuning tables: scaleChanged() publishes a new one on the UI thread, and process()
+    // acquires the newest once per call. Declared after every setting the table reads.
+    hi::dsp::TablePublisher tables{tableForSettings()};
 
     // Note: Preset scale data tables are defined in hi::music::scales12()/scales24()
 
@@ -917,17 +929,14 @@ struct PolyQuanta : Module {
         for (int c = std::max(from, 0); c < std::min(to, 16); ++c) seedFromTarget[c] = true;
     }
 
-    // Settings the core latch reads on each call (hi::dsp::QuantLatch); clipLimit is the
-    // range limit process() computes per sample, used to bound the Pre nudges, and sampleRate
-    // times the Directional Snap direction tracker.
-    hi::dsp::LatchSettings latchSettings(float clipLimit, float sampleRate) const {
+    // Settings the core latch reads on each call (hi::dsp::QuantLatch): the table process() acquired;
+    // clipLimit, the range limit process() computes per sample, which bounds the Pre nudges; and
+    // sampleRate, which times the Directional Snap direction tracker.
+    hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float sampleRate) const {
         hi::dsp::LatchSettings s;
-        s.tuningMode = tuningMode; s.edo = edo; s.tetSteps = tetSteps; s.tetPeriodOct = tetPeriodOct;
-        s.rootNote = rootNote; s.scaleIndex = scaleIndex; s.useCustomScale = useCustomScale;
-        s.customMaskGeneric = &customMaskGeneric;
+        s.table = &table;
         s.quantRoundMode = quantRoundMode; s.stickinessCents = stickinessCents;
         s.clipLimit = clipLimit;
-        s.scaleRevision = scaleRevision.load(std::memory_order_acquire);
         s.sampleRate = sampleRate;
         return s;
     }
@@ -1022,6 +1031,7 @@ struct PolyQuanta : Module {
     PolyQuanta() {
         // Configure VCV Rack module with total counts of each component type
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+        lightDivider.setDivision(kLightDivision);
 
         // Configure per-channel parameter controls (16 channels total)
         for (int i = 0; i < 16; ++i) {
@@ -2036,6 +2046,9 @@ struct PolyQuanta : Module {
     // while maintaining real-time performance for up to 16 simultaneous channels.
 
         void process(const ProcessArgs& args) override {
+        // The newest tuning table, the only tuning state process() reads; it stays valid until the next call
+        const hi::dsp::TuningTable& table = tables.acquire();
+
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Polyphony Management: Determine Input/Output Channel Counts with Fading
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2307,7 +2320,7 @@ struct PolyQuanta : Module {
         if (useSlewAdd) {
             // Use the banked value for slew-add when knob is currently set to attenuverter
             float rawSlew = gSlew.mode ? gSlew.a : params[GLOBAL_SLEW_PARAM].getValue();
-            gsecAdd = hi::dsp::glide::knobToSec(rawSlew);         // Convert to seconds
+            gsecAdd = slewAddKnobTime.get(rawSlew);               // Convert to seconds
         }
         if (useAttv) {
             float rawAttv = gSlew.mode ? params[GLOBAL_SLEW_PARAM].getValue() : gSlew.b;
@@ -2384,10 +2397,8 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────────
             int qm = snapOffsetModeCh[c];                              // Get offset quantization mode for this channel
             if (qm == 1) {                                             // Semitone (EDO or TET) quantization
-                int Nsteps = (tuningMode == 0 ? ((edo <= 0) ? 12 : edo) : (tetSteps > 0 ? tetSteps : 9));
-                float period = (tuningMode == 0) ? 1.f : ((tetPeriodOct > 0.f) ? tetPeriodOct : std::log2(3.f/2.f));
                 // Steps per octave (volts) = steps per period divided by period size in octaves
-                float stepsPerOct = (float)Nsteps / period;            // Calculate steps per volt
+                float stepsPerOct = (float)table.size() / table.periodOct; // Calculate steps per volt
                 offTot = std::round(offTot * stepsPerOct) / stepsPerOct; // Quantize to nearest semitone
             } else if (qm == 2) {                                      // Cents (1/1200 V) quantization
                 offTot = std::round(offTot * 1200.f) / 1200.f;         // Quantize to nearest cent
@@ -2452,8 +2463,11 @@ struct PolyQuanta : Module {
         // Pass 2: Apply Slew, Range Processing, and Quantization with Strum Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Settings for the core quantizer latch, gathered once per call (none change inside process())
-        const hi::dsp::LatchSettings latchCfg = latchSettings(clipLimit, args.sampleRate);
-        quantLatch.checkConfig(latchCfg);                              // Reset every latch once when the scale or tuning changed
+        const hi::dsp::LatchSettings latchCfg = latchSettings(table, clipLimit, args.sampleRate);
+        quantLatch.beginCall(latchCfg);                                // Reset every latch once when the table changed
+        // The channel lights update every kLightDivision samples, smoothing over that time
+        const bool updateLights = lightDivider.process();
+        const float lightDt = args.sampleTime * (float)kLightDivision;
     for (int c = 0; c < polyTrans.curProcN; ++c) {
             float target = targetArr[c];                               // Get pre-computed target value
             
@@ -2462,7 +2476,7 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Slew Time: Combine Per-Channel, Global, and Strum Timing
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            float sec = hi::dsp::glide::knobToSec(params[SL_PARAM[c]].getValue()); // Per-channel slew time
+            float sec = slewKnobTime[c].get(params[SL_PARAM[c]].getValue()); // Per-channel slew time
             float gsec = gsecAdd;                                      // Global slew addition from dual-mode
             float assignedDelay = (strumEnabled && polyTrans.curProcN > 1) ? strumDelayAssigned[c] : 0.f;
             
@@ -2509,7 +2523,7 @@ struct PolyQuanta : Module {
                 
                 if (qzEnabled[c]) {
                     // Per-channel latch and round-mode nudges (src/core/QuantLatch.cpp, QuantLatch::processPre)
-                    yQRel = quantLatch.processPre(c, yRel, latchCfg);
+                    yQRel = quantLatch.processPre(c, yRel);
                 } else { 
                     quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
@@ -2540,7 +2554,7 @@ struct PolyQuanta : Module {
                 
                 if (qzEnabled[c]) {
                     // Per-channel latch and scale-aware rounding (src/core/QuantLatch.cpp, QuantLatch::processPost)
-                    float yqRel = quantLatch.processPost(c, yRel, latchCfg);
+                    float yqRel = quantLatch.processPost(c, yRel);
                     // Quantization strength blending (Post mode)
                     float yq = yqRel + rangeOffset;                        // Add range offset back to quantized signal
                     float t = clamp(quantStrength, 0.f, 1.f);              // Clamp blend factor to valid range
@@ -2574,7 +2588,8 @@ struct PolyQuanta : Module {
             outVals[c] = yOut;                                         // Store final output for this channel
             lastOut[c] = yOut;                                         // Update last output for next frame
             seedFromTarget[c] = false;                                 // Seeded on this pass, if it was due
-            hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], yOut, args.sampleTime);
+            if (updateLights)
+                hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], yOut, lightDt);
         }
 
         // Advance strum countdowns after processing when any voice is still delaying
@@ -2608,8 +2623,10 @@ struct PolyQuanta : Module {
     // Clear LEDs for inactive channels to prevent visual artifacts, and release their latches so
     // a channel that comes back after a width change re-seeds from its input
     for (int c = polyTrans.curProcN; c < 16; ++c) {
-        lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);               // Clear positive LED
-        lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);               // Clear negative LED
+        if (updateLights) {
+            lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);           // Clear positive LED
+            lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);           // Clear negative LED
+        }
         quantLatch.release(c);                                         // Re-seed from the input when processed again
     }
 
@@ -3680,11 +3697,9 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Quantization Parameters Calculation
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 int pct = (int)std::round(clamp(m->quantStrength, 0.f, 1.f) * 100.f);  // Strength percentage
-                // Stickiness cap from the quantizer's own step count and period (same fallbacks)
-                hi::dsp::QuantConfig qc = hi::dsp::makeQuantConfig(m->tuningMode, m->edo, m->tetSteps, m->tetPeriodOct,
-                                                                   m->rootNote, m->useCustomScale,
-                                                                   m->customMaskGeneric);
-                float maxStick = std::floor(hi::dsp::stickinessCapCents(qc.edo, qc.periodOct));
+                // Stickiness cap from the quantizer's own table
+                const hi::dsp::TuningTable& table = m->tables.latest();
+                float maxStick = std::floor(hi::dsp::stickinessCapCents(table.size(), table.periodOct));
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Quantization Mode Label Generation
@@ -3948,6 +3963,7 @@ struct PolyQuantaWidget : ModuleWidget {
                     const int N = m->scaleSteps();
                     if ((int)m->customMaskGeneric.size() != N) {
                         m->customMaskGeneric.assign((size_t)N, 0);
+                        m->scaleChanged();
                     }
                     return m->customMaskGeneric;
                 };
