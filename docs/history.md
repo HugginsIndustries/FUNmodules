@@ -4,6 +4,16 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### M1g - Scala Import
+
+- Scala Import is complete: every tuning is picked from one Tuning menu, built-in just and historical tunings play as unequal tunings that Root moves, and a Scala `.scl` file imports from the same menu and plays the same way, while a file that fails shows why and the tuning stays.
+- Every Root and Degrees row names its nearest 12-EDO note and offset in every tuning, and Degrees rows count from 0, as Root rows do, since they're steps above the root rather than scale degrees (the developer's question: "is there a good reason the root menu starts from 0 while the degrees start from 1?").
+- An empty description shows the file's name, the file dialog opens in the folder last picked from, and a long description shows whole, as the worker offered.
+- A `.scl` file that isn't valid UTF-8 is read as Latin-1, as the format asks of the Scala archive's files, so an accented description survives a patch save.
+- The offset knobs read a typed number in their own unit and no longer read typed units (the developer's: "i'd just get rid of the typing of units and just have them accept only numbers based on whatever mode the knob is in"), which also removed the review's bug of a "¢" typed on a Semitones knob setting steps.
+- A knob's own field text entered unchanged now keeps its value, where the Global offset field set the knob to 0 and the Slew add field divided its time by 1000; the developer asked for the Global offset fix before testing, and the advisor widened it to every knob field.
+- The developer's test passed on 2026-12-06, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.10.
+
 ### Docs: Plan 12-EDO note names and two-decimal cents in Scala Import's Import menu slice
 
 - Every Root and Degrees row will name its nearest 12-EDO note and offset in every tuning, as unequal tunings' Degrees rows already do, replacing the 5-cent cutoff and the "≈" (the developer's: "root and scale degrees should probably always show the closest 12-TET note and how far it's off from it"); **Notes named in 12-EDO** replaces **Degrees name unequal notes**.

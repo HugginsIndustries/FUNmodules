@@ -41,7 +41,10 @@ struct ScalaParse {
 //   ratio n/d with one slash, or n for n/1, and a negative ratio is an error;
 // - spaces and tabs around a value are ignored, and so is anything after it, but a second slash or point
 //   makes it malformed;
-// - unison is implicit.
+// - unison is implicit;
+// - the text is ASCII or 8-bit, so text that isn't valid UTF-8 is read as Latin-1, which the description
+//   asks of the Scala archive's files, and the table's name and the reasons are always UTF-8 (Scala files
+//   in Latin-1 in docs/design.md).
 // Where the description says nothing, a UTF-8 BOM is dropped, lines end in LF or CRLF, blank lines after
 // the description are skipped, text after the count and lines past the count are ignored, and the last
 // note is the period. A count of 0, which the description allows, is rejected, since a tuning needs a

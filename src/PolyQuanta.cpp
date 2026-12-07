@@ -108,7 +108,7 @@
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
  *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), panel export.
  * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
- *   just intonation and historical temperaments),
+ *   just intonation and historical temperaments, and the Scala .scl import),
  *   custom masks (12/24/generic), per-channel octave shifts; submenu headers show their values.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
  * - **Per-param menus**: per-channel offset snap (Volts/Semitones/Cents); slew enable/disable
@@ -134,6 +134,8 @@
  * - onReset()
  * - dataToJson() / dataFromJson()
  * - CoreState glue (`fillCoreStateFromModule` / `applyCoreStateToModule`)
+ * - The context menu's free functions (`appendTuningMenu`, `appendStickinessMenu`, `appendRootMenu`,
+ *   `appendScaleMenu`), which the module harness drives, and the Scala import (`importScalaFromDialog`)
  * - Widget (`struct PolyQuantaWidget`)
  * - UI construction (addParam/addInput/…)
  * - Widget::appendContextMenu() (main module menu)
@@ -161,6 +163,8 @@
 #include <functional>    // For std::function in the menu helpers
 #include <algorithm>     // For algorithms like min_element, sort, unique
 #include <cstdint>       // For fixed-width integer types like uint32_t
+#include <cstdlib>       // For std::free, which releases osdialog's path
+#include <osdialog.h>    // The Rack SDK's system file and message dialogs, for the Scala import
 
 // -----------------------------------------------------------------------------
 // Inline helpers
@@ -178,64 +182,6 @@ namespace hi { namespace music { namespace mos {
     bool detectCurrentMOS(PolyQuanta* mod, int& mOut, int& gOut);
 } } }
 
-
-// 12-EDO note names and labels for tuning steps, shared by the Root menu and the Degrees menu.
-namespace hi { namespace ui { namespace notes {
-static const char* const kNames[12] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-
-// How a root step lines up with 12-EDO: on a note, within 5 cents of one, or farther.
-struct RootAlignment {
-    enum Kind { Exact, Near, Far } kind;
-    int pitchClass; // the nearest note, 0 = C
-    int cents;      // the offset from it, rounded to whole cents
-};
-static RootAlignment rootAlignment(int step, int N, int tuningMode, float periodOct) {
-    const hi::music::NearestNote nn = hi::music::nearestNote(step, N, periodOct);
-    const float err = std::fabs(nn.offsetSemis);
-    // In an EDO divisible by 12, exactly every (N / 12)-th step is a 12-EDO note.
-    const bool exact = (tuningMode == hi::dsp::kTuningEdo && N % 12 == 0) ? (step % (N / 12)) == 0 : err <= 1e-6f;
-    RootAlignment a;
-    a.kind = exact ? RootAlignment::Exact : (err <= 0.05f ? RootAlignment::Near : RootAlignment::Far);
-    a.pitchClass = nn.pitchClass;
-    a.cents = (int)std::round(nn.offsetSemis * 100.f);
-    return a;
-}
-
-// Root menu row label for step n: its number, then the nearest 12-EDO note when it is on one or
-// within 5 cents.
-static std::string rootLabel(int n, int N, int tuningMode, float periodOct) {
-    const RootAlignment a = rootAlignment(n, N, tuningMode, periodOct);
-    const char* name = kNames[a.pitchClass];
-    if (a.kind == RootAlignment::Exact) return rack::string::f("%d (%s)", n, name);
-    if (a.kind == RootAlignment::Near && a.cents != 0) return rack::string::f("%d (≈%s %+d¢)", n, name, a.cents);
-    if (a.kind == RootAlignment::Near) return rack::string::f("%d (≈%s)", n, name);
-    return rack::string::f("%d", n);
-}
-
-// Degrees row label: its number, counting the root's row as 1, then the note it names, with its
-// offset in cents, if that note is within 5 cents of a 12-EDO note.
-static std::string degreeLabel(int row, int root, int N, float periodOct) {
-    const hi::music::NearestNote nn = hi::music::degreeNote(row, root, N, periodOct);
-    const float cents = nn.offsetSemis * 100.f;
-    if (std::fabs(cents) > 5.f) return rack::string::f("%d", row + 1);
-    if (std::fabs(cents) < 0.1f) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
-    return rack::string::f("%d (%s %+.0f¢)", row + 1, kNames[nn.pitchClass], cents);
-}
-
-// Degrees row label in an unequal tuning: its number, counting the root's row as 1, then the 12-EDO note
-// nearest the note it names, with its offset in whole cents unless that rounds to 0. Every row is named,
-// since an unequal tuning's notes are meant as named notes.
-static std::string unequalDegreeLabel(int row, int rootNote, const std::vector<double>& offsets) {
-    const hi::music::NearestNote nn = hi::music::unequalDegreeNote(row, rootNote, offsets);
-    const long cents = std::lround(nn.offsetSemis * 100.f);
-    if (cents == 0) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
-    return rack::string::f("%d (%s %+ld¢)", row + 1, kNames[nn.pitchClass], cents);
-}
-
-// Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no
-// notes. Rack's menu items have no tooltips, so the item shows it as its right-hand text.
-static const char* const kScaleKeepsANote = "A scale needs at least one note";
-}}} // namespace hi::ui::notes
 
 // LED control utilities for bipolar (green/red) channel activity indicators
 namespace hi { namespace ui { namespace led {
@@ -804,6 +750,30 @@ struct PolyQuanta : Module {
         scaleChanged();
     }
 
+    // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any
+    // tuning change does, named after its description, or after the file's name without its extension when
+    // the description is empty (Imported tunings show their description in docs/design.md). Returns "" when
+    // it plays, otherwise why it failed, in words naming the file, with the tuning as it was (Failed imports
+    // keep the current tuning).
+    std::string importScala(const std::string& path) {
+        const std::string fileName = rack::system::getFilename(path);
+        std::string text;
+        try {
+            const std::vector<uint8_t> bytes = rack::system::readFile(path);
+            text.assign(bytes.begin(), bytes.end());
+        } catch (const std::exception&) {
+            return "Couldn't read " + fileName + ".";
+        }
+        const hi::dsp::ScalaParse parsed = hi::dsp::parseScala(text);
+        if (!parsed.ok()) return "Couldn't import " + fileName + ": " + parsed.reason;
+        hi::dsp::UnequalTuning tuning;
+        tuning.offsets = parsed.table.offsets;
+        tuning.periodCents = parsed.table.periodCents;
+        tuning.name = parsed.table.name.empty() ? rack::system::getStem(path) : parsed.table.name;
+        changeToUnequal(tuning);
+        return "";
+    }
+
     // Generate stable hash fingerprint for current scale mask configuration
     // Used to detect when cache needs refreshing due to scale changes
     uint64_t hashMask(int N) const {
@@ -1216,7 +1186,8 @@ struct PolyQuanta : Module {
                     char* end = nullptr;
                     float v = std::strtof(c, &end);  // Parse floating-point voltage
                     
-                    // If parsing failed, fall back to base class behavior
+                    // Without a leading number, such as the field's own "Range offset: 1.00 V", the base class
+                    // changes nothing
                     if (end == c) {
                         hi::ui::SemitoneVoltQuantity::setDisplayValueString(s);
                     } else {
@@ -2860,14 +2831,14 @@ static std::string scaleValueText(PolyQuanta* m) {
 }
 
 // An EDO as the EDO rows and the EDO item show it: its number and its step size.
-static std::string edoLabel(int e) { return rack::string::f("%d (%.2f¢)", e, 1200.f / (float)e); }
+static std::string edoLabel(int e) { return std::to_string(e) + " (" + hi::ui::centsText(1200.0 / e) + ")"; }
 
 // The Tuning menu header's value, the tuning playing (One Tuning menu in docs/design.md): an EDO by its number
 // and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
 // preset, which no menu sets, shows nothing.
 static std::string tuningValueText(const PolyQuanta* m) {
     if (m->tuningMode == hi::dsp::kTuningEdo)
-        return (m->edo >= 1 && m->edo <= 120) ? rack::string::f("%d-EDO (%.2f¢)", m->edo, 1200.f / (float)m->edo) : std::string();
+        return (m->edo >= 1 && m->edo <= 120) ? std::to_string(m->edo) + "-EDO (" + hi::ui::centsText(1200.0 / m->edo) + ")" : std::string();
     if (m->tuningMode == hi::dsp::kTuningNonOctave) {
         const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct);
         return preset ? std::string(preset->name) : std::string();
@@ -2875,9 +2846,28 @@ static std::string tuningValueText(const PolyQuanta* m) {
     return m->unequalTuning.name;
 }
 
+// The folder of the last file picked for import in this Rack session, whether it imported or not, where the next
+// import's dialog opens (Imports start in the last folder in docs/design.md). Never saved, since a patch holds its
+// tuning, not a file path.
+static std::string lastScalaFolder;
+
+// The Tuning menu's import: the system's file dialog for a .scl file, from the Rack SDK's osdialog as Rack's own
+// Open dialog is, then the file played, or why it failed in a warning dialog, as Rack shows its own load errors.
+static void importScalaFromDialog(PolyQuanta* m) {
+    osdialog_filters* filters = osdialog_filters_parse("Scala scale (.scl):scl");
+    char* chosen = osdialog_file(OSDIALOG_OPEN, lastScalaFolder.empty() ? nullptr : lastScalaFolder.c_str(), nullptr, filters);
+    osdialog_filters_free(filters);
+    if (!chosen) return;           // cancelled
+    const std::string path = chosen;
+    std::free(chosen);
+    lastScalaFolder = rack::system::getDirectory(path);
+    const std::string failure = m->importScala(path);
+    if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
+}
+
 // The Tuning menu (One Tuning menu in docs/design.md): every tuning, grouped by kind in submenus, each group's
-// item showing its pick while that group plays. Picking a tuning carries the root and the scale over. A free
-// function, so the module harness can build it and drive its items without a window.
+// item showing its pick while that group plays, then the Scala import. Picking a tuning carries the root and the
+// scale over. A free function, so the module harness can build it and drive its items without a window.
 static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
     menu->addChild(hi::ui::menu::createSubmenuItem("Tuning", [m](rack::ui::Menu* tuningMenu) {
         // EDO: curated quick picks with descriptions, then every EDO from 1 to 120
@@ -2973,9 +2963,8 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         tuningMenu->addChild(hi::ui::menu::createSubmenuItem("Non-octave", [m](rack::ui::Menu* sm) {
             for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
                 const hi::music::NonOctavePreset* preset = &p;
-                const float cents = 1200.f * p.periodOct / (float)p.steps;
                 sm->addChild(hi::ui::menu::createCheckItem(
-                    rack::string::f("%s — %d steps / period, %.1f cents/step", p.name, p.steps, cents), "",
+                    rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str()), "",
                     [m, preset]{
                         return m->tuningMode == hi::dsp::kTuningNonOctave &&
                                hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct) == preset;
@@ -3007,8 +2996,66 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         };
         addUnequalGroup("Just intonation", &hi::music::justIntonationPresets());
         addUnequalGroup("Historical temperaments", &hi::music::historicalPresets());
+
+        // Import: a Scala file, picked in the system's file dialog. A one-off action outside the module, so it's
+        // Rack's own item, which closes the menu (Menus stay open in docs/design.md).
+        tuningMenu->addChild(new rack::ui::MenuSeparator);
+        tuningMenu->addChild(rack::createMenuItem("Import Scala scale (.scl)…", "", [m]{ importScalaFromDialog(m); }));
     })->withValue([m]{ return tuningValueText(m); }));
 }
+
+// The Stickiness menu: its presets, and a header with the setting, which may be none of them, and the limit it
+// meets first, from the quantizer's own table, rounded down to a hundredth so it never shows more than the latch
+// applies (Stickiness limit and Cents to two decimals in docs/design.md). A free function, so the module harness
+// can build it and drive its items without a window.
+static void appendStickinessMenu(rack::ui::Menu* menu, PolyQuanta* m) {
+    static const float kStickinessPresets[] = {0.f, 2.f, 5.f, 7.f, 10.f, 15.f, 20.f};
+    menu->addChild(hi::ui::menu::createSubmenuItem("Stickiness (¢)", [m](rack::ui::Menu* sm){
+        for (float v : kStickinessPresets) {
+            sm->addChild(hi::ui::menu::createCheckItem(hi::ui::centsText(v), "",
+                [m, v]{ return std::fabs(m->stickinessCents - v) < 1e-3f; },
+                [m, v]{ m->stickinessCents = v; }));
+        }
+    })->withValue([m]{
+        return hi::ui::centsText(m->stickinessCents) + " (max " +
+               hi::ui::centsText(hi::ui::floorToHundredth(m->tables.latest().maxStickiness)) + ")";
+    }));
+}
+
+// The Root menu. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
+// 12-EDO note counted from C at step 0 (Notes named in 12-EDO in docs/design.md); in an unequal tuning Root
+// moves the tuning to one of the 12 notes, so the rows are their plain names (Root moves unequal tunings). A
+// free function, so the module harness can build it and drive its items without a window.
+static void appendRootMenu(rack::ui::Menu* menu, PolyQuanta* m) {
+    menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
+        if (m->tuningMode == hi::dsp::kTuningUnequal) {
+            for (int n = 0; n < 12; ++n)
+                sm->addChild(hi::ui::menu::createCheckItem(hi::music::noteName(n), "",
+                    [m, n]{ return m->rootNote == n; },
+                    [m, n]{ m->rootNote = n; m->scaleChanged(); }));
+            return;
+        }
+        const int N = m->scaleSteps();
+        const float period = m->periodOct();
+        hi::ui::menu::addRowsInSubmenus(sm, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
+            for (int n = first; n <= last; ++n) {
+                dst->addChild(hi::ui::menu::createCheckItem(hi::music::noteLabel(n, hi::music::nearestNote(n, N, period)), "",
+                    [m, n]{ return m->rootNote == n; },
+                    [m, n]{ m->rootNote = n; m->scaleChanged(); }));
+            }
+        });
+    })->withValue([m]{
+        if (m->tuningMode == hi::dsp::kTuningUnequal)
+            return std::string(m->rootNote >= 0 && m->rootNote < 12 ? hi::music::noteName(m->rootNote) : "");
+        const int N = m->scaleSteps();
+        if (m->rootNote < 0 || m->rootNote >= N) return std::string();
+        return hi::music::noteLabel(m->rootNote, hi::music::nearestNote(m->rootNote, N, m->periodOct()));
+    }));
+}
+
+// Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no notes. Rack's
+// menu items have no tooltips, so the item shows it as its right-hand text.
+static const char* const kScaleKeepsANote = "A scale needs at least one note";
 
 // The Scale menu: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the custom
 // scale's editors, the Degrees rows among them. Its header names the scale and its MOS. A free function, so
@@ -3098,7 +3145,7 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         sm->addChild(hi::ui::menu::createItem("Invert Selection", "", [m]{
             m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
         })->enabledWhen([m]{ return hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps()); },
-                        hi::ui::notes::kScaleKeepsANote));
+                        kScaleKeepsANote));
         
         // 12-EDO Alignment Helper (EDO Mode Only)
         if (m->tuningMode == hi::dsp::kTuningEdo) {
@@ -3111,19 +3158,20 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [m](rack::ui::Menu* smDeg){
             const int N = m->scaleSteps();
             
-            // Row i toggles mask entry i, the step i steps above the root, and names that note.
-            // The rows tick the scale as it plays, and the only ticked row is disabled.
+            // Row i, numbered i, toggles mask entry i, the step i steps above the root, and names that note's
+            // nearest 12-EDO note (Notes named in 12-EDO in docs/design.md). The rows tick the scale as it
+            // plays, and the only ticked row is disabled.
             const float period = m->periodOct();
-            hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period](rack::ui::Menu* dst, int first, int last) {
+            hi::ui::menu::addRowsInSubmenus(smDeg, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
                 for (int i = first; i <= last; ++i) {
-                    const std::string label = (m->tuningMode == hi::dsp::kTuningUnequal)
-                        ? hi::ui::notes::unequalDegreeLabel(i, m->rootNote, m->unequalTuning.offsets)
-                        : hi::ui::notes::degreeLabel(i, m->rootNote, N, period);
+                    const std::string label = hi::music::noteLabel(i, (m->tuningMode == hi::dsp::kTuningUnequal)
+                        ? hi::music::unequalDegreeNote(i, m->rootNote, m->unequalTuning.offsets)
+                        : hi::music::degreeNote(i, m->rootNote, N, period));
                     dst->addChild(hi::ui::menu::createCheckItem(label, "",
                         [m, N, i]{ return hi::music::mask::isOn(m->customMaskGeneric, N, i); },
                         [m, N, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, N, i)); })
                         ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->customMaskGeneric, N, i); },
-                                      hi::ui::notes::kScaleKeepsANote));
+                                      kScaleKeepsANote));
                 }
             });
         }));
@@ -3624,11 +3672,10 @@ struct PolyQuantaWidget : ModuleWidget {
                         float v = mod->lastOut[ch];                      // Get channel output voltage
                         float cents = v * 1200.f;                       // Convert to cents (1V = 1200 cents)
                         
-                        // Round to 2 decimal places and clamp to practical bounds
-                        cents = std::round(cents * 100.f) / 100.f;
+                        // Clamp to practical bounds, then show it to 2 decimals with its sign
                         if (cents > 12000.f) cents = 12000.f;           // Clamp to ±10V equivalent
                         else if (cents < -12000.f) cents = -12000.f;
-                        txt = rack::string::f("%+.2f¢", cents);         // Format with 2 decimals and sign
+                        txt = hi::ui::centsText(cents, true);
                     }
                 }
                 // Render the text centered in the widget
@@ -3876,35 +3923,9 @@ struct PolyQuantaWidget : ModuleWidget {
             appendTuningMenu(menu, m);
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Root Note Configuration Menu
+            // Root: the root's step, or in an unequal tuning its 12-EDO note (appendRootMenu)
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C). In an unequal
-            // tuning Root moves the tuning to one of the 12 notes (Root moves unequal tunings in docs/design.md).
-            menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
-                if (m->tuningMode == hi::dsp::kTuningUnequal) {
-                    for (int n = 0; n < 12; ++n)
-                        sm->addChild(hi::ui::menu::createCheckItem(hi::ui::notes::kNames[n], "",
-                            [m, n]{ return m->rootNote == n; },
-                            [m, n]{ m->rootNote = n; m->scaleChanged(); }));
-                    return;
-                }
-                const int N = m->scaleSteps();
-                const float period = m->periodOct();
-                const int tuningMode = m->tuningMode;
-                hi::ui::menu::addRowsInSubmenus(sm, N, 0, [m, N, period, tuningMode](rack::ui::Menu* dst, int first, int last) {
-                    for (int n = first; n <= last; ++n) {
-                        dst->addChild(hi::ui::menu::createCheckItem(hi::ui::notes::rootLabel(n, N, tuningMode, period), "",
-                            [m, n]{ return m->rootNote == n; },
-                            [m, n]{ m->rootNote = n; m->scaleChanged(); }));
-                    }
-                });
-            })->withValue([m]{
-                if (m->tuningMode == hi::dsp::kTuningUnequal)
-                    return std::string(m->rootNote >= 0 && m->rootNote < 12 ? hi::ui::notes::kNames[m->rootNote] : "");
-                const int N = m->scaleSteps();
-                if (m->rootNote < 0 || m->rootNote >= N) return std::string();
-                return hi::ui::notes::rootLabel(m->rootNote, N, m->tuningMode, m->periodOct());
-            }));
+            appendRootMenu(menu, m);
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Scale: presets, MOS presets and the custom Degrees editor (appendScaleMenu)
@@ -3950,24 +3971,7 @@ struct PolyQuantaWidget : ModuleWidget {
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // STICKINESS (CENTS) HYSTERESIS
             // ═══════════════════════════════════════════════════════════════════════════════════════
-            static const float kStickinessPresets[] = {0.f, 2.f, 5.f, 7.f, 10.f, 15.f, 20.f};
-            auto isStickiness = [m](float v){ return std::fabs(m->stickinessCents - v) < 1e-3f; };
-            menu->addChild(hi::ui::menu::createSubmenuItem("Stickiness (¢)", [m, isStickiness](rack::ui::Menu* sm){
-                for (float v : kStickinessPresets) {
-                    sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%.0f¢", v), "",
-                        [isStickiness, v]{ return isStickiness(v); },
-                        [m, v]{ m->stickinessCents = v; }));
-                }
-            })->withValue([m]{
-                // The setting, which may be none of the presets, and the limit it meets first, from the
-                // quantizer's own table, floored to a tenth so it never shows more than the latch applies
-                // (beyond 1e-7 cents, which keeps a limit such as 120-EDO's 4 cents from showing 3.9)
-                auto centsText = [](double v) {
-                    return (std::fabs(v - std::round(v)) < 0.05) ? rack::string::f("%.0f¢", v) : rack::string::f("%.1f¢", v);
-                };
-                const double maxStick = std::floor(m->tables.latest().maxStickiness * 10.0 + 1e-6) / 10.0;
-                return rack::string::f("%s (max %s)", centsText(m->stickinessCents).c_str(), centsText(maxStick).c_str());
-            }));
+            appendStickinessMenu(menu, m);
             
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // STRUM SETTINGS

@@ -1,4 +1,5 @@
 #include "ScaleMask.hpp"
+#include "CentsText.hpp"
 #include "TuningPresets.hpp"
 #include "TuningTable.hpp"
 #include <algorithm>
@@ -12,7 +13,7 @@ static int wrapStep(int step, int N) {
 }
 
 NearestNote nearestNoteOf(double semis) {
-    const double nearest = std::round(semis);
+    const double nearest = std::floor(semis + 0.5 + 1e-9);
     NearestNote out;
     out.pitchClass = wrapStep((int)nearest, 12);
     out.offsetSemis = (float)(semis - nearest);
@@ -29,6 +30,18 @@ NearestNote degreeNote(int row, int root, int N, float periodOct) {
 
 NearestNote unequalDegreeNote(int row, int rootNote, const std::vector<double>& offsets) {
     return nearestNoteOf((100.0 * (double)wrapStep(rootNote, 12) + offsets[(size_t)row]) / 100.0);
+}
+
+const char* noteName(int pitchClass) {
+    static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    return kNames[wrapStep(pitchClass, 12)];
+}
+
+std::string noteLabel(int number, const NearestNote& note) {
+    const std::string name = noteName(note.pitchClass);
+    const double cents = (double)note.offsetSemis * 100.0;
+    if (hi::ui::roundsToZeroCents(cents)) return std::to_string(number) + " (" + name + ")";
+    return std::to_string(number) + " (" + name + " " + hi::ui::centsText(cents, true) + ")";
 }
 
 namespace mask {

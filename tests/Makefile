@@ -27,6 +27,7 @@ SRCS := main.cpp \
 	PatchJsonTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
+	../src/core/CentsText.cpp \
 	../src/core/CoreState.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \

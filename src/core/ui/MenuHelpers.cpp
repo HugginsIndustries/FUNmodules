@@ -77,10 +77,9 @@ namespace hi { namespace ui { namespace menu {
         return item;
     }
 
-    void addRowsInSubmenus(Menu* menu, int N, int firstNumber,
-                           const std::function<void(Menu*, int, int)>& addRows) {
+    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows) {
         auto addSubmenu = [&](int first, int last) {
-            menu->addChild(createSubmenuItem(rack::string::f("%d..%d", first + firstNumber, last + firstNumber),
+            menu->addChild(createSubmenuItem(rack::string::f("%d..%d", first, last),
                 [addRows, first, last](Menu* sub){ addRows(sub, first, last); }));
         };
         if (N > 72) {

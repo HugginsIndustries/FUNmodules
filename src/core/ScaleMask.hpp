@@ -16,7 +16,8 @@ struct NearestNote {
     float offsetSemis; // the pitch's distance from that note in semitones, from -0.5 to 0.5
 };
 
-// A pitch `semis` semitones above C.
+// A pitch `semis` semitones above C. A pitch halfway between two notes takes the upper one within 1e-9
+// semitones, so the plugin's -funsafe-math-optimizations can't flip one: 24-EDO's step 1 is always C#.
 NearestNote nearestNoteOf(double semis);
 
 // Step `step` of an equal tuning with N steps per period of periodOct octaves (1 for an EDO), counting
@@ -32,6 +33,14 @@ NearestNote degreeNote(int row, int root, int N, float periodOct);
 // its first note: note `row`, with Root moving the tuning's first note to its 12-EDO note rootNote mod 12
 // (Root moves unequal tunings in docs/design.md).
 NearestNote unequalDegreeNote(int row, int rootNote, const std::vector<double>& offsets);
+
+// The 12-EDO note name of pitch class `pitchClass` mod 12, such as "C#".
+const char* noteName(int pitchClass);
+
+// A Root or Degrees row's label (Notes named in 12-EDO in docs/design.md): its number, then its note's nearest
+// 12-EDO note with the offset in cents to two decimals, such as "4 (E -13.69¢)", or without the offset when it
+// rounds to 0.00, such as "0 (C)".
+std::string noteLabel(int number, const NearestNote& note);
 
 // The Scale and EDO menus' mask writers. Each returns a root-relative mask with one entry per step,
 // so the scale follows the root, and with at least one step on, since a scale always keeps a note.

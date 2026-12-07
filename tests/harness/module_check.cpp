@@ -1,10 +1,14 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
-// changeToUnequal, the Tuning and Scale menus driven through their own items, the Scale menu's presets in each
-// kind of tuning, the offset knobs' Semitones, and a patch saved by dataToJson and loaded by dataFromJson into a
-// new module. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or
-// each failed check.
+// changeToUnequal, importing Scala files through importScala, the Tuning, Root, Scale and Stickiness menus driven
+// through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones and Cents,
+// and a patch saved by dataToJson and loaded by dataFromJson into a new module. `make -C tests/harness
+// module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
+
+#ifndef PQ_SCALA_FILES
+#error "PQ_SCALA_FILES must name the folder of the .scl files in tests/scala"
+#endif
 
 namespace {
 
@@ -216,6 +220,16 @@ void checkTuningMenu() {
     check(nonOctaveNames == std::vector<std::string>({"Carlos Alpha", "Carlos Beta", "Carlos Gamma", "Bohlen-Pierce", "Golden Ratio",
                                                       "Fibonacci (5-tone)", "Fibonacci (8-tone)"}),
           "Non-octave offers the Carlos scales, Bohlen-Pierce, Golden Ratio and the Fibonacci tunings");
+    hi::ui::menu::StayOpenItem* alphaRow = itemStarting(nonOctaveMenu, "Carlos Alpha");
+    check(alphaRow && alphaRow->getText() == "Carlos Alpha — 9 steps / period (77.96¢)",
+          "Carlos Alpha's row shows its steps and its step to two decimals");
+    // The import, after the groups, closes the menu: Rack's own item, not a stay-open one
+    rack::ui::MenuItem* importItem = nullptr;
+    for (rack::widget::Widget* w : groups->children)
+        if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
+            if (item->text == "Import Scala scale (.scl)…") importItem = item;
+    check(importItem && !dynamic_cast<hi::ui::menu::StayOpenItem*>(importItem),
+          "the Tuning menu offers \"Import Scala scale (.scl)…\", which closes the menu");
     rack::ui::Menu* justMenu = justItem->createChildMenu();
     check(textsOf(justMenu) == std::vector<std::string>({"Pythagorean", "5-limit just", "Otonal 8–16", "Utonal 16–8", "Odd harmonics"}),
           "Just intonation offers its five tunings");
@@ -258,7 +272,7 @@ void checkTuningMenu() {
     m->scaleChanged();
     check(tuning->getRightText().empty() && nonOctaveItem->getRightText().empty(), "a non-octave tuning that is no preset names nothing");
 
-    // The Scale menu's Degrees rows in 5-limit just with Root C: row 5, the 5/4, names E, 14 cents flat
+    // The Scale menu's Degrees rows in 5-limit just with Root C: row 4, the 5/4, names E, 13.69 cents flat
     hi::ui::menu::StayOpenItem* fiveLimit = itemStarting(justMenu, "5-limit just");
     if (fiveLimit) fiveLimit->action();
     m->rootNote = 0; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
@@ -268,11 +282,290 @@ void checkTuningMenu() {
     rack::ui::Menu* scaleSub = scaleItem ? scaleItem->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* degreesItem = scaleSub ? itemStarting(scaleSub, "Degrees") : nullptr;
     rack::ui::Menu* degreesMenu = degreesItem ? degreesItem->createChildMenu() : nullptr;
-    hi::ui::menu::StayOpenItem* row5 = degreesMenu ? itemStarting(degreesMenu, "5 (") : nullptr;
-    check(m->unequalTuning.name == "5-limit just" && row5 && row5->getText() == "5 (E -14¢)", "5-limit just's Degrees row 5 on C names E -14¢");
+    hi::ui::menu::StayOpenItem* row4 = degreesMenu ? itemStarting(degreesMenu, "4 (") : nullptr;
+    check(m->unequalTuning.name == "5-limit just" && row4 && row4->getText() == "4 (E -13.69¢)", "5-limit just's Degrees row 4 on C names E -13.69¢");
 
     for (rack::ui::Menu* sub : ranges) delete sub;
     for (rack::ui::Menu* sub : {degreesMenu, scaleSub, scaleMenu, edoMenu, nonOctaveMenu, justMenu, historicalMenu, groups, menu}) delete sub;
+    delete m;
+}
+
+// The rows of a Root or Degrees menu, through any submenus addRowsInSubmenus split it into.
+std::vector<std::string> rowsOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (hi::ui::menu::StayOpenItem* item : itemsOf(menu)) {
+        if (item->buildSubmenu) {
+            rack::ui::Menu* sub = item->createChildMenu();
+            for (const std::string& row : rowsOf(sub)) out.push_back(row);
+            delete sub;
+        } else {
+            out.push_back(item->getText());
+        }
+    }
+    return out;
+}
+
+// The Root menu's rows and value, and the Degrees menu's rows, as appendRootMenu and appendScaleMenu build them.
+struct NoteRows {
+    std::vector<std::string> root, degrees;
+    std::string rootValue;
+};
+NoteRows noteRowsOf(PolyQuanta* m) {
+    NoteRows out;
+    rack::ui::Menu* rootMenu = new rack::ui::Menu;
+    appendRootMenu(rootMenu, m);
+    if (hi::ui::menu::StayOpenItem* root = itemStarting(rootMenu, "Root")) {
+        rack::ui::Menu* sub = root->createChildMenu();
+        out.root = rowsOf(sub);
+        out.rootValue = root->getRightText();
+        delete sub;
+    }
+    rack::ui::Menu* scaleMenu = new rack::ui::Menu;
+    appendScaleMenu(scaleMenu, m);
+    if (hi::ui::menu::StayOpenItem* scale = itemStarting(scaleMenu, "Scale")) {
+        rack::ui::Menu* scaleSub = scale->createChildMenu();
+        if (hi::ui::menu::StayOpenItem* degrees = itemStarting(scaleSub, "Degrees")) {
+            rack::ui::Menu* sub = degrees->createChildMenu();
+            out.degrees = rowsOf(sub);
+            delete sub;
+        }
+        delete scaleSub;
+    }
+    delete rootMenu;
+    delete scaleMenu;
+    return out;
+}
+
+// Every Root and Degrees row names its note's nearest 12-EDO note, with its offset to two decimals, in every kind
+// of tuning, both counting from 0 (Notes named in 12-EDO); an unequal tuning's Root rows are the 12 plain names.
+void checkNoteRows() {
+    PolyQuanta* m = new PolyQuanta();
+    m->changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
+    m->rootNote = 0; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    NoteRows rows = noteRowsOf(m);
+    check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C)" && rows.degrees[4] == "4 (E)" && rows.degrees[7] == "7 (G)",
+          "12-EDO's Degrees rows on C count from 0 and name C, E and G without offsets");
+    check(rows.root.size() == 12 && rows.root[0] == "0 (C)" && rows.rootValue == "0 (C)", "12-EDO's Root rows count from 0, and Root shows 0 (C)");
+
+    m->changeTuning(hi::dsp::kTuningEdo, 13, 1.f);
+    m->rootNote = 0; m->setScaleMask(hi::music::mask::full(13));
+    rows = noteRowsOf(m);
+    check(rows.degrees.size() == 13 && rows.degrees[2] == "2 (D -15.38¢)", "13-EDO's Degrees row 2 on C names D -15.38¢");
+    check(rows.root.size() == 13 && rows.root[1] == "1 (C# -7.69¢)" && rows.degrees[1] == rows.root[1],
+          "13-EDO's Root row 1 and, on C, Degrees row 1 both name C# -7.69¢");
+    m->rootNote = 1; m->scaleChanged();
+    rows = noteRowsOf(m);
+    check(rows.rootValue == "1 (C# -7.69¢)" && rows.degrees[0] == "0 (C# -7.69¢)", "on root 1, Root shows it and Degrees row 0 names it");
+
+    m->changeTuning(hi::dsp::kTuningEdo, 24, 1.f);
+    m->rootNote = 0; m->scaleChanged();
+    rows = noteRowsOf(m);
+    int halfway = 0;
+    for (int step = 1; step < 24 && rows.root.size() == 24 && rows.degrees.size() == 24; step += 2) {
+        const std::string upper = std::to_string(step) + " (" + hi::music::noteName((step + 1) / 2) + " -50.00¢)";
+        halfway += rows.root[(size_t)step] == upper && rows.degrees[(size_t)step] == upper;
+    }
+    check(halfway == 12, "24-EDO's odd Root and Degrees rows on C take the upper note's name, -50.00¢, in the plugin's build");
+
+    const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
+    m->changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
+    m->rootNote = 0; m->scaleChanged();
+    rows = noteRowsOf(m);
+    check(rows.root.size() == 13 && rows.root[1] == "1 (C# +46.30¢)", "Bohlen-Pierce's Root row 1 names C# +46.30¢");
+
+    m->changeToUnequal(builtIn("5-limit just"));
+    m->rootNote = 0; m->scaleChanged();
+    rows = noteRowsOf(m);
+    check(rows.root == std::vector<std::string>({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}) && rows.rootValue == "C",
+          "5-limit just's Root menu lists the 12 plain note names");
+    check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C)" && rows.degrees[4] == "4 (E -13.69¢)",
+          "5-limit just's Degrees rows on C name C and, for the 5/4, E -13.69¢");
+
+    // 53 rows split into two submenus, titled by their rows' numbers from 0
+    m->changeTuning(hi::dsp::kTuningEdo, 53, 1.f);
+    rack::ui::Menu* scaleMenu = new rack::ui::Menu;
+    appendScaleMenu(scaleMenu, m);
+    rack::ui::Menu* scaleSub = itemStarting(scaleMenu, "Scale")->createChildMenu();
+    rack::ui::Menu* degreesSub = itemStarting(scaleSub, "Degrees")->createChildMenu();
+    check(textsOf(degreesSub) == std::vector<std::string>({"0..26", "27..52"}), "53-EDO's Degrees submenus are titled from row 0");
+    delete degreesSub; delete scaleSub; delete scaleMenu;
+    delete m;
+}
+
+// The Stickiness menu's items and header show cents to two decimals, the header's limit rounded down to a
+// hundredth (Stickiness limit, Cents to two decimals), and picking an item sets it and keeps the header current.
+void checkStickinessMenu() {
+    PolyQuanta* m = new PolyQuanta();
+    m->changeTuning(hi::dsp::kTuningEdo, 31, 1.f);
+    m->stickinessCents = 5.f;
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendStickinessMenu(menu, m);
+    hi::ui::menu::StayOpenItem* stickiness = itemStarting(menu, "Stickiness");
+    if (!stickiness) { check(false, "the menu has a Stickiness item"); delete menu; delete m; return; }
+    check(stickiness->getRightText() == "5.00¢ (max 15.48¢)", "31-EDO's Stickiness header shows 5.00¢ and its limit, 15.48¢");
+    rack::ui::Menu* sub = stickiness->createChildMenu();
+    check(textsOf(sub) == std::vector<std::string>({"0.00¢", "2.00¢", "5.00¢", "7.00¢", "10.00¢", "15.00¢", "20.00¢"}),
+          "the Stickiness items show two decimals");
+    hi::ui::menu::StayOpenItem* seven = itemStarting(sub, "7.00¢");
+    if (seven) seven->action();
+    check(m->stickinessCents == 7.f && seven && seven->isChecked() && stickiness->getRightText() == "7.00¢ (max 15.48¢)",
+          "picking 7.00¢ sets it, ticks it, and the header follows");
+    m->changeTuning(hi::dsp::kTuningEdo, 27, 1.f);
+    check(stickiness->getRightText() == "7.00¢ (max 17.77¢)", "27-EDO's limit, 17.7778 cents, is rounded down to 17.77¢");
+    m->changeTuning(hi::dsp::kTuningEdo, 120, 1.f);
+    check(stickiness->getRightText() == "7.00¢ (max 4.00¢)", "120-EDO's limit, 4 cents, shows 4.00¢");
+    delete sub; delete menu; delete m;
+}
+
+// The offset knob in Cents shows whole cents to two decimals, as process() snaps them. A number typed into it is
+// read in the knob's own unit, volts, steps or cents from its mode, and text after the number isn't read, so the
+// knob's own display typed back keeps its value (Offset knobs take plain numbers, Knob fields keep their value).
+void checkOffsetCents() {
+    H h(1);
+    auto* q = dynamic_cast<hi::ui::SemitoneVoltQuantity*>(h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]]);
+    if (!q) { check(false, "the offset knob has a Cents quantity"); return; }
+    auto value = [&h]{ return h.m->params[PolyQuanta::OFF_PARAM[0]].getValue(); };
+    h.m->snapOffsetModeCh[0] = 2;
+    h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(5.3f / 1200.f);
+    check(q->getDisplayValueString() == "5.00¢", "the knob between 5 and 6 cents shows the cents it plays, 5.00¢");
+    h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(-12.f / 1200.f);
+    check(q->getDisplayValueString() == "-12.00¢", "a negative offset shows its sign");
+    // In 12-EDO, where a step is 100 cents: a bare number, and another mode's unit after it, in each mode
+    struct Typed { int mode; const char* text; float volts; };
+    const Typed typed[] = {
+        {0, "0.5", 0.5f}, {1, "2", 2.f / 12.f}, {2, "50", 50.f / 1200.f},
+        {0, "2 st", 2.f}, {0, "7¢", 7.f}, {1, "50¢", 50.f / 12.f}, {1, "0.5 V", 0.5f / 12.f}, {2, "0.5 V", 0.5f / 1200.f}, {2, "2 st", 2.f / 1200.f},
+    };
+    for (const Typed& t : typed) {
+        h.m->snapOffsetModeCh[0] = t.mode;
+        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(0.f);
+        q->setDisplayValueString(t.text);
+        check(std::fabs(value() - t.volts) < 1e-6f,
+              std::string("typing \"") + t.text + "\" in mode " + std::to_string(t.mode) + " reads the number in the knob's own unit");
+    }
+    // The knob's own display typed back in each mode keeps its value
+    struct Shown { int mode; float volts; };
+    for (const Shown& s : {Shown{0, 0.25f}, Shown{1, 3.f / 12.f}, Shown{2, -12.f / 1200.f}}) {
+        h.m->snapOffsetModeCh[0] = s.mode;
+        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(s.volts);
+        const std::string shown = q->getDisplayValueString();
+        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(0.f);
+        q->setDisplayValueString(shown);
+        check(std::fabs(value() - s.volts) < 1e-6f, "typing back \"" + shown + "\" in mode " + std::to_string(s.mode) + " keeps the value");
+    }
+}
+
+// The Global offset knob's own field text, such as "Global offset: 3 st" or "Range offset: 0.25 V", entered
+// unchanged keeps its value in Global mode, in each of the offsets' units, and in Range mode, and so does any text
+// that doesn't start with a number, on it and on a channel's offset knob, as Rack's own knobs do (Knob fields
+// keep their value).
+void checkOffsetFieldsWithoutANumber() {
+    H h(1);
+    rack::engine::ParamQuantity* global = h.m->paramQuantities[PolyQuanta::GLOBAL_OFFSET_PARAM];
+    rack::engine::ParamQuantity* channel = h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]];
+    auto keeps = [&h](rack::engine::ParamQuantity* q, int paramId, float volts, const std::string& text, const std::string& what) {
+        h.m->params[paramId].setValue(volts);
+        q->setDisplayValueString(text);
+        check(std::fabs(h.m->params[paramId].getValue() - volts) < 1e-6f, what + ": entering \"" + text + "\" keeps the value");
+    };
+    h.m->gOffset.mode = false;
+    for (int mode : {0, 1, 2}) {
+        h.m->snapOffsetMode = mode;
+        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.25f);
+        keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, global->getDisplayValueString(), "Global offset in mode " + std::to_string(mode));
+    }
+    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, "abc", "Global offset");
+    h.m->gOffset.mode = true;
+    h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.25f);
+    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, global->getDisplayValueString(), "Range offset");
+    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, "abc", "Range offset");
+    for (int mode : {0, 1, 2}) {
+        h.m->snapOffsetModeCh[0] = mode;
+        keeps(channel, PolyQuanta::OFF_PARAM[0], 0.25f, "abc", "A channel's offset in mode " + std::to_string(mode));
+    }
+}
+
+// Every other knob's own field text, entered unchanged, keeps its value, in each of the knob's modes, and text
+// that doesn't start with a number changes nothing, as on Rack's own knobs (Knob fields keep their value). The
+// values are ones the field shows exactly, so entering the text gives the same value.
+void checkKnobFields() {
+    H h(1);
+    struct Field { const char* name; int paramId; std::function<void(PolyQuanta&)> mode; std::vector<float> values; };
+    const float slewTimes[] = {0.f, hi::dsp::glide::secToKnob(0.005f), hi::dsp::glide::secToKnob(2.5f)};
+    const std::vector<float> slews(std::begin(slewTimes), std::end(slewTimes));
+    auto slewAdd = [](PolyQuanta& m) { m.gSlew.mode = false; };
+    auto attenuverter = [](PolyQuanta& m) { m.gSlew.mode = true; };
+    auto freeTime = [](PolyQuanta& m) { m.rndSyncMode = false; };
+    auto syncTime = [](PolyQuanta& m) { m.rndSyncMode = true; };
+    auto none = [](PolyQuanta&) {};
+    const Field fields[] = {
+        {"a channel's slew", PolyQuanta::SL_PARAM[0], none, slews},
+        {"Global slew in Slew add", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, slews},
+        {"Global slew in Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, {0.f, 0.55f, 0.8f}},
+        {"Global slew's mode", PolyQuanta::GLOBAL_SLEW_MODE_PARAM, none, {0.f, 1.f}},
+        {"Global offset's mode", PolyQuanta::GLOBAL_OFFSET_MODE_PARAM, none, {0.f, 1.f}},
+        {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, {0.f, 0.5f, -0.3f}},
+        {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, {0.f, 0.5f, -0.3f}},
+        {"Randomize", PolyQuanta::RND_PARAM, none, {0.f, 1.f}},
+        {"Randomize time, free", PolyQuanta::RND_TIME_PARAM, freeTime, {0.f, 0.5f, 1.f}},
+        {"Randomize time, sync", PolyQuanta::RND_TIME_PARAM, syncTime, {0.f, 56.f / 126.f, 63.f / 126.f, 66.f / 126.f, 1.f}},
+        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, {0.f, 0.75f, 1.f}},
+        {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, none, {0.f, 1.f}},
+        {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, none, {0.f, 1.f}},
+    };
+    for (const Field& f : fields) {
+        f.mode(*h.m);
+        rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)f.paramId];
+        for (float v : f.values) {
+            for (const std::string& text : {q->getDisplayValueString(), std::string("abc")}) {
+                h.m->params[(size_t)f.paramId].setValue(v);
+                const std::string entered = text == "abc" ? text : q->getDisplayValueString();
+                q->setDisplayValueString(entered);
+                check(std::fabs(h.m->params[(size_t)f.paramId].getValue() - v) < 1e-5f,
+                      std::string(f.name) + ": entering \"" + entered + "\" keeps " + std::to_string(v));
+            }
+        }
+    }
+    h.m->gSlew.mode = false; h.m->rndSyncMode = false;
+}
+
+// Importing a Scala file plays it as an unequal tuning, carrying the scale and the root over, named after its
+// description, or its file's name when that is empty (Imported tunings show their description); a file that
+// fails leaves everything as it was and says why, naming the file (Failed imports keep the current tuning).
+void checkImport() {
+    const std::string folder = PQ_SCALA_FILES;
+    PolyQuanta* m = new PolyQuanta();
+    m->changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
+    m->rootNote = 2; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    check(m->importScala(folder + "/just-major.scl").empty(), "just-major.scl imports");
+    std::vector<double> just = {0};
+    for (double r : {9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0}) just.push_back(1200.0 * std::log2(r));
+    bool sameNotes = m->unequalTuning.offsets.size() == just.size();
+    for (size_t i = 0; sameNotes && i < just.size(); ++i) sameNotes = std::fabs(m->unequalTuning.offsets[i] - just[i]) < 1e-9;
+    check(m->tuningMode == hi::dsp::kTuningUnequal && sameNotes && m->unequalTuning.periodCents == 1200.0,
+          "the import plays the file's notes and period as an unequal tuning");
+    check(tuningValueText(m) == "Just major scale, Ptolemy's intense diatonic", "the Tuning menu's header shows the file's description");
+    check(m->rootNote == 2 && stepsOf(m->customMaskGeneric) == std::vector<int>({0, 1, 2, 3, 4, 5, 6}),
+          "12-EDO D major carries into the 7-note file as every note on D");
+    check(sameTable(m->tables.latest(), hi::dsp::unequalTable(m->unequalTuning, 2, m->customMaskGeneric.data(), 7)),
+          "the published table plays the import on D");
+
+    // Failures leave the tuning, scale and table as they were
+    const hi::dsp::TuningTable before = m->tables.latest();
+    const hi::dsp::UnequalTuning tuningBefore = m->unequalTuning;
+    const std::vector<uint8_t> maskBefore = m->customMaskGeneric;
+    for (const char* file : {"descending.scl", "missing-notes.scl", "no-such-file.scl"}) {
+        const std::string failure = m->importScala(folder + "/" + file);
+        check(!failure.empty() && failure.find(file) != std::string::npos, std::string(file) + " fails, saying why and naming the file");
+        check(sameTable(m->tables.latest(), before) && m->unequalTuning.offsets == tuningBefore.offsets &&
+              m->unequalTuning.name == tuningBefore.name && m->customMaskGeneric == maskBefore && m->rootNote == 2,
+              std::string(file) + " leaves the tuning, scale and table as they were");
+    }
+    check(m->importScala(folder + "/descending.scl").find("Line 7") != std::string::npos, "a malformed file's failure names its line");
+
+    // An empty description names the tuning after the file
+    check(m->importScala(folder + "/no-description.scl").empty() && tuningValueText(m) == "no-description",
+          "a file without a description is named after the file");
     delete m;
 }
 
@@ -344,8 +637,20 @@ int main() {
         m.unequalTuning.name = "Just tritave";
         m.customMaskGeneric = degrees(9, {0, 2, 3, 5, 7, 8});
     });
+    checkSaveAndLoad("Latin-1 import", [](PolyQuanta& m) {     // a description that isn't UTF-8 in the file
+        check(m.importScala(std::string(PQ_SCALA_FILES) + "/latin1-description.scl").empty() &&
+              m.unequalTuning.name == "Gr\xC3\xA9try's major third, in Latin-1", "the Latin-1 description is named in UTF-8");
+        m.rootNote = 4;
+        m.customMaskGeneric = degrees(2, {0, 1});
+    });
     checkTuningMenu();
+    checkNoteRows();
+    checkStickinessMenu();
+    checkImport();
     checkOffsetSemitones();
+    checkOffsetCents();
+    checkOffsetFieldsWithoutANumber();
+    checkKnobFields();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");
     return 0;

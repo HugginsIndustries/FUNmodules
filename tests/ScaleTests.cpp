@@ -1,7 +1,9 @@
 // Unit tests for the scale data: the built-in scale tables and the preset a mask is named after, the
-// Degrees menu's note names, MOS detection, the mask writers, and tuning changes, unequal tunings included.
+// Root and Degrees menus' note names and the cents they show, MOS detection, the mask writers, and tuning
+// changes, unequal tunings included.
 #include "../src/core/ScaleDefs.hpp"
 #include "../src/core/ScaleMask.hpp"
+#include "../src/core/CentsText.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TuningLookups.hpp"
 #include "../src/core/QuantLatch.hpp"
@@ -605,6 +607,49 @@ void testUnequalDegreeNotes() {
     check(eleven.pitchClass == 8 && std::lround(eleven.offsetSemis * 100.f) == -49, "Otonal 8–16's 11/8 on D is G# -49 cents");
 }
 
+// Every Root and Degrees row names its note's nearest 12-EDO note with its offset to two decimals, left out when
+// it rounds to 0.00, in every kind of tuning, both counting from 0 (Notes named in 12-EDO in docs/design.md).
+void testNoteLabels() {
+    using hi::music::noteLabel;
+    for (int row : {0, 4, 7})
+        check(noteLabel(row, hi::music::degreeNote(row, 0, 12, 1.f)) == std::to_string(row) + " (" + hi::music::noteName(row) + ")",
+              "12-EDO's Degrees row " + std::to_string(row) + " on C names its note without an offset");
+    check(noteLabel(2, hi::music::degreeNote(2, 0, 13, 1.f)) == "2 (D -15.38¢)", "13-EDO's Degrees row 2 on C is D -15.38 cents");
+    check(noteLabel(1, hi::music::nearestNote(1, 13, 1.f)) == "1 (C# -7.69¢)" &&
+          noteLabel(1, hi::music::degreeNote(1, 0, 13, 1.f)) == noteLabel(1, hi::music::nearestNote(1, 13, 1.f)),
+          "13-EDO's Root row 1 and, on C, Degrees row 1 name the same note, C# -7.69 cents");
+    check(noteLabel(4, hi::music::unequalDegreeNote(4, 0, pqtests::builtIn("5-limit just").offsets)) == "4 (E -13.69¢)",
+          "5-limit just's Degrees row 4, the 5/4, on C is E -13.69 cents");
+    check(noteLabel(1, hi::music::nearestNote(1, 13, pqtests::nonOctavePreset("Bohlen-Pierce").periodOct)) == "1 (C# +46.30¢)",
+          "Bohlen-Pierce's step 1, 146.30 cents above C, is C# +46.30 cents");
+    // Halfway between two notes, the upper one's name: every odd step of 24-EDO, whichever way its pitch rounds
+    int wrong = 0;
+    for (int step = 1; step < 24; step += 2) {
+        const std::string upper = hi::music::noteName((step + 1) / 2);
+        wrong += noteLabel(step, hi::music::nearestNote(step, 24, 1.f)) != std::to_string(step) + " (" + upper + " -50.00¢)";
+        wrong += hi::music::nearestNoteOf(step / 2.0 - 1e-12).pitchClass != (step + 1) / 2 % 12;
+    }
+    check(wrong == 0, "24-EDO's odd steps take the upper note's name, -50.00 cents, also a hair below halfway");
+    // The offset is left out only when it rounds to 0.00
+    check(noteLabel(3, hi::music::nearestNoteOf(4.00004)) == "3 (E)" && noteLabel(3, hi::music::nearestNoteOf(3.99996)) == "3 (E)",
+          "an offset under half a hundredth of a cent is left out, with no minus sign");
+    check(noteLabel(3, hi::music::nearestNoteOf(4.00006)) == "3 (E +0.01¢)", "an offset that rounds to 0.01 cents shows");
+}
+
+// Every cents value shows two decimals, and the Stickiness limit is rounded down to a hundredth (Cents to two
+// decimals and Stickiness limit in docs/design.md).
+void testCentsText() {
+    using hi::ui::centsText;
+    check(centsText(5.0) == "5.00¢" && centsText(-13.6863) == "-13.69¢" && centsText(77.96499) == "77.96¢",
+          "cents show two decimals, rounded");
+    check(centsText(0.005) == "0.01¢" && centsText(-0.005) == "-0.01¢", "a half hundredth rounds away from 0");
+    check(centsText(-0.004) == "0.00¢" && centsText(-0.004, true) == "+0.00¢", "a value that rounds to 0 shows no minus sign");
+    check(centsText(12.5, true) == "+12.50¢" && centsText(-1200.0, true) == "-1200.00¢", "a signed value shows its sign");
+    check(hi::ui::floorToHundredth(1200.0 / 31.0 * 0.4) == 15.48, "31-EDO's limit, 15.4839 cents, rounds down to 15.48");
+    check(hi::ui::floorToHundredth(4.0 - 1e-9) == 4.0, "a limit a hair under 4 cents still shows 4.00");
+    check(hi::ui::floorToHundredth(15.489999) == 15.48, "a limit just under the next hundredth rounds down");
+}
+
 // A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
 // a step on, and the editors start from the mask as it plays.
 void testScalesKeepANote() {
@@ -683,6 +728,8 @@ int run_scale_tests() {
     testTuningChangesKeepTheShape();
     testUnequalTuningChanges();
     testUnequalDegreeNotes();
+    testNoteLabels();
+    testCentsText();
     testNonOctaveAndUnequalSwitches();
     testTiesGoUp();
     testPresetScales();

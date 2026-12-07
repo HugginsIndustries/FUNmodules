@@ -26,6 +26,8 @@
 #include "core/ScaleDefs.hpp" // Centralized musical scale definitions
 #include "core/ScaleMask.hpp" // Scale mask degrees and the notes they name
 #include "core/TuningPresets.hpp" // The built-in non-octave, just-intonation and historical tunings
+#include "core/ScalaParser.hpp" // Reads the Scala .scl files the Tuning menu imports
+#include "core/CentsText.hpp" // Cents shown to two decimals
 #include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus

@@ -18,6 +18,49 @@ struct Line {
 bool isBlank(char c) { return c == ' ' || c == '\t'; }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
+// Whether `text` is valid UTF-8: no stray or missing continuation bytes, no overlong forms, no surrogates
+// and nothing above U+10FFFF.
+bool isUtf8(const std::string& text) {
+    size_t i = 0;
+    while (i < text.size()) {
+        const unsigned char b = (unsigned char)text[i];
+        int more;
+        unsigned long cp;
+        if (b < 0x80) { ++i; continue; }
+        else if (b >= 0xC2 && b <= 0xDF) { more = 1; cp = b & 0x1F; }
+        else if (b >= 0xE0 && b <= 0xEF) { more = 2; cp = b & 0x0F; }
+        else if (b >= 0xF0 && b <= 0xF4) { more = 3; cp = b & 0x07; }
+        else return false;
+        if (i + (size_t)more >= text.size()) return false;
+        for (int k = 1; k <= more; ++k) {
+            const unsigned char c = (unsigned char)text[i + (size_t)k];
+            if ((c & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (c & 0x3F);
+        }
+        if ((more == 2 && cp < 0x800) || (more == 3 && (cp < 0x10000 || cp > 0x10FFFF)) || (cp >= 0xD800 && cp <= 0xDFFF))
+            return false;
+        i += (size_t)more + 1;
+    }
+    return true;
+}
+
+// The text as UTF-8: as it is when it's valid UTF-8, otherwise each byte read as Latin-1.
+std::string asUtf8(const std::string& text) {
+    if (isUtf8(text)) return text;
+    std::string out;
+    out.reserve(text.size() * 2);
+    for (char ch : text) {
+        const unsigned char b = (unsigned char)ch;
+        if (b < 0x80) {
+            out += ch;
+        } else {
+            out += (char)(0xC0 | (b >> 6));
+            out += (char)(0x80 | (b & 0x3F));
+        }
+    }
+    return out;
+}
+
 // The text's lines that aren't comments, after a UTF-8 BOM.
 std::vector<Line> contentLines(const std::string& text) {
     std::vector<Line> lines;
@@ -150,7 +193,7 @@ std::string valueError(ScalaError error, const std::string& text) {
 } // namespace
 
 ScalaParse parseScala(const std::string& text) {
-    const std::vector<Line> lines = contentLines(text);
+    const std::vector<Line> lines = contentLines(asUtf8(text));
     size_t li = 1;
     while (li < lines.size() && isBlankLine(lines[li])) ++li;
     if (li >= lines.size()) return fail(ScalaError::NoCount, 0, "The file ends before its note count.");

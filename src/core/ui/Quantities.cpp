@@ -11,13 +11,14 @@ namespace hi { namespace ui {
         return rack::string::f("%.1f s", sec);
     }
     void SlewTimeQuantity::setDisplayValueString(std::string s) {
+        // The leading number, in milliseconds when an "m" follows, otherwise in seconds; text that doesn't start
+        // with a number, such as the Global slew field's own "Slew add: 5.0 ms", changes nothing (Knob fields keep
+        // their value in docs/design.md)
         std::string t = s; for (auto& c : t) c = (char)std::tolower((unsigned char)c);
-        while (!t.empty() && std::isspace((unsigned char)t.front())) t.erase(t.begin());
-        while (!t.empty() && std::isspace((unsigned char)t.back())) t.pop_back();
-        bool isMs = (t.find('m') != std::string::npos);
-        float v = hi::dsp::glide::knobToSec(getValue());
-        try { v = std::stof(t); } catch (...) {}
-        float sec = isMs ? v / 1000.f : v; setValue(hi::dsp::glide::secToKnob(sec));
+        float v;
+        try { v = std::stof(t); } catch (...) { return; }
+        const bool isMs = (t.find('m') != std::string::npos);
+        setValue(hi::dsp::glide::secToKnob(isMs ? v / 1000.f : v));
     }
     std::string ShapeQuantity::getDisplayValueString() {
         float v = getValue(); float a = std::fabs(v);
@@ -32,31 +33,20 @@ namespace hi { namespace ui {
         if (mode == 1) { // steps of the playing tuning
             int st = (int)std::round(v * stepsPerOctave());
             return rack::string::f("%d st", st);
-        } else if (mode == 2) { // cents (1/1200 V)
-            int ct = (int)std::round(v * 1200.f);
-            return rack::string::f("%d ct", ct);
+        } else if (mode == 2) { // whole cents (1/1200 V), as process() snaps them, to two decimals
+            return hi::ui::centsText(std::round(v * 1200.f));
         }
         return rack::string::f("%.2f V", v);
     }
     void SemitoneVoltQuantity::setDisplayValueString(std::string s) {
-        std::string t = s; for (auto& c : t) c = (char)std::tolower((unsigned char)c);
-        while (!t.empty() && std::isspace((unsigned char)t.front())) t.erase(t.begin());
-        while (!t.empty() && std::isspace((unsigned char)t.back())) t.pop_back();
-        bool hasV = (t.find('v')!=std::string::npos);
-        bool hasSt = (t.find("st")!=std::string::npos)||(t.find("semi")!=std::string::npos);
-        bool hasCt = (t.find("ct")!=std::string::npos)||(t.find("cent")!=std::string::npos);
-        float x=0.f; try { x = std::stof(t); } catch(...) {}
-        int mode = (snapOffsetModePtr ? *snapOffsetModePtr : 0);
-        bool semis = (mode==1)&&!hasV; if (hasSt) semis=true;
-        bool cents = (mode==2)&&!hasV; if (hasCt) cents=true;
-        if (semis) {
-            float volts = x / stepsPerOctave();
-            setValue(rack::clamp(volts, -10.f, 10.f));
-        } else if (cents) {
-            float volts = x / 1200.f;
-            setValue(rack::clamp(volts, -10.f, 10.f));
-        } else {
-            setValue(rack::clamp(x, -10.f, 10.f));
-        }
+        // The leading number, in the knob's own unit from its mode; text after it, such as the "st" or "¢" the
+        // field shows, isn't read (Offset knobs take plain numbers in docs/design.md), and text that doesn't
+        // start with a number, such as the Global offset field's own text, changes nothing (Knob fields keep
+        // their value)
+        float x;
+        try { x = std::stof(s); } catch (...) { return; }
+        const int mode = (snapOffsetModePtr ? *snapOffsetModePtr : 0);
+        const float volts = mode == 1 ? x / stepsPerOctave() : mode == 2 ? x / 1200.f : x;
+        setValue(rack::clamp(volts, -10.f, 10.f));
     }
 }} // namespace hi::ui

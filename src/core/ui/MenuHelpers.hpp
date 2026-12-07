@@ -52,9 +52,8 @@ namespace hi { namespace ui { namespace menu {
 
     // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
     // submenus for up to 72, and in three above that. Each submenu is titled with its first and last
-    // row's numbers, the rows counted from firstNumber, as the rows label themselves.
-    void addRowsInSubmenus(Menu* menu, int N, int firstNumber,
-                           const std::function<void(Menu*, int, int)>& addRows);
+    // row's numbers, counted from 0, as the Root and Degrees rows number themselves.
+    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows);
 
     // A separator, then a label naming the section that follows.
     void addSection(Menu* m, const char* label);

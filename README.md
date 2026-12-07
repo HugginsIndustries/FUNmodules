@@ -30,7 +30,7 @@ A **16-channel polyphonic Swiss-army quantizer**. Add controllable portamento, s
 * **Polyphonic**: up to 16 channels, auto or manual channel selection (mono-to-poly/poly-to-mono options).
 * **Glide/Slew**: both per-channel and global settings. enable/disable for each channel.
 * **Attenuverter**: both per-channel and global settings in the offset knob context menus.
-* **Quantizer**: one Tuning menu with EDOs from 1 to 120, non-octave tunings such as the Carlos scales and Bohlen-Pierce, and built-in just intonation and historical temperaments, plus many built-in scales and custom scale masks (root-relative). cents output displayed per channel. Toggle quantize mode per channel (with batch actions for ALL/EVEN/ODD). Fully adjustable global quantize strength with menu slider.
+* **Quantizer**: one Tuning menu with EDOs from 1 to 120, non-octave tunings such as the Carlos scales and Bohlen-Pierce, built-in just intonation and historical temperaments, and imported Scala (.scl) scale files, plus many built-in scales and custom scale masks (root-relative). cents output displayed per channel. Toggle quantize mode per channel (with batch actions for ALL/EVEN/ODD). Fully adjustable global quantize strength with menu slider.
 * **Snap modes**: Nearest / Up / Down / **Directional** (with stable, center-anchored hysteresis).
 * **Clocked randomization**: nudge settings at a set time interval (int/ext clock with div/mult) or on trigger. selectable amount globally.
 * Designed to be **CPU-light** and friendly for live tweaking.

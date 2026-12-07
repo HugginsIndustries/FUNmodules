@@ -105,6 +105,33 @@ void testGoldenFiles() {
     expectError(readFile("missing-notes.scl"), ScalaError::MissingNotes, 4, "missing-notes.scl");
     expectError(readFile("zero-denominator.scl"), ScalaError::ZeroDenominator, 7, "zero-denominator.scl");
     expectError(readFile("not-a-number.scl"), ScalaError::BadValue, 7, "not-a-number.scl");
+
+    const std::string latin1 = readFile("latin1-description.scl");
+    expectTable(latin1, {0, ratioCents(5, 4)}, 1200, "latin1-description.scl");
+    check(nameOf(latin1) == "Gr\xC3\xA9try's major third, in Latin-1", "latin1-description.scl's Latin-1 description is read as UTF-8");
+    const std::string empty = readFile("no-description.scl");
+    expectTable(empty, {0, ratioCents(3, 2)}, 1200, "no-description.scl");
+    check(nameOf(empty).empty(), "no-description.scl's empty description gives an empty name");
+}
+
+// Text that isn't valid UTF-8 is read as Latin-1, the Scala archive's character set, so the name and the reasons
+// are always UTF-8; valid UTF-8 is read as it is.
+void testCharacterSet() {
+    check(nameOf("Caf\xE9 \xB5\n 1\n 2/1\n") == "Caf\xC3\xA9 \xC2\xB5", "a Latin-1 description is converted to UTF-8");
+    check(nameOf("Caf\xC3\xA9 \xE2\x82\xAC\n 1\n 2/1\n") == "Caf\xC3\xA9 \xE2\x82\xAC", "a UTF-8 description is kept as it is");
+    check(nameOf("\xEF\xBB\xBF" "Caf\xC3\xA9\n 1\n 2/1\n") == "Caf\xC3\xA9", "a UTF-8 file's BOM is still dropped");
+    // Bytes that aren't UTF-8: a lone continuation byte, a cut-off sequence, an overlong form and a surrogate
+    for (const char* bytes : {"\x80", "\xC3", "\xC0\xAF", "\xED\xA0\x80"}) {
+        std::string latin1;
+        for (const char* b = bytes; *b; ++b) {
+            const unsigned char c = (unsigned char)*b;
+            latin1 += c < 0x80 ? std::string(1, (char)c) : std::string{(char)(0xC0 | (c >> 6)), (char)(0x80 | (c & 0x3F))};
+        }
+        check(nameOf(std::string("X") + bytes + "\n 1\n 2/1\n") == "X" + latin1, "a description with bytes that aren't UTF-8 is read as Latin-1");
+    }
+    const ScalaParse r = hi::dsp::parseScala("Desc\n 1\n caf\xE9\n");
+    check(r.error == ScalaError::BadValue && r.reason.find("\"caf\xC3\xA9\"") != std::string::npos,
+          "a reason quoting a Latin-1 value quotes it in UTF-8");
 }
 
 // Line endings, a BOM, whitespace, comments and blank lines don't change what a file holds.
@@ -237,6 +264,7 @@ namespace pqtests {
 int run_scala_parser_tests() {
     failures = 0;
     testGoldenFiles();
+    testCharacterSet();
     testLayout();
     testCount();
     testValues();

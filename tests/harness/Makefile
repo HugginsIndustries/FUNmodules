@@ -9,8 +9,9 @@
 #                                 the committed copies are in tests/golden/
 #   make -C tests/harness golden-check  record both again and fail if either differs from
 #                                 its committed copy
-#   make -C tests/harness module-check  check the real module's tuning switches, its Tuning and
-#                                 Scale menus, its offset knobs' Semitones, and patch save and load
+#   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
+#                                 its Tuning, Root, Scale and Stickiness menus, its offset knobs'
+#                                 Semitones and Cents, and patch save and load
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -60,9 +61,15 @@ $(OUT)/obj/harness/rack_context.o: $(HERE)/rack_context.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -c $< -o $@
 
-$(OUT)/slew_golden $(OUT)/module_check: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+$(OUT)/slew_golden: $(HERE)/slew_golden.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
+
+# module_check imports the Scala parser's .scl files in tests/scala/, named by absolute path so it runs from any
+# directory.
+$(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+	@mkdir -p $(OUT)
+	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 $(OUT)/bench_count: $(HERE)/bench.cpp $(OBJS)
 	@mkdir -p $(OUT)
@@ -84,8 +91,8 @@ golden-check: golden
 	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
 	@echo "Both goldens match tests/golden/."
 
-# The real module's tuning switches, Tuning and Scale menus, offset knobs' Semitones, and patch save and load,
-# which the core tests can't reach.
+# The real module's tuning switches, Scala import, Tuning, Root, Scale and Stickiness menus, offset knobs'
+# Semitones and Cents, and patch save and load, which the core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check
 
