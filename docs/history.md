@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Describe what module-check covers
+
+- `CLAUDE.md`'s harness command line says `module-check` drives the module's menus and knobs and its Range offset and period shift through `process()`, besides its tuning switches and patch save and load, as `docs/dev-setup.md` lists in full.
+
 ### M1h: Quantize the Range offset, shift channels by the tuning's period, and fix the panel tools
 
 - The Range offset moves the range window before the quantizer, so 0.05 V on E4 in C major plays F rather than 460.00¢, and each channel's shift moves by whole periods, so +1 in Bohlen-Pierce is a tritave rather than 1 V (1170.43¢); both measured before the fix.
