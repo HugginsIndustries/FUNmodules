@@ -17,7 +17,7 @@ Each doc has one job. Move text found in the wrong doc.
 - `MILESTONES.md`, `ISSUES.md`, and `TODO.md`: the tracker, in the tracker skill's format.
 - `docs/history.md`: what landed on main, by date, newest first, in the tracker skill's format.
 - `docs/design.md`: the product's lasting design decisions: what it does and why.
-- `docs/architecture.md`: how the code works now, with planned technical changes marked as planned.
+- `docs/architecture.md`: how the code works now. Planned technical design is in the milestone entries that build it.
 - `docs/dev-setup.md`: development setup on Linux and Windows, and every make target and editor task with what it covers.
 - `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
 - `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.

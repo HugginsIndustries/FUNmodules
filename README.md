@@ -7,7 +7,6 @@ Experimental (but musical!) modules for VCV Rack 2. Have **FUN** 🙂
 * [Modules](#modules)
 
   * [PolyQuanta](#polyquanta)
-  * [Planned modules](#planned-modules)
 * [Changelog](#changelog)
 * [Building from source](#building-from-source)
 * [License](#license)
@@ -44,35 +43,9 @@ A **16-channel polyphonic Swiss-army quantizer**. Add controllable portamento, s
 * Poly CV processing for layered voices and chords.
 * Generative ambient patches with minimal module count (my favorite).
 
-**WIP features**
-
-* Add more scales for EDO and non-octave tunings
-  
-  * Add more built-in scales for non-12 EDOs
-  * Add more non-octave tunings
-* Randomization: min/max range and amount per parameter or globally
-* Signal chain control per channel (with batch settings)
-* Mix inputs to multiple outputs (randomization?)
-* CV input to multiple parameters (polyphonic?)
-* Quantizer:
-
-  * Glissando mode (scale based & chromatic tuning options)
-  * Vibrato mode (with Hz and cents range settings)
-  * Per-channel quantize strength
-  * Scale morph: crossfade between two scale masks over time / CV.
-  * Chord mode (with inversion and octave settings)
-* Probability settings per channel/parameter (menus and/or CV inputs)
-
----
-
-### Planned modules
-
-* **PolyQuantaXL** – A larger take on PolyQuanta with more features, an expanded UI, and additional CV I/O for deeper modulation.
-* **PolyFlux** – multichannel motion & chance. Sequencers, clock generators, LFOs, and more.
-
 ## Changelog
 
-See **[CHANGELOG.md](CHANGELOG.md)** for release history and upcoming changes.
+See **[CHANGELOG.md](CHANGELOG.md)** for release history.
 
 ## Building from source
 

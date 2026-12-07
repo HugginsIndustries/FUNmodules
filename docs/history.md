@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Keep plans in the planning docs
+
+- Plans live only in the planning docs, history docs hold only what happened, and every other doc describes what's built (the developer's: "plans only belong in the planning docs. todo, milestones, and issues. history docs hold history only, and everything else should be current state only.").
+- `docs/design.md` is a planning doc too (the developer's: "it's planning as well. it'd be one of the first docs written in a new project.").
+- `docs/architecture.md` is a map of the code now, and `CLAUDE.md`'s doc map says planned technical design is in the milestone entries that build it.
+- The README's planned modules, PolyQuantaXL and PolyFlux, and PolyQuanta's list of feature ideas moved to `docs/design.md`, the modules as planned modules and the ideas as an open question, since none has a release or a settled design; they're to be sorted into milestones or `TODO.md` next (the developer's: "afterwards we should go through all of the planned stuff and get it into milestones or todo").
+
 ### Docs: Check the current-state docs' line and size limits
 
 - `CLAUDE.md` lists `check-docs.ps1` as a command that runs without approval and as the check for any docs change, following the writing rules' new limits: no current-state doc line over 800 characters, and an architecture doc within 50,000 characters, kept as a map of the code.

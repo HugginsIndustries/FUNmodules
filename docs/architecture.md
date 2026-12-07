@@ -1,6 +1,6 @@
 # FUNmodules Architecture
 
-How the code works now: its layers, conventions, systems, and data layouts. Planned technical changes are marked as planned.
+A map of how the code works now: its layers, conventions, systems, and data layouts. A part that needs more has a README in its own folder. Planned technical design is in the milestone entries that build it.
 
 ## Layers
 

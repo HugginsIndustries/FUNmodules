@@ -68,3 +68,24 @@ The product's lasting design decisions: what it does and why. How the code does 
   - The switches are Rack's own switches, so a switch's menu lists its two choices, such as "Slew add" and "Attenuverter", with a tick on the one set.
 - **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's volts, steps or cents, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing. The Randomize time in sync mode reads a ratio, such as "÷8", "/8" or "-8" to divide and "×8" or "8" to multiply.
 - **Knob fields keep their value.** A knob's own field text, such as "5", "0.25" or "÷8", entered unchanged keeps its value, in each of the knob's modes, and text Rack can't read as a number changes nothing, as on Rack's own knobs.
+
+## Planned modules
+
+- **PolyQuantaXL.** A larger take on PolyQuanta with more features, an expanded UI, and additional CV inputs and outputs for deeper modulation.
+- **PolyFlux.** Multichannel motion and chance: sequencers, clock generators, LFOs, and more.
+
+## Open questions
+
+- **Which PolyQuanta features come next.** Ideas, none settled:
+  - More scales for EDO and non-octave tunings: more built-in scales for EDOs other than 12, and more non-octave tunings.
+  - Randomization with a min and max range and an amount, per parameter or globally.
+  - Signal chain control per channel, with batch settings.
+  - Mixing inputs to several outputs, perhaps randomized.
+  - A CV input to several parameters, perhaps polyphonic.
+  - In the quantizer:
+    - a glissando mode, scale-based or chromatic;
+    - a vibrato mode, with Hz and cents range settings;
+    - quantize strength per channel;
+    - scale morph, crossfading between two scale masks over time or by CV;
+    - a chord mode, with inversion and octave settings.
+  - Probability settings per channel or parameter, in menus or by CV.
