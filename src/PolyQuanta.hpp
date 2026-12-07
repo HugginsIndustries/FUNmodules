@@ -23,6 +23,7 @@
 #include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
 #include "core/TablePublisher.hpp" // Hands the quantizer's tuning tables from the UI thread to process()
 #include "core/Slew.hpp" // Per-channel slew stage and the slew-time knob taper
+#include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
 #include "core/ScaleDefs.hpp" // Centralized musical scale definitions
 #include "core/ScaleMask.hpp" // Scale mask degrees and the notes they name
 #include "core/TuningPresets.hpp" // The built-in non-octave, just-intonation and historical tunings

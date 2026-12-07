@@ -1,6 +1,6 @@
 #pragma once
-// CentsText: how PolyQuanta shows a value in cents, without Rack. Every cents value it shows has two decimals,
-// such as "5.00¢", in its menus, its knobs and its readings (Cents to two decimals in docs/design.md).
+// CentsText: how PolyQuanta's menus and readings show a value in cents, without Rack: with two decimals, such as
+// "5.00¢" (Cents to two decimals in docs/design.md).
 #include <string>
 
 namespace hi { namespace ui {

@@ -4,6 +4,16 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Improvement: Show PolyQuanta's knob values as Rack's own knobs do
+
+- Every knob gives Rack its label, number and unit, so its menu line and tooltip read "label: number unit" and its field holds only the number, at Rack's 5 significant digits (the developer's: "labels are usually left out of the text field and only shown in the label, so there must be a way to have this module do the same").
+- Knobs show cents at Rack's precision too, such as "5 ¢", while the menus and readings keep two decimals, so **Cents to two decimals** now covers only those (the developer's: "cents should instead use the default precision as well", and then, asked whether that meant knobs only: "knobs only").
+- The rise and fall shapes show their plain value instead of "Log 36%" or "Exp 50%" (the developer's: "shapes can just use the same plain values seen here. the markings on the module show what is what").
+- Rack's own parser reads typed text, so a unit after the number changes nothing and expressions work; the Randomize Time keeps its clock ratio in sync mode, the Attenuverter shows " ×" as the channels' Scale slider does, and the four panel switches list their choices.
+- The review found that Range offset showed a voltage it didn't play past ±5 V, so it now shows the 5 V it plays; the Randomize Time's taper and ratios, the attenuverter gain and the Range offset's limit moved into a core header with core tests, shared by the knobs and `process()`.
+- Sharing those formulas changed `process()`'s machine code; the benchmark, main and the branch run alternately on 2026-12-06 on the AMD Ryzen 9 7950X, differed by -14 to +12 ns per sample on 300 to 350, within run-to-run noise.
+- The developer's test passed on 2026-12-06, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.11.
+
 ### Docs: Group MILESTONES.md by planned release
 
 - `MILESTONES.md` follows the tracker's new layout: one section per planned release, with one sentence and then its milestones in build order, in place of the Planned Releases outline and the Active and Planned Milestones lists.

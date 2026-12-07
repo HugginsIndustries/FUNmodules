@@ -54,9 +54,17 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Display
 
-- **Cents to two decimals.** Every cents value the module shows has two decimals, as the per-channel output readings do, such as "5.00¢": in its menus, its knobs and its readings, even where a value is always whole cents, so cents read the same everywhere.
+- **Cents to two decimals.** Every cents value in the module's menus and readings has two decimals, as the per-channel output readings do, such as "5.00¢": the Root and Degrees rows, Stickiness, and the EDO and Non-octave step sizes, even where a value is always whole cents, so cents read the same throughout them. Knobs show cents as they show every value, as **Knobs read like Rack's** says.
 
 ## Knobs
 
-- **Offset knobs take plain numbers.** A number typed into an offset knob is read in the unit the knob is set to, volts, steps or cents, and typed units aren't read.
-- **Knob fields keep their value.** A knob's own field text, such as "5.00¢", "Global offset: 3 st" or "Slew add: 5.0 ms", entered unchanged keeps its value, in each of the knob's modes, and text that doesn't start with a number changes nothing, as on Rack's own knobs.
+- **Knobs read like Rack's.** Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and its tooltip read "label: number unit", such as "Global offset: 0.25 V", and its field shows only the number.
+  - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter".
+  - Numbers show Rack's default precision, 5 significant digits, cents and steps included, so an offset knob set to Cents reads "5 ¢".
+  - Times show milliseconds below 1 s and seconds from 1 s, on the slew knobs and the Randomize time.
+  - The rise and fall shape knobs show their plain value, from -1 to 1, since the panel's markings say which way is which.
+  - The Attenuverter's gain shows " ×", as each channel's Scale (attenuverter) slider does, such as "Attenuverter: 1 ×".
+  - The Randomize time in sync mode shows its clock ratio, such as "÷8", "1×" or "×8", in its field too, since a ratio isn't a number with a unit.
+  - The switches are Rack's own switches, so a switch's menu lists its two choices, such as "Slew add" and "Attenuverter", with a tick on the one set.
+- **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's volts, steps or cents, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing. The Randomize time in sync mode reads a ratio, such as "÷8", "/8" or "-8" to divide and "×8" or "8" to multiply.
+- **Knob fields keep their value.** A knob's own field text, such as "5", "0.25" or "÷8", entered unchanged keeps its value, in each of the knob's modes, and text Rack can't read as a number changes nothing, as on Rack's own knobs.

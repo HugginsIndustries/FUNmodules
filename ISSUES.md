@@ -17,7 +17,7 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 ### Shape knobs scale the glide time instead of curving it
 
 - **What goes wrong**: The Rise and Fall shape knobs only change how long a glide takes; they don't curve it. The progress the shape was meant to use was the remaining distance over itself, always 1, so each shape setting is a constant rate multiplier and every glide stays an exponential approach.
-- **How to make it happen**: Turn up a slew knob, turn the Rise shape knob away from Linear, and glide up between two notes. On a 100 ms glide, Log 100% reaches halfway in 8 samples instead of 3,326, and Exp 100% in 5,822 (measured).
-- **How much it matters**: Every patch that uses the shape knobs: no setting gives a logarithmic or exponential curve, and Log settings make glides far shorter than the slew knob shows, about 370 times at Log 100%.
+- **How to make it happen**: Turn up a slew knob, turn the Rise shape knob away from 0, and glide up between two notes. On a 100 ms glide, -1 (Log) reaches halfway in 8 samples instead of 3,326, and 1 (Exp) in 5,822 (measured).
+- **How much it matters**: Every patch that uses the shape knobs: no setting gives a logarithmic or exponential curve, and settings below 0 (Log) make glides far shorter than the slew knob shows, about 370 times at -1.
 - **Since**: v2.0.2, which computed the progress the same way.
 - **Where**: `glide::shapeRateMul` in `src/core/Slew.cpp`, and the panel comments in `src/PolyQuanta.cpp` that call the shape knobs a curve.

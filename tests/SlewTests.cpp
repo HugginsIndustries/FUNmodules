@@ -86,16 +86,16 @@ void testExponentialStep() {
     check(fast.process(1.f, sec, 1000.f, 1.f, kDt) == 1.f, "a step longer than the distance lands on the target, not past it");
 }
 
-// The shape knobs scale the glide's rate: 1 at 0, (e^8 - 1) / 8 at Log 100%, 4/7 at Exp 100%, and
-// falling steadily from Log to Exp.
+// The shape knobs scale the glide's rate: 1 at 0, (e^8 - 1) / 8 at -1 (Log), 4/7 at 1 (Exp), and
+// falling steadily from -1 to 1.
 void testShapeRateMul() {
     using hi::dsp::glide::shapeRateMul;
     check(shapeRateMul(0.f) == 1.f, "a shape of 0 leaves the rate alone");
-    check(std::fabs(shapeRateMul(-1.f) - (float)((std::exp(8.0) - 1.0) / 8.0)) < 1e-3f, "Log 100% multiplies the rate by (e^8 - 1) / 8");
-    check(std::fabs(shapeRateMul(1.f) - 4.f / 7.f) < 1e-6f, "Exp 100% multiplies the rate by 4/7");
+    check(std::fabs(shapeRateMul(-1.f) - (float)((std::exp(8.0) - 1.0) / 8.0)) < 1e-3f, "-1 (Log) multiplies the rate by (e^8 - 1) / 8");
+    check(std::fabs(shapeRateMul(1.f) - 4.f / 7.f) < 1e-6f, "1 (Exp) multiplies the rate by 4/7");
     bool falling = true;
     for (int i = -100; i < 100; ++i) falling = falling && shapeRateMul((i + 1) / 100.f) < shapeRateMul(i / 100.f);
-    check(falling, "the multiplier falls from Log to Exp");
+    check(falling, "the multiplier falls from -1 to 1");
 }
 
 // In Post the slew feeds the quantizer latch, as process() does: after a jump from C4 to a held

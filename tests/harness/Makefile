@@ -11,7 +11,8 @@
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
 #                                 its Tuning, Root, Scale and Stickiness menus, its offset knobs'
-#                                 Semitones and Cents, and patch save and load
+#                                 Semitones, every knob's display and typing, the switches' choices,
+#                                 and patch save and load
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -55,7 +56,7 @@ $(addprefix $(OUT)/,$(PROGS)): $(OUT)/%: $(HERE)/%.cpp $(OBJS)
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) -o $@ $(LDLIBS)
 
-# The slew goldens type into slew-time fields, and module_check into offset fields, whose ParamQuantity needs a
+# The slew goldens type into slew-time fields, and module_check into every knob's field, whose ParamQuantity needs a
 # Rack context with an engine.
 $(OUT)/obj/harness/rack_context.o: $(HERE)/rack_context.cpp
 	@mkdir -p $(dir $@)

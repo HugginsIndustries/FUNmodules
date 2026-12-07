@@ -1,8 +1,9 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
 // changeToUnequal, importing Scala files through importScala, the Tuning, Root, Scale and Stickiness menus driven
-// through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones and Cents,
-// and a patch saved by dataToJson and loaded by dataFromJson into a new module. `make -C tests/harness
-// module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
+// through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones, every knob's
+// label, number and unit and how it reads typed text, the switches' choices, and a patch saved by dataToJson and
+// loaded by dataFromJson into a new module. `make -C tests/harness module-check` builds and runs it, and it prints
+// "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
 
@@ -149,7 +150,7 @@ void checkOffsetSemitones() {
         q->setDisplayValueString("3");
         check(std::fabs(h.m->params[PolyQuanta::OFF_PARAM[0]].getValue() - 3.f / spo) < 1e-6f, where + "typing 3 sets 3 of the tuning's steps");
         h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(3.3f / spo);
-        check(q->getDisplayValueString() == "3 st", where + "the knob between steps 3 and 4 shows the step it plays, 3");
+        check(q->getDisplayValueString() == "3", where + "the knob between steps 3 and 4 shows the step it plays, 3");
         for (int i = 0; i < 4; ++i) h.step();
         check(std::fabs(h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) - 3.f / spo) < 1e-5f, where + "the output plays 3 steps");
     }
@@ -417,88 +418,159 @@ void checkStickinessMenu() {
     delete sub; delete menu; delete m;
 }
 
-// The offset knob in Cents shows whole cents to two decimals, as process() snaps them. A number typed into it is
-// read in the knob's own unit, volts, steps or cents from its mode, and text after the number isn't read, so the
-// knob's own display typed back keeps its value (Offset knobs take plain numbers, Knob fields keep their value).
-void checkOffsetCents() {
+// Mode setters for the knob checks below
+namespace knobs {
+void none(PolyQuanta&) {}
+void slewAdd(PolyQuanta& m) { m.gSlew.mode = false; }
+void attenuverter(PolyQuanta& m) { m.gSlew.mode = true; }
+void freeTime(PolyQuanta& m) { m.rndSyncMode = false; }
+void syncTime(PolyQuanta& m) { m.rndSyncMode = true; }
+void rangeOffset(PolyQuanta& m) { m.gOffset.mode = true; }
+std::function<void(PolyQuanta&)> channelOffsetIn(int unit) { return [unit](PolyQuanta& m) { m.snapOffsetModeCh[0] = unit; }; }
+std::function<void(PolyQuanta&)> globalOffsetIn(int unit) { return [unit](PolyQuanta& m) { m.gOffset.mode = false; m.snapOffsetMode = unit; }; }
+// The Randomize time knob in free mode, 1 ms at 0 to 10000 s at 1 on a log scale
+float randomizeKnob(float sec) { return (std::log10(sec) + 3.f) / 7.f; }
+// The Randomize time knob in sync mode at the ratio `index` steps from ÷64, of the 127 from ÷64 through 1× to ×64
+float syncKnob(int index) { return (float)index / 126.f; }
+} // namespace knobs
+
+// Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and
+// tooltip read "label: number unit" and its field shows only the number, to Rack's 5 significant digits; a dual
+// knob's label is its mode's name, and the Randomize time in sync mode shows its clock ratio (Knobs read like
+// Rack's). In 12-EDO, where the offsets' steps are semitones.
+void checkKnobDisplays() {
+    using namespace knobs;
+    using hi::dsp::glide::secToKnob;
+    struct Shown { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float value; const char* label; const char* number; const char* unit; };
+    const Shown shown[] = {
+        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 1.f / 3.f, "Ch 1 offset", "0.33333", " V"},
+        {"a channel's offset in steps, between 3 and 4", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), 3.3f / 12.f, "Ch 1 offset", "3", " st"},
+        {"a channel's offset in cents, between 5 and 6", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 5.3f / 1200.f, "Ch 1 offset", "5", " ¢"},
+        {"a channel's offset at -12 cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), -12.f / 1200.f, "Ch 1 offset", "-12", " ¢"},
+        {"Global offset in volts", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(0), 0.25f, "Global offset", "0.25", " V"},
+        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), 3.f / 12.f, "Global offset", "3", " st"},
+        {"Global offset in cents", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(2), 7.f / 1200.f, "Global offset", "7", " ¢"},
+        {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, -1.5f, "Range offset", "-1.5", " V"},
+        {"Range offset past its 5 V, which plays 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 8.f, "Range offset", "5", " V"},
+        {"a channel's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms"},
+        {"a channel's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms"},
+        {"a channel's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s"},
+        {"Slew add below 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "Slew add", "250", " ms"},
+        {"Slew add from 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(1.5f), "Slew add", "1.5", " s"},
+        {"Attenuverter at 1×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "Attenuverter", "1", " ×"},
+        {"Attenuverter at -6×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.2f, "Attenuverter", "-6", " ×"},
+        {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, -0.35663f, "Rise shape", "-0.35663", ""},
+        {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, 0.5f, "Fall shape", "0.5", ""},
+        {"Randomize time below 1 s", PolyQuanta::RND_TIME_PARAM, freeTime, randomizeKnob(0.25f), "Time", "250", " ms"},
+        {"Randomize time from 1 s", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "Time", "3.1623", " s"},
+        {"Randomize time dividing the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "Time", "÷8", ""},
+        {"Randomize time on the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "Time", "1×", ""},
+        {"Randomize time multiplying the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(66), "Time", "×4", ""},
+        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 0.75f, "Amount", "75", "%"},
+    };
+    for (const Shown& s : shown) {
+        H h(1);
+        s.mode(*h.m);
+        rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)s.paramId];
+        h.m->params[(size_t)s.paramId].setValue(s.value);
+        const std::string label = q->getLabel(), number = q->getDisplayValueString(), unit = q->getUnit();
+        check(label == s.label && number == s.number && unit == s.unit,
+              std::string(s.where) + ": shows label \"" + label + "\", number \"" + number + "\" and unit \"" + unit + "\"");
+    }
+}
+
+// Each switch is Rack's switch, whose menu lists its two choices with a tick on the one set, and whose tooltip and
+// menu line name the choice (Knobs read like Rack's).
+void checkSwitchChoices() {
+    struct Switch { const char* name; int paramId; std::vector<std::string> choices; };
+    const Switch switches[] = {
+        {"Global slew's mode", PolyQuanta::GLOBAL_SLEW_MODE_PARAM, {"Slew add", "Attenuverter"}},
+        {"Global offset's mode", PolyQuanta::GLOBAL_OFFSET_MODE_PARAM, {"Global offset", "Range offset"}},
+        {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, {"Off", "On"}},
+        {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, {"Trig", "Sync"}},
+    };
     H h(1);
-    auto* q = dynamic_cast<hi::ui::SemitoneVoltQuantity*>(h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]]);
-    if (!q) { check(false, "the offset knob has a Cents quantity"); return; }
-    auto value = [&h]{ return h.m->params[PolyQuanta::OFF_PARAM[0]].getValue(); };
-    h.m->snapOffsetModeCh[0] = 2;
-    h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(5.3f / 1200.f);
-    check(q->getDisplayValueString() == "5.00¢", "the knob between 5 and 6 cents shows the cents it plays, 5.00¢");
-    h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(-12.f / 1200.f);
-    check(q->getDisplayValueString() == "-12.00¢", "a negative offset shows its sign");
-    // In 12-EDO, where a step is 100 cents: a bare number, and another mode's unit after it, in each mode
-    struct Typed { int mode; const char* text; float volts; };
+    for (const Switch& sw : switches) {
+        auto* q = dynamic_cast<rack::engine::SwitchQuantity*>(h.m->paramQuantities[(size_t)sw.paramId]);
+        check(q && q->labels == sw.choices, std::string(sw.name) + ": is a switch offering its two choices");
+        if (!q) continue;
+        for (size_t i = 0; i < sw.choices.size(); ++i) {
+            h.m->params[(size_t)sw.paramId].setValue((float)i);
+            check(q->getDisplayValueString() == sw.choices[i], std::string(sw.name) + ": at " + std::to_string(i) + " shows " + sw.choices[i]);
+        }
+    }
+}
+
+// A number typed into a knob is read in the unit its menu line shows: an offset's volts, steps or cents from its mode,
+// and a time's milliseconds or seconds as the knob shows them at that moment. The Randomize time in sync mode reads a
+// clock ratio. Rack reads the typed text, so a number with a unit after it changes nothing, as on Rack's own knobs
+// (Knobs take plain numbers, Knob fields keep their value). In 12-EDO, where a step is 100 cents.
+void checkKnobTyping() {
+    using namespace knobs;
+    using hi::dsp::glide::secToKnob;
+    struct Typed { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float from; const char* text; float value; };
     const Typed typed[] = {
-        {0, "0.5", 0.5f}, {1, "2", 2.f / 12.f}, {2, "50", 50.f / 1200.f},
-        {0, "2 st", 2.f}, {0, "7¢", 7.f}, {1, "50¢", 50.f / 12.f}, {1, "0.5 V", 0.5f / 12.f}, {2, "0.5 V", 0.5f / 1200.f}, {2, "2 st", 2.f / 1200.f},
+        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 0.f, "0.5", 0.5f},
+        {"a channel's offset in steps", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), 0.f, "2", 2.f / 12.f},
+        {"a channel's offset in cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 0.f, "50", 50.f / 1200.f},
+        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), 0.f, "-3", -3.f / 12.f},
+        {"Range offset, past its 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 0.f, "7", 5.f},
+        {"a channel's slew showing ms", PolyQuanta::SL_PARAM[0], none, secToKnob(0.25f), "5", secToKnob(0.005f)},
+        {"a channel's slew showing s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "2", secToKnob(2.f)},
+        {"Slew add showing ms", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "5", secToKnob(0.005f)},
+        {"Slew add showing s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(2.5f), "2", secToKnob(2.f)},
+        {"Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "2", 0.6f},
+        {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, 0.f, "-0.25", -0.25f},
+        {"Randomize time showing ms", PolyQuanta::RND_TIME_PARAM, freeTime, randomizeKnob(0.25f), "5", randomizeKnob(0.005f)},
+        {"Randomize time showing s", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "20", randomizeKnob(20.f)},
+        {"Randomize time, sync, \"÷8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "÷8", syncKnob(56)},
+        {"Randomize time, sync, \"/8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "/8", syncKnob(56)},
+        {"Randomize time, sync, \"4\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "4", syncKnob(66)},
+        {"Randomize time, sync, \"-8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "-8", syncKnob(56)},
+        {"Randomize time, sync, \"x8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "x8", syncKnob(70)},
+        {"Randomize time, sync, \"÷100\", past ÷64", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "÷100", syncKnob(0)},
+        {"Randomize time, sync, \"-1\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "-1", syncKnob(63)},
+        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75", 0.75f},
+        // A number with a unit after it isn't read
+        {"a channel's offset in volts, \"2 st\"", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 0.25f, "2 st", 0.25f},
+        {"a channel's offset in cents, \"7¢\"", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 0.25f, "7¢", 0.25f},
+        {"a channel's slew, \"5 ms\"", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "5 ms", secToKnob(2.5f)},
+        {"Randomize time, \"250ms\"", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "250ms", 0.5f},
+        {"Randomize amount, \"75%\"", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75%", 1.f},
     };
     for (const Typed& t : typed) {
-        h.m->snapOffsetModeCh[0] = t.mode;
-        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(0.f);
-        q->setDisplayValueString(t.text);
-        check(std::fabs(value() - t.volts) < 1e-6f,
-              std::string("typing \"") + t.text + "\" in mode " + std::to_string(t.mode) + " reads the number in the knob's own unit");
-    }
-    // The knob's own display typed back in each mode keeps its value
-    struct Shown { int mode; float volts; };
-    for (const Shown& s : {Shown{0, 0.25f}, Shown{1, 3.f / 12.f}, Shown{2, -12.f / 1200.f}}) {
-        h.m->snapOffsetModeCh[0] = s.mode;
-        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(s.volts);
-        const std::string shown = q->getDisplayValueString();
-        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(0.f);
-        q->setDisplayValueString(shown);
-        check(std::fabs(value() - s.volts) < 1e-6f, "typing back \"" + shown + "\" in mode " + std::to_string(s.mode) + " keeps the value");
+        H h(1);
+        t.mode(*h.m);
+        h.m->params[(size_t)t.paramId].setValue(t.from);
+        h.m->paramQuantities[(size_t)t.paramId]->setDisplayValueString(t.text);
+        const float value = h.m->params[(size_t)t.paramId].getValue();
+        check(std::fabs(value - t.value) < 1e-5f,
+              std::string(t.where) + ": typing \"" + t.text + "\" sets " + std::to_string(value) + ", not " + std::to_string(t.value));
     }
 }
 
-// The Global offset knob's own field text, such as "Global offset: 3 st" or "Range offset: 0.25 V", entered
-// unchanged keeps its value in Global mode, in each of the offsets' units, and in Range mode, and so does any text
-// that doesn't start with a number, on it and on a channel's offset knob, as Rack's own knobs do (Knob fields
-// keep their value).
-void checkOffsetFieldsWithoutANumber() {
-    H h(1);
-    rack::engine::ParamQuantity* global = h.m->paramQuantities[PolyQuanta::GLOBAL_OFFSET_PARAM];
-    rack::engine::ParamQuantity* channel = h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]];
-    auto keeps = [&h](rack::engine::ParamQuantity* q, int paramId, float volts, const std::string& text, const std::string& what) {
-        h.m->params[paramId].setValue(volts);
-        q->setDisplayValueString(text);
-        check(std::fabs(h.m->params[paramId].getValue() - volts) < 1e-6f, what + ": entering \"" + text + "\" keeps the value");
-    };
-    h.m->gOffset.mode = false;
-    for (int mode : {0, 1, 2}) {
-        h.m->snapOffsetMode = mode;
-        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.25f);
-        keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, global->getDisplayValueString(), "Global offset in mode " + std::to_string(mode));
-    }
-    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, "abc", "Global offset");
-    h.m->gOffset.mode = true;
-    h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.25f);
-    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, global->getDisplayValueString(), "Range offset");
-    keeps(global, PolyQuanta::GLOBAL_OFFSET_PARAM, 0.25f, "abc", "Range offset");
-    for (int mode : {0, 1, 2}) {
-        h.m->snapOffsetModeCh[0] = mode;
-        keeps(channel, PolyQuanta::OFF_PARAM[0], 0.25f, "abc", "A channel's offset in mode " + std::to_string(mode));
-    }
-}
-
-// Every other knob's own field text, entered unchanged, keeps its value, in each of the knob's modes, and text
-// that doesn't start with a number changes nothing, as on Rack's own knobs (Knob fields keep their value). The
-// values are ones the field shows exactly, so entering the text gives the same value.
+// Every knob's own field text, entered unchanged, keeps what the knob plays, in each of the knob's modes, and text
+// Rack can't read as a number changes nothing, as on Rack's own knobs (Knob fields keep their value). The values are
+// ones the field shows exactly, so entering the text gives the same value, except a Range offset past its 5 V, which
+// shows the 5 V it plays.
 void checkKnobFields() {
+    using namespace knobs;
     H h(1);
-    struct Field { const char* name; int paramId; std::function<void(PolyQuanta&)> mode; std::vector<float> values; };
+    struct Field {
+        const char* name; int paramId; std::function<void(PolyQuanta&)> mode; std::vector<float> values;
+        std::function<float(float)> plays;          // what process() plays for a knob value, the value itself if empty
+    };
     const float slewTimes[] = {0.f, hi::dsp::glide::secToKnob(0.005f), hi::dsp::glide::secToKnob(2.5f)};
     const std::vector<float> slews(std::begin(slewTimes), std::end(slewTimes));
-    auto slewAdd = [](PolyQuanta& m) { m.gSlew.mode = false; };
-    auto attenuverter = [](PolyQuanta& m) { m.gSlew.mode = true; };
-    auto freeTime = [](PolyQuanta& m) { m.rndSyncMode = false; };
-    auto syncTime = [](PolyQuanta& m) { m.rndSyncMode = true; };
-    auto none = [](PolyQuanta&) {};
+    const std::vector<float> offsets = {0.25f, 3.f / 12.f, -12.f / 1200.f};
     const Field fields[] = {
+        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), offsets},
+        {"a channel's offset in steps", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), {3.f / 12.f}},
+        {"a channel's offset in cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), offsets},
+        {"Global offset in volts", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(0), offsets},
+        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), {3.f / 12.f}},
+        {"Global offset in cents", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(2), offsets},
+        {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, {0.25f, -1.5f, 8.f}, hi::dsp::rangeOffsetVolts},
         {"a channel's slew", PolyQuanta::SL_PARAM[0], none, slews},
         {"Global slew in Slew add", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, slews},
         {"Global slew in Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, {0.f, 0.55f, 0.8f}},
@@ -508,7 +580,7 @@ void checkKnobFields() {
         {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, {0.f, 0.5f, -0.3f}},
         {"Randomize", PolyQuanta::RND_PARAM, none, {0.f, 1.f}},
         {"Randomize time, free", PolyQuanta::RND_TIME_PARAM, freeTime, {0.f, 0.5f, 1.f}},
-        {"Randomize time, sync", PolyQuanta::RND_TIME_PARAM, syncTime, {0.f, 56.f / 126.f, 63.f / 126.f, 66.f / 126.f, 1.f}},
+        {"Randomize time, sync", PolyQuanta::RND_TIME_PARAM, syncTime, {0.f, syncKnob(56), syncKnob(63), syncKnob(66), 1.f}},
         {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, {0.f, 0.75f, 1.f}},
         {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, none, {0.f, 1.f}},
         {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, none, {0.f, 1.f}},
@@ -517,16 +589,16 @@ void checkKnobFields() {
         f.mode(*h.m);
         rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)f.paramId];
         for (float v : f.values) {
-            for (const std::string& text : {q->getDisplayValueString(), std::string("abc")}) {
+            h.m->params[(size_t)f.paramId].setValue(v);
+            for (const std::string& entered : {q->getDisplayValueString(), std::string("abc")}) {
                 h.m->params[(size_t)f.paramId].setValue(v);
-                const std::string entered = text == "abc" ? text : q->getDisplayValueString();
                 q->setDisplayValueString(entered);
-                check(std::fabs(h.m->params[(size_t)f.paramId].getValue() - v) < 1e-5f,
-                      std::string(f.name) + ": entering \"" + entered + "\" keeps " + std::to_string(v));
+                auto plays = [&f](float x) { return f.plays ? f.plays(x) : x; };
+                check(std::fabs(plays(h.m->params[(size_t)f.paramId].getValue()) - plays(v)) < 1e-5f,
+                      std::string(f.name) + ": entering \"" + entered + "\" keeps what " + std::to_string(v) + " plays");
             }
         }
     }
-    h.m->gSlew.mode = false; h.m->rndSyncMode = false;
 }
 
 // Importing a Scala file plays it as an unequal tuning, carrying the scale and the root over, named after its
@@ -648,8 +720,9 @@ int main() {
     checkStickinessMenu();
     checkImport();
     checkOffsetSemitones();
-    checkOffsetCents();
-    checkOffsetFieldsWithoutANumber();
+    checkKnobDisplays();
+    checkSwitchChoices();
+    checkKnobTyping();
     checkKnobFields();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");

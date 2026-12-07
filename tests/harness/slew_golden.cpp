@@ -204,8 +204,8 @@ void runScenario(const Scenario& sc) {
     delete m;
 }
 
-// Types each entry into a slew-time field set to 0.5 first, and records the knob and its display;
-// then records the display at knob positions near 0.
+// Types each entry into a slew-time field set to 0.5 first, and records the knob and its menu line, "label: number
+// unit"; then records the menu line at knob positions near 0.
 void typedEntries(const char* field, int paramId) {
     PolyQuanta* m = new PolyQuanta();
     rack::engine::ParamQuantity* q = m->paramQuantities[paramId];
@@ -213,11 +213,11 @@ void typedEntries(const char* field, int paramId) {
     for (const char* typed : {"5 ms", "250ms", "0.5", "5", "0"}) {
         q->setValue(0.5f);
         q->setDisplayValueString(typed);
-        std::printf("T \"%s\" %.6g \"%s\"\n", typed, q->getValue(), q->getDisplayValueString().c_str());
+        std::printf("T \"%s\" %.6g \"%s\"\n", typed, q->getValue(), q->getString().c_str());
     }
     for (float knob : {0.f, 0.001f, 0.06f}) {
         q->setValue(knob);
-        std::printf("K %.6g \"%s\"\n", knob, q->getDisplayValueString().c_str());
+        std::printf("K %.6g \"%s\"\n", knob, q->getString().c_str());
     }
     std::printf("E\n");
     delete m;
@@ -232,8 +232,8 @@ int main() {
     std::printf("# Scenarios: 12-EDO C major, Nearest, stickiness 5 cents, settings in slew_golden.cpp.\n");
     std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <out V>\" for sample 0 and every\n");
     std::printf("# sample where the recorded channel's output, before the poly-width fade, changes, then \"E\".\n");
-    std::printf("# Typed entries: \"Q <field>\", then \"T <typed> <knob> <display>\" from a knob at 0.5, and\n");
-    std::printf("# \"K <knob> <display>\" near 0, then \"E\".\n");
+    std::printf("# Typed entries: \"Q <field>\", then \"T <typed> <knob> <menu line>\" from a knob at 0.5, and\n");
+    std::printf("# \"K <knob> <menu line>\" near 0, then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     typedEntries("channel", PolyQuanta::SL_PARAM[0]);
     typedEntries("global-slew-add", PolyQuanta::GLOBAL_SLEW_PARAM);

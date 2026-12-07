@@ -212,27 +212,6 @@ struct DualBank {
     T a{};           // Value for mode A (e.g., slew-add time)
     T b{};           // Value for mode B (e.g., attenuverter gain)
     bool mode = false; // Current mode: false = use 'a', true = use 'b'
-    
-    // Synchronize knob position when mode is toggled
-    // Updates the physical knob value to match the stored value for the new mode
-    void syncOnToggle(float& knobVal) const { 
-        knobVal = mode ? (float)b : (float)a; 
-    } 
-};
-
-// Utility functions for converting between raw knob values and attenuverter gain
-struct AttenuverterMap { 
-    // Convert raw knob position [0,1] to attenuverter gain [-10,+10]
-    static inline float rawToGain(float raw) { 
-        raw = rack::clamp(raw, 0.f, 1.f); 
-        return -10.f + 20.f * raw; 
-    } 
-    
-    // Convert attenuverter gain [-10,+10] to raw knob position [0,1]
-    static inline float gainToRaw(float g) { 
-        float r = (g + 10.f) / 20.f; 
-        return rack::clamp(r, 0.f, 1.f); 
-    } 
 };
 }}} // namespace hi::ui::dual
 
@@ -322,21 +301,17 @@ static void applyCoreStateToModule(const hi::dsp::CoreState& cs, struct PolyQuan
 
 /*
 -----------------------------------------------------------------------
- Section: Forward declarations and ParamQuantity helpers
+ Section: Forward declarations
  - Forward‑declare the module type for dynamic_cast inside quantities.
- - OffsetQuantity customizes display/parse to show semitones when the
-     module prefers quantized offsets, and volts otherwise.
- - Additional ParamQuantity subclasses appear later (global dual‑mode
-     controls, shape quantities) and are defined inline in the ctor.
+ - The offset and slew-time quantities are in src/core/ui/Quantities.hpp;
+     the global dual‑mode and Randomize time quantities, which read the
+     module's modes, are defined inline in the ctor.
 -----------------------------------------------------------------------
 */
-// Forward declaration for OffsetQuantity dynamic_cast
+// Forward declaration for the quantities' dynamic_cast
 struct PolyQuanta;
 // (Auto-randomize ParamQuantities are defined locally in constructor to allow
 // access to full PolyQuanta type without separate forward dependency.)
-
-// Keep a minimal alias for legacy name but back it by shared SemitoneVoltQuantity
-struct OffsetQuantity : hi::ui::SemitoneVoltQuantity {};
 
 /*
 -----------------------------------------------------------------------
@@ -965,7 +940,7 @@ struct PolyQuanta : Module {
     // polyphonic processing capabilities, and advanced quantization features.
     //
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
-    // │ • 16 offset parameters: ±10V range with custom OffsetQuantity for semitone/cent display         │
+    // │ • 16 offset parameters: ±10V range with SemitoneVoltQuantity for volt/step/cent display         │
     // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
     // │ • Per-channel quantizer enable states managed via context menu (not front-panel)                │
     // │ • Quantizer latching state initialization for all channels                                      │
@@ -975,20 +950,18 @@ struct PolyQuanta : Module {
     // ┌─ GLOBAL CURVE SHAPING CONTROLS ─────────────────────────────────────────────────────────────────┐
     // │ • Rise shape parameter: logarithmic (-1) ↔ linear (0) ↔ exponential (+1) curves                 │
     // │ • Fall shape parameter: independent curve control for falling transitions                       │
-    // │ • Custom ShapeQuantity provides intuitive curve type display and input parsing                  │
+    // │ • Each shows its plain value; the panel marks which way is which                                │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ ADVANCED DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────────────────────────┐
     // │ Global Slew Control (Mode A ↔ Mode B):                                                          │
     // │ • Mode A: Slew-add seconds (exponential 0ms-10s) - adds to per-channel slew times               │
     // │ • Mode B: Attenuverter gain (-10x to +10x) - multiplies input signals before processing         │
-    // │ • Custom GlobalSlewDualQuantity: mode-aware display, input parsing, and default values          │
     // │ • Bank switching with value persistence across mode changes                                     │
     // │                                                                                                 │
     // │ Global Offset Control (Mode A ↔ Mode B):                                                        │
     // │ • Mode A: Global offset ±10V - combined with per-channel offsets                                │
     // │ • Mode B: Range offset ±5V - applied after range processing, before quantizer                   │
-    // │ • Custom GlobalOffsetDualQuantity: semitone/volt display with mode-specific formatting          │
     // │ • Integrated with offset quantization system for musical snap-to-grid functionality             │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
@@ -1002,16 +975,16 @@ struct PolyQuanta : Module {
     // ┌─ SOPHISTICATED RANDOMIZATION SYSTEM ────────────────────────────────────────────────────────────┐
     // │ Manual Controls:                                                                                │
     // │ • Randomize button: momentary trigger for immediate randomization                               │
-    // │ • Randomization amount: 0-100% strength control with PercentQuantity display                    │
+    // │ • Randomization amount: 0-100% strength control                                                 │
     // │                                                                                                 │
     // │ Auto-Randomization Engine:                                                                      │
     // │ • Auto enable/disable toggle for automatic randomization                                        │
     // │ • Sync mode toggle: free-running timer vs. external clock synchronization                       │
     // │ • Advanced timing control with custom RandomTimeQuantity:                                       │
-    // │   - Free mode: logarithmic time scale (1ms to 10000s) with ms/s unit parsing                    │
+    // │   - Free mode: logarithmic time scale (1ms to 10000s), shown in ms below 1 s and s above        │
     // │   - Sync mode: clock division (÷64..÷2), unity (1×), multiplication (×2..×64)                   │
-    // │   - Intelligent input parsing: handles ÷, ×, UTF-8 symbols, and various text formats            │
-    // │   - 127-position ratio mapping with precise index-to-factor conversion                          │
+    // │   - Typed ratios: ÷8, /8 or -8 divide, ×8, x8 or 8 multiply                                     │
+    // │   - 127-position ratio mapping in hi::dsp::rndtime, shared with process()                       │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ RUNTIME STATE INITIALIZATION ──────────────────────────────────────────────────────────────────┐
@@ -1020,20 +993,15 @@ struct PolyQuanta : Module {
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
-    // │ • OffsetQuantity: semitone/cent/volt display with EDO-aware formatting                          │
-    // │ • SlewTimeQuantity: slew time (0, then exponential 0.1ms-10s) with ms/s unit conversion         │
-    // │ • ShapeQuantity: curve type display (log/linear/exp) with intuitive controls                    │
-    // │ • GlobalSlewDualQuantity: context-sensitive display and parsing for dual-mode operation         │
-    // │ • GlobalOffsetDualQuantity: mode-aware voltage/semitone formatting and input handling           │
-    // │ • RandomTimeQuantity: complex sync ratio and time duration parsing with UTF-8 support           │
-    // │ • PercentQuantity: simple percentage display with optional % symbol parsing                     │
-    // │ • Mode toggle quantities: clear mode indication for dual-function controls                      │
+    // │ • Each knob gives Rack its label, number and unit, and Rack formats the number and reads        │
+    // │   typed text, so the knobs read as Rack's own do (Knobs read like Rack's in docs/design.md)     │
+    // │ • SemitoneVoltQuantity: volts, or the steps or whole cents an offset snaps to                   │
+    // │ • SlewTimeQuantity: slew time (0, then exponential 0.1ms-10s), in ms below 1 s and s above      │
+    // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name          │
+    // │ • RandomTimeQuantity: a free time, or a clock ratio shown as ÷8, 1× or ×8                       │
+    // │ • The mode, Auto and Sync switches are Rack's switches, whose menus list both choices           │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
-    // The constructor establishes a sophisticated parameter ecosystem that supports both novice and
-    // expert users through intuitive displays, flexible input parsing, and context-aware behavior.
-    // All parameters are designed for musical workflows with proper unit conversions, range limiting,
-    // and error handling to ensure stable operation across all use cases.
     
     // Constructor - Initialize module with all parameters, inputs, outputs, and lights
     PolyQuanta() {
@@ -1045,7 +1013,7 @@ struct PolyQuanta : Module {
         for (int i = 0; i < 16; ++i) {
             // Offset parameter: voltage offset with optional semitone/cent quantization
             // Range: -10V to +10V, default: 0V (no offset)
-            auto* pq = configParam<OffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
+            auto* pq = configParam<hi::ui::SemitoneVoltQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
             pq->snapOffsetModePtr = &snapOffsetModeCh[i];  // Link to per-channel snap mode
             pq->tables = &tables;                          // The playing table's steps, for the semitone display
             
@@ -1058,8 +1026,8 @@ struct PolyQuanta : Module {
         }
         // Configure global slew curve shape parameters
         // Range: -1.0 (logarithmic) to +1.0 (exponential), default: 0.0 (linear)
-        configParam<hi::ui::ShapeQuantity>(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
-        configParam<hi::ui::ShapeQuantity>(FALL_SHAPE_PARAM, -1.f, 1.f, 0.f, "Fall shape");
+        configParam(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
+        configParam(FALL_SHAPE_PARAM, -1.f, 1.f, 0.f, "Fall shape");
 
         // Initialize per-channel pre-processing transform defaults
         // These transforms are applied before global range processing
@@ -1076,129 +1044,50 @@ struct PolyQuanta : Module {
         // DUAL-MODE PARAMETER QUANTITIES - Custom UI behavior for mode-switching controls
         // ═══════════════════════════════════════════════════════════════════════════
         
-        // Custom parameter quantity for the dual-function global slew control
-        // Provides mode-aware display formatting and input parsing
+        // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, and in
+        // Attenuverter mode the gain, -10 × to 10 ×, as the channel's Scale (attenuverter) slider shows its gain. Its
+        // label is its mode's name (Knobs read like Rack's).
         struct GlobalSlewDualQuantity : hi::ui::SlewTimeQuantity {
-            
-            // Dynamic display string based on current knob mode
-            std::string getDisplayValueString() override {
-                auto* m = dynamic_cast<PolyQuanta*>(module);  // Get module reference for mode checking
-                float raw = getValue();                       // Current raw knob position [0.0-1.0]
-                
-                if (m && m->gSlew.mode) {
-                    // Mode B: Attenuverter mode - display as gain multiplier
-                    // Transform raw knob value [0..1] to bipolar gain range [-10x..+10x]
-                    float g = -10.f + 20.f * rack::math::clamp(raw, 0.f, 1.f);
-                    return rack::string::f("Attenuverter: %+.2fx", g);
-                }
-                
-                // Mode A: Slew-add mode - the added time, shown as the channel slew fields show theirs
-                return "Slew add: " + hi::ui::SlewTimeQuantity::getDisplayValueString();
-            }
-            
-            void setValue(float v) override {
-                // Preserve standard parameter behavior - no special handling needed
-                hi::ui::SlewTimeQuantity::setValue(v);
-            }
-            
-            // Parse user text input with mode-aware format recognition
-            void setDisplayValueString(std::string s) override {
+            bool attenuverter() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                
-                if (m && m->gSlew.mode) {
-                    // Mode B: Attenuverter mode - parse input as gain multiplier
-                    // Accept formats like "2", "2x", "+2.5", "-1.5x", etc.
-                    const char* c = s.c_str();
-                    char* end = nullptr;
-                    float g = std::strtof(c, &end);  // Parse floating-point number
-                    
-                    // If parsing failed, fall back to default behavior
-                    if (end == c) { 
-                        ParamQuantity::setDisplayValueString(s); 
-                        return; 
-                    }
-                    
-                    // Convert gain [-10..+10] back to raw knob value [0..1]
-                    float raw = rack::math::clamp((g + 10.f) / 20.f, 0.f, 1.f);
-                    setValue(raw);
-                    return;
-                }
-                
-                // Mode A: Slew-add mode - parse a time as the channel slew fields do (ms/s formats)
-                hi::ui::SlewTimeQuantity::setDisplayValueString(s);
+                return m && m->gSlew.mode;
             }
-            
-            float getDefaultValue() override {
-                // Context-sensitive default value based on current mode
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                
-                if (m && m->gSlew.mode) {
-                    // Attenuverter mode: default to unity gain (1.00x)
-                    // Unity gain = raw value 0.55 (maps to 1.0x in [-10..+10] range)
-                    return 0.55f;
-                }
-                
-                // Slew-add mode: default to no additional slew (0 seconds)
-                return 0.f;
+            std::string getLabel() override { return attenuverter() ? "Attenuverter" : "Slew add"; }
+            std::string getUnit() override { return attenuverter() ? " ×" : hi::ui::SlewTimeQuantity::getUnit(); }
+            float getDisplayValue() override {
+                return attenuverter() ? hi::dsp::attenuverter::rawToGain(getValue()) : hi::ui::SlewTimeQuantity::getDisplayValue();
             }
+            void setDisplayValue(float shown) override {
+                if (attenuverter()) setValue(hi::dsp::attenuverter::gainToRaw(shown));
+                else hi::ui::SlewTimeQuantity::setDisplayValue(shown);
+            }
+            // Each mode's own default: no added time, or unity gain
+            float getDefaultValue() override { return attenuverter() ? hi::dsp::attenuverter::gainToRaw(1.f) : 0.f; }
         };
         
         // Configure the dual-mode global slew parameter with custom quantity
         configParam<GlobalSlewDualQuantity>(GLOBAL_SLEW_PARAM, 0.f, 1.f, 0.0f, "Global Slew (dual)", "");
         
-        // Simple toggle quantity for slew mode switch display
-        struct SlewModeQuantity : ParamQuantity {
-            std::string getDisplayValueString() override { 
-                return (getValue() > 0.5f) ? "Attenuverter" : "Slew add"; 
-            }
-        };
-        configParam<SlewModeQuantity>(GLOBAL_SLEW_MODE_PARAM, 0.f, 1.f, 0.f, "Global Slew knob mode");
+        // The Global slew knob's mode switch, whose menu lists both modes, as Rack's own switches do
+        configSwitch(GLOBAL_SLEW_MODE_PARAM, 0.f, 1.f, 0.f, "Global Slew knob mode", {"Slew add", "Attenuverter"});
         
-        // Custom parameter quantity for the dual-function global offset control
-        // Displays different units and ranges based on current mode
+        // The Global offset knob: in Global offset mode an offset in the offsets' unit, as a channel's offset knob, and
+        // in Range offset mode the range's offset in volts, limited to the ±5 V process() plays, which the knob shows
+        // past it, as the offsets show the step or cent they snap to. Its label is its mode's name (Knobs read like
+        // Rack's).
         struct GlobalOffsetDualQuantity : hi::ui::SemitoneVoltQuantity {
-            
-            std::string getUnit() override {
-                // Units are embedded in the display value string to avoid duplication
-                return "";
-            }
-            
-            std::string getDisplayValueString() override {
+            bool rangeOffset() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                
-                if (m && m->gOffset.mode) {
-                    // Mode B: Range offset mode - display as voltage with clear labeling
-                    float v = getValue();
-                    return rack::string::f("Range offset: %.2f V", v);
-                }
-                
-                // Mode A: Global offset mode - use semitone/volt formatting with label
-                return std::string("Global offset: ") + hi::ui::SemitoneVoltQuantity::getDisplayValueString();
+                return m && m->gOffset.mode;
             }
-            
-            void setDisplayValueString(std::string s) override {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                
-                if (m && m->gOffset.mode) {
-                    // Mode B: Range offset mode - parse input as voltage value
-                    // Accept formats like "-5", "2.5", "+1.0", etc.
-                    const char* c = s.c_str();
-                    char* end = nullptr;
-                    float v = std::strtof(c, &end);  // Parse floating-point voltage
-                    
-                    // Without a leading number, such as the field's own "Range offset: 1.00 V", the base class
-                    // changes nothing
-                    if (end == c) {
-                        hi::ui::SemitoneVoltQuantity::setDisplayValueString(s);
-                    } else {
-                        // Clamp to range offset limits (±5V) and apply
-                        setValue(clamp(v, -5.f, 5.f));
-                    }
-                    return;
-                }
-                
-                // Mode A: Global offset mode - use base class parsing (volts or semitones)
-                hi::ui::SemitoneVoltQuantity::setDisplayValueString(s);
+            std::string getLabel() override { return rangeOffset() ? "Range offset" : "Global offset"; }
+            std::string getUnit() override { return rangeOffset() ? " V" : hi::ui::SemitoneVoltQuantity::getUnit(); }
+            float getDisplayValue() override {
+                return rangeOffset() ? hi::dsp::rangeOffsetVolts(getValue()) : hi::ui::SemitoneVoltQuantity::getDisplayValue();
+            }
+            void setDisplayValue(float shown) override {
+                if (rangeOffset()) setValue(hi::dsp::rangeOffsetVolts(shown));
+                else hi::ui::SemitoneVoltQuantity::setDisplayValue(shown);
             }
         };
         
@@ -1209,13 +1098,8 @@ struct PolyQuanta : Module {
             gq->tables = &tables;                     // The playing table's steps, for the semitone display
         }
         
-        // Simple toggle quantity for offset mode switch display
-        struct OffsetModeQuantity : ParamQuantity {
-            std::string getDisplayValueString() override {
-                return (getValue() > 0.5f) ? "Range offset" : "Global offset";
-            }
-        };
-        configParam<OffsetModeQuantity>(GLOBAL_OFFSET_MODE_PARAM, 0.f, 1.f, 0.f, "Global Offset knob mode");
+        // The Global offset knob's mode switch, whose menu lists both modes, as Rack's own switches do
+        configSwitch(GLOBAL_OFFSET_MODE_PARAM, 0.f, 1.f, 0.f, "Global Offset knob mode", {"Global offset", "Range offset"});
 
         // ═══════════════════════════════════════════════════════════════════════════
         // INPUT/OUTPUT PORT CONFIGURATION - Audio signal routing
@@ -1254,200 +1138,46 @@ struct PolyQuanta : Module {
         // AUTO-RANDOMIZATION PARAMETER QUANTITIES - Complex timing and ratio controls
         // ═══════════════════════════════════════════════════════════════════════════
         
-        // Custom parameter quantity for randomization timing control
-        // Handles both free-running time and sync mode division/multiplication ratios
+        // The Randomize time knob: in free mode the time between randomizes, shown and typed as the slew times are, and
+        // in sync mode a ratio to the clock, shown as "÷8", "1×" or "×8" in its field too, since a ratio isn't a number
+        // with a unit (Knobs read like Rack's).
         struct RandomTimeQuantity : rack::engine::ParamQuantity {
-            
-            // Logarithmic time conversion utilities for free-running mode
-            static float rawToSec(float r) { 
-                const float mn = 0.001f, mx = 10000.f;  // 1ms to 10000s range
-                float lmn = std::log10(mn), lmx = std::log10(mx);
-                float lx = lmn + rack::clamp(r, 0.f, 1.f) * (lmx - lmn);
-                return std::pow(10.f, lx); 
+            bool sync() {
+                auto* m = dynamic_cast<PolyQuanta*>(module);
+                return m && m->rndSyncMode;
             }
-            static float secToRaw(float s) { 
-                const float mn = 0.001f, mx = 10000.f;
-                s = rack::clamp(s, mn, mx);
-                float lmn = std::log10(mn), lmx = std::log10(mx);
-                return (std::log10(s) - lmn) / (lmx - lmn); 
-            }
-            
-            // Mode-aware display formatting
+            float sec() { return hi::dsp::rndtime::rawToSec(getValue()); }
+            float getDisplayValue() override { return hi::ui::shownTime(sec()); }
+            void setDisplayValue(float shown) override { setValue(hi::dsp::rndtime::secToRaw(hi::ui::typedTime(shown, sec()))); }
+            std::string getUnit() override { return sync() ? "" : hi::ui::timeUnit(sec()); }
             std::string getDisplayValueString() override {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                bool syncMode = m ? m->rndSyncMode : false;
-                float r = getValue();
-                
-                if (syncMode) {
-                    // Sync mode: Display clock division/multiplication ratios
-                    // Layout: 64÷...2÷ | 1× | ×2...×64 (127 total positions)
-                    const int DIV_MAX = 64;                                    // Maximum division/multiplication factor
-                    const int TOTAL = (DIV_MAX-1) + 1 + (DIV_MAX-1);          // Total positions: 63 + 1 + 63 = 127
-                    int idx = (int)std::lround(rack::clamp(r,0.f,1.f)*(TOTAL-1)); // Map [0..1] to [0..126]
-                    
-                    if(idx < (DIV_MAX-1)) { 
-                        // Left side: division ratios (÷64 to ÷2)
-                        int d = DIV_MAX - idx;                              // Convert index to division factor
-                        return rack::string::f("÷%d", d); 
-                    }
-                    if(idx == (DIV_MAX-1)) return std::string("1×");        // Center: unity (no division/multiplication)
-                    
-                    // Right side: multiplication ratios (×2 to ×64)
-                    int mfac = (idx - (DIV_MAX-1)) + 1;                     // Convert index to multiplication factor
-                    return rack::string::f("×%d", mfac);
-                }
-                
-                // Free-running mode: Display time duration with appropriate units
-                float sec = rawToSec(r);
-                if(sec < 10.f) return rack::string::f("%.2f ms", sec * 1000.f);
-                return rack::string::f("%.2f s", sec);
+                if (!sync()) return ParamQuantity::getDisplayValueString();
+                const hi::dsp::rndtime::Ratio r = hi::dsp::rndtime::ratioAt(hi::dsp::rndtime::indexOf(getValue()));
+                if (r.divide > 1) return rack::string::f("÷%d", r.divide);
+                if (r.multiply > 1) return rack::string::f("×%d", r.multiply);
+                return "1×";
             }
-            
-            // Parse user text input with mode-aware format recognition
+            // In sync mode a ratio: "÷8", "/8", "d8" or "-8" divide, "×8", "x8", "*8" or "8" multiply, and a factor of 1
+            // is 1×; other text changes nothing (Knob fields keep their value)
             void setDisplayValueString(std::string s) override {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                bool syncMode = m ? m->rndSyncMode : false;
-                std::string t = s;
-                
-                // Convert input to lowercase for case-insensitive parsing
-                for(char& c : t) c = std::tolower((unsigned char)c);
-                
-                if(syncMode) {
-                    // Sync mode: Parse division/multiplication ratio formats
-                    // Accept formats: "-N" (divide), "÷N", "xN", "×N", "N" (multiply), "1"
-                    const int DIV_MAX = 64;
-                    const int TOTAL = (DIV_MAX-1) + 1 + (DIV_MAX-1);
-                    
-                    // Utility function to trim whitespace from string
-                    auto trim = [&](std::string& x) { 
-                        while(!x.empty() && isspace((unsigned char)x.front())) x.erase(x.begin()); 
-                        while(!x.empty() && isspace((unsigned char)x.back())) x.pop_back(); 
-                    };
-                    trim(t);
-                    
-                    // Normalize UTF-8 division/multiplication symbols to ASCII for consistent parsing
-                    // Converts ÷ (U+00F7) and × (U+00D7) to ASCII equivalents
-                    auto normalizeSymbols = [](std::string& u) {
-                        std::string out; 
-                        out.reserve(u.size());
-                        for(size_t i = 0; i < u.size();) {
-                            unsigned char c0 = (unsigned char)u[i];
-                            // Check for UTF-8 two-byte sequences starting with 0xC3
-                            if(c0 == 0xC3 && i + 1 < u.size()) { 
-                                unsigned char c1 = (unsigned char)u[i + 1];
-                                if(c1 == 0xB7) { out.push_back('/'); i += 2; continue; } // ÷ → '/'
-                                if(c1 == 0x97) { out.push_back('x'); i += 2; continue; } // × → 'x'
-                            }
-                            // Copy regular ASCII characters unchanged
-                            out.push_back(u[i]); 
-                            ++i;
-                        }
-                        u.swap(out);                                        // Replace original string with normalized version
-                    };
-                    normalizeSymbols(t);
-                    
-                    // Handle special unity cases (1×, 1*, 1/1, etc.)
-                    if(t == "1" || t == "1x" || t == "1*" || t == "1/1") { 
-                        setValue((float)(DIV_MAX - 1) / (TOTAL - 1));      // Set to center position (unity)
-                        return; 
-                    }
-                    
-                    // Parse sign prefix and extract numeric digits
-                    int sign = 1;                                           // Default to multiplication
-                    size_t pos = 0;
-                    
-                    // Check for explicit sign prefix
-                    if(!t.empty() && (t[0] == '-' || t[0] == '+')) {
-                        if(t[0] == '-') sign = -1;                          // Negative sign indicates division
-                        pos = 1;
-                    }
-                    
-                    // Check for explicit division markers
-                    if(pos < t.size() && (t[pos] == '/' || t[pos] == 'd')) { 
-                        sign = -1;                                          // Force division mode
-                        ++pos; 
-                    }
-                    
-                    // Skip explicit multiplication markers (already default)
-                    if(pos < t.size() && (t[pos] == 'x' || t[pos] == '*')) { 
-                        ++pos; 
-                    }
-                    
-                    // Extract consecutive digits from remaining string
-                    std::string digits; 
-                    for(; pos < t.size(); ++pos) { 
-                        if(isdigit((unsigned char)t[pos])) digits.push_back(t[pos]); 
-                        else break; 
-                    }
-                    if(digits.empty()) { return; }                         // No valid number found
-                    
-                    // Convert digits to integer with error handling
-                    int val = 0; 
-                    try { val = std::stoi(digits); } 
-                    catch(...) { return; }
-                    
-                    if(sign < 0) { 
-                        // Division factor: map ÷2..÷64 to positions 0..62
-                        if(val < 2) return;                                 // Division by 1 or less is invalid
-                        if(val > DIV_MAX) val = DIV_MAX;                    // Clamp to maximum division
-                        int idx = DIV_MAX - val;                            // Convert ÷64..÷2 to 0..62
-                        setValue((float)idx / (TOTAL - 1));
-                        return;
-                    }
-                    
-                    // Handle unity multiplication explicitly
-                    if(val == 1) {
-                        setValue((float)(DIV_MAX - 1) / (TOTAL - 1));       // Set to center position
-                        return;
-                    }
-                    
-                    // Multiplication factor: map ×2..×64 to positions 63..126
-                    if(val >= 2) {
-                        if(val > DIV_MAX) val = DIV_MAX;                    // Clamp to maximum multiplication
-                        int idx = (DIV_MAX - 1) + (val - 1);               // Convert ×2..×64 to 63..126
-                        setValue((float)idx / (TOTAL - 1));
-                        return;
-                    }
-                    return; 
-                }
-                
-                // Free-running mode: Parse time duration with unit detection
-                bool ms = false;                                            // Default to seconds
-                if(t.find("ms") != std::string::npos) { 
-                    ms = true;                                              // Milliseconds detected
-                    t.erase(t.find("ms")); 
-                } 
-                if(t.find("s") != std::string::npos) { 
-                    ms = false;                                             // Seconds detected (overrides ms)
-                    t.erase(t.find("s")); 
-                } 
-                
-                try { 
-                    float v = std::stof(t);                                 // Parse numeric value
-                    if(ms) v /= 1000.f;                                     // Convert milliseconds to seconds
-                    setValue(secToRaw(v));                                  // Convert to logarithmic parameter value
-                } catch(...) {}                                             // Ignore parse errors
-            }
-        };
-        
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        // PercentQuantity: Simple percentage display parameter quantity
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        struct PercentQuantity : rack::engine::ParamQuantity {
-            // Display parameter value as percentage with % symbol
-            std::string getDisplayValueString() override { 
-                return rack::string::f("%.0f%%", getValue() * 100.f); 
-            }
-            
-            // Parse user input with optional % symbol, clamp to [0..1] range
-            void setDisplayValueString(std::string s) override { 
-                std::string t = s; 
-                for(char& c : t) c = std::tolower((unsigned char)c);    // Case-insensitive parsing
-                if(t.find('%') != std::string::npos) t.erase(t.find('%')); // Remove % symbol if present
-                try { 
-                    float v = std::stof(t) / 100.f;                     // Convert percentage to [0..1] range
-                    setValue(rack::clamp(v, 0.f, 1.f));                // Clamp to valid range
-                } catch(...) {}                                         // Ignore parse errors
+                if (!sync()) { ParamQuantity::setDisplayValueString(s); return; }
+                std::string t = rack::string::trim(s);
+                auto replaceAll = [&t](const std::string& from, const char* to) {
+                    for (size_t at; (at = t.find(from)) != std::string::npos;) t.replace(at, from.size(), to);
+                };
+                replaceAll("÷", "/");
+                replaceAll("×", "x");
+                t = rack::string::lowercase(t);
+                size_t pos = 0;
+                bool divide = false;
+                if (pos < t.size() && (t[pos] == '-' || t[pos] == '+')) divide = t[pos++] == '-';
+                if (pos < t.size() && (t[pos] == '/' || t[pos] == 'd')) { divide = true; ++pos; }
+                else if (pos < t.size() && (t[pos] == 'x' || t[pos] == '*')) ++pos;
+                int factor = 0;                                     // capped, since a factor above 64 reads as 64
+                for (; pos < t.size() && std::isdigit((unsigned char)t[pos]); ++pos)
+                    factor = std::min(factor * 10 + (t[pos] - '0'), 1000);
+                if (factor == 0) return;                            // no number, or 0
+                setValue(hi::dsp::rndtime::rawOf(divide ? hi::dsp::rndtime::Ratio{factor, 1} : hi::dsp::rndtime::Ratio{1, factor}));
             }
         };
         
@@ -1455,9 +1185,9 @@ struct PolyQuanta : Module {
         // Auto-Randomization Parameter Configuration
         // ═══════════════════════════════════════════════════════════════════════════════════════════════════
         configParam<RandomTimeQuantity>(RND_TIME_PARAM, 0.f, 1.f, 0.5f, "Time");     // Randomization timing (sync ratios or free time)
-        configParam<PercentQuantity>(RND_AMT_PARAM, 0.f, 1.f, 1.f, "Amount");        // Randomization strength (0-100%)
-        configParam(RND_AUTO_PARAM, 0.f, 1.f, 0.f, "Auto (On/Off)");                 // Enable/disable auto-randomization
-        configParam(RND_SYNC_PARAM, 0.f, 1.f, 0.f, "Sync (Sync/Trig)");      // Sync mode toggle (clock sync vs trigger)
+        configParam(RND_AMT_PARAM, 0.f, 1.f, 1.f, "Amount", "%", 0.f, 100.f);        // Randomization strength (0-100%)
+        configSwitch(RND_AUTO_PARAM, 0.f, 1.f, 0.f, "Auto", {"Off", "On"});          // Enable/disable auto-randomization
+        configSwitch(RND_SYNC_PARAM, 0.f, 1.f, 0.f, "Sync", {"Trig", "Sync"});       // Sync mode toggle (clock sync vs trigger)
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -2094,36 +1824,12 @@ struct PolyQuanta : Module {
         if (rndAutoEnabled) {
             float raw = (RND_TIME_PARAM < PARAMS_LEN) ? params[RND_TIME_PARAM].getValue() : 0.5f;
             
-            // Lambda for converting raw parameter [0..1] to seconds (logarithmic scale)
-            auto rawToSec = [](float r) { 
-                const float mn = 0.001f, mx = 10000.f;                 // 1ms to 10000s range
-                float lmn = std::log10(mn), lmx = std::log10(mx);      // Log scale bounds
-                float lx = lmn + rack::clamp(r, 0.f, 1.f) * (lmx - lmn); // Map to log range
-                return std::pow(10.f, lx);                             // Convert back to linear time
-            };
-            
-            // Clock sync ratio mapping: indices 0..125 divides (÷64..÷2), 126 center (1×), 127..251 multiplies (×2..×64)
-            const int DIV_MAX = 64;
-            const int TOTAL_SYNC_STEPS = (DIV_MAX - 1) + 1 + (DIV_MAX - 1); // 127 positions total
-            const int SYNC_LAST_INDEX = TOTAL_SYNC_STEPS - 1;          // Index 126 (last valid position)
-            
             if (rndSyncMode) {
                 rndTimeRawSync = raw;                                   // Store raw value for sync mode
                 if (rndClockReady && rndClockPeriodSec > 0.0) {
-                    int idx = (int)std::lround(rack::clamp(raw, 0.f, 1.f) * SYNC_LAST_INDEX); // Map to 0..126
-                    if (idx < 0) idx = 0; else if (idx > SYNC_LAST_INDEX) idx = SYNC_LAST_INDEX; // Safety clamp
-                    
-                    // Calculate division and multiplication factors based on index position
-                    int div = 1, mul = 1;
-                    if (idx < (DIV_MAX - 1)) {                          // Division region (÷64..÷2)
-                        int d = DIV_MAX - idx;                          // Calculate division factor: 64..2
-                        div = d; mul = 1;
-                    } else if (idx == (DIV_MAX - 1)) {                  // Center position (1×)
-                        div = 1; mul = 1;
-                    } else {                                            // Multiplication region (×2..×64)
-                        int mfac = (idx - (DIV_MAX - 1)) + 1;          // Calculate multiplication factor: 2..64
-                        div = 1; mul = mfac;
-                    }
+                    // The clock ratio the knob shows (hi::dsp::rndtime), one of div and mul being 1
+                    const hi::dsp::rndtime::Ratio ratio = hi::dsp::rndtime::ratioAt(hi::dsp::rndtime::indexOf(raw));
+                    const int div = ratio.divide, mul = ratio.multiply;
 
                     // Detect significant ratio changes (ignore tiny index flips from knob jitter)
                     bool ratioChanged = (div != rndCurrentDivide) || (mul != rndCurrentMultiply);
@@ -2192,7 +1898,7 @@ struct PolyQuanta : Module {
                 // Free-Running Mode: Logarithmic Time-Based Auto-Randomization
                 // ───────────────────────────────────────────────────────────────────────────
                 rndTimeRawFree = raw;                                       // Store raw value for free mode
-                float intervalSec = rawToSec(raw);                          // Convert to seconds using log scale
+                float intervalSec = hi::dsp::rndtime::rawToSec(raw);         // Convert to seconds using log scale
                 if (intervalSec < 0.001f) intervalSec = 0.001f;            // Enforce minimum interval (1ms)
                 rndTimerSec += dt;                                          // Accumulate elapsed time in double precision
                 if (rndTimerSec >= intervalSec) {                           // Time to randomize?
@@ -2254,8 +1960,7 @@ struct PolyQuanta : Module {
         }
         if (useAttv) {
             float rawAttv = gSlew.mode ? params[GLOBAL_SLEW_PARAM].getValue() : gSlew.b;
-            rawAttv = rack::math::clamp(rawAttv, 0.f, 1.f);     // Safety clamp
-            gGain = -10.f + 20.f * rawAttv;                     // Map to [-10,+10] gain range
+            gGain = hi::dsp::attenuverter::rawToGain(rawAttv); // Map to [-10,+10] gain range
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2268,7 +1973,7 @@ struct PolyQuanta : Module {
         
         if (useRangeOff) {
             float v = gOffset.mode ? params[GLOBAL_OFFSET_PARAM].getValue() : gOffset.b;
-            rangeOffset = clamp(v, -5.f, 5.f);                 // Range offset: ±5V limit
+            rangeOffset = hi::dsp::rangeOffsetVolts(v);       // Range offset: ±5V limit
         }
         if (useGlobOff) {
             float v = gOffset.mode ? gOffset.a : params[GLOBAL_OFFSET_PARAM].getValue();

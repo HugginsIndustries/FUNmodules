@@ -3,8 +3,8 @@
 # Scenarios: 12-EDO C major, Nearest, stickiness 5 cents, settings in slew_golden.cpp.
 # Block: "S <name> <samples> <behavior>", then "<sample> <out V>" for sample 0 and every
 # sample where the recorded channel's output, before the poly-width fade, changes, then "E".
-# Typed entries: "Q <field>", then "T <typed> <knob> <display>" from a knob at 0.5, and
-# "K <knob> <display>" near 0, then "E".
+# Typed entries: "Q <field>", then "T <typed> <knob> <menu line>" from a knob at 0.5, and
+# "K <knob> <menu line>" near 0, then "E".
 S knobs0/Post 250 every slew knob at 0: each note lands on its first sample
 0 0
 50 0.333333343
@@ -2691,22 +2691,22 @@ S strumOctave/Pre 600 start-delay strum, octave shift +1: a glide that passes it
 599 1.58299923
 E
 Q channel
-T "5 ms" 0.339794 "5.0 ms"
-T "250ms" 0.679588 "250.0 ms"
-T "0.5" 0.739794 "500.0 ms"
-T "5" 0.939794 "5.00 s"
-T "0" 0 "0.0 ms"
-K 0 "0.0 ms"
-K 0.001 "0.1 ms"
-K 0.06 "0.2 ms"
+T "5 ms" 0.5 "Ch 1 slew (rise & fall): 31.623 ms"
+T "250ms" 0.5 "Ch 1 slew (rise & fall): 31.623 ms"
+T "0.5" 0.139794 "Ch 1 slew (rise & fall): 0.5 ms"
+T "5" 0.339794 "Ch 1 slew (rise & fall): 5 ms"
+T "0" 0 "Ch 1 slew (rise & fall): 0 ms"
+K 0 "Ch 1 slew (rise & fall): 0 ms"
+K 0.001 "Ch 1 slew (rise & fall): 0.10116 ms"
+K 0.06 "Ch 1 slew (rise & fall): 0.19953 ms"
 E
 Q global-slew-add
-T "5 ms" 0.339794 "Slew add: 5.0 ms"
-T "250ms" 0.679588 "Slew add: 250.0 ms"
-T "0.5" 0.739794 "Slew add: 500.0 ms"
-T "5" 0.939794 "Slew add: 5.00 s"
-T "0" 0 "Slew add: 0.0 ms"
-K 0 "Slew add: 0.0 ms"
-K 0.001 "Slew add: 0.1 ms"
-K 0.06 "Slew add: 0.2 ms"
+T "5 ms" 0.5 "Slew add: 31.623 ms"
+T "250ms" 0.5 "Slew add: 31.623 ms"
+T "0.5" 0.139794 "Slew add: 0.5 ms"
+T "5" 0.339794 "Slew add: 5 ms"
+T "0" 0 "Slew add: 0 ms"
+K 0 "Slew add: 0 ms"
+K 0.001 "Slew add: 0.10116 ms"
+K 0.06 "Slew add: 0.19953 ms"
 E
