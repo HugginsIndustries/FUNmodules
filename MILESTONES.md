@@ -17,7 +17,7 @@ Last milestone completed: M1f
 - **Status**: 🚧 In Progress
 - **Goal**: Users pick every tuning from one Tuning menu, play built-in just-intonation and historical tunings, and load Scala `.scl` files.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
-- **Design**: Tunings on their own terms, One Tuning menu, Root moves unequal tunings, Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, Imported tunings can be left, Scales keep their shape across tunings, Built-in tunings follow their sources, Scale presets in unequal tunings, and Degrees name unequal notes, in `docs/design.md`.
+- **Design**: Tunings on their own terms, One Tuning menu, Root moves unequal tunings, Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, Imported tunings can be left, Scales keep their shape across tunings, Built-in tunings follow their sources, Scale presets in unequal tunings, Notes named in 12-EDO, and Cents to two decimals, in `docs/design.md`.
 
 #### Slices
 
@@ -25,7 +25,7 @@ Last milestone completed: M1f
 | --- | --- | --- |
 | Parser | ✅ Complete | A headless `.scl` parser that builds a table or rejects the file with a reason |
 | Presets | ✅ Complete | One Tuning menu with built-in just-intonation and historical tunings, the non-octave presets corrected, and the redundant Harmonic Series presets removed |
-| Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Tuning menu |
+| Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Tuning menu, every Root and Degrees row named by its nearest 12-EDO note, and every cents value to two decimals |
 
 #### Parser slice
 
@@ -106,7 +106,7 @@ Last milestone completed: M1f
 - The offset knobs' Semitones display and typing count the playing table's steps per octave (`stepsPerOctave`), as `process()` snaps the offset, where they had counted the EDO setting in every tuning.
 - `scale::presetScales` in `ScaleMask` gives each tuning's Scale-menu presets, each non-octave preset naming its group, and the Scale menu is `appendScaleMenu`, so the module harness reads its Degrees rows; `unequalPresets` lists every built-in unequal tuning for the code and tests that loop over them, and `findUnequalPreset` matches notes within a millionth of a cent.
 - The second spot check moved from 19 to 53: Pythagorean's major seventh, 1109.78 cents, lands nearer 19-EDO's step 18 than step 17, so 19 plays 0 3 6 8 11 14 18 by the nearest-pitch rule, while 53 plays its own Pythagorean Major (measured).
-- In unequal tunings the Scale menu lists 12-EDO's presets for 12 notes per octave and none otherwise, with no MOS, and Degrees rows name each note's nearest 12-EDO note and offset, recorded as **Scale presets in unequal tunings** and **Degrees name unequal notes** in `docs/design.md`.
+- In unequal tunings the Scale menu lists 12-EDO's presets for 12 notes per octave and none otherwise, with no MOS, and Degrees rows name each note's nearest 12-EDO note and offset, recorded as **Scale presets in unequal tunings** and **Notes named in 12-EDO** in `docs/design.md`.
 - `tests/TuningPresetsTests.cpp` checks each just tuning against its ratios, each non-octave step against its published value, and each temperament against its published table; `tests/ScaleTests.cpp` the carry, its round trips and ties, the Scale presets and Degrees names; `tests/PatchJsonTests.cpp` a built-in's round trip; and `module_check` the Tuning menu through its own items, the Scale menu's Degrees row, the Scale presets, the offset knobs' Semitones, leaving and entering unequal tunings, and a saved Vallotti.
 - Each new check failed with the code it guards broken, each break restored from a copy: 16 of the core and 9 of the module, then 9 of the core and 4 of the module for the review's fixes (measured 2026-12-06); a tenth, `presetScales`' guard for EDOs beyond 120, broke nothing because `scalesEDO` already returns none there, so the guard went.
 - The latch goldens differ only in the two renamed scenarios' header lines, `tet_alpha_*` now `fifth9_*`, since they play 9 steps of an exact 3:2; the slew goldens are unchanged.
@@ -121,6 +121,8 @@ Last milestone completed: M1f
 - On success the module plays the file through `changeToUnequal`, which carries the scale and the root over and publishes the table, and the Tuning menu's header shows the file's description.
 - On failure the parse error is shown and the current tuning stays.
 - The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item.
+- Every Root and Degrees row, in every tuning, names its nearest 12-EDO note, as **Notes named in 12-EDO** in `docs/design.md` says: `rootLabel` and `degreeLabel` in `src/PolyQuanta.cpp` drop their 5-cent cutoff and the "≈", and share one form with `unequalDegreeLabel`.
+- Every cents value the module shows has two decimals, as **Cents to two decimals** says: the Root and Degrees offsets; the Stickiness items and header, whose limit is rounded down to a hundredth; the Non-octave items, as "Carlos Alpha — 9 steps / period (77.96¢)", like the EDO items' "12 (100.00¢)"; and the offset knobs in Cents mode, as "5.00¢" rather than "5 ct", where a typed "¢" reads as cents, as "ct" and "cents" do. The per-channel output readings and the EDO items already have two decimals.
 
 **Traps**
 
@@ -128,11 +130,18 @@ Last milestone completed: M1f
 - The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail; `coreToJson` would then save no name, and the tuning would reload unnamed (inferred).
 - The module plays an imported tuning as an unequal tuning, tuning mode 2, which patches save; an import passes `parseScala`'s offsets, period and name to the module's `changeToUnequal`, which carries the scale and the root over as picking a built-in unequal tuning does, sets the mode and publishes the table.
 - The Tuning menu's header shows an unequal tuning's name, so an imported file's description shows there with no further code; an empty description shows an empty header (inferred).
+- Root rows count from 0 and Degrees rows from 1, so with Root 0 13-EDO's Root row 1 and Degrees row 2 are the same note, C# -7.69¢.
+- `process()` rounds a Cents-mode offset to the nearest cent, so the offset knobs' Cents display always ends in ".00".
+- `SemitoneVoltQuantity::setDisplayValueString` reads "ct" or "cent" in a typed value as cents, but not "¢", so "5¢" typed while a knob shows volts would set 5 V.
+- `module_check` reads the Degrees row "5 (E -14¢)", and `docs/architecture.md` says the Stickiness header floors its limit to a tenth of a cent.
 
 **Acceptance**
 
 - Importing a valid file sets the tuning and a malformed one leaves it unchanged, in tests of the import function.
+- Every Root and Degrees row names its nearest 12-EDO note with a two-decimal offset, in an EDO, a non-octave and an unequal tuning, in a test.
+- The Stickiness header, the Non-octave items and the offset knobs' Cents display show two decimals, in a test.
 - Spot check: importing a `.scl` file plays its notes, and the Tuning menu's header shows its description.
+- Spot check: in 13-EDO the Root and Degrees rows name their notes, such as Degrees row "3 (D -15.38¢)".
 
 #### Release checks
 

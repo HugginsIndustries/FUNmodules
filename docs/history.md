@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Plan 12-EDO note names and two-decimal cents in Scala Import's Import menu slice
+
+- Every Root and Degrees row will name its nearest 12-EDO note and offset in every tuning, as unequal tunings' Degrees rows already do, replacing the 5-cent cutoff and the "≈" (the developer's: "root and scale degrees should probably always show the closest 12-TET note and how far it's off from it"); **Notes named in 12-EDO** replaces **Degrees name unequal notes**.
+- Every cents value the module shows will have two decimals, Stickiness and the offset knobs included (the developer's: "i'd probably make every cents display use 2 decimals like the modules per-channel output readings for consistency across the module"), as **Cents to two decimals** records.
+- Both go into the Import menu slice, so one session and one test cover them with the Scala import.
+
 ### M1g: Put every PolyQuanta tuning in one Tuning menu, with built-in just and historical tunings
 
 - Scala Import's Presets slice: one Tuning menu groups EDO, Non-octave, Just intonation and Historical temperaments, and eight built-in tunings play as unequal tunings that Root moves, so uneven tunings are playable before the Scala import itself lands.
