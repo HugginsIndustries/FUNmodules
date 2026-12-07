@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Mock up new modules and panel redesigns as layout modules in Rack
+
+- A new module, or a module's panel redesign, starts as a layout module that the developer installs and tries in Rack, instead of an HTML sketch, as `CLAUDE.md`'s override **Layout modules instead of sketches** says (the developer's: "honestly, it might be a good idea to do a mockup for new modules. we could probably make them as dummy modules that have the layout/design but don't actually do anything, yeah?").
+- Rack runs only on the desktop, so a layout module shows the real size, knobs and menus beside a real patch, and options such as PolyQuantaXL's mixing models can be tried as a menu choice on it.
+
 ### Docs: Replace the README's outdated panel image before v2.1.0
 
 - `TODO.md`'s release to-dos gain a clean screenshot of the current panel for the README, whose image shows an older layout (the developer's: "that png you're looking at is outdated.").
