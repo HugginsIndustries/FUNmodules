@@ -202,20 +202,26 @@ void testNearestAllowedNote() {
     check(nearestAllowedNote(std::nextafter(aSharp, 0.f), cMajor) == 9, "one float step below A# plays A");
 }
 
-// boundNote keeps a note within the limit as Pre's nudges do: the highest allowed note within it, or the
-// highest note within it when none is allowed there; below mirrors it.
+// boundNote keeps a note within the range window as Pre's nudges do: the highest allowed note within it, or
+// the highest note within it when none is allowed there; below mirrors it. noteBounds finds the window's
+// notes around 0 V, or around a center the Range offset moves it to.
 void testBoundNote() {
     auto boundNote = [](int note, const hi::dsp::NoteBounds& b, const TuningTable& t) {
         return hi::dsp::noteNumber(hi::dsp::boundNote(hi::dsp::noteOfNumber(note, t), b, t), t);
     };
     const TuningTable cMajor = edo(12, kMajor);
-    const hi::dsp::NoteBounds half = hi::dsp::noteBounds(0.5f, cMajor);
+    const hi::dsp::NoteBounds half = hi::dsp::noteBounds(0.f, 0.5f, cMajor);
     check(hi::dsp::noteNumber(half.top, cMajor) == 6 && hi::dsp::noteNumber(half.bottom, cMajor) == -6, "0.5 V spans F#4 down to F#3");
     check(boundNote(7, half, cMajor) == 5, "bound 0.5 V: G above F# becomes F, the highest allowed note within it");
     check(boundNote(-7, half, cMajor) == -5, "bound 0.5 V: F below -F# becomes G, the lowest allowed note within it");
     check(boundNote(5, half, cMajor) == 5 && boundNote(6, half, cMajor) == 6, "a note within the bound stays");
+    const hi::dsp::NoteBounds moved = hi::dsp::noteBounds(1.f, 0.5f, cMajor);
+    check(hi::dsp::noteNumber(moved.top, cMajor) == 18 && hi::dsp::noteNumber(moved.bottom, cMajor) == 6,
+          "a window of 0.5 V around 1 V spans F#5 down to F#4");
+    check(boundNote(19, moved, cMajor) == 17 && boundNote(5, moved, cMajor) == 7,
+          "bound 0.5 V around 1 V: G5 becomes F5 and F4 becomes G4, the allowed notes within it");
     const TuningTable onlyFs = edo(12, degMask(12, {6}));
-    const hi::dsp::NoteBounds quarter = hi::dsp::noteBounds(0.25f, onlyFs);
+    const hi::dsp::NoteBounds quarter = hi::dsp::noteBounds(0.f, 0.25f, onlyFs);
     check(boundNote(6, quarter, onlyFs) == 3, "bound with no allowed note within it: the highest note within it");
     check(boundNote(-6, quarter, onlyFs) == -3, "bound with no allowed note within it, below: the lowest note within it");
 }
@@ -259,7 +265,7 @@ void testUnequalTableOrigin() {
     check(scale.allowed == std::vector<uint8_t>({1, 0, 1, 0, 1, 0, 0}), "the scale counts from the first note, whatever the root");
 
     // The range limit's notes count from the origin: the highest note within 1 V and the lowest within -1 V
-    const hi::dsp::NoteBounds b = hi::dsp::noteBounds(1.f, d);
+    const hi::dsp::NoteBounds b = hi::dsp::noteBounds(0.f, 1.f, d);
     const double top = hi::dsp::noteCents(b.top, d), bottom = hi::dsp::noteCents(b.bottom, d);
     hi::dsp::TableNote above = b.top, below = b.bottom;
     above.entry = (above.entry + 1) % d.size(); if (above.entry == 0) ++above.period;

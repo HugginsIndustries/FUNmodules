@@ -76,7 +76,7 @@ std::vector<Scenario> scenarios() {
                          m.polyFadeSec = fade;
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.postOctShift[c] = 1;
+                             if (!post) m.periodShift[c] = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -112,7 +112,7 @@ std::vector<Scenario> scenarios() {
                          m.qzEnabled[2] = false;                // so the output shows the ramp, not its note
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.postOctShift[c] = 1;
+                             if (!post) m.periodShift[c] = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -133,7 +133,7 @@ std::vector<Scenario> scenarios() {
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.postOctShift[c] = 1;
+                             if (!post) m.periodShift[c] = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -167,7 +167,7 @@ std::vector<Scenario> scenarios() {
                  [](PolyQuanta& m) {
                      m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
                      m.inputs[PolyQuanta::IN_INPUT].channels = 2;
-                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.postOctShift[c] = 1; }
+                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.periodShift[c] = 1; }
                  },
                  [](PolyQuanta& m, int i) {
                      auto& in = m.inputs[PolyQuanta::IN_INPUT];

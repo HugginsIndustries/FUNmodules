@@ -85,6 +85,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Menus
 
 - **Menus stay open.** A click on one of a module's own settings in its menus applies it and keeps the menu open, so several settings, such as the EDO, scale and root, can be changed without reopening it. A submenu's parent item that picks one value shows it, such as "Round  Nearest", and the Scale item shows the scale's name with its MOS, so the menu needs no status line. Everything the open menu shows follows each change: ticks, those values, and greyed items with their reasons. A one-off action of the module's that does something outside it, such as exporting the panel layout or importing a Scala file, which reads a file from outside, closes the menu, and so do Rack's own items in the same menus, such as Initialize, Randomize and Bypass, and a knob's Initialize.
+- **Dev-build tools.** "Export layout SVG (user folder)", which writes the panel's layout for drawing its panel art, shows in the module's menu only in a dev build, one whose version has a `-dev` suffix, so a release offers users no developer's tool.
 
 ## Display
 

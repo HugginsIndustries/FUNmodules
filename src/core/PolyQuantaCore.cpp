@@ -1,8 +1,8 @@
 #include "PolyQuantaCore.hpp"
-#include "Strum.hpp" // relocated strum helpers for tests
+#include "Strum.hpp" // the strum helpers the unit tests check
 #include <cmath>
 #include <limits>
-#include <climits> // relocated MOS uses INT_MAX
+#include <climits> // INT_MAX, in findBestGenerator
 #include "ScaleDefs.hpp" // centralized scale definitions (single source of truth)
 
 #include <unordered_set>
@@ -10,9 +10,7 @@
 #include <map>
 
 // -----------------------------------------------------------------------------
-// MOS helpers (verbatim logic) + poly::processWidth.
-// These were previously inlined at the top of PolyQuanta.cpp. Moved here to
-// reduce compilation churn and centralize reusable math without behavior change.
+// MOS helpers and poly::processWidth.
 // -----------------------------------------------------------------------------
 namespace hi { namespace music { namespace mos {
 const std::map<int, std::vector<int>> curated = {
@@ -69,9 +67,7 @@ int processWidth(bool inputConnected, int inputChannels, int maxCh) {
 #include <cstdlib>
 #include <algorithm>
 
-// NOTE: Definitions moved verbatim from PolyQuanta.cpp. All logic
-// and comments retained; only static inline specifiers dropped to provide
-// out-of-line linkage. Behavior must remain identical.
+// Output clipping, the 1 V/oct conversions, and the Range stage.
 
 namespace hi { namespace dsp { namespace clip {
 // Hard clamp to ±maxV
@@ -131,11 +127,13 @@ float apply(float v, Mode mode, float clipLimit, bool soft) {
 }
 }}} // namespace hi::dsp::range
 
+namespace hi { namespace util {
+bool isDevVersion(const std::string& version) { return version.find("-dev") != std::string::npos; }
+}} // namespace hi::util
+
 // -----------------------------------------------------------------------------
-// Headless core unit tests (compiled ONLY when UNIT_TESTS is defined)
-// IMPORTANT: This section is PURELY ADDITIVE and does NOT alter any shipping
-// functionality. It supplies a tiny deterministic assertion suite invoked by
-// a standalone console runner (tests/main.cpp) outside the Rack build.
+// Headless core unit tests, compiled only when UNIT_TESTS is defined: a small
+// deterministic assertion suite that tests/main.cpp runs outside the Rack build.
 // -----------------------------------------------------------------------------
 #ifdef UNIT_TESTS
 #include <algorithm> // std::sort, std::unique, std::min and std::max in the tests
@@ -160,7 +158,7 @@ static inline void _assertClose(float a, float b, float eps, const char* ctx) {
 
 int pqtests::run_core_tests() {
     using namespace hi::dsp;
-    // Relocated helper sanity (MOS + conversions + poly width)
+    // The MOS helpers, the volts-semitones conversions and the poly width
     {
         // volts<->semitones round trip at boundaries
     // Tolerance loosened from 1e-6f to 1e-5f to account for floating-point round-trip imprecision.
@@ -169,7 +167,7 @@ int pqtests::run_core_tests() {
         auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
         int w = hi::dsp::poly::processWidth(false, 0, 16); assert(w==16);
     }
-    // --- B1..B5: Strum helper tests (relocated) ---
+    // --- B1..B5: the strum helpers ---
     {
         using hi::dsp::strum::assign; using hi::dsp::strum::tickStartDelays; using hi::dsp::strum::Mode;
     auto spanCheck=[&](float* arr,int N,float expectSpan){ float mn=1e9f,mx=-1e9f; for(int i=0;i<N;++i){ mn=std::min(mn,arr[i]); mx=std::max(mx,arr[i]); } _assertClose(mx-mn, expectSpan, 1e-4f, "strum span"); };
@@ -224,6 +222,12 @@ int pqtests::run_core_tests() {
         _assertClose(range::clipLimitFromIndex(99), 10.f, 1e-6f, "clip index overflow");
         // scale-only edge: zero limit should return 0 irrespective of input.
         _assertClose(apply(3.f, Mode::Scale, 0.f, false), 0.f, 1e-6f, "scale zero limit");
+    }
+
+    // A dev build's version has a -dev suffix, and a release's has none
+    if (!hi::util::isDevVersion("2.1.0-dev.12") || hi::util::isDevVersion("2.1.0")) {
+        std::cerr << "isDevVersion failed: 2.1.0-dev.12 is a dev build's version and 2.1.0 a release's\n";
+        assert(false && "isDevVersion");
     }
 
     // tests/main.cpp prints the success line once, after the latch trajectory tests.

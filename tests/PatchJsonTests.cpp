@@ -39,7 +39,7 @@ bool sameState(const hi::dsp::CoreState& a, const hi::dsp::CoreState& b) {
     bool same = a.quantStrength == b.quantStrength && a.quantRoundMode == b.quantRoundMode && a.stickinessCents == b.stickinessCents &&
                 a.edo == b.edo && a.tuningMode == b.tuningMode && a.nonOctaveSteps == b.nonOctaveSteps && a.nonOctavePeriodOct == b.nonOctavePeriodOct &&
                 a.customMaskGeneric == b.customMaskGeneric && a.rootNote == b.rootNote && a.scaleIndex == b.scaleIndex;
-    for (int i = 0; i < 16; ++i) same = same && a.qzEnabled[i] == b.qzEnabled[i] && a.postOctShift[i] == b.postOctShift[i];
+    for (int i = 0; i < 16; ++i) same = same && a.qzEnabled[i] == b.qzEnabled[i] && a.periodShift[i] == b.periodShift[i];
     if (a.tuningMode == hi::dsp::kTuningUnequal)
         same = same && a.unequal.offsets == b.unequal.offsets && a.unequal.periodCents == b.unequal.periodCents &&
                a.unequal.name == b.unequal.name;
@@ -63,7 +63,7 @@ hi::dsp::CoreState unusual() {
     const hi::music::NonOctavePreset& beta = hi::music::nonOctavePresets()[1];
     s.edo = 19; s.nonOctaveSteps = beta.steps; s.nonOctavePeriodOct = beta.periodOct;
     s.scaleIndex = 3;
-    for (int i = 0; i < 16; ++i) { s.qzEnabled[i] = (i % 3) == 0; s.postOctShift[i] = (i % 11) - 5; }
+    for (int i = 0; i < 16; ++i) { s.qzEnabled[i] = (i % 3) == 0; s.periodShift[i] = (i % 11) - 5; }
     return s;
 }
 
@@ -98,6 +98,8 @@ void testRoundTrips() {
         check(sameTable(tableOf(c.state), tableOf(loaded)), std::string(c.name) + ": the loaded settings build the same table");
         const bool hasNotes = text.find("\"unequalNotes\"") != std::string::npos;
         check(hasNotes == (c.state.tuningMode == hi::dsp::kTuningUnequal), std::string(c.name) + ": only an unequal tuning saves its notes");
+        check(text.find("\"periodShift1\"") != std::string::npos && text.find("\"periodShift16\"") != std::string::npos,
+              std::string(c.name) + ": each channel's period shift saves as periodShift1 to periodShift16");
     }
     check(tableOf(roundTrip(tritave)).originCents == 200.0, "the unequal tuning loads with Root D's origin");
     check(hi::music::findUnequalPreset(roundTrip(pythagorean).unequal) == &pqtests::builtIn("Pythagorean"),

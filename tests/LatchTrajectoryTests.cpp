@@ -93,7 +93,7 @@ int run_latch_trajectory_tests() {
         for (int i = 0; i < (int)sc.in.size(); ++i) {
             while (r + 1 < g.rows.size() && g.rows[r + 1].sample <= i) ++r; // golden row in force
             latch.beginCall(s); // once per process() call, as the module runs it
-            const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i])
+            const float out = (sc.pos == 0) ? latch.processPre(0, sc.in[i], 0)
                                             : latch.processPost(0, sc.in[i]);
             const int note = hi::dsp::noteNumber(latch.ch[0].latched, table);
             const Row& e = g.rows[r];

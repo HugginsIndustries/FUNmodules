@@ -97,7 +97,7 @@ void testStickinessFollowsPeriod() {
         auto stepAt = [&](float cents) {
             latch.beginCall(s);
             const float v = cents / 1200.f;
-            if (pos == 0) latch.processPre(0, v); else latch.processPost(0, v);
+            if (pos == 0) latch.processPre(0, v, 0); else latch.processPost(0, v);
             return noteNumber(latch.ch[0].latched, alpha);
         };
         check(stepAt(0.f) == 0, where + ": seeds on step 0");
@@ -247,7 +247,7 @@ void testUnevenTuning() {
             auto run = [&](double cents, std::vector<double>& movedAt) {
                 latch.beginCall(s);
                 const float y = centsToVolts(cents);
-                const float out = pos == 0 ? latch.processPre(0, y) : latch.processPost(0, y);
+                const float out = pos == 0 ? latch.processPre(0, y, 0) : latch.processPost(0, y);
                 const TableNote latched = latch.ch[0].latched;
                 const int k = noteNumber(latched, just);
                 pitches = pitches && out == centsToVolts(origin + latched.period * 1200.0 + justMajor.offsets[(size_t)latched.entry]);
@@ -279,9 +279,9 @@ void testPreNudges() {
         hi::dsp::LatchSettings s = settingsFor(cMajor);
         s.quantRoundMode = round; s.clipLimit = clip;
         latch.beginCall(s);
-        latch.processPre(0, first);
+        latch.processPre(0, first, 0);
         float out = 0.f;
-        for (int i = 0; i < 50; ++i) { latch.beginCall(s); out = latch.processPre(0, then); }
+        for (int i = 0; i < 50; ++i) { latch.beginCall(s); out = latch.processPre(0, then, 0); }
         return out;
     };
     const float c4 = 0.f, d4 = 2.f / 12.f, e4 = 4.f / 12.f, g4 = 7.f / 12.f;
@@ -295,7 +295,7 @@ void testPreNudges() {
         hi::dsp::LatchSettings s = settingsFor(cMajor);
         s.quantRoundMode = 0;
         float out = 0.f;
-        for (int i = 0; i <= 100; ++i) { latch.beginCall(s); out = latch.processPre(0, centsToVolts(500.0 + 0.2 * i)); }
+        for (int i = 0; i <= 100; ++i) { latch.beginCall(s); out = latch.processPre(0, centsToVolts(500.0 + 0.2 * i), 0); }
         check(out == g4, "Pre/Directional: a rise from F4 plays G4");
     }
 
@@ -313,11 +313,33 @@ void testPreNudges() {
         s.quantRoundMode = 2;
         const float in = centsToVolts(1220.0);                 // C5+20 cents: Up plays D5 unless the limit is below it
         latch.beginCall(s);
-        const float wide = latch.processPre(0, in);
+        const float wide = latch.processPre(0, in, 0);
         s.clipLimit = 1.f;
         latch.beginCall(s);
-        const float narrow = latch.processPre(0, in);
+        const float narrow = latch.processPre(0, in, 0);
         check(wide == 14.f / 12.f && narrow == c5, "a new range limit bounds Pre's neighbour from the next call");
+    }
+
+    // The range window moves with the Range offset and with the channel's period shift, so Up and Down keep
+    // their neighbour on a channel past the window around 0 V, and the moved window still bounds it.
+    {
+        auto nudged = [&](int round, float rangeOffset, int periodShift, float in) {
+            hi::dsp::QuantLatch latch;
+            hi::dsp::LatchSettings s = settingsFor(cMajor);
+            s.quantRoundMode = round; s.clipLimit = 1.f; s.rangeOffset = rangeOffset;
+            float out = 0.f;
+            for (int i = 0; i < 50; ++i) { latch.beginCall(s); out = latch.processPre(0, in, periodShift); }
+            return out;
+        };
+        const float c6 = 2.f, d6 = 26.f / 12.f, c7 = 3.f;
+        const float c6Up30 = c6 + centsToVolts(30.0), c7Up20 = c7 + centsToVolts(20.0);
+        check(nudged(2, 0.f, 2, c6Up30) == d6, "Pre/Up with a 1 V limit, shifted two periods: C6+30 cents plays D6");
+        check(nudged(2, 2.f, 0, c6Up30) == d6, "Pre/Up with a 1 V limit moved 2 V by the Range offset: C6+30 cents plays D6");
+        check(nudged(2, 1.f, 1, c6Up30) == d6, "Pre/Up with a 1 V limit moved 1 V and shifted a period: C6+30 cents plays D6");
+        check(nudged(2, 2.f, 0, c7Up20) == c7, "Pre/Up with a 1 V limit moved 2 V: C7+20 cents stays on C7, as D7 is above the window");
+        const float c2Dn30 = -2.f - centsToVolts(30.0), b1 = -25.f / 12.f;
+        check(nudged(3, 0.f, -2, c2Dn30) == b1, "Pre/Down with a 1 V limit, shifted down two periods: C2-30 cents plays B1");
+        check(nudged(3, -2.f, 0, c2Dn30) == b1, "Pre/Down with a 1 V limit moved -2 V by the Range offset: C2-30 cents plays B1");
     }
 }
 

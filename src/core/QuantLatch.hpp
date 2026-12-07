@@ -15,7 +15,10 @@ struct LatchSettings {
     const TuningTable* table = nullptr;    // the tuning and scale process() acquired; must be set
     int quantRoundMode = 0;                // 0 Directional, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;           // hysteresis in cents
-    float clipLimit = 10.f;                // Pre's neighbours stay within +-clipLimit volts
+    // The range window: the Range stage's limit, +-clipLimit volts, moved by the Range offset in volts. Pre's
+    // neighbours stay within it, moved further by the channel's period shift.
+    float clipLimit = 10.f;
+    float rangeOffset = 0.f;
     float sampleRate = 48000.f;            // for the direction tracker's hold time
 };
 
@@ -70,7 +73,7 @@ struct LatchCall {
     DirectionSizes direction;              // the direction tracker's sizes for this tuning
     // Pre's round modes: the table's average step in volts (its period over its note count, a step in an
     // equal tuning), how far past the latched note, in those steps, Up and Down count as past it, and the
-    // notes within the range limit
+    // notes within the range window, before a channel's period shift moves them
     float voltsPerStep = 1.f / 12.f;
     float stepTolSteps = 0.f;
     NoteBounds bounds;
@@ -80,9 +83,10 @@ struct LatchCall {
 struct QuantLatch {
     QuantChannel ch[16];
 
-    // The table at the detector's last run, and the range limit call.bounds was found for
+    // The table at the detector's last run, and the range window call.bounds was found for
     const TuningTable* prevTable = nullptr;
     float boundsLimit = -1.f;
+    float boundsOffset = 0.f;
 
     // Runs once per process() call before any channel: computes what the channels share from `s`, and
     // runs the config-change detector. When the table differs from the last call's, as after any change
@@ -102,13 +106,13 @@ struct QuantLatch {
     // and clears the direction.
     int trackDirection(int c, double cents, const DirectionSizes& sizes);
 
-    // Pre position (quantize, then slew): returns channel c's quantized relative volts. The
-    // latch picks the note, then Up, Down and Directional may play its allowed neighbour, within
-    // +-clipLimit.
-    float processPre(int c, float yRel);
-    // Post position (slew, then quantize): returns channel c's quantized relative volts. The
+    // Pre position (quantize, then slew): returns the note channel c plays for an input of `volts`, its
+    // pitch after the Range offset and its period shift. The latch picks the note, then Up, Down and
+    // Directional may play its allowed neighbour, within the range window moved by periodShift periods.
+    float processPre(int c, float volts, int periodShift);
+    // Post position (slew, then quantize): returns the note channel c plays for an input of `volts`. The
     // latch picks the note, then Up, Down and Directional may play its allowed neighbour.
-    float processPost(int c, float yRel);
+    float processPost(int c, float volts);
 
 
 private:
@@ -116,7 +120,7 @@ private:
 
     // Seeds channel c's latch after a reset, then runs schmittStep(); returns the latched note, which
     // is always in the scale, since a table's scale always has a note.
-    TableNote updateLatch(int c, float yRel);
+    TableNote updateLatch(int c, float volts);
 };
 
 }} // namespace hi::dsp

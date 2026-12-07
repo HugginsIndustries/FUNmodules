@@ -211,7 +211,7 @@ void checkBounds(const TuningTable& t, const linear::Config& qc) {
     const float stepsPerVolt = (float)n / t.periodOct;
     ctx.snap = "bounds";
     for (float bound : kBounds) {
-        const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(bound, t);
+        const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(0.f, bound, t);
         const int edge = (int)std::floor(bound * stepsPerVolt);
         for (int sign : {+1, -1})
             for (int s = sign * edge - n; s <= sign * edge + n; ++s) {

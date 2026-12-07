@@ -233,7 +233,7 @@ PresetScales presetScales(int tuningMode, int edo, int nonOctaveSteps, float non
         const NonOctavePreset* preset = findNonOctavePreset(nonOctaveSteps, nonOctavePeriodOct);
         p.label = preset ? preset->scaleGroup : "Experimental";
     } else {
-        if (unequal.offsets.size() != 12 || std::fabs(unequal.periodCents - 1200.0) >= hi::dsp::kMinNoteGapCents) return p;
+        if (unequal.offsets.size() != 12 || !hi::dsp::periodIsOctave(unequal.periodCents)) return p;
         steps = 12;
         p.label = "12-note Chords & Scales";
     }

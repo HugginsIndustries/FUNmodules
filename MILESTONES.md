@@ -6,94 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta plays the right notes with working stickiness and far less CPU, and loads Scala scale files and other unequal tunings.
 
-### M1h - Signal Path and Panel Fixes
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta quantizes its Range offset, shifts each channel by the tuning's period, and shows every control in the module browser, before v2.1.0 ships.
-- **Design**: **Range in volts** and **Period shift** in `docs/design.md`.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Range offset | ⏳ Planned | The Range offset applies before the quantizer, and Quantize → Slew's neighbour limit follows the range window |
-| Period shift | ⏳ Planned | Each channel's octave shift moves by the tuning's period, and is named for it |
-| Panel tools | ⏳ Planned | The browser preview shows every control, and the layout export is a dev-build tool |
-
-#### Range offset slice
-
-**Scope**
-
-- Fixes **Range offset isn't quantized** and **Up and Down lose their neighbour on an octave-shifted channel**, from `ISSUES.md`.
-- The Range offset is added after the Range stage and before the latch, in both signal chains, so every note it plays is on the scale, as **Range in volts** says. `process()` in `src/PolyQuanta.cpp` no longer subtracts it before `QuantLatch::processPre` and `processPost` and adds it back after.
-- Quantize → Slew's neighbour limit, `noteBounds` in `src/core/QuantLatch.cpp`, is the range window as the Range offset and the channel's period shift move it, so Up, Down and Directional keep their neighbour on a shifted channel.
-- `docs/architecture.md`'s signal-path line and `src/PolyQuanta.cpp`'s header comment give the real stage order: input, global attenuverter, channel and Global offsets with their snap, the channel's scale and post-scale offset, slew in Slew → Quantize, Range Clip or Scale, Range offset and period shift, latch and round mode, strength blend, slew in Quantize → Slew, output limit.
-
-**Traps**
-
-- Today 0.05 V of Range offset on E4 in C major plays 460.00¢, while the same 0.05 V of Global offset plays F, 500.00¢ (measured).
-- Today Quantize → Slew with Up, a 2 Vpp range and the octave shift at +2 plays C4+30¢ as 2400.00¢ instead of 2600.00¢. With a 20 Vpp range, or in Slew → Quantize, it plays 2600.00¢ (measured).
-- Once the latch's input includes the Range offset, a Range offset past the window loses the neighbour the same way unless the limit moves with it (inferred).
-- `QuantLatch::beginCall` finds `noteBounds` once per call for every channel, only when the table or the limit changes. A period shift moves a `TableNote` by whole periods exactly, while a Range offset in volts needs the search again when it moves.
-- `rangeOffsetAlwaysOn` is on by default with the Range offset's bank at 0 V, so the goldens' scenarios add 0 V and should be unchanged (inferred).
-- No golden pins the Range offset.
-
-**Acceptance**
-
-- A `module-check` case drives the Range offset in both signal chains: 0.05 V on E4 in C major plays F, as the Global offset does.
-- A `core_tests` or `module-check` case shows Up keeping its neighbour in Quantize → Slew on a channel shifted two periods past a 2 Vpp window, and with the window moved by the Range offset.
-- `make -C tests/harness golden-check` passes unchanged, and `make quick` and `make core_tests` pass.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
-
-#### Period shift slice
-
-**Scope**
-
-- Fixes **Octave shift moves 1 V in non-octave tunings**, from `ISSUES.md`.
-- Each channel's shift moves its input by whole periods of the playing tuning, as **Period shift** says.
-- `postOctShift` becomes `periodShift` through the code, `CoreState`, the patch keys `periodShift1` to `periodShift16`, the harness and the tests, since it is applied before the quantizer and counts periods.
-- Its submenu reads "Octave shift", with items such as "+1 oct", when the tuning's period is an octave (2/1), and "Period shift", with items such as "+1 period", in other tunings. "Reset this channel's oct shift" and "Reset all oct shifts" follow the same rule.
-- The comments that call it a post-quantization octave shift, at its member and in the file header, say what it does.
-
-**Traps**
-
-- `process()` adds `postOctShift[c] * 1.f` in both chains, so in Bohlen-Pierce a shift of +1 moves 1 V, not a tritave.
-- A Scala file's period is its last note, so an unequal tuning's period can be other than an octave; a 2/1 period computes to 1200¢ only within rounding (inferred).
-- The slew goldens set the shift to +1 in Quantize → Slew scenarios in 12-EDO, whose period is exactly 1 V, so they should be unchanged (inferred).
-- `tests/PatchJsonTests.cpp` and `module_check` round-trip the shift's keys, which change with the rename.
-
-**Acceptance**
-
-- A `module-check` case shows a shift of +1 playing a tritave higher in Bohlen-Pierce and an octave higher in 12-EDO and 5-limit just intonation.
-- `module-check` shows the submenu reading "Octave shift" in 12-EDO and 5-limit just intonation, and "Period shift" in Bohlen-Pierce.
-- `module-check` and `core_tests` round-trip `periodShift1` to `periodShift16`.
-- `make -C tests/harness golden-check` passes unchanged.
-
-#### Panel tools slice
-
-**Scope**
-
-- Fixes **The module browser's preview leaves out four randomize controls**, from `ISSUES.md`: the widget creates the Randomize time and amount knobs and the Auto and Sync switches with or without a module, as it does every other param, and the `if (module)` guard goes.
-- "Export layout SVG (user folder)" shows only in a dev build, one whose version has a `-dev` suffix, and logs the path it wrote or why it failed.
-- The unused `PanelExport::exportOverlay`, `hi::ui::overlay` and its forwarder are deleted.
-- `PanelExport`'s comments that narrate its move from the module file say what it does instead.
-
-**Traps**
-
-- Every other param is created with a null module in the browser, so the guard isn't needed (inferred).
-- The export writes into Rack's user folder, which sessions never touch, so only the developer tries it.
-- `git grep` finds no caller of `exportOverlay` or `hi::ui::overlay`.
-
-**Acceptance**
-
-- `make quick` and `make core_tests` pass with the dead code gone.
-- Spot check: in the developer's test, the module browser's preview shows the randomize knobs and switches, and the dev build's menu has the export item.
-
-#### Release checks
-
-- Manual: The module browser's preview of PolyQuanta shows every knob and switch.
-- Agent: The export item is shown only for a version with a `-dev` suffix, and the release version has none.
-
 ## v2.2.0 — Quantizer Modes
 
 PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
@@ -102,7 +14,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's settings, tuning model, patch JSON and quantizer menus live in `src/core`, where another module can share them, with nothing a user notices beyond the batch menus' wording.
-- **Depends on**: Signal Path and Panel Fixes, whose renamed period shift and Range offset code this moves.
 - **Design**: **Features shared through the core** in `docs/design.md`.
 
 #### Decisions

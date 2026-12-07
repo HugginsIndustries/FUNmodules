@@ -93,7 +93,7 @@ static void micro() {
                 std::printf("  N=%3d %-9s %-22s %7.1f ns\n", N, which ? "7-note" : "chromatic", nm, std::chrono::duration<double, std::nano>(t1 - t0).count() / K);
             };
             T("nearestAllowedNote", [&](float f) { sink = sink + hi::dsp::nearestAllowedNote(f / N, table).entry; });
-            const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(1.f, table);
+            const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(0.f, 1.f, table);
             T("boundNote", [&](float f) { sink = sink + hi::dsp::boundNote(hi::dsp::noteOfNumber((int)f, table), bounds, table).entry; });
         }
     }

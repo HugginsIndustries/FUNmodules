@@ -1,8 +1,8 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
 // changeToUnequal, importing Scala files through importScala, the Tuning, Root, Scale and Stickiness menus driven
-// through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones, every knob's
-// label, number and unit and how it reads typed text, the switches' choices, and a patch saved by dataToJson and
-// loaded by dataFromJson into a new module. `make -C tests/harness module-check` builds and runs it, and it prints
+// through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones, the Range
+// offset and the period shift through process(), the period shift's menu, every knob's label, number and unit and how it reads typed text,
+// the switches' choices, and a patch saved by dataToJson and loaded by dataFromJson into a new module. `make -C tests/harness module-check` builds and runs it, and it prints
 // "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
@@ -153,6 +153,64 @@ void checkOffsetSemitones() {
         check(q->getDisplayValueString() == "3", where + "the knob between steps 3 and 4 shows the step it plays, 3");
         for (int i = 0; i < 4; ++i) h.step();
         check(std::fabs(h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) - 3.f / spo) < 1e-5f, where + "the output plays 3 steps");
+    }
+}
+
+// Channel 0's output after a few calls of 12-EDO C major, every slew off, in signal chain `pos`, round mode `round`
+// and 0 cents of stickiness, with `in` at the input and `set` setting the rest.
+float playsInCMajor(int pos, int round, float in, const std::function<void(PolyQuanta&)>& set) {
+    H h(1);
+    h.cfgEDO(12, 0, degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    h.noSlew(); h.mode(pos, round, 0.f);
+    set(*h.m);
+    h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+    for (int i = 0; i < 4; ++i) h.step();
+    return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+}
+
+const int kPost = (int)PolyQuanta::QuantizerPos::Post, kPre = (int)PolyQuanta::QuantizerPos::Pre;
+std::string chainName(int pos) { return pos == kPost ? "Slew -> Quantize: " : "Quantize -> Slew: "; }
+
+// The Global offset knob in Range offset mode (`range`) or Global offset mode at `volts`. The mode is set in the
+// module too, as a patch loads it, since process() moves the knob to the other mode's bank when the switch changes.
+void globalOffsetKnob(PolyQuanta& m, bool range, float volts) {
+    m.gOffset.mode = range;
+    m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(range ? 1.f : 0.f);
+    m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(volts);
+}
+
+// The Range offset moves the range window before the quantizer (Range in volts), so 0.05 V of it on E4 in C major
+// plays F, as 0.05 V of Global offset does, in both signal chains.
+void checkRangeOffset() {
+    auto offset = [](bool range) {
+        return [range](PolyQuanta& m) { globalOffsetKnob(m, range, 0.05f); };
+    };
+    const float e4 = 4.f / 12.f, f4 = 5.f / 12.f;
+    for (int pos : {kPost, kPre}) {
+        check(std::fabs(playsInCMajor(pos, 1, e4, offset(false)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Global offset on E4 in C major plays F");
+        check(std::fabs(playsInCMajor(pos, 1, e4, offset(true)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Range offset on E4 in C major plays F");
+    }
+}
+
+// Quantize -> Slew's Up keeps the next note on a channel that the period shift or the Range offset moves past a 2 Vpp
+// window around 0 V, since the window moves with them (Up and Down): C4+30 cents plays D6, 2600 cents, as it does
+// in Slew -> Quantize.
+void checkShiftedNeighbour() {
+    auto window = [](int shift, float rangeOffset) {
+        return [shift, rangeOffset](PolyQuanta& m) {
+            m.clipVppIndex = 4;                                // 2 Vpp
+            m.periodShift[0] = shift;
+            globalOffsetKnob(m, true, rangeOffset);
+        };
+    };
+    const float c4Up30 = 30.f / 1200.f, d6 = 26.f / 12.f;
+    for (int pos : {kPost, kPre}) {
+        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(2, 0.f)) - d6) < 1e-6f,
+              chainName(pos) + "Up, 2 Vpp, the period shift at +2: C4+30 cents plays D6");
+        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(0, 2.f)) - d6) < 1e-6f,
+              chainName(pos) + "Up, 2 Vpp, the Range offset at +2 V: C4+30 cents plays D6");
+        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(1, 1.f)) - d6) < 1e-6f,
+              chainName(pos) + "Up, 2 Vpp, the Range offset at +1 V and the period shift at +1: C4+30 cents plays D6");
     }
 }
 
@@ -418,6 +476,61 @@ void checkStickinessMenu() {
     delete sub; delete menu; delete m;
 }
 
+// Each channel's shift moves it by whole periods of the playing tuning (Period shift): +1 plays an octave higher in
+// 12-EDO and 5-limit just and a tritave higher in Bohlen-Pierce, in both signal chains, and its items read "Octave
+// shift" with "+1 oct" in the first two and "Period shift" with "+1 period" in Bohlen-Pierce, as does the reset of
+// every channel's shift.
+void checkPeriodShift() {
+    struct Case { const char* name; void (*set)(PolyQuanta&); bool octave; };
+    const Case cases[] = {
+        {"12-EDO", [](PolyQuanta& m) { m.changeTuning(hi::dsp::kTuningEdo, 12, 1.f); }, true},
+        {"5-limit just", [](PolyQuanta& m) { m.changeToUnequal(builtIn("5-limit just")); }, true},
+        {"Bohlen-Pierce", [](PolyQuanta& m) {
+            const hi::music::NonOctavePreset& p = nonOctavePreset("Bohlen-Pierce");
+            m.changeTuning(hi::dsp::kTuningNonOctave, p.steps, p.periodOct); }, false},
+    };
+    for (const Case& c : cases) {
+        const std::string where = std::string(c.name) + ": ";
+        for (int pos : {kPost, kPre}) {
+            H h(1);
+            c.set(*h.m);
+            h.noSlew(); h.mode(pos, 1, 0.f);
+            h.m->periodShift[0] = 1;
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.f, 0);   // the tuning's first note, at middle C
+            for (int i = 0; i < 4; ++i) h.step();
+            const float period = (float)(h.m->tables.latest().periodCents / 1200.0);
+            check(std::fabs(h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) - period) < 1e-6f,
+                  where + chainName(pos) + "a shift of +1 plays a period higher, " + (c.octave ? "an octave" : "a tritave"));
+        }
+        PolyQuanta* m = new PolyQuanta();
+        c.set(*m);
+        rack::ui::Menu* menu = new rack::ui::Menu;
+        appendPeriodShiftItems(menu, m, 3);
+        hi::ui::menu::StayOpenItem* reset = itemStarting(menu, c.octave ? "Reset this channel's oct shift" : "Reset this channel's period shift");
+        hi::ui::menu::StayOpenItem* shift = itemStarting(menu, c.octave ? "Octave shift" : "Period shift");
+        check(reset && shift, where + (c.octave ? "the items read Octave shift" : "the items read Period shift"));
+        if (!reset || !shift) { delete menu; delete m; continue; }
+        rack::ui::Menu* sub = shift->createChildMenu();
+        hi::ui::menu::StayOpenItem* plusOne = itemStarting(sub, c.octave ? "+1 oct" : "+1 period");
+        if (plusOne) plusOne->action();
+        check(plusOne && m->periodShift[3] == 1 && plusOne->isChecked() && shift->getRightText() == (c.octave ? "+1 oct" : "+1 period"),
+              where + "picking +1 sets channel 4's shift, ticks it, and the submenu shows it");
+        check(itemStarting(sub, c.octave ? "-2 oct" : "-2 periods") != nullptr, where + "-2 reads in the tuning's unit");
+        reset->action();
+        check(m->periodShift[3] == 0 && shift->getRightText() == "0", where + "the reset sets the shift to 0");
+        // The Global offset knob's reset of every channel's shift reads in the same word
+        rack::ui::Menu* globalMenu = new rack::ui::Menu;
+        appendResetAllShiftsItem(globalMenu, m);
+        for (int i = 0; i < 16; ++i) m->periodShift[i] = i % 3 - 1;
+        hi::ui::menu::StayOpenItem* resetAll = itemStarting(globalMenu, c.octave ? "Reset all oct shifts" : "Reset all period shifts");
+        if (resetAll) resetAll->action();
+        bool allZero = true;
+        for (int i = 0; i < 16; ++i) allZero = allZero && m->periodShift[i] == 0;
+        check(resetAll && allZero, where + "resetting all shifts, in the tuning's word, sets every channel's shift to 0");
+        delete globalMenu; delete sub; delete menu; delete m;
+    }
+}
+
 // Mode setters for the knob checks below
 namespace knobs {
 void none(PolyQuanta&) {}
@@ -648,7 +761,7 @@ void checkSaveAndLoad(const char* name, void (*setUp)(PolyQuanta&)) {
     saved->quantizerPos = PolyQuanta::QuantizerPos::Pre;
     saved->quantStrength = 0.73f; saved->quantRoundMode = 2; saved->stickinessCents = 7.5f;
     saved->scaleIndex = 3;
-    for (int i = 0; i < 16; ++i) { saved->qzEnabled[i] = (i % 3) == 0; saved->postOctShift[i] = (i % 11) - 5; }
+    for (int i = 0; i < 16; ++i) { saved->qzEnabled[i] = (i % 3) == 0; saved->periodShift[i] = (i % 11) - 5; }
     saved->scaleChanged();
     json_t* patch = saved->dataToJson();
     char* text = json_dumps(patch, JSON_INDENT(2));      // as rack::patch::Manager::saveAutosave writes it
@@ -669,8 +782,8 @@ void checkSaveAndLoad(const char* name, void (*setUp)(PolyQuanta&)) {
           loaded->unequalTuning.name == saved->unequalTuning.name, where + "the unequal tuning loads as saved");
     check(tuningValueText(loaded) == tuningValueText(saved), where + "the Tuning menu's header names the same tuning");
     bool channels = true;
-    for (int i = 0; i < 16; ++i) channels = channels && loaded->qzEnabled[i] == saved->qzEnabled[i] && loaded->postOctShift[i] == saved->postOctShift[i];
-    check(channels, where + "each channel's quantize enable and octave shift load as saved");
+    for (int i = 0; i < 16; ++i) channels = channels && loaded->qzEnabled[i] == saved->qzEnabled[i] && loaded->periodShift[i] == saved->periodShift[i];
+    check(channels, where + "each channel's quantize enable and period shift load as saved");
     check(loaded->quantizerPos == saved->quantizerPos && loaded->quantStrength == saved->quantStrength &&
           loaded->quantRoundMode == saved->quantRoundMode && loaded->stickinessCents == saved->stickinessCents,
           where + "the quantizer's settings load as saved");
@@ -720,6 +833,9 @@ int main() {
     checkStickinessMenu();
     checkImport();
     checkOffsetSemitones();
+    checkRangeOffset();
+    checkShiftedNeighbour();
+    checkPeriodShift();
     checkKnobDisplays();
     checkSwitchChoices();
     checkKnobTyping();

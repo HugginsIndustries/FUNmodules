@@ -31,9 +31,11 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     call.direction = directionSizes(t.periodCents / (double)N, s.sampleRate);
     call.voltsPerStep = period / static_cast<float>(N);
     call.stepTolSteps = std::max(1e-5f, call.voltsPerStep * 1e-3f) / call.voltsPerStep;   // 0.1% of a step, at least 1e-5 V
-    if (s.table != prevTable || s.clipLimit != boundsLimit) {          // two searches, only when either changes
-        call.bounds = noteBounds(s.clipLimit, t);
+    // Two searches, only when the table or the window changes; a period shift moves the bounds without one
+    if (s.table != prevTable || s.clipLimit != boundsLimit || s.rangeOffset != boundsOffset) {
+        call.bounds = noteBounds(s.rangeOffset, s.clipLimit, t);
         boundsLimit = s.clipLimit;
+        boundsOffset = s.rangeOffset;
     }
 
     if (s.table == prevTable) return;
@@ -57,30 +59,30 @@ int QuantLatch::trackDirection(int c, double cents, const DirectionSizes& sizes)
     return k.direction;
 }
 
-TableNote QuantLatch::updateLatch(int c, float yRel) {
+TableNote QuantLatch::updateLatch(int c, float volts) {
     QuantChannel& k = ch[c];
     const TuningTable& t = *call.settings.table;
     if (!k.latchedInit) {                              // first call since a reset: nearest allowed note
-        k.latched = nearestAllowedNote(yRel, t);
+        k.latched = nearestAllowedNote(volts, t);
         k.latchedInit = true;
     }
-    k.latched = schmittStep(k.latched, yRel, call.stickinessCents, t);
+    k.latched = schmittStep(k.latched, volts, call.stickinessCents, t);
     return k.latched;
 }
 
 // Pre position (Quantize -> Mix Strength -> Slew): latch, then the round mode's nudge to the next note.
-float QuantLatch::processPre(int c, float yRel) {
+float QuantLatch::processPre(int c, float volts, int periodShift) {
     const LatchSettings& s = call.settings;
     const TuningTable& t = *s.table;
-    const int moving = trackDirection(c, (double)yRel * 1200.0, call.direction);
-    const TableNote latched = updateLatch(c, yRel);
-    float yQRel = noteVolts(latched, t);
+    const int moving = trackDirection(c, (double)volts * 1200.0, call.direction);
+    const TableNote latched = updateLatch(c, volts);
+    float out = noteVolts(latched, t);
 
     // Up and Down play the next allowed note above or below when the input is past the latched note by
     // more than the tolerance; Directional does the same, past it at all, only while the input travels that
-    // way. The nudge stays within +-clipLimit.
+    // way. The nudge stays within the range window, moved by the channel's period shift.
     if (s.quantRoundMode != 1) {
-        const float diffSteps = (yRel - yQRel) / call.voltsPerStep;      // input minus output, in average steps
+        const float diffSteps = (volts - out) / call.voltsPerStep;       // input minus output, in average steps
         int dir = 0;
         if (s.quantRoundMode == 0) {
             if (moving > 0 && diffSteps > 0.f) dir = +1;
@@ -91,27 +93,29 @@ float QuantLatch::processPre(int c, float yRel) {
             if (diffSteps < -call.stepTolSteps) dir = -1;
         }
         if (dir != 0) {
+            NoteBounds bounds = call.bounds;
+            bounds.top.period += periodShift;
+            bounds.bottom.period += periodShift;
             TableNote to = nextAllowedNote(latched, dir, t);
-            if (call.bounds.top < to || to < call.bounds.bottom) to = boundNote(to, call.bounds, t);   // past the range limit
-            if (dir > 0 ? latched < to : to < latched) yQRel = noteVolts(to, t);
+            if (bounds.top < to || to < bounds.bottom) to = boundNote(to, bounds, t);   // past the range window
+            if (dir > 0 ? latched < to : to < latched) out = noteVolts(to, t);
         }
     }
-    return yQRel;
+    return out;
 }
 
 // Post position (Slew -> Quantize): latch, then the round mode's choice of neighbour.
-// The module passes yRel = ySlewed - rangeOffset.
-float QuantLatch::processPost(int c, float yRel) {
+float QuantLatch::processPost(int c, float volts) {
     const LatchSettings& s = call.settings;
     const TuningTable& t = *s.table;
-    const int moving = trackDirection(c, (double)yRel * 1200.0, call.direction);
-    const TableNote latched = updateLatch(c, yRel);
-    float yqRel = noteVolts(latched, t);
+    const int moving = trackDirection(c, (double)volts * 1200.0, call.direction);
+    const TableNote latched = updateLatch(c, volts);
+    float out = noteVolts(latched, t);
 
     // Up and Down play the next allowed note above or below when the input is past the latched
     // note; Directional does the same only while the input travels that way, and holds otherwise.
     if (s.quantRoundMode != 1) {
-        const float diff = yRel * 12.f - yqRel * 12.f;            // input minus output, in semitones
+        const float diff = volts * 12.f - out * 12.f;              // input minus output, in semitones
         int dir = 0;                                               // neighbour to play: +1 up, -1 down
         if (s.quantRoundMode == 0) {
             if (moving > 0 && diff > 1e-5f) dir = +1;
@@ -121,9 +125,9 @@ float QuantLatch::processPost(int c, float yRel) {
         } else if (s.quantRoundMode == 3) {
             if (diff < -1e-5f) dir = -1;
         }
-        if (dir != 0) yqRel = noteVolts(nextAllowedNote(latched, dir, t), t);
+        if (dir != 0) out = noteVolts(nextAllowedNote(latched, dir, t), t);
     }
-    return yqRel;
+    return out;
 }
 
 }} // namespace hi::dsp

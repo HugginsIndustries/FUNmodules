@@ -10,7 +10,7 @@
 
 namespace hi { namespace dsp {
 // The quantizer's settings as a patch saves them, with each key's name beside its field: the tuning, scale
-// and root, rounding and stickiness, and each channel's quantize enable and octave shift.
+// and root, rounding and stickiness, and each channel's quantize enable and period shift.
 struct CoreState {
 	// Quantization meta
 	float  quantStrength = 1.f;          // "quantStrength"
@@ -23,9 +23,9 @@ struct CoreState {
 	float  nonOctavePeriodOct = hi::music::defaultNonOctavePreset().periodOct; // "nonOctavePeriodOct"
 	UnequalTuning unequal;              // "unequalNotes", "unequalPeriodCents" and "unequalName", saved only in kTuningUnequal
 	std::vector<uint8_t> customMaskGeneric; // "customMaskGeneric"
-	// Per‑channel enable + octave shift
+	// Per‑channel enable + period shift
 	bool   qzEnabled[16] = {false};      // keys: qzEnabled1..qzEnabled16
-	int    postOctShift[16] = {0};       // keys: postOctShift1..postOctShift16
+	int    periodShift[16] = {0};       // keys: periodShift1..periodShift16
 	// Scale/root selection
 	int    rootNote = 0;                 // "rootNote"
 	int    scaleIndex = 0;               // "scaleIndex"

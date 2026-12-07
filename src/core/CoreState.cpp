@@ -29,13 +29,13 @@ void coreToJson(json_t* root, const CoreState& s) noexcept {
             json_array_append_new(arr, json_integer((int)s.customMaskGeneric[i]));
         json_object_set_new(root, "customMaskGeneric", arr);
     }
-    // Per-channel quantize enables + octave shifts
+    // Per-channel quantize enables + period shifts
     for (int i = 0; i < 16; ++i) {
         char key[32];
         std::snprintf(key, sizeof(key), "qzEnabled%d", i+1);
         json_object_set_new(root, key, s.qzEnabled[i] ? json_true() : json_false());
-        std::snprintf(key, sizeof(key), "postOctShift%d", i+1);
-        json_object_set_new(root, key, json_integer(s.postOctShift[i]));
+        std::snprintf(key, sizeof(key), "periodShift%d", i+1);
+        json_object_set_new(root, key, json_integer(s.periodShift[i]));
     }
     // Scale/root
     json_object_set_new(root, "rootNote", json_integer(s.rootNote));
@@ -72,13 +72,13 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept {
             }
         }
     }
-    // Per-channel quantize enable + octave shift
+    // Per-channel quantize enable + period shift
     for (int i = 0; i < 16; ++i) {
         char key[32];
         std::snprintf(key, sizeof(key), "qzEnabled%d", i+1);
         if (auto* j = json_object_get(root, key)) s.qzEnabled[i] = json_is_true(j);
-        std::snprintf(key, sizeof(key), "postOctShift%d", i+1);
-        if (auto* j = json_object_get(root, key)) if (json_is_integer(j)) s.postOctShift[i] = (int)json_integer_value(j);
+        std::snprintf(key, sizeof(key), "periodShift%d", i+1);
+        if (auto* j = json_object_get(root, key)) if (json_is_integer(j)) s.periodShift[i] = (int)json_integer_value(j);
     }
     // Scale/root
     getInt("rootNote", s.rootNote); getInt("scaleIndex", s.scaleIndex);

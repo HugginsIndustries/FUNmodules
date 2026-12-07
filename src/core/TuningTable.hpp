@@ -3,6 +3,7 @@
 // quantizer latch's thresholds between them, built off the audio thread so the latch doesn't scan the
 // scale. makeEqualTable builds EDO and non-octave tunings, and unequalTable unequal tunings, each a list of
 // notes and a period, such as just intonation, historical temperaments and Scala files. Its lookups work in cents, so they hold for any tuning.
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,6 +12,11 @@ namespace hi { namespace dsp {
 
 // Two notes closer than this, in cents, are one note.
 constexpr double kMinNoteGapCents = 0.01;
+
+// Whether a period of periodCents is an octave, 2/1: within kMinNoteGapCents of 1200 cents, as one note is
+// within that of another. An equal table's name, the Scale menu's 12-note presets and the period shift's "Octave
+// shift" read it.
+inline bool periodIsOctave(double periodCents) { return std::fabs(periodCents - 1200.0) < kMinNoteGapCents; }
 
 // The most stickiness a boundary between two scale notes holds: 20 cents, or 40% of the narrowest
 // interval between neighbouring notes of the tuning from one to the other, whichever is smaller. 40% keeps
@@ -147,13 +153,14 @@ inline bool onMidpoint(float volts, double midCents) { return (float)(midCents /
 // steps away from 0 chose.
 TableNote nearestAllowedNote(float volts, const TuningTable& t);
 
-// The notes within a range limit of +-limitVolts: the highest note within +limitVolts and the lowest
-// within -limitVolts, which Pre's round modes stay between.
+// The notes within a range window of centerVolts +-limitVolts: the highest note at or below its top and
+// the lowest at or above its bottom, which Pre's round modes stay between. With a center of 0 the window is
+// the range limit around 0 V, to the bit.
 struct NoteBounds {
     TableNote top;
     TableNote bottom;
 };
-NoteBounds noteBounds(float limitVolts, const TuningTable& t);
+NoteBounds noteBounds(float centerVolts, float limitVolts, const TuningTable& t);
 
 // Note k kept within the bounds, as Pre's round modes keep it: a note above `top` becomes the highest
 // allowed note from there down to `bottom`, or `top` when none is allowed there; below `bottom` mirrors it.

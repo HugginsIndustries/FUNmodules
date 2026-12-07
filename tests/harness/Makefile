@@ -11,8 +11,9 @@
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
 #                                 its Tuning, Root, Scale and Stickiness menus, its offset knobs'
-#                                 Semitones, every knob's display and typing, the switches' choices,
-#                                 and patch save and load
+#                                 Semitones, the Range offset and the period shift through process(),
+#                                 every knob's display and typing, the switches' choices, and patch
+#                                 save and load
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -93,7 +94,8 @@ golden-check: golden
 	@echo "Both goldens match tests/golden/."
 
 # The real module's tuning switches, Scala import, Tuning, Root, Scale and Stickiness menus, offset knobs'
-# Semitones and Cents, and patch save and load, which the core tests can't reach.
+# Semitones and Cents, the Range offset and the period shift through process() and its menu, and patch save and load, which the
+# core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check
 

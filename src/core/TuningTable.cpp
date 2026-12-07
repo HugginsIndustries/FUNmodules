@@ -56,7 +56,7 @@ TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int m
     t.periodOct = (float)(periodCents / 1200.0);
     t.offsets.resize((size_t)n);
     for (int i = 0; i < n; ++i) t.offsets[(size_t)i] = (double)i * periodCents / (double)n;
-    t.name = std::to_string(n) + (periodCents == 1200.0 ? "-EDO" : "-step non-octave");
+    t.name = std::to_string(n) + (periodIsOctave(periodCents) ? "-EDO" : "-step non-octave");
     setScale(t, mask, maskLen, root);
     return t;
 }
@@ -159,11 +159,11 @@ TableNote nearestAllowedNote(float volts, const TuningTable& t) {
     return cents > mid ? hi : lo;
 }
 
-NoteBounds noteBounds(float limitVolts, const TuningTable& t) {
-    const double limit = (double)limitVolts * 1200.0;
+NoteBounds noteBounds(float centerVolts, float limitVolts, const TuningTable& t) {
+    const double center = (double)centerVolts * 1200.0, limit = (double)limitVolts * 1200.0;
     NoteBounds b;
-    b.top = noteAtOrBelow(t, limit);
-    b.bottom = noteAtOrAbove(t, -limit);
+    b.top = noteAtOrBelow(t, center + limit);
+    b.bottom = noteAtOrAbove(t, center - limit);
     return b;
 }
 

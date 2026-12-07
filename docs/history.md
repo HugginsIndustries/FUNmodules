@@ -4,6 +4,16 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### M1h: Quantize the Range offset, shift channels by the tuning's period, and fix the panel tools
+
+- The Range offset moves the range window before the quantizer, so 0.05 V on E4 in C major plays F rather than 460.00¢, and each channel's shift moves by whole periods, so +1 in Bohlen-Pierce is a tritave rather than 1 V (1170.43¢); both measured before the fix.
+- In Quantize → Slew, Up and Down keep their neighbour on a shifted channel: C4+30¢ with a 2 Vpp range and a shift of +2 plays 2600.00¢, where it played 2400.00¢.
+- The shift reads "Octave shift" where the tuning's period is an octave and "Period shift" elsewhere, through one octave rule in the core; patches save it as `periodShift1` to `periodShift16`, so earlier patches load every shift at 0, as **Old patches** allows.
+- The module browser's preview shows every control, and "Export layout SVG" shows only in dev builds, as **Dev-build tools** says.
+- The benchmark, alternated with main, measured within run-to-run noise; `docs/performance.md`'s figures were taken while other apps ran on the desktop.
+- Its release checks, for v2.1.0's testing checklist: "Manual: The module browser's preview of PolyQuanta shows every knob and switch." and "Agent: The export item is shown only for a version with a `-dev` suffix, and the release version has none."
+- The developer tested v2.1.0-dev.12 in Rack with all three parts together (the developer's: "test passed, land it").
+
 ### Docs: Plan v2.5.0, PolyFlux, from its layout module to its panel art
 
 - PolyFlux is planned as starting points for its layout module (the developer's: "Yes, go with all six for now."): one master clock with a ratio and a probability per channel, shown on GATE, LFO and STEP poly outputs, with a ratio and a probability knob per channel at about 20 HP, and no tuning or scale of its own, so PolyQuanta and PolyQuantaXL quantize its STEP output.

@@ -27,8 +27,9 @@
  * - Patch state saved as JSON; a missing key keeps its default (Old patches in docs/design.md).
  *
  * # Signal Flow (per channel)
- * `In → [Pre-range: Scale/Offset] → [Global attenuverter (optional)] → Slew (pitch-safe opt.)
- *  → Quantizer (PRE/POST; strength blend; rounding + hysteresis) → [Global/Range offsets mix] → Out`
+ * `In → Global attenuverter → channel and Global offsets (with their snap) → the channel's scale and
+ *  post-scale offset → Slew (Slew → Quantize only) → Range (Clip or Scale around 0 V) → Range offset and
+ *  period shift → latch and round mode → strength blend → Slew (Quantize → Slew only) → output limit → Out`
  *
  * Polyphony: up to 16 channels; forced or auto width; width changes are crossfaded.
  *
@@ -88,7 +89,7 @@
  *
  * **UI/Menu thread**
  * - Context menus for batch operations, snap modes, dual-mode globals, quantization, range/safety,
- *   randomization scope, strum, and status readouts. Panel snapshot export utility.
+ *   randomization scope, strum, and status readouts, and in a dev build the panel layout export.
  *
  * # State & Persistence (JSON)
  * - **Poly & output**: `forcedChannels`, `sumToMonoOut`, `avgWhenSumming`, `softClipOut`, `polyFadeSec`.
@@ -102,14 +103,14 @@
  * - **Quantizer**: `quantizerPos` (Pre/Post).
  * - **Via CoreState**: `quantStrength`, `quantRoundMode`, `stickinessCents`, `edo`, `tuningMode`,
  *   `nonOctaveSteps`, `nonOctavePeriodOct`, an unequal tuning's notes, period and name, the scale mask,
- *   `rootNote`, `scaleIndex`, and each channel's `qzEnabled` and `postOctShift`.
+ *   `rootNote`, `scaleIndex`, and each channel's `qzEnabled` and `periodShift`.
  *
  * # UI & Menus (highlights)
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
- *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), panel export.
+ *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), and in a dev build the panel layout export.
  * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
  *   just intonation and historical temperaments, and the Scala .scl import),
- *   custom masks (12/24/generic), per-channel octave shifts; submenu headers show their values.
+ *   custom masks (12/24/generic), per-channel period shifts; submenu headers show their values.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
  * - **Per-param menus**: per-channel offset snap (Volts/Semitones/Cents); slew enable/disable
  *   (including batch ALL/ODD/EVEN); dual-mode globals with “always-on” overrides.
@@ -134,8 +135,10 @@
  * - onReset()
  * - dataToJson() / dataFromJson()
  * - CoreState glue (`fillCoreStateFromModule` / `applyCoreStateToModule`)
- * - The context menu's free functions (`appendTuningMenu`, `appendStickinessMenu`, `appendRootMenu`,
- *   `appendScaleMenu`), which the module harness drives, and the Scala import (`importScalaFromDialog`)
+ * - The menus' free functions (`appendTuningMenu`, `appendStickinessMenu`, `appendRootMenu`, `appendScaleMenu`,
+ *   an offset knob's `appendPeriodShiftItems`, and `appendResetAllShiftsItem`), which the module harness drives,
+ *   and the Scala import
+ *   (`importScalaFromDialog`)
  * - Widget (`struct PolyQuantaWidget`)
  * - UI construction (addParam/addInput/…)
  * - Widget::appendContextMenu() (main module menu)
@@ -366,7 +369,7 @@ for all DSP processing, user interface, and persistence operations.
 │ • Multi-tuning support: EDO, non-octave and unequal tunings                  │
 │ • Scale flexibility: preset scales, custom masks, and MOS pattern detection  │
 │ • Advanced quantizer behavior: directional snap, hysteresis, rounding modes  │
-│ • Per-channel controls: individual enable/disable and octave shifting        │
+│ • Per-channel controls: individual enable/disable and period shifting        │
 │ • Configuration tracking: change detection for smooth state transitions      │
 └──────────────────────────────────────────────────────────────────────────────┘
 
@@ -853,8 +856,9 @@ struct PolyQuanta : Module {
     // PER-CHANNEL PROCESSING CONTROLS - Individual channel behavior modifiers
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Post-quantization octave shifting (applied after scale quantization)
-    int postOctShift[16] = {0};              // Octave shift per channel: -5 to +5 octaves (0 default)
+    // Each channel's shift, in whole periods of the playing tuning, -5 to +5 (0 default), applied before the
+    // quantizer (Period shift in docs/design.md)
+    int periodShift[16] = {0};
 
     // Per-channel slew processing enable/disable flags (all channels enabled by default)
     bool slewEnabled[16] = {true, true, true, true, true, true, true, true,
@@ -913,13 +917,14 @@ struct PolyQuanta : Module {
     }
 
     // Settings the core latch reads on each call (hi::dsp::QuantLatch): the table process() acquired;
-    // clipLimit, the range limit process() computes per sample, which bounds Pre's neighbours; and
-    // sampleRate, which times the Directional Snap direction tracker.
-    hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float sampleRate) const {
+    // the range window, the Range stage's limit and the Range offset process() computes per call, which
+    // bounds Pre's neighbours; and sampleRate, which times the Directional Snap direction tracker.
+    hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float rangeOffset, float sampleRate) const {
         hi::dsp::LatchSettings s;
         s.table = &table;
         s.quantRoundMode = quantRoundMode; s.stickinessCents = stickinessCents;
         s.clipLimit = clipLimit;
+        s.rangeOffset = rangeOffset;
         s.sampleRate = sampleRate;
         return s;
     }
@@ -1194,7 +1199,7 @@ struct PolyQuanta : Module {
     // JSON Persistence: dataToJson() - Save Module State
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Saves all module options, dual-mode states/banks, quantization settings, per-channel toggles 
-    // and octave shifts, and randomize locks/allows. A key a patch lacks keeps its default when loaded
+    // and period shifts, and randomize locks/allows. A key a patch lacks keeps its default when loaded
     // (Old patches in docs/design.md).
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
@@ -1274,7 +1279,7 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Quantization Core State Delegation
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (tuning, scale, per-channel enables and octave shifts) to the core
+        // Delegate quantization settings (tuning, scale, per-channel enables and period shifts) to the core
         {
             hi::dsp::CoreState cs;                                      // Create core state structure
             fillCoreStateFromModule(*this, cs);                        // Copy module state to core structure
@@ -1452,7 +1457,7 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Quantization Core State Restoration
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (tuning, scale, per-channel enables and octave shifts) to the core
+        // Delegate quantization settings (tuning, scale, per-channel enables and period shifts) to the core
         {
             hi::dsp::CoreState cs;                                      // Create core state structure with defaults
             hi::dsp::coreFromJson(rootJ, cs);                          // Deserialize core state from JSON
@@ -1669,7 +1674,7 @@ struct PolyQuanta : Module {
     // │ • Slew stage per channel, its rate scaled by the rise and fall shape knobs                     │
     // │ • Strum timing: time-stretch (extends slew) or start-delay (holds previous output)             │
     // │ • Pre-quantization range limiting (clip/scale around 0V) and range offset application          │
-    // │ • Per-channel octave shifting before quantizer                                                 │
+    // │ • Per-channel period shifting before quantizer                                                 │
     // │ • Dual quantizer positioning: Pre (Q→S legacy) or Post (S→Q pitch-stable) modes                │
     // └────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
@@ -1966,7 +1971,7 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Offset Control Processing: Global and Range Offsets from Dual-Mode Banks
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        float rangeOffset = 0.f;                               // Applied AFTER range, BEFORE quantizer
+        float rangeOffset = 0.f;                               // Moves the range window, after the Range stage and before the quantizer
         float globalOffset = 0.f;                              // Applied with per-channel offsets
         bool useRangeOff = gOffset.mode || rangeOffsetAlwaysOn; // Use range offset mode
         bool useGlobOff = (!gOffset.mode) || globalOffsetAlwaysOn; // Use global offset mode
@@ -1980,7 +1985,7 @@ struct PolyQuanta : Module {
             globalOffset = clamp(v, -10.f, 10.f);              // Global offset: ±10V limit
         }
         
-        // Pre-range limiter/scaler lambda: operates around 0V only; offset is applied after this
+        // The Range stage limits or scales around 0 V; the Range offset then moves its window
         auto preRange = [&](float v) -> float {
             return hi::dsp::range::apply(v, rangeMode == 0 ? hi::dsp::range::Mode::Clip : hi::dsp::range::Mode::Scale, clipLimit, softClipOut);
         };
@@ -2098,7 +2103,7 @@ struct PolyQuanta : Module {
         // Pass 2: Apply Slew, Range Processing, and Quantization with Strum Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Settings for the core quantizer latch, gathered once per call (none change inside process())
-        const hi::dsp::LatchSettings latchCfg = latchSettings(table, clipLimit, args.sampleRate);
+        const hi::dsp::LatchSettings latchCfg = latchSettings(table, clipLimit, rangeOffset, args.sampleRate);
         quantLatch.beginCall(latchCfg);                                // Reset every latch once when the table changed
         // The channel lights update every kLightDivision samples, smoothing over that time
         const bool updateLights = lightDivider.process();
@@ -2138,11 +2143,13 @@ struct PolyQuanta : Module {
             }
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Pre-Quantization Processing: Range Limiting and Octave Shifting
+            // Pre-Quantization Processing: the Range Stage, the Range Offset and the Period Shift
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yPre = preRange(yRaw);                               // Apply pre-quantization range limiting
-            // Apply range offset and octave shift before quantizer to shift whole quantization window
-            float yBasePre = yPre + rangeOffset + (float)postOctShift[c] * 1.f;
+            float yPre = preRange(yRaw);                               // Limit or scale to the range window around 0 V
+            // The Range offset moves the window and the period shift moves the channel by whole periods of the
+            // tuning, both before the quantizer, so every note played is quantized within the range (Range in
+            // volts and Period shift in docs/design.md)
+            const float yIn = yPre + rangeOffset + (float)periodShift[c] * table.periodOct;
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Quantizer Position Logic: Pre (Q→S) vs Post (S→Q) Processing Order
@@ -2152,13 +2159,12 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Pre-Quantization Mode: Legacy Q→S Order (Quantize → Mix Strength → Slew)
                 // ───────────────────────────────────────────────────────────────────────────────────────
-                float yPreForQ = yBasePre;                             // Input includes range offset & octave shift
-                float yRel = yPreForQ - rangeOffset;                   // Remove range offset for quantizer
-                float yQRel = yRel;                                    // Will hold quantized relative volts
+                float yQ = yIn;                                        // The note, or the input when not quantized
                 
                 if (qzEnabled[c]) {
-                    // Per-channel latch and round-mode nudges (src/core/QuantLatch.cpp, QuantLatch::processPre)
-                    yQRel = quantLatch.processPre(c, yRel);
+                    // Per-channel latch and round-mode nudges, within the range window moved by the period shift
+                    // (src/core/QuantLatch.cpp, QuantLatch::processPre)
+                    yQ = quantLatch.processPre(c, yIn, periodShift[c]);
                 } else { 
                     quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
@@ -2166,9 +2172,8 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Quantization Strength Blending: Mix Raw and Quantized Signals
                 // ───────────────────────────────────────────────────────────────────────────────────────
-                float yQAbs = yQRel + rangeOffset;                         // Add range offset back to quantized signal
                 float t = clamp(quantStrength, 0.f, 1.f);                  // Quantization strength (0=raw, 1=quantized)
-                float yMix = yPreForQ + (yQAbs - yPreForQ) * t;            // Blend raw (yPreForQ) and quantized signals
+                float yMix = yIn + (yQ - yIn) * t;                         // Blend the input and its note
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Post-Quantization Slew Processing (Pre Mode): Apply Slew AFTER Quantization
@@ -2183,18 +2188,14 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Post-Quantization Mode: S→Q Order (Slew → Quantize for Pitch Stability)
                 // ───────────────────────────────────────────────────────────────────────────────────────
-                float ySlewed = yPre + rangeOffset + (float)postOctShift[c] * 1.f; // Apply range offset and octave shift
-                float yRel = (ySlewed - rangeOffset);                      // Remove range offset for quantizer input
-                float yOutQuant = ySlewed;                                 // Will hold final blended result
+                float yOutQuant = yIn;                                     // Will hold final blended result
                 
                 if (qzEnabled[c]) {
                     // Per-channel latch and scale-aware rounding (src/core/QuantLatch.cpp, QuantLatch::processPost)
-                    float yqRel = quantLatch.processPost(c, yRel);
+                    float yq = quantLatch.processPost(c, yIn);
                     // Quantization strength blending (Post mode)
-                    float yq = yqRel + rangeOffset;                        // Add range offset back to quantized signal
                     float t = clamp(quantStrength, 0.f, 1.f);              // Clamp blend factor to valid range
-                    yOutQuant = ySlewed + (yq - ySlewed) * t;              // Blend: raw slewed + (quantized - raw) * strength
-                    // Note: In Post mode, raw signal is ySlewed (already processed through slew)
+                    yOutQuant = yIn + (yq - yIn) * t;                      // Blend: the slewed input + (its note - it) * strength
                 } else {
                     quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
@@ -2205,9 +2206,7 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Final Output Processing and Channel State Updates
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Note: Strength crossfade raw source varies by mode:
-            // - Pre mode uses yPre (yPreForQ) as raw signal for blending
-            // - Post mode uses ySlewed as raw signal for blending
+            // Note: the strength blend's raw signal is the quantizer's input, yIn, which Post has already slewed
             
             // Apply output voltage limiting with soft or hard clipping
             // Hold the previously latched output while start-delay counts down so the quantizer
@@ -2355,7 +2354,7 @@ static void fillCoreStateFromModule(const PolyQuanta& m, hi::dsp::CoreState& cs)
     // ───────────────────────────────────────────────────────────────────────────────────────
     for (int i = 0; i < 16; ++i) { 
         cs.qzEnabled[i] = m.qzEnabled[i];                             // Per-channel quantize enable
-        cs.postOctShift[i] = m.postOctShift[i];                      // Per-channel octave shift
+        cs.periodShift[i] = m.periodShift[i];                      // Per-channel period shift
     }
     
     // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2397,7 +2396,7 @@ static void applyCoreStateToModule(const hi::dsp::CoreState& cs, PolyQuanta& m) 
     // ───────────────────────────────────────────────────────────────────────────────────────
     for (int i = 0; i < 16; ++i) { 
         m.qzEnabled[i] = cs.qzEnabled[i];                             // Restore per-channel quantize enable
-        m.postOctShift[i] = cs.postOctShift[i];                      // Restore per-channel octave shift
+        m.periodShift[i] = cs.periodShift[i];                      // Restore per-channel period shift
     }
     
     // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2725,6 +2724,47 @@ static void appendStickinessMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         return hi::ui::centsText(m->stickinessCents) + " (max " +
                hi::ui::centsText(hi::ui::floorToHundredth(m->tables.latest().maxStickiness)) + ")";
     }));
+}
+
+// Whether a channel's shift reads in octaves, in a tuning whose period is an octave, or in periods in other
+// tunings (Period shift in docs/design.md). The tuning can't change while a knob's menu is open, so the menus
+// read it when they're built.
+static bool shiftsByOctave(PolyQuanta* m) { return hi::dsp::periodIsOctave(m->tables.latest().periodCents); }
+
+// The word every shift item counts in: "oct" in an octave tuning, and "period" in others.
+static const char* shiftWord(bool octave) { return octave ? "oct" : "period"; }
+
+// A shift of `periods` as its rows and value show it: "+1 oct", or "+1 period" and "-2 periods", and "0".
+static std::string periodShiftText(int periods, bool octave) {
+    if (periods == 0) return "0";
+    const bool plural = !octave && std::abs(periods) != 1;
+    return rack::string::f("%+d %s%s", periods, shiftWord(octave), plural ? "s" : "");
+}
+
+// Channel ch's shift items in its offset knob's menu: its reset, and its submenu from -5 to +5, which read
+// "Octave shift" or "Period shift" as the playing tuning's period is. A free function, so the module harness can
+// build it and drive its items without a window.
+static void appendPeriodShiftItems(rack::ui::Menu* menu, PolyQuanta* m, int ch) {
+    const bool octave = shiftsByOctave(m);
+    menu->addChild(hi::ui::menu::createItem(std::string("Reset this channel's ") + shiftWord(octave) + " shift", "",
+        [m, ch]{ m->periodShift[ch] = 0; }));
+    menu->addChild(hi::ui::menu::createSubmenuItem(octave ? "Octave shift" : "Period shift", [m, ch, octave](rack::ui::Menu* sm){
+        for (int o = -5; o <= 5; ++o) {
+            sm->addChild(hi::ui::menu::createCheckItem(o == 0 ? std::string("0 (default)") : periodShiftText(o, octave), "",
+                [m, ch, o]{ return m->periodShift[ch] == o; },
+                [m, ch, o]{ m->periodShift[ch] = o; }));
+        }
+    })->withValue([m, ch, octave]{
+        const int o = m->periodShift[ch];
+        return (o < -5 || o > 5) ? std::string() : periodShiftText(o, octave);
+    }));
+}
+
+// The Global offset knob's reset of every channel's shift, named in the same word as each channel's items. A free
+// function, so the module harness can build it and drive it without a window.
+static void appendResetAllShiftsItem(rack::ui::Menu* menu, PolyQuanta* m) {
+    menu->addChild(hi::ui::menu::createItem(std::string("Reset all ") + shiftWord(shiftsByOctave(m)) + " shifts", "",
+        [m]{ for (int i = 0; i < 16; ++i) m->periodShift[i] = 0; }));
 }
 
 // The Root menu. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
@@ -3128,9 +3168,8 @@ struct PolyQuantaWidget : ModuleWidget {
                             [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->qzEnabled[i] = false; }));
                     }));
 
-                    // Bulk reset all per-channel octave shifts
-                    menu->addChild(hi::ui::menu::createItem("Reset all oct shifts", "",
-                        [m]{ for (int i = 0; i < 16; ++i) m->postOctShift[i] = 0; }));
+                    // Bulk reset all per-channel period shifts (appendResetAllShiftsItem)
+                    appendResetAllShiftsItem(menu, m);
 
                     menu->addChild(new MenuSeparator);
                     menu->addChild(rack::createMenuLabel("Dual-mode: Global Offset"));
@@ -3250,26 +3289,8 @@ struct PolyQuantaWidget : ModuleWidget {
                         [m, chIndex]{ m->qzEnabled[chIndex] = !m->qzEnabled[chIndex]; }
                     ));
 
-                    // Quick reset for this channel's octave shift
-                    menu->addChild(hi::ui::menu::createItem("Reset this channel's oct shift", "",
-                        [m, chIndex]{ m->postOctShift[chIndex] = 0; }));
-
-                    // Per-channel octave shift submenu (pre-quantization)
-                    menu->addChild(hi::ui::menu::createSubmenuItem(std::string("Octave shift (pre") + "-quant)", [m, chIndex](rack::ui::Menu* sm){
-                        for (int o = -5; o <= 5; ++o) {
-                            std::string lbl = (o == 0) ? std::string("0 (default)") : rack::string::f("%+d oct", o);
-                            sm->addChild(hi::ui::menu::createCheckItem(
-                                lbl,
-                                "",
-                                [m, chIndex, o]{ return m->postOctShift[chIndex] == o; },
-                                [m, chIndex, o]{ m->postOctShift[chIndex] = o; }
-                            ));
-                        }
-                    })->withValue([m, chIndex]{
-                        const int o = m->postOctShift[chIndex];
-                        if (o < -5 || o > 5) return std::string();
-                        return (o == 0) ? std::string("0") : rack::string::f("%+d oct", o);
-                    }));
+                    // This channel's period shift: its reset and its submenu (appendPeriodShiftItems)
+                    appendPeriodShiftItems(menu, m, chIndex);
                 }
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3441,18 +3462,15 @@ struct PolyQuantaWidget : ModuleWidget {
             addInput(createInputCentered<ThemedPJ301MPort>(mm2px(Vec(cxMM, yTrigMM)), module, PolyQuanta::RND_TRIG_INPUT)); // Randomize trigger input
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Auto-Randomization Controls - Only Added When Module Exists
+            // Auto-Randomization Controls
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // These controls are only created when not in library browser mode
-            if (module) {
-                // Randomization timing and amount knobs
-                addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM - dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_TIME_PARAM)); // Time interval
-                addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM + dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_AMT_PARAM));  // Amount/intensity
-                
-                // Randomization behavior switches
-                addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM - dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_AUTO_PARAM)); // Auto-randomize enable
-                addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM + dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_SYNC_PARAM)); // Sync to external clock
-            }
+            // Randomization timing and amount knobs
+            addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM - dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_TIME_PARAM)); // Time interval
+            addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM + dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_AMT_PARAM));  // Amount/intensity
+            
+            // Randomization behavior switches
+            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM - dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_AUTO_PARAM)); // Auto-randomize enable
+            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM + dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_SYNC_PARAM)); // Sync to external clock
         }
 	}
 
@@ -3469,7 +3487,7 @@ struct PolyQuantaWidget : ModuleWidget {
     // - Range mode selection (Clip vs Scale pre-quantization)
     //
     // CONTROLS SECTION:
-    // - Panel layout SVG export utility
+    // - Panel layout SVG export utility, in a dev build
     // - Randomization scope controls (slews, offsets, shapes)
     //
     // QUANTIZATION SECTION:
@@ -3580,14 +3598,16 @@ struct PolyQuantaWidget : ModuleWidget {
             hi::ui::menu::addSection(menu, "Controls");
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Panel Layout Export Utility
+            // Panel Layout Export Utility, a Dev Build's Tool
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Exports a rich SVG snapshot including panel artwork and component approximations. A
-            // one-off action outside the module, so it's Rack's own item, which closes the menu.
-            menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", [this]{
-                // Delegated to extracted implementation for maintainability
-                PanelExport::exportPanelSnapshot(this, "PolyQuanta", "res/PolyQuanta.svg");
-            }));
+            // Writes the panel's artwork with each control drawn over it, for drawing panel art, so only a
+            // dev build shows it (Dev-build tools in docs/design.md). A one-off action outside the module,
+            // so it's Rack's own item, which closes the menu.
+            if (hi::util::isDevVersion(pluginInstance->version)) {
+                menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", [this]{
+                    PanelExport::exportPanelSnapshot(this, "PolyQuanta", "res/PolyQuanta.svg");
+                }));
+            }
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Randomization Scope Controls

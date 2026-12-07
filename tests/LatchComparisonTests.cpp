@@ -98,7 +98,7 @@ void runSequence(const std::string& label, const hi::dsp::TuningTable& first, co
         const bool synced = started && ref.ch.latchedInit && cents.ch[0].latchedInit;
         const int before = ref.ch.latchedStep, centsBefore = synced ? noteNumber(cents.ch[0].latched, t) : 0;
         const float refOut = pos == 0 ? ref.processPre(y) : ref.processPost(y);
-        const float centsOut = pos == 0 ? cents.processPre(0, y) : cents.processPost(0, y);
+        const float centsOut = pos == 0 ? cents.processPre(0, y, 0) : cents.processPost(0, y);
         started = true;
         ++samples;
         const int r = ref.ch.latchedStep, c = noteNumber(cents.ch[0].latched, t);
@@ -147,7 +147,7 @@ void runSequence(const std::string& label, const hi::dsp::TuningTable& first, co
         if (pos == 0 && std::abs(next - c) > 1) {
             // The step latch tried to nudge across a gap wider than one step, which its re-snap undid: the
             // cents latch plays the next allowed note that way, kept within the clip limit, or the latched note
-            const int to = noteNumber(hi::dsp::boundNote(noteOfNumber(next, t), hi::dsp::noteBounds(kClipLimit, t), t), t);
+            const int to = noteNumber(hi::dsp::boundNote(noteOfNumber(next, t), hi::dsp::noteBounds(0.f, kClipLimit, t), t), t);
             const int played = (ref.nudgeDir > 0 ? to > c : to < c) ? to : c;
             const float want = hi::dsp::noteVolts(noteOfNumber(played, t), t);
             if (centsOut != want) {

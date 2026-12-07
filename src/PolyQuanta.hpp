@@ -32,7 +32,7 @@
 #include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
-#include "core/PanelExport.hpp" // Panel export functionality for generating SVG snapshots of the module layout
+#include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 
  using namespace rack;
 
