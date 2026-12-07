@@ -1,6 +1,6 @@
 # FUNmodules To Do
 
-Small work that isn't a bug and is too small to be a milestone, one line each, by area. Its rules are in the tracker skill.
+Small work that isn't a bug and is too small to be a milestone, and continuing work such as tuning, art, and audio, one line each, by area. Its rules are in the tracker skill.
 
 ## Release
 
@@ -9,3 +9,8 @@ Small work that isn't a bug and is too small to be a milestone, one line each, b
 ## CI
 
 - Raise `SDK_VER` in `.github/workflows/build.yml` from 2.6.4 to 2.6.6, the SDK the plugin builds against locally.
+
+## Scales and tunings
+
+- Add more built-in scales for EDOs other than 12, in `src/core/ScaleDefs.cpp`.
+- Add more non-octave tunings, each defined as a published source gives it, in `src/core/TuningPresets.cpp`, as **Built-in tunings follow their sources** in `docs/design.md` says.

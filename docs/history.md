@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Move the scale and tuning ideas to TODO.md, and group the feature ideas by release theme
+
+- More built-in scales for EDOs other than 12, and more non-octave tunings, are continuing work in `TODO.md`, since each addition is small and never blocks a milestone.
+- The feature ideas in `docs/design.md`'s open questions are grouped by the release each is meant for: quantizer modes for v2.2.0, chance for v2.3.0, and routing for PolyQuantaXL in v2.4.0, with PolyFlux in v2.5.0; each theme gets a report before its release and milestones go into `MILESTONES.md` (the developer's: "how about we go ahead and run the reports now?").
+- Routing is developed on PolyQuantaXL first, and features are built mostly in the core so they can move between modules, as **Features shared through the core** records (the developer's: "developing them on the XL version first probably makes sense. then we can always take some of the features and put them into the smaller module. as long as they are developed mostly in the core library it should be easy to share features across modules.").
+
 ### Docs: Keep plans in the planning docs
 
 - Plans live only in the planning docs, history docs hold only what happened, and every other doc describes what's built (the developer's: "plans only belong in the planning docs. todo, milestones, and issues. history docs hold history only, and everything else should be current state only.").

@@ -71,21 +71,22 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Planned modules
 
-- **PolyQuantaXL.** A larger take on PolyQuanta with more features, an expanded UI, and additional CV inputs and outputs for deeper modulation.
+- **PolyQuantaXL.** A larger take on PolyQuanta with more features, an expanded UI, and additional CV inputs and outputs for deeper modulation. New routing features are developed on it first, and some may later come to PolyQuanta, as **Features shared through the core** allows.
 - **PolyFlux.** Multichannel motion and chance: sequencers, clock generators, LFOs, and more.
+- **Features shared through the core.** A module's features are built mostly in the plugin's core code, `src/core`, rather than in the module's own file, so a feature developed on one module can be added to another with little work.
 
 ## Open questions
 
-- **Which PolyQuanta features come next.** Ideas, none settled:
-  - More scales for EDO and non-octave tunings: more built-in scales for EDOs other than 12, and more non-octave tunings.
-  - Randomization with a min and max range and an amount, per parameter or globally.
-  - Signal chain control per channel, with batch settings.
-  - Mixing inputs to several outputs, perhaps randomized.
-  - A CV input to several parameters, perhaps polyphonic.
-  - In the quantizer:
-    - a glissando mode, scale-based or chromatic;
-    - a vibrato mode, with Hz and cents range settings;
-    - quantize strength per channel;
-    - scale morph, crossfading between two scale masks over time or by CV;
-    - a chord mode, with inversion and octave settings.
-  - Probability settings per channel or parameter, in menus or by CV.
+- **Quantizer modes.** Which of these PolyQuanta's quantizer gains, and how each works and is controlled:
+  - a glissando mode, scale-based or chromatic;
+  - a vibrato mode, with Hz and cents range settings;
+  - quantize strength per channel;
+  - scale morph, crossfading between two scale masks over time or by CV;
+  - a chord mode, with inversion and octave settings.
+- **Chance.** Which of these PolyQuanta's randomizing gains, and how each works and is controlled:
+  - randomization with a min and max range and an amount, per parameter or globally;
+  - probability settings per channel or parameter, in menus or by CV.
+- **PolyQuantaXL's routing.** Which of these PolyQuantaXL builds first, and how each works and is controlled:
+  - signal chain control per channel, with batch settings;
+  - mixing inputs to several outputs, perhaps randomized;
+  - a CV input to several parameters, perhaps polyphonic.
