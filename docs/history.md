@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Plan v2.4.0, PolyQuantaXL, from its layout module to its panel art
+
+- PolyQuantaXL is planned as starting points, each checked against its layout module once the developer has tried it in Rack (the developer's: "a lot will probably change as i start working on it and playing around with it." and "it's a bit hard to plan all of this in detail before the module even exists.").
+- Its width starts at 36 HP and stays open up to 48 HP (the developer's: "probably somewhere between 36-48 HP we'll leave that open until the sketch. 36 HP is an ok starting point, though."), with two inputs, four outputs, four assignable CV inputs, TRIG and a note-change trigger out (the developer's: "sure, sounds like a good starting place"), and no quantize button per channel, since every channel is quantized.
+- Per-channel signal chains come first, then the assignable CV inputs (the developer's: "sounds fine" and "sounds fine as a starting place."); the mixing model stays open until each can be tried (the developer's: "idk, i'd have to see how each would look before deciding"), and randomized routing is tentatively XL's last feature (the developer's: "probably 2, but idk.").
+- Scale morph, moved from v2.2.0, gets its second scale and CV on XL, and nothing from XL comes back to PolyQuanta in v2.4.0.
+- The layout module replaces `template/` with the SDK's `helper.py createmodule` and an "Adding a module" section in `docs/dev-setup.md` (the developer's: "sure, makes sense").
+
 ### Docs: Plan v2.3.0 — Chance
 
 - Each slew, offset and shape knob gets its own randomize settings in its menu, a tick, Amount, Chance and a range, with batch ticks in the module menu (the developer's: "the randomize scope can probably be a batch action, then each knob just has the "Please randomize me :)" toggle which then doesn't flip to "don't randomize"." and "chances and ranges should live on each knobs context menu in the randomize section.").

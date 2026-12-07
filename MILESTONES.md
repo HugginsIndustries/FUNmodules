@@ -656,3 +656,347 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 #### Not included
 
 - A timer or clock of PolyQuanta's own, as **No built-in clock** says.
+
+## v2.4.0 — PolyQuantaXL
+
+PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV inputs, input-to-output mixing and scale morph.
+
+### M4a - PolyQuantaXL Layout Module
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL is registered in the plugin as a layout module, with its starting jacks, controls, lights and menus in place on a plain panel and doing nothing, for the developer to try in Rack.
+- **Depends on**: Settings in the Core, whose menus in `src/core/ui/` XL's layout shows, and New Panel with Chance and Poly Inputs, whose grouped layout and randomize section XL's layout copies.
+- **Design**: **PolyQuantaXL**, **Channels grouped on the panel**, **The randomize panel** and **Features shared through the core** in `docs/design.md`.
+
+#### Decisions
+
+- XL starts as a layout module, as `CLAUDE.md`'s override **Layout modules instead of sketches** says, and its feature milestones fill it in.
+- The width, jacks, controls and menus planned for XL are starting points: each later milestone's plan is checked against the layout as the developer leaves it.
+- XL's module file holds only its Rack wiring: its params and ports, its widget, and which core menus it shows. Its logic is the core's, as **Features shared through the core** says.
+- XL's params, ports and lights are grouped by section, with no placeholders, since XL has no older patches to load.
+- Nothing of XL's comes back to PolyQuanta in this release, so PolyQuanta's panel and menus stay as the releases before leave them.
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Second module | ⏳ Planned | XL registered, the harness linking two modules, and `template/` replaced by the SDK's `helper.py createmodule` |
+| Layout | ⏳ Planned | XL's starting panel, jacks, controls, lights and menus, doing nothing, with the mixing models as a menu choice |
+
+#### Second module slice
+
+**Scope**
+
+- `plugin.json` gains XL's entry with the slug `PolyQuantaXL`, its name, description and tags.
+- `src/plugin.cpp` and `src/plugin.hpp` register `modelPolyQuantaXL`, from a new `src/PolyQuantaXL.cpp`.
+- `tests/harness/Makefile` builds and links both module files into every harness program.
+- `template/` is deleted, and `docs/dev-setup.md` gains an "Adding a module" section: `helper.py createmodule`, the registration in `src/plugin.cpp` and `src/plugin.hpp`, the harness, and `tests/Makefile`'s source list.
+- `docs/architecture.md` describes two modules sharing the core.
+
+**Traps**
+
+- Registering `modelPolyQuantaXL` in `src/plugin.cpp` alone makes every harness program's link fail with `undefined reference to 'modelPolyQuantaXL'`, since each one `#include`s `src/PolyQuanta.cpp` and links `src/plugin.cpp`'s object (measured).
+- Two module files with namespace-scope helpers of the same name and external linkage break the one-definition rule once the harness links both (inferred), so such helpers go in the core or are `static`.
+- A module's slug never changes after its release, while its name may (https://vcvrack.com/manual/Manifest).
+- The SDK's `helper.py createmodule` adds a module's `plugin.json` entry and its source file from a panel SVG's components layer (https://vcvrack.com/manual/PluginDevelopmentTutorial).
+- `template/` is out of date: its README lists `plugin_template.cpp` and `.hpp`, which don't exist, its overview names Rack 2.6.4, and its 128 × 380 px panel, labelled 4 HP, is about 8.5 HP wide in Rack.
+- `tests/Makefile` lists the core sources by hand, while the plugin's `Makefile` and CI's builds pick up `src/` by wildcard.
+- `CLAUDE.md` names `template/` and its docs and calls PolyQuanta the plugin's one module; the advisor changes it, since the project's rule file is the advisor's.
+
+**Acceptance**
+
+- The plugin builds with both modules: `make quick`.
+- Every harness program links with both modules registered, and PolyQuanta's goldens and module check still pass: `make -C tests/harness`, `golden-check` and `module-check`.
+- The core tests pass: `make core_tests`.
+- The docs stay within their limits: `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`.
+
+#### Layout slice
+
+**Scope**
+
+- A plain panel, starting at 36 HP, whose width the developer settles between 36 and 48 HP on it.
+- PolyQuanta's controls, jacks and lights as its new panel places them: each channel's controls together, as **Channels grouped on the panel** says, and the randomize section of **The randomize panel**, with IN and OUT as IN A and OUT 1.
+- IN B, OUT 2–4, MOD 1–4 each with an attenuverter and a light, and a poly trigger out for each channel's note changes.
+- Knobs for the morph position, the global strength and the stickiness.
+- XL's menus in place, ticking and showing their settings without effect: PolyQuanta's menus from the core, each channel's signal chain and strum items, the Channels submenu and the wider "Apply to ▸" sets of **Channel sets**, and each MOD input's targets and depths.
+- A "Mixing model" menu choice that shows each model's controls in turn: channel groups, with IN B's level knob and an output split switch; a mix matrix, with a level knob for each input and output; and a per-channel routing table, in menus only.
+- Each control's label drawn in code on the plain panel, as PolyQuanta's new panel was laid out, so the layout reads in Rack without hovering.
+- A harness module check for XL.
+
+**Traps**
+
+- `res/PolyQuantaXL.svg` is a placeholder from September 2025: a 78 HP canvas with PolyQuanta's 12 HP-era art centred on it, a hidden components layer of 50 markers and no text (measured), and a hidden image link that a later rename broke.
+- Rack's panels are 128.5 mm tall and a multiple of 5.08 mm wide (https://vcvrack.com/manual/Panel).
+- Rack draws no SVG `<text>`, so the labels are widgets, such as Rack's `ui::Label` (read in the Rack SDK's `include/ui/Label.hpp`), and the tooltips name each control from `configParam`, `configInput` and `configOutput`.
+- One HP is 15 px at Rack's 100% zoom, where a module is 380 px tall (`RACK_GRID_WIDTH` and `RACK_GRID_HEIGHT` in the SDK's `app/common.hpp`), so 36 HP is 540 px and 48 HP is 720 px.
+- 36 HP comes from about 10 mm between jacks: a 4 HP column holds 2 jacks across and about 9 rows (inferred).
+
+**Acceptance**
+
+- No control overlaps another or sits off the panel, in each mixing model: XL's module check.
+- The plugin builds and XL's module check passes: `make quick` and `make -C tests/harness module-check`.
+- Spot check: the developer installs the build, puts XL beside a patch, and tries its knobs, jacks and menus, and each mixing model from its menu.
+
+#### Not included
+
+- What XL's controls do, which is PolyQuantaXL on the Shared Engine.
+- XL's panel art, which is PolyQuantaXL Panel Art.
+
+### M4b - PolyQuantaXL on the Shared Engine
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL plays as PolyQuanta does, through the core's settings, menus and engine, and its trigger out fires on each channel's note change.
+- **Depends on**: PolyQuantaXL Layout Module, which registers XL and places its controls, and Engine in the Core, whose `hi::dsp::QuantaEngine` XL runs.
+- **Design**: **PolyQuantaXL** and **Features shared through the core** in `docs/design.md`.
+
+#### Open questions
+
+- Whether a channel's trigger fires when its note changes or when its output starts toward the new note after its strum delay, and whether each glissando note fires one.
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Shared engine | ⏳ Planned | XL's IN A, OUT 1 and PolyQuanta's controls run the core's engine, settings, menus and patch JSON |
+| Note-change triggers | ⏳ Planned | The poly trigger out fires on each channel's note change |
+
+#### Shared engine slice
+
+**Scope**
+
+- XL's `process()` fills `hi::dsp::QuantaEngine`'s per-call struct from IN A and its PolyQuanta controls, and writes OUT 1 and its lights, as PolyQuanta's does.
+- XL's settings, menus and patch JSON are the core's, so XL saves and loads every setting PolyQuanta does.
+- XL's knobs randomize through the core randomizer, from its PUSH ME, TRIG, Chance and Amount, as PolyQuanta's do.
+- IN B, OUT 2–4 and MOD 1–4 do nothing until their milestones.
+- A harness program runs XL and PolyQuanta through the golden scenarios on all 16 channels and compares them, and XL's module check saves and loads every setting.
+- The benchmark runs XL too, and `docs/performance.md` gains its figures.
+- `README.md` gains a PolyQuantaXL section, `docs/architecture.md` XL's signal path, `docs/dev-setup.md` XL's harness targets, and `CHANGELOG.md` an Added entry.
+
+**Traps**
+
+- When the latch moved into the core, GCC with `-O3 -funsafe-math-optimizations` changed Slew → Quantize's outputs by 1 ulp in 13 trajectories once a helper went out of line (measured), so XL and PolyQuanta can differ by an ulp where the compiler inlines the engine differently in each module file (inferred).
+- PolyQuanta's latch goldens pin channel 0 and its slew goldens one channel, so only the comparison checks the other channels.
+- `CLAUDE.md` describes `docs/performance.md` and the harness for PolyQuanta alone; the advisor changes it.
+
+**Acceptance**
+
+- XL's outputs match PolyQuanta's within a small tolerance on every golden scenario and channel: the harness comparison.
+- XL restores every setting it saves: XL's module check.
+- The plugin, the core tests and PolyQuanta's goldens pass: `make quick`, `make core_tests` and `golden-check`.
+- XL's CPU use is measured: the benchmark, recorded in `docs/performance.md`.
+- Spot check: the developer swaps XL in for PolyQuanta in a patch and hears the same voices.
+
+#### Note-change triggers slice
+
+**Scope**
+
+- The engine reports each channel's note changes, and the trigger out sends a trigger on that channel for each.
+
+**Traps**
+
+- Rack's voltage standards give a trigger's level and length (https://vcvrack.com/manual/VoltageStandards).
+- Strum delays a channel's output after its input changes note, as **Strum on note changes** says, so the note change and the output's move apart while a strum delay runs.
+- A channel at 0% strength skips the latch, as **Raw voices at 0%** says, so it has no note to change (inferred).
+
+**Acceptance**
+
+- A channel's note change gives one trigger on that channel, and a held or gliding note none: core tests of the engine's note changes, and XL's module check for the output.
+- Spot check: the trigger out into an envelope plays a note on each change.
+
+### M4c - Per-Channel Signal Chains
+
+- **Status**: ⏳ Planned
+- **Goal**: Each of PolyQuantaXL's channels has its own signal chain and strum switch, and XL's "Apply to ▸" submenus also reach channels 1–8, 9–16 and ticked channels.
+- **Depends on**: Glissando, whose Quantize → Glissando a channel can pick, and PolyQuantaXL on the Shared Engine, which XL's channels run on.
+- **Design**: **Per-channel signal chains** and **Channel sets** in `docs/design.md`.
+
+#### Open questions
+
+- Whether a channel with strum off keeps its place in the strum's order, leaving a gap, or is left out so the others close up.
+
+#### Scope
+
+- Each channel's menu picks its signal chain, Slew → Quantize, Quantize → Slew or Quantize → Glissando, and turns its strum on or off, beside the slew switch every channel has.
+- XL's "Apply to ▸" submenus, from the core's batch helper, offer 1–8, 9–16 and Ticked channels besides All, Odd and Even, and a Channels submenu in XL's main menu ticks the channels, as **Channel sets** says. PolyQuanta's keep All, Odd and Even.
+- The engine branches per channel where it now branches once, and PolyQuanta passes its one chain to every channel.
+- XL's patches save each channel's chain and strum switch, and the ticked channels.
+
+#### Traps
+
+- PolyQuanta's signal chain is module-wide, saved as `quantizerPos`.
+- Each channel already has a slew switch, saved as `slewDisabledMask`.
+- The core's batch helper applies a per-channel setting to All, Odd, Even or a chosen set, and its "Apply to ▸" submenu offers All, Odd and Even.
+- PolyQuanta's latch goldens pin channel 0 in 120 scenarios and its slew goldens one channel, so channels in different chains need goldens of their own.
+- A branch per channel where there's one per sample now costs about nothing (inferred).
+- `strum::assign` gives the channel at index `ch` of the `N` playing a delay of `spread × ch` going Up and `spread × (N − 1 − ch)` going Down.
+
+#### Acceptance
+
+- Each "Apply to ▸" set reaches exactly its channels, and the engine runs each channel in its own chain with its own strum switch: core tests.
+- Channels in mixed chains play as recorded: new goldens, with `golden-check`.
+- PolyQuanta's goldens stay byte-identical, and CPU use stays within run-to-run noise: `golden-check` and the benchmark.
+- XL's menus set each channel's chain and strum switch and apply them to each set, and the settings and ticks are restored on load: XL's module check.
+- Spot check: the developer gives a bass voice Slew → Quantize and the others Quantize → Slew, and hears each.
+
+#### Not included
+
+- A switch to take a channel out of the quantizer, since a channel at 0% strength plays its input, as **Raw voices at 0%** says.
+- Offsets in volts or cents for a channel, since offsets move by steps, as **Offsets in steps** says.
+
+### M4d - Assignable CV Inputs
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL's MOD 1–4 each modulate the targets ticked in its menu by its own depth for each, per channel from a poly cable and on every channel from a mono one.
+- **Depends on**: Quantize Strength per Channel, Vibrato and PolyQuantaXL on the Shared Engine, whose strength, vibrato and engine the MOD inputs modulate.
+- **Design**: **Assignable CV inputs** in `docs/design.md`.
+
+#### Scope
+
+- Each MOD input's menu ticks its targets and sets a depth for each, and its attenuverter scales the whole input.
+- The first targets: each channel's slew time, offset in the tuning's steps and quantize strength, and the vibrato's rate and depth.
+- Modulation goes into `hi::dsp::QuantaEngine`'s per-call struct each sample and is added to each target's setting there, never written into the settings.
+- Each MOD light shows its input.
+- XL's patches save each input's targets and depths.
+
+#### Traps
+
+- `Port::getPolyVoltage` gives a mono cable's voltage for every channel and 0 V for a channel a poly cable lacks, since `Port::setChannels` clears the channels above the count (read in the Rack SDK's `engine/Port.hpp`), as Rack's polyphony standard asks (https://vcvrack.com/manual/VoltageStandards).
+- Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a 3.4 ns `powf` (measured), only when a knob moves: up to about 55 ns per sample with 16 channels, about 17% over `docs/performance.md`'s 330 ns and well under 1% of the 20,833 ns budget (inferred).
+- Menus write settings on the UI thread while `process()` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
+- A channel at 0% strength skips and releases its latch, and starts again from its input when raised, so a CV sweeping a channel's strength through 0% re-seeds its latch each time (inferred).
+- The vibrato's rate and depth are module-wide settings, so a poly cable gives each channel its own rate and depth only inside the engine, where each channel keeps its own phase (inferred).
+- Rack's knobs don't show modulation by themselves (inferred), so the MOD lights are what shows it.
+
+#### Acceptance
+
+- A mono and a poly cable modulate each target by its depth on the right channels, and a poly cable with fewer channels leaves the rest unmodulated: core tests.
+- Modulation leaves the saved settings and knob values at their base, and targets and depths are restored on load: XL's module check.
+- PolyQuanta's goldens stay byte-identical: `golden-check`.
+- XL's CPU use with every MOD input patched is measured: the benchmark.
+- Spot check: a poly LFO into MOD 1, ticked to slew time, gives each voice its own glide.
+
+#### Not included
+
+- The morph position as a target, which is Scale Morph.
+
+### M4e - Mixing Inputs to Outputs
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL mixes IN A and IN B into its channels and sends them to OUT 1–4, by the model the developer picks on the layout module.
+- **Depends on**: PolyQuantaXL on the Shared Engine, which the inputs and outputs feed.
+
+#### Open questions
+
+- Which mixing model XL builds, after the developer tries each on the layout module, as **PolyQuantaXL's routing** in `docs/design.md` asks.
+
+#### Scope
+
+- The model picked, built as the core's channel maps: from each input's channels to the engine's, and from the engine's to each output's.
+- The layout's other models and its "Mixing model" choice are removed.
+- XL's patches save the routing settings.
+
+#### Traps
+
+- Rack's cables carry at most 16 channels (https://vcvrack.com/manual/Polyphony), so appending IN B's channels after IN A's drops any past the 16th.
+- A mix matrix needs an engine for each output: about 1.3 µs per sample for four, 6% of the budget, from `docs/performance.md`'s 330 ns for 16 channels (inferred).
+
+#### Acceptance
+
+- Each routing setting maps the right channels: core tests of the channel maps.
+- Routed outputs play as recorded: XL's routing goldens, with `golden-check`.
+- The routing settings are restored on load: XL's module check.
+- XL's CPU use is measured: the benchmark.
+- Spot check: two sequences into IN A and IN B come out on the outputs as the model routes them.
+
+### M4f - Scale Morph
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL holds two scales and morphs between them one note at a time, by a morph position that a MOD input can drive.
+- **Depends on**: PolyQuantaXL on the Shared Engine and Assignable CV Inputs, whose targets gain the morph position.
+- **Design**: **Scale morph** in `docs/design.md`.
+
+#### Open questions
+
+- Whether PolyQuanta's scale edits keep latched notes too, since the latch is shared: a held note within the stickiness of a halfway point would stay instead of being picked again from the input.
+- Whether Scale B has its own root, or both scales share one.
+- How the Scale menu holds both scales, and what its header names while an in-between scale plays, beside **The picked preset names the scale**.
+
+#### Scope
+
+- A second scale, Scale B, with its presets and Degrees editor from the core's Scale menu, in the tuning Scale A plays.
+- The morph position, from a Morph knob and any MOD input ticked to it, picks a step from Scale A to Scale B.
+- The steps' tables are built on the UI thread whenever either scale or the tuning changes, and handed to the engine as one set, which it indexes by the morph position.
+- The latch keeps its note through a step while the note stays in the scale, and Directional keeps its direction.
+- `ScaleMask` gets the morph's order, `TuningTable` and `TablePublisher` the set of tables, and `QuantLatch` the rule for a scale change.
+- XL's patches save Scale B.
+- The Quantizer Modes report's section 5, in `artifacts/scratch/report-quantizer-modes/report.md`, is the starting point.
+
+#### Traps
+
+- Any table change resets every channel's latch and Directional's direction tracker, through the change detector, so each morph step would reset them.
+- `process()` never builds a table: the tables are built on the UI thread.
+- A 120-EDO tuning table holds 6,136 bytes (measured), so a 120-EDO morph set, at most one table per note plus one, takes about 725 KB when every note changes, and a 12-EDO set a few KB (inferred).
+- At each step, each channel whose note left the scale picks a new one through `nearestAllowedNote`, 32–43 ns (measured); otherwise a morph costs about nothing per sample (inferred).
+
+#### Acceptance
+
+- The morph's order moves the smallest step first and adds a note before removing one, so every step is one note from the last and never empty, in EDO, non-octave and unequal tunings: core tests.
+- The latch keeps a note that stays in the scale through a step and moves one that left to the nearest allowed note: core tests.
+- PolyQuanta's goldens stay byte-identical, or change only as the settled scale-change rule says: `golden-check`.
+- Scale B and the morph position are restored on load: XL's module check.
+- A morph driven by a MOD input is measured: the benchmark.
+- Spot check: C major as Scale A, C minor as Scale B, and a slow LFO into a MOD input ticked to the morph position drift between them one note at a time.
+
+### M4g - Randomized Routing
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL's routing can be randomized on a trigger, through the core randomizer.
+- **Depends on**: Randomize Settings per Knob, whose core randomizer this draws from, and Mixing Inputs to Outputs, whose channel maps this randomizes.
+
+#### Open questions
+
+- Whether randomized routing is PolyQuantaXL's or PolyFlux's, as **PolyQuantaXL's routing** in `docs/design.md` asks.
+- Its form, which follows the mixing model, such as a trigger that shuffles the channels across the outputs, or a chance per channel of taking IN B instead of IN A on each trigger, and which jack triggers it.
+
+#### Scope
+
+- Randomized routing as settled, drawing from the core randomizer in `src/core/Randomizer.hpp`.
+- XL's patches save its settings.
+
+#### Traps
+
+- The core randomizer holds its own xoroshiro128+ generator, which the module seeds from Rack's random numbers and the core tests from a fixed seed.
+
+#### Acceptance
+
+- A seeded randomizer routes the channels as expected on each trigger: core tests.
+- Its settings are restored on load: XL's module check.
+- Spot check: a clock into the trigger reshuffles two sequences across the outputs.
+
+### M4h - PolyQuantaXL Panel Art
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.
+- **Depends on**: Mixing Inputs to Outputs and Scale Morph, which settle the routing and morph controls on the panel, and New Panel with Chance and Poly Inputs, whose lettering and look XL's art follows.
+- **Starts when**: Once the developer approves XL's layout as its feature milestones leave it.
+
+#### Scope
+
+- A session draws `res/PolyQuantaXL.svg` over the layout's positions, in the lettering and look of PolyQuanta's new panel, with a label for every control and jack, replacing the placeholder, and loads it in place of the plain panel.
+- The layout's code-drawn labels go.
+- `README.md` gains XL's panel image.
+
+#### Traps
+
+- Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so every label is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
+- The art is drawn to the widget's mm constants, which are kept in step with it by hand.
+- "Export layout SVG (user folder)", in dev builds only, writes the widget's positions into Rack's user folder, which sessions never touch, so only the developer runs it.
+
+#### Acceptance
+
+- `make quick` and XL's module check pass.
+- Spot check: in VCV Rack, every knob, button, jack, readout and light of XL's sits on its drawn place and label.
+
+#### Release checks
+
+- Manual: XL loads from the release's Linux and Windows packages, and its panel reads clearly at Rack's 100% zoom.

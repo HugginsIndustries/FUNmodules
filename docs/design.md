@@ -112,12 +112,21 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Planned modules
 
 - **PolyQuantaXL.** A larger take on PolyQuanta with more features, an expanded UI, and additional CV inputs and outputs for deeper modulation. New routing features are developed on it first, and some may later come to PolyQuanta, as **Features shared through the core** allows.
+  - Its panel is 36 to 48 HP wide. One poly cable carries all 16 channels, so its width comes from its controls, not from a jack per channel.
+  - It has PolyQuanta's controls and jacks, with IN as IN A and OUT as OUT 1, and adds IN B, OUT 2–4, MOD 1–4 with an attenuverter and a light each, a poly trigger out that fires on each channel's note change, and knobs for the morph position, the global strength and the stickiness.
+  - It has no quantize button per channel, since every channel goes through the quantizer, as **Raw voices at 0%** says.
+  - Its params are grouped by section, with no placeholders.
+  - Its panel keeps each channel's controls together, as **Channels grouped on the panel** says, and its art follows PolyQuanta's look.
+- **Per-channel signal chains.** On PolyQuantaXL each channel picks its own signal chain and turns its strum on or off, as it turns its slew on or off, so voices can be treated differently without a second module and Split and Merge around them.
+- **Channel sets.** On PolyQuantaXL, every "Apply to ▸" submenu, which applies a channel's setting to other channels, offers 1–8, 9–16 and the channels ticked in a Channels submenu, besides All, Odd and Even.
+- **Assignable CV inputs.** Each of PolyQuantaXL's MOD inputs modulates the targets ticked in its menu, each by its own depth, scaled by the input's attenuverter. A poly cable modulates each channel's own value, a mono cable every channel's, and a channel a poly cable lacks reads 0 V, as Rack's polyphony standard says (https://vcvrack.com/manual/VoltageStandards). Modulation is added in the engine and never written to the settings, so knobs, menus and patches keep the base values, and the MOD lights show the inputs. The targets are each channel's slew time, offset and quantize strength, the vibrato's rate and depth, and the morph position.
+- **Scale morph.** PolyQuantaXL holds two scales in one tuning, Scale A and Scale B, and a morph position between them, which a MOD input can drive. The morph moves through in-between scales, each one note from the last, so every position plays a real scale: each note that leaves is paired with the nearest note that arrives, smallest move first, and each step adds a note before it removes one, so the scale keeps a note, as **Scales keep a note** requires. Through a step, a latched note that stays in the scale stays latched and Directional keeps its direction, while a latched note that left moves to the nearest allowed note.
 - **PolyFlux.** Multichannel motion and chance: sequencers, clock generators, LFOs, and more.
 - **Features shared through the core.** A module's features are built mostly in the plugin's core code, `src/core`, rather than in the module's own file, so a feature developed on one module can be added to another with little work.
 
 ## Open questions
 
-- **PolyQuantaXL's routing.** Which of these PolyQuantaXL builds first, and how each works and is controlled:
-  - signal chain control per channel, with batch settings;
-  - mixing inputs to several outputs, perhaps randomized;
-  - a CV input to several parameters, perhaps polyphonic.
+- **PolyQuantaXL's routing.** How PolyQuantaXL mixes its two inputs to its four outputs, which the developer picks after trying each on its layout module, and whether randomized routing is PolyQuantaXL's or PolyFlux's:
+  - channel groups: IN B added to IN A channel by channel, or appended after its channels, and the channels split across OUT 1–4;
+  - a mix matrix, each output a weighted mix of the inputs;
+  - a routing table in menus, each channel picking its input and output.
