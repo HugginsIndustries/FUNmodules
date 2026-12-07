@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Chore: Set up v2.1.0's release pass, and build CI against Rack SDK 2.6.6 with current actions
+
+- `RELEASE-NOTES.md` and `docs/checklists/testing-checklist.md` exist for v2.1.0's release pass. The checklist's Release Specific section gathers the release checks of v2.1.0's milestones completed before it existed, one agent check and nine manual ones, and its milestone checker runs with no base for this first release after the conversion, since v2.0.2's tag has no `MILESTONES.md`.
+- GitHub releases attach the three `.vcvplugin` packages rather than CI's zip files, and the check after publishing installs only the Linux package.
+- CI builds against Rack SDK 2.6.6, as local builds do, on `actions/checkout` v7, `actions/cache` v6 and `actions/upload-artifact` v7, which clears their Node 20 warnings.
+- `changelog-check.yml`, which ran only on pull requests, is deleted, since the project lands branches without them.
+- `TODO.md` gains two CI lines found along the way: CI packages no Intel Mac build, since its "mac-x64" job runs on arm64, and its Windows job uses MSYS2's deprecated MINGW64.
+
 ### Docs: Describe what module-check covers
 
 - `CLAUDE.md`'s harness command line says `module-check` drives the module's menus and knobs and its Range offset and period shift through `process()`, besides its tuning switches and patch save and load, as `docs/dev-setup.md` lists in full.

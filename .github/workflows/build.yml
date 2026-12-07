@@ -8,7 +8,7 @@ on:
 
 # One place to change the SDK version
 env:
-  SDK_VER: "2.6.4"
+  SDK_VER: "2.6.6"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       # tests/Makefile lists the test sources; `make core_tests` builds and runs them
       # without the Rack SDK, the same way as locally, with the system's Jansson for the
       # patch JSON round trips.
@@ -40,7 +40,7 @@ jobs:
     needs: core-tests
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up MSYS2 (MINGW64 + toolchain + jq)
         uses: msys2/setup-msys2@v2
@@ -55,7 +55,7 @@ jobs:
             mingw-w64-x86_64-toolchain
 
       - name: Cache Rack SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/Rack-SDK
           key: rack-sdk-${{ runner.os }}-${{ env.SDK_VER }}
@@ -93,7 +93,7 @@ jobs:
           echo "ver=$(jq -r .version plugin.json)" >> $GITHUB_OUTPUT
 
       - name: Upload dist artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dist-windows-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
@@ -117,7 +117,7 @@ jobs:
             pkgs: "jq zip unzip"   # clang is preinstalled
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install deps
         if: matrix.os == 'ubuntu-latest'
@@ -130,7 +130,7 @@ jobs:
           brew install ${{ matrix.pkgs }} || true
 
       - name: Cache Rack SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/Rack-SDK
           key: rack-sdk-${{ runner.os }}-${{ env.SDK_VER }}
@@ -165,7 +165,7 @@ jobs:
           echo "ver=$(jq -r .version plugin.json)" >> $GITHUB_OUTPUT
 
       - name: Upload dist artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dist-${{ runner.os }}-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
