@@ -423,7 +423,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 #### Scope
 
 - A "Vibrato" submenu in the main menu, a free function in `src/core/ui/`, holds On, off by default, and sliders for Rate, about 0.1–20 Hz, Depth, 0–100.00¢, and Delay, 0–2 s. The developer's test refines the ranges and defaults. Its keys are `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`.
-- A core `Vibrato` holds each channel's phase and delay. It's added with the detune after every other stage, just before the output limit, on every channel, and each note change restarts its cycle and its delay, as **Vibrato** says.
+- A core `Vibrato` holds each channel's onset delay over a core oscillator that keeps each channel's phase and its sine apart from the delay, so PolyFlux's LFO can grow from the same oscillator. The vibrato is added with the detune after every other stage, just before the output limit, on every channel, and each note change restarts its cycle and its delay, as **Vibrato** says.
 - During a strum start delay the channel holds its note and its vibrato keeps running on top, as **Strum holds the note** says.
 - The readouts keep showing each channel's output, vibrato included, as **Readouts show the output** says.
 - With Sum to mono on, each voice's vibrato goes into the sum.
@@ -524,6 +524,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - An offset range can span the offset knob's whole ±10 V, which is hundreds of steps in a large EDO, so a drag must still be able to land on one step (inferred).
 - The knobs' menus are built in their widgets' `appendContextMenu`, which today shows the lock or the allow item by the kind's scope.
 - `doRandomize()` runs on the audio thread and writes the knobs itself, and `process()` allocates nothing and takes no locks.
+- The harness programs never call `rack::random::init()`: without it, 10 TRIG pulses moved no slew knob in a throwaway harness driver, and with it each pulse did (measured), so `module-check` seeds Rack's random numbers before the module seeds the core's generator from them.
 - Settings in the Core's round-trip case in `module-check` covers every key the module writes, the randomize scope, lock and allow keys included, so it changes with the keys this slice replaces.
 
 **Acceptance**
@@ -551,7 +552,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - **Status**: ⏳ Planned
 - **Goal**: A new panel keeps each channel's controls together, and poly triggers, the panel's Chance knob, and Amount and Chance CV choose for each channel whether its knobs randomize and how far, in place of the built-in timer and clock sync.
 - **Depends on**: Randomize Settings per Knob, whose core draws each knob's chance and step.
-- **Design**: **Two chance gates**, **Poly trigger and CV**, **Shapes ride channel 1**, **PUSH ME always randomizes**, **No built-in clock**, **Channels grouped on the panel**, **The panel keeps its art** and **The randomize panel** in `docs/design.md`, and the layout approved in this milestone's first slice.
+- **Design**: **Two chance gates**, **Poly trigger and CV**, **Trigger thresholds**, **Shapes ride channel 1**, **PUSH ME always randomizes**, **No built-in clock**, **Channels grouped on the panel**, **The panel keeps its art** and **The randomize panel** in `docs/design.md`, and the layout approved in this milestone's first slice.
 
 #### Decisions
 
@@ -603,6 +604,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Rename `RND_TIME_PARAM` to the Chance knob's param, labelled "Chance", 0 to 100% with a default of 100%, and remove `RandomTimeQuantity`.
 - Remove `RND_AUTO_PARAM`, `RND_SYNC_PARAM` and the quantize-button placeholders `QZ1_PARAM` to `QZ16_PARAM` from `ParamId`, with the placeholders' comment.
 - Read every channel of TRIG: a mono cable is one trigger with one first-gate draw for every channel, and a poly cable's channel N triggers channel N's slew and offset knobs through its own draw.
+- Read TRIG with a low threshold of 0.1 V and a high one of 1 V, as **Trigger thresholds** says, which fixes TRIG stops firing when its low sits above 0 V.
 - Randomize the shapes on channel 1's trigger, as **Shapes ride channel 1** says.
 - Read channel N's Amount and Chance CV, from the inputs the Panel layout slice placed, only at a trigger that fires channel N, with `getNormalPolyVoltage(10.f, N)`, 0–10 V as 0–100%, clamped, and pass them to the core's step and chance draw.
 - Remove the free timer, the clock measurement, its ratios and their scheduler from `process()`, `hi::dsp::rndtime` from `src/core/KnobMaps.hpp` with its core tests, and the keys `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree` and `rndTimeRawSync`.
@@ -615,12 +617,15 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - TRIG/CLK reads only channel 1 today: pulses on channel 2 of a poly cable fired nothing (measured).
 - Today, with Auto off and the switch at Sync, TRIG/CLK fires nothing: 0 events in 4 s of 10 Hz pulses, against 40 at Trig, 44 with Auto on at Trig and 39 with Auto on at Sync (measured).
 - `Port::getPolyVoltage` gives a mono cable's voltage for every channel and 0 V for a channel a poly cable lacks, since `Port::setChannels` clears the channels above the count, and `getNormalPolyVoltage` gives its normal voltage for an unpatched input, which is what **Poly trigger and CV** asks for (read in the Rack SDK's `engine/Port.hpp`).
+- Rack's manual asks for a low threshold of about 0.1 V and a high one of about 1 to 2 V (https://vcvrack.com/manual/VoltageStandards), while `dsp::SchmittTrigger` defaults to 0 V and 1 V and goes back to low only at or below its low threshold (read in the Rack SDK's `include/dsp/digital.hpp`).
+- With TRIG's low level at 0.01, 0.05, 0.1 or 0.5 V between 10 V pulses, only the first of 10 pulses randomizes today, and at 0 V all 10 do (measured).
 - Up to 16 Schmitt triggers run every sample while a poly cable is in TRIG, about 10 to 30 ns per sample, small beside `docs/performance.md`'s 16-channel numbers, and Rack's 4-wide `dsp::TSchmittTrigger<float_4>` may cost less (inferred).
 - A session that measures timing runs alone, and the benchmark takes a few minutes.
 
 **Acceptance**
 
 - A mono trigger randomizes every channel's ticked knobs, a pulse on a poly cable's channel 2 only channel 2's slew and offset, and a channel the cable lacks never triggers: `module-check`.
+- Pulses whose low level sits at 0.05 V fire on every pulse: `module-check`.
 - The Chance knob at 0% stops every trigger but not PUSH ME, and at 50% passes about half of them within a tolerance, with one draw per trigger channel: core tests and `module-check`.
 - Channel N's Chance CV at 0 V stops its knobs, a mono CV drives every channel, a channel a poly CV cable lacks counts as 0%, and an unpatched input as 100%: core tests and `module-check`.
 - Channel N's Amount CV scales its knobs' steps, 0 V holding them and 10 V giving the full step: core tests.
@@ -791,16 +796,18 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 **Scope**
 
 - The engine reports each channel's note changes, and the trigger out sends a trigger on that channel for each.
+- The per-channel trigger pulses are a core piece, without Rack, holding each channel's pulse as Rack's `dsp::PulseGenerator` does, so PolyFlux's GATE reuses it.
 
 **Traps**
 
 - Rack's voltage standards give a trigger's level and length (https://vcvrack.com/manual/VoltageStandards).
+- Rack's `dsp::PulseGenerator` holds one float of state, the pulse's time left (read in the Rack SDK's `include/dsp/digital.hpp`), and core code can't include Rack.
 - Strum delays a channel's output after its input changes note, as **Strum on note changes** says, so the note change and the output's move apart while a strum delay runs.
 - A channel at 0% strength skips the latch, as **Raw voices at 0%** says, so it has no note to change (inferred).
 
 **Acceptance**
 
-- A channel's note change gives one trigger on that channel, and a held or gliding note none: core tests of the engine's note changes, and XL's module check for the output.
+- A channel's note change gives one trigger on that channel, and a held or gliding note none: core tests of the engine's note changes and the pulses, and XL's module check for the output.
 - Spot check: the trigger out into an envelope plays a note on each change.
 
 ### M4c - Per-Channel Signal Chains
@@ -952,10 +959,10 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's routing can be randomized on a trigger, through the core randomizer.
 - **Depends on**: Randomize Settings per Knob, whose core randomizer this draws from, and Mixing Inputs to Outputs, whose channel maps this randomizes.
+- **Design**: **Randomized routing** in `docs/design.md`.
 
 #### Open questions
 
-- Whether randomized routing is PolyQuantaXL's or PolyFlux's, as **PolyQuantaXL's routing** in `docs/design.md` asks.
 - Its form, which follows the mixing model, such as a trigger that shuffles the channels across the outputs, or a chance per channel of taking IN B instead of IN A on each trigger, and which jack triggers it.
 
 #### Scope
@@ -1000,3 +1007,282 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 #### Release checks
 
 - Manual: XL loads from the release's Linux and Windows packages, and its panel reads clearly at Rack's 100% zoom.
+
+## v2.5.0 — PolyFlux
+
+PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every pulse, made to drive PolyQuanta and PolyQuantaXL.
+
+### M5a - PolyFlux Layout Module
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyFlux is registered in the plugin as a layout module, with its starting jacks, controls, lights, readouts and menus in place on a plain panel and doing nothing, for the developer to try in Rack.
+- **Depends on**: Settings in the Core, New Panel with Chance and Poly Inputs and PolyQuantaXL Layout Module, whose menus, randomize section and second-module plumbing PolyFlux's layout uses.
+- **Design**: **PolyFlux**, **Channels grouped on the panel**, **The randomize panel** and **Features shared through the core** in `docs/design.md`.
+
+#### Decisions
+
+- PolyFlux starts as a layout module, as `CLAUDE.md`'s override **Layout modules instead of sketches** says, and its feature milestones fill it in.
+- The width, jacks, controls and menus planned for PolyFlux are starting points: each later milestone's plan is checked against the layout as the developer leaves it.
+- PolyFlux's module file holds only its Rack wiring: its params and ports, its widget, and which core menus it shows. Its logic is the core's, as **Features shared through the core** says.
+- PolyFlux's params, ports and lights are grouped by section, with no placeholders, since PolyFlux has no older patches to load.
+- Its slug is `PolyFlux`.
+
+#### Scope
+
+- `plugin.json` gains PolyFlux's entry with the slug `PolyFlux`, its name, description and the tags "Clock generator", "Low-frequency oscillator", "Sequencer", "Random", "Polyphonic" and "Sample and hold", added with the SDK's `helper.py createmodule` as `docs/dev-setup.md`'s "Adding a module" section says.
+- `src/plugin.cpp` and `src/plugin.hpp` register `modelPolyFlux`, from a new `src/PolyFlux.cpp`, and the harness builds and links it into every harness program.
+- A plain panel, starting at 20 HP, whose width the developer settles between 16 and 24 HP on it.
+- Each channel's ratio knob, Probability knob, light and ratio readout, together as **Channels grouped on the panel** says.
+- The Tempo knob, the RUN button with its light, and the Length, Spread, Shape, Range and Mutate knobs.
+- The randomize section of **The randomize panel**: PUSH ME, the Amount and Chance knobs, TRIG, and the Amount and Chance CV inputs.
+- MOD 1 and 2, each with an attenuverter and a light.
+- The CLOCK and RESET inputs, the GATE, LFO and STEP poly outputs, and the CLOCK and RESET outputs.
+- PolyFlux's menus in place, ticking and showing their settings without effect: Channels, from 1 to 16; the LFO's range, ±5 V or 0–10 V; the loop length; each knob's Randomize section, with "Apply to ▸" and the sets of **Channel sets**; and each MOD input's targets and depths.
+- Each control's label drawn in code on the plain panel, as PolyQuanta's and PolyQuantaXL's layouts are, so the layout reads in Rack without hovering.
+- A harness module check for PolyFlux.
+
+#### Traps
+
+- A module's slug never changes after its release, while its name may (https://vcvrack.com/manual/Manifest).
+- The manifest's tags must match its list of tag names, case-insensitive (https://vcvrack.com/manual/Manifest).
+- PolyQuantaXL Layout Module links both module files into every harness program, since each one `#include`s `src/PolyQuanta.cpp` and links `src/plugin.cpp`'s object, so a third module file joins them or every link fails, as it did for XL (measured for XL).
+- Two module files with namespace-scope helpers of the same name and external linkage break the one-definition rule once the harness links them all (inferred), so such helpers go in the core or are `static`.
+- Rack's panels are 128.5 mm tall and a multiple of 5.08 mm wide (https://vcvrack.com/manual/Panel), so 20 HP is 101.6 mm.
+- PolyQuanta's 14 HP panel holds a 16-channel grid of 32 trimpots in 8 rows 8.25 mm apart, from y = 41 to 99 mm (read in `PolyQuantaWidget`'s constants).
+- PolyFlux has about 7 more jacks and 4 more knobs than PolyQuanta's new panel, which a column of 4 to 6 HP beside the grid holds, at about 10 mm between jacks (inferred).
+- Rack draws no SVG `<text>`, so the labels are widgets, such as Rack's `ui::Label` (read in the Rack SDK's `include/ui/Label.hpp`), and the tooltips name each control from `configParam`, `configInput` and `configOutput`.
+- Rack's polyphony page gives no rule for a generator's channel count, and its example, MIDI to CV, has the user set it in its menu (https://vcvrack.com/manual/Polyphony).
+- `CLAUDE.md` describes the modules, the harness and `docs/performance.md` as PolyQuantaXL leaves them; the advisor changes it for a third module.
+
+#### Acceptance
+
+- No control overlaps another or sits off the panel: PolyFlux's module check.
+- The plugin builds with its three modules, and every harness program links: `make quick` and `make -C tests/harness`.
+- PolyQuanta's and XL's goldens and module checks still pass: `make -C tests/harness golden-check` and `make -C tests/harness module-check`.
+- The docs stay within their limits: `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`.
+- Spot check: the developer installs the build, puts PolyFlux beside a patch, and tries its knobs, jacks and menus.
+
+#### Not included
+
+- What the clock's controls do, which is Clocks and Gates.
+- PolyFlux's panel art, which is PolyFlux Panel Art.
+
+### M5b - Clocks and Gates
+
+- **Status**: ⏳ Planned
+- **Goal**: Each of PolyFlux's channels pulses at its own ratio of one master clock, from the Tempo knob or CLOCK, on the poly GATE out, with RUN, RESET, and the CLOCK and RESET outs.
+- **Depends on**: PolyFlux Layout Module, which registers PolyFlux and places its controls, and PolyQuantaXL on the Shared Engine, whose core per-channel pulses GATE uses.
+- **Design**: **One clock, three outputs**, **Clock and reset per channel**, **Trigger thresholds** and **Features shared through the core** in `docs/design.md`.
+
+#### Decisions
+
+- Each channel keeps a phase over its own period in the core, which GATE reads here and the LFO and STEP outputs read later, so the three outputs stay in step, as **One clock, three outputs** says.
+
+#### Open questions
+
+- The Channels menu's default, which the developer picks while trying the layout module.
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Clock core | ⏳ Planned | The master clock, each channel's ratio and phase, RUN and RESET in `src/core`, restored from git history, with core tests |
+| Gates | ⏳ Planned | The GATE, CLOCK and RESET outs, the ratio knobs and readouts, the Channels menu, the patch JSON and the benchmark |
+
+#### Clock core slice
+
+**Scope**
+
+- A core clock in `src/core/`, without Rack: the master's period from the Tempo knob, or from CLOCK's measured edges; each channel's ratio, from ÷64 to ×64, dividing by counting edges and multiplying by scheduling between them; each channel's phase; RUN; and RESET.
+- The measurement, the scheduling and the ratio map come back from git history rather than being rewritten. At 1ed1334 they are `src/PolyQuanta.cpp`'s `process()`, lines 1793–1895, and `hi::dsp::rndtime` in `src/core/KnobMaps.hpp`, with its tests in `tests/KnobMapsTests.cpp`.
+- CLOCK and RESET are read per channel, each channel measuring its own clock's period, as **Clock and reset per channel** says.
+- The new sources join `tests/Makefile`'s list of core sources, with their tests.
+
+**Traps**
+
+- New Panel with Chance and Poly Inputs removes PolyQuanta's free timer, clock measurement, ratios and scheduler, `hi::dsp::rndtime` with its core tests, and `RandomTimeQuantity`.
+- The history's free timer, at lines 1896–1912, isn't needed: the Tempo knob gives the master's period, so its multiplications are exact (inferred).
+- The history's measurement moves its period a quarter of the way to each new one, so after a jump from 120 to 140 BPM it comes within 1% only at the 10th clock edge (inferred, from its formula), and meanwhile multiplied pulses bunch up or get cut at the next edge.
+- Multiplying waits for two clock edges before its first measured period.
+- ×64 of a clock above 750 Hz is more than one pulse per sample at 48 kHz (inferred).
+- Core code compiles as C++11 without Rack, and `core_tests` builds as C++17 without the plugin's `-funsafe-math-optimizations`.
+
+**Acceptance**
+
+- Divisions, multiplications, the Tempo knob's period, RUN and RESET give the recorded pulse times for recorded clock sequences, on a mono and a poly clock: core tests.
+- A clock trigger within 1 ms after a reset is ignored: core tests.
+- `make quick` and `make core_tests` pass.
+
+#### Gates slice
+
+**Scope**
+
+- PolyFlux's `process()` reads CLOCK, RESET and RUN into the core clock.
+- GATE carries each channel's pulses, through the core's per-channel pulses, as 10 V gates whose length is Length's share of the channel's period, down to 1 ms triggers.
+- The CLOCK and RESET outs carry the master's pulses and resets.
+- Each channel's ratio knob shows and takes "÷4", "1×" and "×3", as `RandomTimeQuantity` did at 1ed1334, lines 1140–1182 of `src/PolyQuanta.cpp`.
+- The lights show each channel's gate, and the readouts its ratio.
+- The Channels menu sets how many channels the outputs carry.
+- PolyFlux's patches save its settings.
+- The benchmark runs PolyFlux, and `docs/performance.md` gains its figures.
+- `README.md` gains a PolyFlux section, `docs/architecture.md` PolyFlux's clock, `docs/dev-setup.md` PolyFlux's harness check, and `CHANGELOG.md` an Added entry.
+
+**Traps**
+
+- Gates are 10 V while on, and triggers 10 V for 1 ms (https://vcvrack.com/manual/VoltageStandards).
+- A module with CLOCK and RESET inputs ignores clock triggers for 1 ms after a reset, since each cable delays its signal by one sample (https://vcvrack.com/manual/VoltageStandards).
+- `process()` allocates nothing, takes no locks, and builds no strings or logs.
+
+**Acceptance**
+
+- A mono clock drives every channel at its ratio, a poly clock's channel N drives channel N, and a channel the cable lacks never pulses: PolyFlux's module check.
+- Every setting is restored on load: PolyFlux's module check.
+- PolyFlux's CPU use is measured: the benchmark, recorded in `docs/performance.md`.
+- `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
+- Spot check: PolyFlux's GATE into PolyQuanta's TRIG re-rolls each voice on its own ratio.
+
+### M5c - Chance on Every Pulse
+
+- **Status**: ⏳ Planned
+- **Goal**: Each of PolyFlux's channels passes each pulse by its Probability knob, and PUSH ME, TRIG, Amount and Chance re-roll its ratio and Probability knobs within their ranges, through the core randomizer.
+- **Depends on**: Clocks and Gates, whose pulses this thins, and Randomize Settings per Knob, whose core randomizer, menus and chance draw this reuses.
+- **Design**: **Probability per pulse**, **Randomize per knob**, **Two chance gates**, **PUSH ME always randomizes** and **Rack's Randomize follows the ticks** in `docs/design.md`.
+
+#### Scope
+
+- A draw for each channel's pulse, from the core randomizer's generator, which the module seeds from Rack's random numbers, so only the pulses that pass reach GATE and STEP.
+- Each ratio and Probability knob's Randomize section, with "Apply to ▸" and the sets of **Channel sets**, from the core's menus.
+- A ratio knob's range is in whole ratio positions, as an offset knob's is in whole steps of the tuning.
+- The randomize section re-rolls the ticked knobs, as it does on PolyQuanta, and Rack's Randomize follows the ticks.
+- PolyFlux's patches save each knob's randomize settings.
+
+#### Traps
+
+- The randomizer rounds an offset range to whole steps, bouncing within half a step past each end so every step is equally likely, and a ratio range in whole positions takes the same rule unchanged (inferred).
+- Rack's default `Module::onRandomize` randomizes every param, so PolyFlux overrides it, as PolyQuanta does (read in the Rack SDK's `engine/Module.hpp`).
+- The harness programs never call `rack::random::init()`, so PolyFlux's module check seeds Rack's random numbers before its randomize cases.
+
+#### Acceptance
+
+- With a fixed seed, each channel's pulses pass at its Probability within a tolerance, with one draw per pulse: core tests.
+- PUSH ME moves every ticked ratio and Probability knob within its range and no unticked one, and Rack's Randomize leaves every other param unchanged: PolyFlux's module check.
+- The randomize settings are restored on load: PolyFlux's module check.
+- `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
+- Spot check: with every Probability at 50%, a steady clock thins each channel's gates on its own.
+
+### M5d - LFOs
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyFlux's LFO out carries a wave over each channel's period, with its shape, Spread and range set on the panel.
+- **Depends on**: Clocks and Gates, whose phases the waves follow, and Vibrato, whose core oscillator this grows.
+- **Design**: **One clock, three outputs** and **LFO shapes and spread** in `docs/design.md`.
+
+#### Scope
+
+- Vibrato's core oscillator grows into one that the vibrato and the LFO share: the vibrato's sine, and the LFO's sine, triangle, ramps and square, each read from a channel's phase.
+- Spread offsets each channel's phase by its share of the channels, and RESET realigns the phases.
+- The LFO's range is ±5 V or 0–10 V, from its menu.
+- The benchmark's PolyFlux figures cover the LFO.
+
+#### Traps
+
+- Core builds without the Rack SDK, so the sine is core's own polynomial, not `rack::simd::sin`.
+- A sine for 16 channels costs about 15 ns per sample with a short polynomial (inferred).
+- A ratio change mid-cycle mustn't make the wave jump (inferred).
+- Rack's CV ranges are ±5 V bipolar and 0–10 V unipolar (https://vcvrack.com/manual/VoltageStandards).
+
+#### Acceptance
+
+- Each shape, the phase and Spread give the recorded values: core tests.
+- Vibrato's core tests and PolyQuanta's goldens are unchanged: `make core_tests` and `make -C tests/harness golden-check`.
+- PolyFlux's CPU use with the LFO patched is measured: the benchmark, recorded in `docs/performance.md`.
+- `make quick` and `make -C tests/harness module-check` pass.
+- Spot check: the LFO into PolyQuantaXL's MOD 1, ticked to slew time, gives each voice its own glide.
+
+### M5e - Random Sequences
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyFlux's STEP out holds each channel's value from its looping random sequence, which steps on each pulse that passes and gives a step a new value by the Mutate chance.
+- **Depends on**: Chance on Every Pulse, whose passed pulses and generator the sequences use.
+- **Design**: **Looping random sequences** and **PolyFlux** in `docs/design.md`.
+
+#### Open questions
+
+- Whether PUSH ME and Rack's Randomize re-roll the loops as well as the knobs.
+
+#### Scope
+
+- A core looping random sequence: each channel's loop of up to 16 values in fixed arrays, its length from the menu, Mutate's chance for each step, and Range in volts, drawing from the core randomizer's generator.
+- STEP outputs each channel's value from one passed pulse to the next.
+- PolyFlux's patches save each channel's loop, so a kept loop plays again on load.
+
+#### Traps
+
+- 16 loops of 16 values are up to 256 values in a patch.
+- `process()` allocates nothing, so the loops are fixed arrays.
+
+#### Acceptance
+
+- With a fixed seed, 0% Mutate repeats a loop exactly, and 100% gives a new value on every step: core tests.
+- The loops are restored on load: PolyFlux's module check.
+- PolyFlux's CPU use is measured again: the benchmark, recorded in `docs/performance.md`.
+- `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
+- Spot check: STEP into PolyQuanta's IN and GATE into envelopes play a repeating phrase on every voice, which drifts as Mutate rises.
+
+#### Not included
+
+- A step row of knobs read by 16 playheads, one of the candidates in `docs/design.md`'s open question **PolyFlux's later motion**.
+
+### M5f - Assignable CV Inputs on PolyFlux
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyFlux's MOD 1 and 2 each modulate the targets ticked in their menus by their own depth for each, per channel from a poly cable and on every channel from a mono one.
+- **Depends on**: LFOs and Random Sequences, whose Spread and Mutate are among the targets, and Assignable CV Inputs, whose core this reuses.
+- **Design**: **PolyFlux** and **Assignable CV inputs** in `docs/design.md`.
+
+#### Scope
+
+- MOD 1 and 2 use the core of Assignable CV Inputs: each input's menu ticks its targets and sets a depth for each, its attenuverter scales the whole input, and its light shows it.
+- The first targets are the tempo, Spread, Length and Mutate, and each channel's Probability and ratio.
+- Modulation is added each sample and never written to the settings, so knobs, menus and patches keep the base values.
+- PolyFlux's patches save each input's targets and depths.
+
+#### Traps
+
+- A mono cable modulates every channel, a poly cable each channel's own value, and a channel a poly cable lacks reads 0 V (https://vcvrack.com/manual/VoltageStandards).
+- A modulated ratio changes a channel's period mid-cycle, as turning its ratio knob does (inferred).
+
+#### Acceptance
+
+- A mono and a poly cable modulate each target by its depth on the right channels: core tests.
+- Modulation leaves the saved settings and knob values at their base, and the targets and depths are restored on load: PolyFlux's module check.
+- PolyFlux's CPU use with both MOD inputs patched is measured: the benchmark, recorded in `docs/performance.md`.
+- `make quick` and `make core_tests` pass.
+- Spot check: a slow LFO into MOD 1, ticked to the tempo, speeds and slows every channel together.
+
+### M5g - PolyFlux Panel Art
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyFlux's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.
+- **Depends on**: Assignable CV Inputs on PolyFlux, which settles the last of PolyFlux's controls on the panel, and New Panel with Chance and Poly Inputs, whose lettering and look PolyFlux's art follows.
+- **Starts when**: Once the developer approves PolyFlux's layout as its feature milestones leave it.
+
+#### Scope
+
+- A session draws `res/PolyFlux.svg` over the layout's positions, in the lettering and look of PolyQuanta's new panel, with a label for every control and jack, and loads it in place of the plain panel.
+- The layout's code-drawn labels go.
+- `README.md` gains PolyFlux's panel image.
+
+#### Traps
+
+- Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so every label is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
+- The art is drawn to the widget's mm constants, which are kept in step with it by hand.
+
+#### Acceptance
+
+- `make quick` and PolyFlux's module check pass.
+- Spot check: in VCV Rack, every knob, button, jack, readout and light of PolyFlux's sits on its drawn place and label.
+
+#### Release checks
+
+- Manual: PolyFlux loads from the release's Linux and Windows packages, and its panel reads clearly at Rack's 100% zoom.

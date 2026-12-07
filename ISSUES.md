@@ -59,3 +59,14 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **How much it matters**: Every patch that uses the shape knobs: no setting gives a logarithmic or exponential curve, and settings below 0 (Log) make glides far shorter than the slew knob shows, about 370 times at -1.
 - **Since**: v2.0.2, which computed the progress the same way.
 - **Where**: `glide::shapeRateMul` in `src/core/Slew.cpp`, and the panel comments in `src/PolyQuanta.cpp` that call the shape knobs a curve.
+
+## Randomize
+
+### TRIG stops firing when its low sits above 0 V
+
+- **What goes wrong**: TRIG randomizes on the first pulse and never again while the signal between pulses stays above 0 V, since it re-arms only at 0 V or below.
+- **How to make it happen**: Send TRIG 10 V pulses whose low level sits at 0.01 V or more, such as a gate through a VCA that doesn't close fully. With the low at 0.01, 0.05, 0.1 or 0.5 V, only the first of 10 pulses randomized, and with it at 0 V all 10 did (measured).
+- **How much it matters**: Rare, since most trigger sources fall to 0 V, but with a source whose low stays above it, TRIG works only once (inferred).
+- **Since**: v2.0.0.
+- **Where**: `process()` in `src/PolyQuanta.cpp` reads TRIG with `rndGateTrig.process`, whose `dsp::SchmittTrigger` defaults are a 0 V low threshold and a 1 V high one.
+- **Intended fix**: Read TRIG with a low threshold of 0.1 V and a high one of 1 V, as **Trigger thresholds** in `docs/design.md` says.

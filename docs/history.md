@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Plan v2.5.0, PolyFlux, from its layout module to its panel art
+
+- PolyFlux is planned as starting points for its layout module (the developer's: "Yes, go with all six for now."): one master clock with a ratio and a probability per channel, shown on GATE, LFO and STEP poly outputs, with a ratio and a probability knob per channel at about 20 HP, and no tuning or scale of its own, so PolyQuanta and PolyQuantaXL quantize its STEP output.
+- Its first sequencer is a looping random sequence per channel with Mutate; the step row, envelopes, Euclidean fills, swing and ratchets are kept as an open question for later.
+- Randomized routing stays PolyQuantaXL's, with PolyFlux's gates as one way to trigger it.
+- PolyFlux's clock comes back from git history into the core after v2.3.0 removes PolyQuanta's, and Vibrato's oscillator and PolyQuantaXL's note-change pulses are planned as core pieces so PolyFlux reuses them.
+- The planning measured a bug in PolyQuanta's TRIG: with its low level at 0.01 to 0.5 V, only the first of 10 pulses randomized, since Rack's default trigger re-arms only at 0 V. v2.3.0's TRIG rewrite fixes it with Rack's 0.1 V and 1 V thresholds, and `ISSUES.md` records it.
+
 ### Docs: Plan v2.4.0, PolyQuantaXL, from its layout module to its panel art
 
 - PolyQuantaXL is planned as starting points, each checked against its layout module once the developer has tried it in Rack (the developer's: "a lot will probably change as i start working on it and playing around with it." and "it's a bit hard to plan all of this in detail before the module even exists.").
