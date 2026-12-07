@@ -49,5 +49,8 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
   - It writes the version as given to `.version`, which the release pass's scripts read, and without the `v` to `plugin.json`'s `version`, which Rack and `make dist` read. Only that line of `plugin.json` changes.
   - It accepts only major version 2, since Rack refuses to load a plugin whose major version isn't its own, and dev numbers start at 1.
 - `helpers/`: the scale converter, built with its own `Makefile`; see `helpers/README.md`.
+- Doc checks, from the tracker skill in `~/.claude`, outside the repo. Both only read.
+  - `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef HEAD`: checks `MILESTONES.md` and `docs/history.md` against the tracker's format, and that the history only grew at the top. On a branch, `-BaseRef $(git merge-base main HEAD)`.
+  - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`: checks that no line of a tracked current-state doc is over 800 characters, outside code blocks and tables, and that `docs/architecture.md` is within 50,000 characters. The planning and history docs are left out.
 - Editor tasks: Build, Install, Clean, Build & Install, Clean → Build & Install (the default build task), Build (make quick), Core tests (make), Generate module.cpp from SVG (runs the SDK's `helper.py`), Generate → Build & Install, and two Git commit-and-push tasks.
 - CI: `.github/workflows/build.yml` runs the core tests, then builds for Windows, Linux, and macOS on every push. `changelog-check.yml` checks `CHANGELOG.md` on pull requests.

@@ -34,6 +34,7 @@ These run without approval:
 - `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, `make -C tests/harness module-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives the module. `golden` writes the latch trajectory and slew goldens to `build/harness/`, `golden-check` records both and fails on any difference from `tests/golden/`, `module-check` drives the module's tuning switches and its patch save and load, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
 - `make dist`, which packages the plugin into `dist/`, and `make compiledb`, which regenerates `compile_commands.json` with `bear`.
 - `scripts/set-version.sh`, the version command in the Release section.
+- `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`: checks that no line of a tracked current-state doc is over 800 characters and that `docs/architecture.md` is within 50,000 characters.
 - Never `make clean`: the SDK's clean also deletes `dist/`. To force a rebuild, remove `build/`.
 - Always build locally against the official SDK, never in a container.
 
@@ -43,6 +44,7 @@ Checks for a change:
 - `make -C tests/harness golden-check`, for any change to the latch or `process()`.
 - `make -C tests/harness module-check`, for any change to patch JSON, tuning switches, or the code that copies settings between the module and `CoreState`.
 - The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
+- `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`, for any docs change.
 
 ## Data safety
 

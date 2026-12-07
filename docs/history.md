@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Check the current-state docs' line and size limits
+
+- `CLAUDE.md` lists `check-docs.ps1` as a command that runs without approval and as the check for any docs change, following the writing rules' new limits: no current-state doc line over 800 characters, and an architecture doc within 50,000 characters, kept as a map of the code.
+- `docs/dev-setup.md` describes it beside the milestone checker, which it didn't list before.
+- Its one problem, the `tests/harness/` bullet in `docs/architecture.md` at 925 characters, is split into sub-bullets with the same content; the doc is 29,275 characters.
+
 ### Improvement: Show PolyQuanta's knob values as Rack's own knobs do
 
 - Every knob gives Rack its label, number and unit, so its menu line and tooltip read "label: number unit" and its field holds only the number, at Rack's 5 significant digits (the developer's: "labels are usually left out of the text field and only shown in the label, so there must be a way to have this module do the same").
