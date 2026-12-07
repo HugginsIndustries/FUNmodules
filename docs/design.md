@@ -4,20 +4,38 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Quantizer
 
-- **Stickiness.** Both signal chains share one latch: it holds the latched note until the input passes the midpoint to the next allowed note by more than the stickiness, then goes straight to the allowed note nearest the input, so a held note stays steady and a jump lands at once.
+- **Stickiness.** Every signal chain shares one latch: it holds the latched note until the input passes the midpoint to the next allowed note by more than the stickiness, then goes straight to the allowed note nearest the input, so a held note stays steady and a jump lands at once.
 - **Stickiness limit.** The stickiness at each boundary between two scale notes is at most 20 cents, or 40% of the narrowest interval between neighbouring notes of the tuning from one to the other, whichever is smaller, so at the most stickiness every note can still be reached from either side, with room for the input's rounding. In an equal tuning that is 20 cents or 40% of a step everywhere. The Stickiness menu's header shows the smallest of those limits, rounded down to a hundredth of a cent so it never shows more than the quantizer applies, such as "5.00¢ (max 15.48¢)" in 31-EDO.
 - **Directional Snap.** Directional plays the latched note's allowed neighbour while the input is past the latched note and moving that way, and the latched note otherwise. The direction comes from a short memory of the input's movement, not one sample's change, so a slow or stepped input changes note once.
-- **Up and Down.** Up and Down play the latched note's allowed neighbour above or below it while the input is past the latched note, in both signal chains and across any gap in the scale.
+- **Up and Down.** Up and Down play the latched note's allowed neighbour above or below it while the input is past the latched note, in every signal chain and across any gap in the scale.
 - **Halfway inputs.** An input exactly halfway between two scale notes, as near as its voltage gets, is played by a rule rather than by how its voltage rounds, so a tuned input there, such as A# into C major, plays the same way in every octave and tuning. A seed or a jump onto it takes the upper note, except below 0 V between notes an odd number of the tuning's notes apart, where it takes the lower one, as rounding half steps away from 0 V did; a latch already on either note holds it, as stickiness would.
 - **Directional and wobble.** A wobble across a note boundary flips Directional's output at any stickiness, since it follows the input's direction; Nearest, Up and Down hold through a wobble smaller than the stickiness.
+- **Quantize strength.** Each channel's quantize strength is multiplied by the global strength, which acts as a master for every channel. The strength blends a channel's input with its note, and at 100% the channel plays its note exactly.
+- **Raw voices at 0%.** Every channel goes through the quantizer, with no switch to take one out: a channel at 0% strength plays its input exactly, after its offsets, the Range stage and its period shift.
+- **Chord mode.** Chord mode stacks a chord on the channels playing: the first plays the quantized note, and each next one the note a stack further up the scale, counted in the scale's notes as Seconds, Thirds, Fourths or Fifths, so every chord is in the scale, in any scale and tuning. An inversion moves the lowest voices up a period. The input and the Global offset set the chord's register, so it has no octave setting.
+- **Chord tones.** Chord tones are held only to the output limit, not to Quantize → Slew's neighbour limit, which is for the input. The chord is part of the quantized note, so a channel's strength blends its input with its chord tone, and at 0% every voice plays its input.
+
+## Offsets and range
+
+- **Offsets in steps.** The channel offset knobs, each channel's post-scale offset and the Global offset move the input by the playing tuning's steps, since volts and cents between notes mean little to a quantizer. In an unequal tuning a step is the period over its number of notes. An offset keeps its pitch across a tuning change, as near as the new tuning's steps allow.
+- **Detune.** Each channel's detune moves its output by cents after the quantizer, so a voice can sit between the tuning's notes; it's the only offset in cents.
+- **Range in volts.** The Range stage limits or scales the input to a window set in Vpp, and the Range offset moves that window in volts, before the quantizer, so every note played is quantized within the range.
+- **Period shift.** Each channel's shift moves its input by whole periods of the playing tuning, before the quantizer: octaves in an octave tuning and tritaves in Bohlen-Pierce. It reads "Octave shift" when the tuning's period is an octave, and "Period shift" in other tunings.
 
 ## Slew
 
-- **Zero slew.** A slew knob at 0 adds no glide time, so with every slew knob at 0 notes change at once, in both signal chains. Strum's time-stretch still adds its delay as glide time.
+- **Zero slew.** A slew knob at 0 adds no glide time, so with every slew knob at 0 notes change at once, in every signal chain. Strum's time-stretch still adds its delay as glide time.
+- **Shape curves.** The Rise and Fall shape knobs curve each glide from where it started to its target, over the slew's time whatever the shape: 0 is a straight line, -1 moves fast and then slows, and +1 starts slow and speeds up. Rise curves upward glides and Fall downward ones.
+- **Glissando.** Quantize → Glissando is a third signal chain: the quantizer picks the note from the input, and the output steps to it one note at a time, through the scale's notes or through every note of the tuning, as Glissando notes sets. The slew knob sets the whole glissando's time, and its steps follow the shape knobs' curve, so at 0 they're evenly spaced. A new note during a glissando starts a new one from the note playing. The option is "Every note", since "chromatic" doesn't fit 19-EDO or Bohlen-Pierce.
 
 ## Strum
 
 - **Strum on note changes.** Strum delays a channel only when its input changes note, never while its output catches up with a moving input, so vibrato or a slow LFO on a strummed chord keeps playing.
+- **Strum holds the note.** During a strum start delay a channel holds its note, and its vibrato keeps running on top.
+
+## Vibrato
+
+- **Vibrato.** Vibrato wobbles every channel's pitch after the quantizer, at a rate in Hz and a depth in cents, starting a set delay after each note change, which also restarts its cycle. Being after the quantizer, stickiness never hides it, the round modes never see it, and it never starts a strum.
 
 ## Scales
 
@@ -32,7 +50,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 - **Tunings on their own terms.** EDO tunings are simple, since they divide the octave by definition. Every other kind of tuning is handled the way that makes the most sense for it and sounds best, and nothing is copied from a limit that only came from playing it on a 12-note keyboard, such as a historical temperament's key colours.
 - **One Tuning menu.** The Tuning menu holds every tuning, grouped by kind in submenus: EDO, Non-octave, Just intonation and Historical temperaments, then "Import Scala scale (.scl)…". Its header names the tuning playing, such as "12-EDO (100.00¢)", "Bohlen-Pierce" or "Pythagorean", and each group's item shows its pick while that group plays. EDO keeps its name, the precise term, and equal tunings with another period are non-octave rather than TET, which musicians also use for EDO, as in 12-TET. Pythagorean, built from pure fifths, is just intonation. Just intonation, the historical temperaments and imported Scala files are unequal tunings, each a list of notes and a period.
-- **Root moves unequal tunings.** In an unequal tuning, built-in or imported, Root moves the whole tuning so its first note lands on the root, so a just major scale with Root D is just major on D, and a historical temperament has its best intervals in the root's key. The Root menu lists the 12 note names at their 12-EDO pitches. In EDO and non-octave tunings, Root moves the scale by steps instead. Transposing by cents is the pre-quantize offset's job.
+- **Root moves unequal tunings.** In an unequal tuning, built-in or imported, Root moves the whole tuning so its first note lands on the root, so a just major scale with Root D is just major on D, and a historical temperament has its best intervals in the root's key. The Root menu lists the 12 note names at their 12-EDO pitches. In EDO and non-octave tunings, Root moves the scale by steps instead. Transposing by cents is the detune's job.
 - **1 V/oct from middle C.** Every output follows Rack's 1 V/oct standard with 0 V at middle C, in every tuning, so any oscillator plays the notes in tune; nothing else is tied to 0 V.
 - **Scales keep their shape across tunings.** Switching tuning carries the root and the scale over by each note's position in the period, so its shape stretches to fit the new period; between tunings with the same period, notes land near their old pitches. Into or out of an unequal tuning, which Root moves, its root, one of the 12 notes, counts as that many twelfths of its period, so it keeps its name between unequal tunings, and each note keeps its interval above the root, scaled to the new period, landing on the new tuning's nearest note, so the root stays on an unequal tuning's first note. A switch and its way back keep the root when the other tuning has at least as many root positions, 12 in an unequal tuning and its steps in another, and keep the scale when, besides, the other tuning has for each note of the scale a note nearer to it than to any other note of the first tuning, as 12-EDO and the 12-note built-in tunings have for each other. A scale that plays every note plays every note of the new tuning.
 - **Patches hold their tunings.** A patch saves an unequal tuning's notes, period and name, built in or imported, never a file path, so it loads anywhere; EDO and non-octave tunings are saved as their settings and rebuilt on load.
@@ -55,19 +73,24 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Display
 
 - **Cents to two decimals.** Every cents value in the module's menus and readings has two decimals, as the per-channel output readings do, such as "5.00¢": the Root and Degrees rows, Stickiness, and the EDO and Non-octave step sizes, even where a value is always whole cents, so cents read the same throughout them. Knobs show cents as they show every value, as **Knobs read like Rack's** says.
+- **Readouts show the output.** Each channel's readout shows exactly what it outputs, detune and vibrato included.
 
 ## Knobs
 
 - **Knobs read like Rack's.** Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and its tooltip read "label: number unit", such as "Global offset: 0.25 V", and its field shows only the number.
-  - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter".
-  - Numbers show Rack's default precision, 5 significant digits, cents and steps included, so an offset knob set to Cents reads "5 ¢".
+  - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter", and the slew knobs read "Glissando" in Quantize → Glissando.
+  - Numbers show Rack's default precision, 5 significant digits, steps included, so an offset knob reads "5 st".
   - Times show milliseconds below 1 s and seconds from 1 s, on the slew knobs and the Randomize time.
   - The rise and fall shape knobs show their plain value, from -1 to 1, since the panel's markings say which way is which.
   - The Attenuverter's gain shows " ×", as each channel's Scale (attenuverter) slider does, such as "Attenuverter: 1 ×".
   - The Randomize time in sync mode shows its clock ratio, such as "÷8", "1×" or "×8", in its field too, since a ratio isn't a number with a unit.
   - The switches are Rack's own switches, so a switch's menu lists its two choices, such as "Slew add" and "Attenuverter", with a tick on the one set.
-- **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's volts, steps or cents, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing. The Randomize time in sync mode reads a ratio, such as "÷8", "/8" or "-8" to divide and "×8" or "8" to multiply.
+- **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's steps or the Range offset's volts, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing. The Randomize time in sync mode reads a ratio, such as "÷8", "/8" or "-8" to divide and "×8" or "8" to multiply.
 - **Knob fields keep their value.** A knob's own field text, such as "5", "0.25" or "÷8", entered unchanged keeps its value, in each of the knob's modes, and text Rack can't read as a number changes nothing, as on Rack's own knobs.
+
+## Panel
+
+- **Quantizer features take no CV.** On PolyQuanta, quantize strength, detune, chord mode, glissando and vibrato are set from its menus and slew knobs, with no CV input, since their CV belongs to **PolyQuantaXL**.
 
 ## Planned modules
 
@@ -77,12 +100,6 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Open questions
 
-- **Quantizer modes.** Which of these PolyQuanta's quantizer gains, and how each works and is controlled:
-  - a glissando mode, scale-based or chromatic;
-  - a vibrato mode, with Hz and cents range settings;
-  - quantize strength per channel;
-  - scale morph, crossfading between two scale masks over time or by CV;
-  - a chord mode, with inversion and octave settings.
 - **Chance.** Which of these PolyQuanta's randomizing gains, and how each works and is controlled:
   - randomization with a min and max range and an amount, per parameter or globally;
   - probability settings per channel or parameter, in menus or by CV.

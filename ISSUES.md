@@ -12,6 +12,44 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **Since**: v2.0.0, where Directional took its direction from one sample's change and flickered below about 58¢ per second at 48 kHz (inferred).
 - **Where**: `QuantLatch::trackDirection` in `src/core/QuantLatch.cpp`: the direction lapses when the input moves less than `kDirectionMoveVolts` (1e-5 V) within `kDirectionHoldSec` (10 ms).
 
+### Range offset isn't quantized
+
+- **What goes wrong**: The Range offset is added after the quantizer, so it moves the output off the scale, while its comments, a changelog entry and the "Range mode (pre‑quant)" menu say it comes before.
+- **How to make it happen**: Set the Global offset knob to Range offset and turn it to 0.05 V. On E4 in C major it plays 460.00¢, while the same 0.05 V of Global offset plays F, 500.00¢, in both signal chains (measured).
+- **How much it matters**: Every patch that uses the Range offset plays off the scale by the offset, unless the offset is a whole number of steps.
+- **Since**: v2.0.0.
+- **Where**: `process()` in `src/PolyQuanta.cpp` subtracts `rangeOffset` before `QuantLatch::processPre` and `processPost` and adds it back after.
+- **Intended fix**: Add it before the quantizer, as **Range in volts** in `docs/design.md` says.
+
+### Octave shift moves 1 V in non-octave tunings
+
+- **What goes wrong**: Each channel's octave shift moves it 1 V for each octave set, in every tuning, so in a tuning whose period isn't an octave it doesn't move by the period.
+- **How to make it happen**: Pick Bohlen-Pierce and set a channel's octave shift to +1: the channel moves 1 V, an octave, not a tritave.
+- **How much it matters**: Every non-octave tuning: the shift lands the channel somewhere else in the period, and the quantizer then picks a different note of the scale.
+- **Since**: v2.0.0, which had non-octave tunings as TET.
+- **Where**: `process()` in `src/PolyQuanta.cpp` adds `postOctShift[c] * 1.f` in both signal chains.
+- **Intended fix**: Shift by the tuning's period, as **Period shift** in `docs/design.md` says.
+
+### Up and Down lose their neighbour on an octave-shifted channel
+
+- **What goes wrong**: In Quantize → Slew, Up, Down and Directional play no neighbour on a channel whose octave shift moves it past the range window, since the neighbour is held within the window around 0 V.
+- **How to make it happen**: Quantize → Slew, Up, C major, Range at 2 Vpp, and a channel's octave shift at +2: C4+30¢ plays 2400.00¢ instead of 2600.00¢. With a 20 Vpp range, or in Slew → Quantize, it plays 2600.00¢ (measured).
+- **How much it matters**: Any channel shifted past a narrow range in Quantize → Slew: its round mode acts as Nearest.
+- **Since**: v2.0.0, whose round modes held the neighbour within the range limit.
+- **Where**: `QuantLatch::processPre` in `src/core/QuantLatch.cpp` bounds the neighbour by `noteBounds(clipLimit)`, around 0 V, while the module adds the octave shift to the latch's input.
+- **Intended fix**: Hold the neighbour within the range window as the Range offset and the channel's shift move it.
+
+## Panel
+
+### The module browser's preview leaves out four randomize controls
+
+- **What goes wrong**: PolyQuanta's preview in Rack's module browser has no Randomize time and amount knobs and no Auto and Sync switches.
+- **How to make it happen**: Open Rack's module browser and look at PolyQuanta.
+- **How much it matters**: Cosmetic: the preview doesn't show the panel as it is.
+- **Since**: v2.0.0.
+- **Where**: `PolyQuantaWidget`'s constructor in `src/PolyQuanta.cpp` creates the four controls only `if (module)`.
+- **Intended fix**: Create them with or without a module, as every other control is.
+
 ## Slew
 
 ### Shape knobs scale the glide time instead of curving it

@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Plan v2.1.0's signal path fixes and v2.2.0's quantizer modes
+
+- v2.1.0 gains a fix milestone before it ships. The Range offset goes before the quantizer, and the global range stays in Vpp with its offset in volts (the developer's: "the global range still being vpp and it's offset in volts i think still makes sense since everything is quantized within that range."). Each channel's shift moves by the tuning's period, reading "Octave shift" where the period is an octave and "Period shift" elsewhere (the developer's: "the pre-quant octave shift either needs to be able to switch to periods seamlessly or disabled outside of octave tunings.", then "Yes, octave where octave"). The browser preview shows every control, and the layout export becomes a dev-build tool (the developer's: "agreed").
+- The planning measured a new bug that the fix milestone also fixes: in Quantize → Slew, Up and Down lose their neighbour on a shifted channel, so C4+30¢ with a 2 Vpp range and a shift of +2 plays 2400.00¢ instead of 2600.00¢. `ISSUES.md` records the four bugs the milestone fixes.
+- v2.2.0 opens by moving PolyQuanta's settings, patch JSON, menus and engine into the core, before its features, so they're built in the core rather than moved later (the developer's: "agreed").
+- Offsets work only in the tuning's steps, with a per-channel detune in cents, and no channel is left unquantized; a channel's strength at 0% gives a raw voice (the developer's: "volts offsets don't make much sense for a quantizer module. i'd probably even consider removing the option to have unquantized channels at all…" and "a separate detune setting slider in cents could be potentially useful, though.").
+- A channel's quantize strength is multiplied by the global strength, chords get Stack and Inversion with no octave setting (the developer's: "honestly, it's been so long since i've worked on this i don't remember what i meant by it."), glissando follows a fix that makes the shape knobs curve each glide (the developer's: "ok, makes sense"), and vibrato runs on every channel with the readouts showing exactly what's output (the developer's: "the readouts should still show exactly what is being output.").
+- Scale morph moves to PolyQuantaXL, where it can have its second scale and CV, and these features take no CV on PolyQuanta.
+
 ### Docs: Mock up new modules and panel redesigns as layout modules in Rack
 
 - A new module, or a module's panel redesign, starts as a layout module that the developer installs and tries in Rack, instead of an HTML sketch, as `CLAUDE.md`'s override **Layout modules instead of sketches** says (the developer's: "honestly, it might be a good idea to do a mockup for new modules. we could probably make them as dummy modules that have the layout/design but don't actually do anything, yeah?").
