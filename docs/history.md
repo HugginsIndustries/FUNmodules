@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Name the release notes and testing checklist, and write the publishing steps
+
+- `CLAUDE.md`'s Docs list names `RELEASE-NOTES.md` and the testing checklist, and its Release section gives the publishing steps: tag the merge commit that finishes the release, then create the GitHub release by hand from that tag, with its release notes entry and the three `.vcvplugin` packages from CI (the developer's: "Yes, apply both").
+- The release skill's Part 3 now moves the testing checklist's milestone checker to the tag just published, so no project needs a `TODO.md` line for it after each release.
+
 ### Chore: Set up v2.1.0's release pass, and build CI against Rack SDK 2.6.6 with current actions
 
 - `RELEASE-NOTES.md` and `docs/checklists/testing-checklist.md` exist for v2.1.0's release pass. The checklist's Release Specific section gathers the release checks of v2.1.0's milestones completed before it existed, one agent check and nine manual ones, and its milestone checker runs with no base for this first release after the conversion, since v2.0.2's tag has no `MILESTONES.md`.

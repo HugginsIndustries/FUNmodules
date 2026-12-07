@@ -20,6 +20,8 @@ Each doc has one job. Move text found in the wrong doc.
 - `docs/architecture.md`: how the code works now. Planned technical design is in the milestone entries that build it.
 - `docs/dev-setup.md`: development setup on Linux and Windows, and every make target and editor task with what it covers.
 - `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
+- `RELEASE-NOTES.md`: the notes published with each GitHub release, newest first, in the release skill's format.
+- `docs/checklists/testing-checklist.md`: the release pass's checks, in the tracker skill's format.
 - `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
 - `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
 
@@ -75,7 +77,10 @@ Checks for a change:
 
 - Version: `.version`, and `plugin.json`'s `version` without the `v`, both set with `scripts/set-version.sh v{VERSION}`, or `v{VERSION}-dev.N` for a dev build. The major version matches Rack's, 2. Then run `make quick`.
 - Standard test environment: the CachyOS desktop with VCV Rack Pro 2.6.6.
-- Publishing: `build.yml` builds and tests the Linux, Windows, and macOS packages on every push. The release steps and docs are set up before the next release, as `TODO.md` lists.
+- Publishing: no workflow publishes; the developer publishes by hand once `build.yml` passes on the merge commit that finishes the release.
+  - Tag that commit `v{VERSION}` and push the tag.
+  - Download that run's three artifacts, which hold `FUNmodules-{VERSION}-lin-x64.vcvplugin`, `-win-x64.vcvplugin` and `-mac-arm64.vcvplugin`, as `docs/dev-setup.md`'s CI bullet says.
+  - Create the GitHub release from the tag, titled with its `RELEASE-NOTES.md` heading, `v{VERSION} — {Release Name}`, with that entry as its notes and the three `.vcvplugin` files attached.
 
 ## For the advisor
 
