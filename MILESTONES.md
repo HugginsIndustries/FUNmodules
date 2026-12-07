@@ -17,14 +17,14 @@ Last milestone completed: M1f
 - **Status**: 🚧 In Progress
 - **Goal**: Users pick every tuning from one Tuning menu, play built-in just-intonation and historical tunings, and load Scala `.scl` files.
 - **Depends on**: Unequal Tunings, whose tables and saving the imported scales use.
-- **Design**: Tunings on their own terms, One Tuning menu, Root moves unequal tunings, Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, and Imported tunings can be left, in `docs/design.md`.
+- **Design**: Tunings on their own terms, One Tuning menu, Root moves unequal tunings, Descending Scala files are rejected, Failed imports keep the current tuning, Imported tunings show their description, Imported tunings can be left, Scales keep their shape across tunings, Built-in tunings follow their sources, Scale presets in unequal tunings, and Degrees name unequal notes, in `docs/design.md`.
 
 #### Slices
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
 | Parser | ✅ Complete | A headless `.scl` parser that builds a table or rejects the file with a reason |
-| Presets | ⏳ Planned | One Tuning menu with built-in just-intonation and historical tunings, the non-octave presets corrected, and the redundant Harmonic Series presets removed |
+| Presets | ✅ Complete | One Tuning menu with built-in just-intonation and historical tunings, the non-octave presets corrected, and the redundant Harmonic Series presets removed |
 | Import menu | ⏳ Planned | "Import Scala scale (.scl)…" in the Tuning menu |
 
 #### Parser slice
@@ -72,7 +72,7 @@ Last milestone completed: M1f
 
 **Traps**
 
-- Patches save a TET preset as its step count and period, so patches that used the removed presets still load (inferred).
+- Patches save a non-octave preset as its step count and period, never its place in the list, so removing presets moves no other patch's tuning (inferred).
 - Carlos Alpha is 77.995¢ per step today against a published value of about 77.965¢, and Carlos Beta 63.81¢ against about 63.83¢, so the error reaches about 2¢ over five octaves. The published values are from memory (inferred).
 - Carlos Gamma (20 steps per 3:2, 35.10¢) and Bohlen-Pierce (13 steps per 3:1) already match their definitions.
 - `changeTuning` returns at once while tuning mode 2 plays, so today every tuning item does nothing there.
@@ -89,14 +89,36 @@ Last milestone completed: M1f
 - Switching between an unequal tuning and an EDO or non-octave tuning, both ways, carries the scale and the root over, in a core test.
 - The Tuning menu offers each group's tunings, and its header names the tuning playing, in a test.
 - Spot check: picking Otonal 8–16 plays the harmonic-series notes.
-- Spot check: picking Pythagorean, then Major, plays Pythagorean major with the Tuning menu's header reading Pythagorean, and picking 19 from EDO then keeps the major scale's shape.
+- Spot check: picking Pythagorean, then Major, plays Pythagorean major with the Tuning menu's header reading Pythagorean, and picking 53 from EDO then plays 53-EDO's Pythagorean Major.
+
+**Evidence**
+
+- The Tuning menu, `appendTuningMenu` in `src/PolyQuanta.cpp`, replaces "Tuning system", "EDO" and "TET presets (non-octave)" before Root and Scale, with EDO, Non-octave, Just intonation and Historical temperaments submenus; its header names the tuning playing, and only the playing group shows its pick.
+- `src/core/TuningPresets.cpp` replaces `EdoTetPresets`, whose EDO lists nothing used: the non-octave presets and the built-in just and historical tunings, each built from its published definition with its source's URL beside it.
+- The Carlos scales take the least-squares fit of their steps to 3:2, 5:4 and 6:5, which https://en.wikipedia.org/wiki/Wendy_Carlos_scales gives for beta as 63.832932576 cents, citing Benson; alpha's 77.964990 and gamma's 35.098542 cents come from the same formula (measured: computed), and all three round to Carlos's own 78.0, 63.8 and 35.1 (https://www.wendycarlos.com/resources/pitch.html). Gamma, which the Scope didn't list, moved from 35.097750 cents so the three share one source.
+- 5-limit just is Wikipedia's asymmetric 12-note scale, with 9/8 and 9/5, the one it calls the justest.
+- Quarter-comma meantone is built from fifths of 5^(1/4) in Kyle Gann's chain from E♭ to G♯ and matches his table to its tenth of a cent, except his G of 696.8, which disagrees with his own D and the 5^(1/4) fifth (696.578 cents); the test takes G from the definition and says why.
+- The non-octave patch keys are renamed too, `tetSteps` and `tetPeriodOct` to `nonOctaveSteps` and `nonOctavePeriodOct`, though the Scope's "dev builds" wording implied only the imported tuning's, as **Old patches** allows; `CoreState`'s and the module's non-octave defaults are Carlos Alpha, so a patch without the keys loads a preset, and `tableForSettings` has no non-octave fallback of its own, so `TuningTable` doesn't depend on `TuningPresets`.
+- A non-octave tuning that is no preset names nothing in the header or the Non-octave item, as before, rather than a "9-step non-octave" form.
+- `mask::retuned` takes each tuning's notes, period and whether Root moves it; between EDO and non-octave tunings it is the step-count version, bit for bit. 12-EDO scales carry into each 12-note built-in note for note at every root and back unchanged (measured over 1,200 seeded scales).
+- Into or out of an unequal tuning the root goes by position, an unequal tuning's root counting as r/12 of its period both ways, and each note keeps its interval above the root both ways. Placing notes by absolute position out of an unequal tuning had changed Pythagorean major through Bohlen-Pierce and back at 10 of 12 roots, and Carlos Alpha's scale through Pythagorean and back at 6, and the root's position by pitch had renamed roots through Odd harmonics, such as 12-EDO's G# coming back as C#; all now come back exact (measured).
+- Ties in the carry, half way in exact arithmetic, go to the upper step or note within 1e-9, so the plugin's `-funsafe-math-optimizations` can't flip one; the tests nudge each tie a last bit low.
+- The offset knobs' Semitones display and typing count the playing table's steps per octave (`stepsPerOctave`), as `process()` snaps the offset, where they had counted the EDO setting in every tuning.
+- `scale::presetScales` in `ScaleMask` gives each tuning's Scale-menu presets, each non-octave preset naming its group, and the Scale menu is `appendScaleMenu`, so the module harness reads its Degrees rows; `unequalPresets` lists every built-in unequal tuning for the code and tests that loop over them, and `findUnequalPreset` matches notes within a millionth of a cent.
+- The second spot check moved from 19 to 53: Pythagorean's major seventh, 1109.78 cents, lands nearer 19-EDO's step 18 than step 17, so 19 plays 0 3 6 8 11 14 18 by the nearest-pitch rule, while 53 plays its own Pythagorean Major (measured).
+- In unequal tunings the Scale menu lists 12-EDO's presets for 12 notes per octave and none otherwise, with no MOS, and Degrees rows name each note's nearest 12-EDO note and offset, recorded as **Scale presets in unequal tunings** and **Degrees name unequal notes** in `docs/design.md`.
+- `tests/TuningPresetsTests.cpp` checks each just tuning against its ratios, each non-octave step against its published value, and each temperament against its published table; `tests/ScaleTests.cpp` the carry, its round trips and ties, the Scale presets and Degrees names; `tests/PatchJsonTests.cpp` a built-in's round trip; and `module_check` the Tuning menu through its own items, the Scale menu's Degrees row, the Scale presets, the offset knobs' Semitones, leaving and entering unequal tunings, and a saved Vallotti.
+- Each new check failed with the code it guards broken, each break restored from a copy: 16 of the core and 9 of the module, then 9 of the core and 4 of the module for the review's fixes (measured 2026-12-06); a tenth, `presetScales`' guard for EDOs beyond 120, broke nothing because `scalesEDO` already returns none there, so the guard went.
+- The latch goldens differ only in the two renamed scenarios' header lines, `tet_alpha_*` now `fifth9_*`, since they play 9 steps of an exact 3:2; the slew goldens are unchanged.
+- `make quick` without warnings, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
+- The developer's test of v2.1.0-dev.9 passed on 2026-12-06, on the CachyOS desktop with VCV Rack Pro 2.6.6: the Tuning menu, and F# Pentatonic Minor switched from 12-EDO to Pythagorean and back, then to 13-EDO and back, each time keeping its scale and root. It covers the same main path as the two spot checks, the Tuning menu and the carry into and out of a built-in unequal tuning, and stands in for them.
 
 #### Import menu slice
 
 **Scope**
 
 - The Tuning menu gets "Import Scala scale (.scl)…", which opens the Rack SDK's file dialog, from the same `system::` family `PanelExport` uses.
-- On success the table is built and published, the scale becomes custom, the MOS cache is cleared, and the Tuning menu's header shows the file's description.
+- On success the module plays the file through `changeToUnequal`, which carries the scale and the root over and publishes the table, and the Tuning menu's header shows the file's description.
 - On failure the parse error is shown and the current tuning stays.
 - The menu follows **Menus stay open** in `docs/design.md`: the import item opens a file dialog, so it's a closing item.
 
@@ -104,16 +126,17 @@ Last milestone completed: M1f
 
 - The parser passes a file's description through unchanged.
 - The Scala format allows 8-bit text, and the Scala archive's files are Latin-1 or ASCII (https://www.huygens-fokker.org/scala/scl_format.html), so a description may not be valid UTF-8; jansson's `json_string` returns NULL for invalid UTF-8, so saving a patch with that description could fail; `coreToJson` would then save no name, and the tuning would reload unnamed (inferred).
-- The module plays an imported tuning as an unequal tuning, tuning mode 2, which patches save; an import copies `parseScala`'s offsets, period and name into it, sets the mode and calls `scaleChanged()`.
-- An import carries the scale and the root over the way switching to a built-in unequal tuning does, with the file's notes as the positions.
+- The module plays an imported tuning as an unequal tuning, tuning mode 2, which patches save; an import passes `parseScala`'s offsets, period and name to the module's `changeToUnequal`, which carries the scale and the root over as picking a built-in unequal tuning does, sets the mode and publishes the table.
+- The Tuning menu's header shows an unequal tuning's name, so an imported file's description shows there with no further code; an empty description shows an empty header (inferred).
 
 **Acceptance**
 
 - Importing a valid file sets the tuning and a malformed one leaves it unchanged, in tests of the import function.
-- Spot check: importing a `.scl` file plays its notes, and the Scale menu's header shows its description.
+- Spot check: importing a `.scl` file plays its notes, and the Tuning menu's header shows its description.
 
 #### Release checks
 
+- Manual: Picking a built-in just-intonation or historical tuning plays its notes, Root moves it, and picking an EDO afterwards keeps the scale.
 - Manual: Importing a Scala file plays its notes, and a malformed file shows why it failed.
 
 #### Not included

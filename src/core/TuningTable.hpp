@@ -1,8 +1,8 @@
 #pragma once
 // TuningTable: a tuning's notes in cents with its period, which of them the scale allows, and the
 // quantizer latch's thresholds between them, built off the audio thread so the latch doesn't scan the
-// scale. makeEqualTable builds EDO and TET tunings, and importedTable tunings of listed notes, such as
-// Scala files, whose intervals may be uneven. Its lookups work in cents, so they hold for any tuning.
+// scale. makeEqualTable builds EDO and non-octave tunings, and unequalTable unequal tunings, each a list of
+// notes and a period, such as just intonation, historical temperaments and Scala files. Its lookups work in cents, so they hold for any tuning.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -20,13 +20,14 @@ constexpr double kMaxStickinessCents = 20.0;
 constexpr double kMaxStickinessOfInterval = 0.4;
 
 // PolyQuanta's tuning modes, as patches save them in "tuningMode".
-enum TuningMode { kTuningEdo = 0, kTuningTet = 1, kTuningImported = 2 };
+// An unequal tuning is a list of notes and a period (One Tuning menu in docs/design.md).
+enum TuningMode { kTuningEdo = 0, kTuningNonOctave = 1, kTuningUnequal = 2 };
 
 struct TuningTable {
     double periodCents = 1200.0;           // the period, above 0, with periodOct finite
     // The pitch of note 0 of period 0, in cents above 0 V, middle C, which every note and midpoint counts
-    // from: 0 in EDO and TET, whose root moves the scale, and Root's 12-EDO pitch in an imported tuning,
-    // whose root moves the tuning (Root moves unequal tunings in docs/design.md).
+    // from: 0 in EDO and non-octave tunings, whose root moves the scale, and Root's 12-EDO pitch in an unequal
+    // tuning, whose root moves the tuning (Root moves unequal tunings in docs/design.md).
     double originCents = 0.0;
     // The tuning's notes in one period, in cents above note 0: ascending, offsets[0] == 0, every one below
     // periodCents, and no two within kMinNoteGapCents, the last and the next period's first included.
@@ -61,23 +62,23 @@ bool playsEveryNote(const uint8_t* mask, int maskLen, int n);
 // of the root-relative mask allows note (root + i) mod n, or every note when playsEveryNote.
 TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int maskLen, int root);
 
-// An imported tuning: its notes in cents above its first note, which is 0, with its period, holding
-// TuningTable's invariants, and its name.
-struct ImportedTuning {
+// An unequal tuning, built in or imported: its notes in cents above its first note, which is 0, with its
+// period, holding TuningTable's invariants, and its name.
+struct UnequalTuning {
     std::vector<double> offsets;
     double periodCents = 1200.0;
     std::string name;
 };
 
-// The table for an imported tuning, moved so its first note sounds at Root's 12-EDO pitch, rootNote mod 12
+// The table for an unequal tuning, moved so its first note sounds at Root's 12-EDO pitch, rootNote mod 12
 // semitones above middle C, with the root-relative scale `mask` applied from its first note, or every note
 // when playsEveryNote.
-TuningTable importedTable(const ImportedTuning& tuning, int rootNote, const uint8_t* mask, int maskLen);
+TuningTable unequalTable(const UnequalTuning& tuning, int rootNote, const uint8_t* mask, int maskLen);
 
 // The table for PolyQuanta's tuning settings (TuningMode), with the quantizer's fallbacks: 12 steps for an
-// unset EDO, 9 steps and a period of log2(3/2) octaves for an unset TET, and every step allowed when the
-// mask plays every note.
-TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, const ImportedTuning& imported,
+// unset EDO, and every step allowed when the mask plays every note. A non-octave tuning plays its settings,
+// which CoreState and the module default to Carlos Alpha.
+TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const UnequalTuning& unequal,
                              int rootNote, const std::vector<uint8_t>& mask);
 
 // Sets the table's scale: `allowed` from the root-relative mask as makeEqualTable describes, and
@@ -110,8 +111,12 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
     return k;
 }
 
+// The tuning's notes per octave, its note count over its period in octaves, which the offset knobs' Semitones
+// snap steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step.
+inline float stepsPerOctave(const TuningTable& t) { return (float)t.size() / t.periodOct; }
+
 // A note's pitch in cents above 0 V, and in volts, converted to float once: the one conversion every
-// note plays with. With originCents 0, as in EDO and TET, adding it changes no bit.
+// note plays with. With originCents 0, as in EDO and non-octave tunings, adding it changes no bit.
 inline double noteCents(TableNote k, const TuningTable& t) {
     return t.originCents + (double)k.period * t.periodCents + t.offsets[(size_t)k.entry];
 }

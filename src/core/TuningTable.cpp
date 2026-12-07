@@ -56,12 +56,12 @@ TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int m
     t.periodOct = (float)(periodCents / 1200.0);
     t.offsets.resize((size_t)n);
     for (int i = 0; i < n; ++i) t.offsets[(size_t)i] = (double)i * periodCents / (double)n;
-    t.name = std::to_string(n) + (periodCents == 1200.0 ? "-EDO" : "-TET");
+    t.name = std::to_string(n) + (periodCents == 1200.0 ? "-EDO" : "-step non-octave");
     setScale(t, mask, maskLen, root);
     return t;
 }
 
-TuningTable importedTable(const ImportedTuning& tuning, int rootNote, const uint8_t* mask, int maskLen) {
+TuningTable unequalTable(const UnequalTuning& tuning, int rootNote, const uint8_t* mask, int maskLen) {
     TuningTable t;
     t.periodCents = tuning.periodCents;
     t.periodOct = (float)(tuning.periodCents / 1200.0);
@@ -72,17 +72,17 @@ TuningTable importedTable(const ImportedTuning& tuning, int rootNote, const uint
     return t;
 }
 
-TuningTable tableForSettings(int tuningMode, int edo, int tetSteps, float tetPeriodOct, const ImportedTuning& imported,
+TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const UnequalTuning& unequal,
                              int rootNote, const std::vector<uint8_t>& mask) {
-    if (tuningMode == kTuningImported) return importedTable(imported, rootNote, mask.data(), (int)mask.size());
+    if (tuningMode == kTuningUnequal) return unequalTable(unequal, rootNote, mask.data(), (int)mask.size());
     int n;
     float periodOct;
     if (tuningMode == kTuningEdo) {
         n = edo > 0 ? edo : 12;
         periodOct = 1.f;
     } else {
-        n = tetSteps > 0 ? tetSteps : 9;
-        periodOct = tetPeriodOct > 0.f ? tetPeriodOct : std::log2(3.f / 2.f);
+        n = nonOctaveSteps;
+        periodOct = nonOctavePeriodOct;
     }
     return makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), (int)mask.size(), rootNote);
 }

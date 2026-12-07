@@ -4,7 +4,7 @@
 // latch's output over whole input sequences is covered by the trajectory goldens
 // (LatchTrajectoryTests.cpp) and the comparison with the step latch (LatchComparisonTests.cpp).
 #include "../src/core/QuantLatch.hpp"
-#include "../src/core/EdoTetPresets.hpp"
+#include "../src/core/TuningPresets.hpp"
 #include <algorithm>
 #include <initializer_list>
 #include <random>
@@ -73,7 +73,7 @@ void testConfigDetector() {
         {"mask edit", edoTable(12, minor, 2)},
         {"same settings rebuilt", edoTable(12, minor, 2)},
         {"EDO", edoTable(24, std::vector<uint8_t>(24, 1))},
-        {"TET", hi::dsp::tableForSettings(1, 24, 13, std::log2(3.f), {}, 0, std::vector<uint8_t>(13, 1))},
+        {"non-octave", hi::dsp::tableForSettings(1, 24, 13, std::log2(3.f), {}, 0, std::vector<uint8_t>(13, 1))},
     };
     for (const Change& k : changes) {
         const hi::dsp::LatchSettings s = settingsFor(k.table);
@@ -84,7 +84,7 @@ void testConfigDetector() {
     }
 }
 
-// Stickiness is set in cents, so in Carlos Alpha (9 steps of a fifth, 78 cents each) 20 cents
+// Stickiness is set in cents, so in 9 steps of a fifth, 78 cents each, 20 cents
 // holds the latched step until the input is 20 cents past the 39-cent boundary, in Pre and Post.
 void testStickinessFollowsPeriod() {
     const hi::dsp::TuningTable alpha = hi::dsp::tableForSettings(1, 12, 9, std::log2(1.5f), {}, 0, std::vector<uint8_t>(9, 1));
@@ -228,13 +228,13 @@ void testJumpToMidpointGoesUp() {
 // between neighbouring notes plus the stickiness, down at each minus it, and plays each note's own pitch,
 // with Root C and with Root D, which moves the tuning 200 cents up (Root moves unequal tunings).
 void testUnevenTuning() {
-    hi::dsp::ImportedTuning justMajor;
+    hi::dsp::UnequalTuning justMajor;
     for (double ratio : {1.0, 9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0})
         justMajor.offsets.push_back(1200.0 * std::log2(ratio));
     const double stick = 5.0;
     for (int root : {0, 2})
         for (int pos = 0; pos < 2; ++pos) {
-            const hi::dsp::TuningTable just = hi::dsp::importedTable(justMajor, root, nullptr, 0);
+            const hi::dsp::TuningTable just = hi::dsp::unequalTable(justMajor, root, nullptr, 0);
             check(hi::dsp::checkTable(just) == nullptr, "the just major table holds the invariants");
             const double origin = 100.0 * root;
             const std::string where = std::string(pos == 0 ? "Pre" : "Post") + " with Root " + (root == 0 ? "C" : "D");
@@ -441,17 +441,16 @@ hi::dsp::TuningTable ratioTable(std::initializer_list<double> ratios, double per
 void testStickinessLimit() {
     // The cap from before the limit was per boundary, in float
     auto oldCap = [](int n, float periodOct) { return std::min(20.f, 0.4f * 1200.f * (periodOct / (float)n)); };
-    std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
-    for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
-    for (int n = 1; n <= 120; ++n) tets.push_back(hi::music::tets::Tet{"EDO", n, 1.f});
-    for (const auto& tet : tets) {
-        const hi::dsp::TuningTable t = hi::dsp::tableForSettings(tet.periodOct == 1.f ? 0 : 1, tet.steps, tet.steps, tet.periodOct, {}, 0,
-                                                                 std::vector<uint8_t>((size_t)tet.steps, 1));
-        const double cap = (double)oldCap(tet.steps, t.periodOct);
+    std::vector<hi::music::NonOctavePreset> equal = hi::music::nonOctavePresets();
+    for (int n = 1; n <= 120; ++n) equal.push_back(hi::music::NonOctavePreset{"EDO", n, 1.f, ""});
+    for (const auto& e : equal) {
+        const hi::dsp::TuningTable t = hi::dsp::tableForSettings(e.periodOct == 1.f ? 0 : 1, e.steps, e.steps, e.periodOct, {}, 0,
+                                                                 std::vector<uint8_t>((size_t)e.steps, 1));
+        const double cap = (double)oldCap(e.steps, t.periodOct);
         bool same = std::fabs(t.maxStickiness - cap) < 2e-6;
         for (int i = 0; i < t.size(); ++i)
             same = same && std::fabs(t.maxStickUp[(size_t)i] - cap) < 2e-6 && std::fabs(t.maxStickDn[(size_t)i] - cap) < 2e-6;
-        check(same, std::string(tet.name) + " " + std::to_string(tet.steps) + ": every boundary's limit is the old cap");
+        check(same, std::string(e.name) + " " + std::to_string(e.steps) + ": every boundary's limit is the old cap");
     }
     check(edoTable(12, std::vector<uint8_t>(12, 1)).maxStickiness == 20.0, "12-EDO's limit is 20 cents");
     check(edoTable(120, std::vector<uint8_t>(120, 1)).maxStickiness == 4.0, "120-EDO's limit is 40% of 10 cents");
@@ -480,10 +479,10 @@ void testStickinessLimit() {
 
 // At the most stickiness every allowed note of a table is reachable from both directions: from a latch on
 // the allowed note below it, and on the one above it, an input on the note's own voltage moves the latch
-// onto it. Every EDO and TET preset with every note and with seeded random scales, just-intonation tables,
-// and seeded random tables with intervals down to the 0.01-cent minimum, the last two also imported with
-// Roots C#, F# and B, which move their notes off 0 V, in the periods at 0 V and at +-10 V, where a float's
-// rounding is coarsest.
+// onto it. Every EDO and non-octave preset with every note and with seeded random scales, just major and the
+// built-in just-intonation and historical tunings, and seeded random tables with intervals down to the
+// 0.01-cent minimum, the last two also with Roots C#, F# and B, which move their notes off 0 V, in the periods
+// at 0 V and at +-10 V, where a float's rounding is coarsest.
 void testEveryNoteReachable() {
     std::mt19937 rng(20261205);
     auto randomMask = [&](int n) {
@@ -494,22 +493,19 @@ void testEveryNoteReachable() {
     };
     struct Named { std::string name; hi::dsp::TuningTable table; };
     std::vector<Named> tables;
-    std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
-    for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
-    for (int n = 1; n <= 120; ++n) tets.push_back(hi::music::tets::Tet{"EDO", n, 1.f});
-    for (const auto& tet : tets) {
-        const int mode = tet.periodOct == 1.f ? 0 : 1;
-        const std::string name = std::string(tet.name) + " " + std::to_string(tet.steps);
-        tables.push_back({name, hi::dsp::tableForSettings(mode, tet.steps, tet.steps, tet.periodOct, {}, 0, std::vector<uint8_t>((size_t)tet.steps, 1))});
+    std::vector<hi::music::NonOctavePreset> equal = hi::music::nonOctavePresets();
+    for (int n = 1; n <= 120; ++n) equal.push_back(hi::music::NonOctavePreset{"EDO", n, 1.f, ""});
+    for (const auto& e : equal) {
+        const int mode = e.periodOct == 1.f ? 0 : 1;
+        const std::string name = std::string(e.name) + " " + std::to_string(e.steps);
+        tables.push_back({name, hi::dsp::tableForSettings(mode, e.steps, e.steps, e.periodOct, {}, 0, std::vector<uint8_t>((size_t)e.steps, 1))});
         for (int k = 0; k < 2; ++k)
-            tables.push_back({name + " random scale", hi::dsp::tableForSettings(mode, tet.steps, tet.steps, tet.periodOct, {}, (int)(rng() % 12), randomMask(tet.steps))});
+            tables.push_back({name + " random scale", hi::dsp::tableForSettings(mode, e.steps, e.steps, e.periodOct, {}, (int)(rng() % 12), randomMask(e.steps))});
     }
     const size_t firstListed = tables.size();
     const hi::dsp::TuningTable just = ratioTable({1.0, 9.0 / 8, 5.0 / 4, 4.0 / 3, 3.0 / 2, 5.0 / 3, 15.0 / 8}, 2.0);
     tables.push_back({"just major", just});
-    tables.push_back({"otonal 8-16", ratioTable({1.0, 9.0 / 8, 10.0 / 8, 11.0 / 8, 12.0 / 8, 13.0 / 8, 14.0 / 8, 15.0 / 8}, 2.0)});
-    tables.push_back({"utonal 16-8", ratioTable({1.0, 16.0 / 15, 16.0 / 14, 16.0 / 13, 16.0 / 12, 16.0 / 11, 16.0 / 10, 16.0 / 9}, 2.0)});
-    tables.push_back({"odd harmonics in tritave", ratioTable({1.0, 5.0 / 3, 7.0 / 3}, 3.0)});
+    for (const hi::dsp::UnequalTuning* u : hi::music::unequalPresets()) tables.push_back({u->name, hi::dsp::unequalTable(*u, 0, nullptr, 0)});
     for (int k = 0; k < 40; ++k) {
         const double period = 300.0 + (double)(rng() % 2101);
         std::vector<double> offsets = {0.0};
@@ -522,15 +518,15 @@ void testEveryNoteReachable() {
         tables.push_back({"random table " + std::to_string(k), t});
         tables.push_back({"random table " + std::to_string(k) + " random scale", listedTable(offsets, period, randomMask(t.size()))});
     }
-    // The listed tables imported with Roots C#, F# and B, so their notes count from a pitch origin
+    // The listed tables as unequal tunings with Roots C#, F# and B, so their notes count from a pitch origin
     const size_t lastListed = tables.size();
     for (size_t i = firstListed; i < lastListed; ++i) {
         const hi::dsp::TuningTable t = tables[i].table;
-        hi::dsp::ImportedTuning imported;
-        imported.offsets = t.offsets;
-        imported.periodCents = t.periodCents;
+        hi::dsp::UnequalTuning unequal;
+        unequal.offsets = t.offsets;
+        unequal.periodCents = t.periodCents;
         for (int root : {1, 6, 11})
-            tables.push_back({tables[i].name + " with root " + std::to_string(root), hi::dsp::importedTable(imported, root, t.allowed.data(), t.size())});
+            tables.push_back({tables[i].name + " with root " + std::to_string(root), hi::dsp::unequalTable(unequal, root, t.allowed.data(), t.size())});
     }
 
     for (const Named& named : tables) {

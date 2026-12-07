@@ -9,8 +9,8 @@
 #                                 the committed copies are in tests/golden/
 #   make -C tests/harness golden-check  record both again and fail if either differs from
 #                                 its committed copy
-#   make -C tests/harness module-check  check the real module's tuning switch and patch save
-#                                 and load
+#   make -C tests/harness module-check  check the real module's tuning switches, its Tuning and
+#                                 Scale menus, its offset knobs' Semitones, and patch save and load
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -37,14 +37,14 @@ LDLIBS := -L$(RACK_DIR) -lRack -Wl,-rpath,$(RACK_DIR)
 # Plugin sources other than PolyQuanta.cpp, which harness_common.hpp includes directly.
 CORE := $(REPO)/src/plugin.cpp $(wildcard $(REPO)/src/core/*.cpp) $(wildcard $(REPO)/src/core/ui/*.cpp)
 OBJS := $(patsubst $(REPO)/src/%.cpp,$(OUT)/obj/%.o,$(CORE))
-PROGS := bench golden module_check
+PROGS := bench golden
 
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
         -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
 
 .PHONY: all run golden golden-check module-check clean
-all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden
+all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/module_check
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -54,12 +54,13 @@ $(addprefix $(OUT)/,$(PROGS)): $(OUT)/%: $(HERE)/%.cpp $(OBJS)
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) -o $@ $(LDLIBS)
 
-# The slew goldens type into slew-time fields, whose ParamQuantity needs a Rack context with an engine.
+# The slew goldens type into slew-time fields, and module_check into offset fields, whose ParamQuantity needs a
+# Rack context with an engine.
 $(OUT)/obj/harness/rack_context.o: $(HERE)/rack_context.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -c $< -o $@
 
-$(OUT)/slew_golden: $(HERE)/slew_golden.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+$(OUT)/slew_golden $(OUT)/module_check: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
@@ -83,7 +84,8 @@ golden-check: golden
 	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
 	@echo "Both goldens match tests/golden/."
 
-# The real module's tuning switch and patch save and load, which the core tests can't reach.
+# The real module's tuning switches, Tuning and Scale menus, offset knobs' Semitones, and patch save and load,
+# which the core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check
 

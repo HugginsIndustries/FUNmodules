@@ -27,8 +27,8 @@ int main() {
         m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
         m->qzEnabled[0] = true;
         m->slewEnabled[0] = false;
-        m->tuningMode = s.tuningMode; m->edo = s.edo; m->tetSteps = s.tetSteps;
-        m->tetPeriodOct = s.tetPeriodOct; m->rootNote = s.root;
+        m->tuningMode = s.tuningMode; m->edo = s.edo; m->nonOctaveSteps = s.nonOctaveSteps;
+        m->nonOctavePeriodOct = s.nonOctavePeriodOct; m->rootNote = s.root;
         m->customMaskGeneric = s.mask;
         m->scaleChanged();                  // as the menus do after writing the tuning and mask
         m->quantizerPos = s.pos; m->quantRoundMode = s.round; m->stickinessCents = s.stick;

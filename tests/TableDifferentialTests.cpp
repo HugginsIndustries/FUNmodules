@@ -1,5 +1,5 @@
 // Differential tests: the tuning tables' lookups (src/core/TuningTable) against the quantizer's linear
-// searches, across EDO 1-120, TET periods, roots, masks and bounds.
+// searches, across EDO 1-120, non-octave periods, roots, masks and bounds.
 //   - nearestAllowedNote, in cents, picks the linear nearest search's note, except within one float ulp of
 //     the midpoint of the two candidates, in steps or in volts, where the linear search's float steps
 //     decided and nearestAllowedNote applies its own rule.

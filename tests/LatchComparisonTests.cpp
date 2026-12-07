@@ -260,14 +260,14 @@ std::vector<Sequence> sequencesFor(const hi::dsp::TuningTable& t, float stick, s
 }
 
 void runMatrix() {
-    const float alpha = std::log2(3.f / 2.f);
+    const float fifth = std::log2(3.f / 2.f);
     struct Tuning { std::string name; int mode; int n; float p; std::vector<std::pair<std::string, std::vector<uint8_t>>> masks; };
     const std::vector<Tuning> tunings = {
         {"12-EDO", 0, 12, 1.f, {{"major", degMask(12, {0, 2, 4, 5, 7, 9, 11})}, {"maj7", degMask(12, {0, 4, 7, 11})}}},
         {"13-EDO", 0, 13, 1.f, {{"seven", degMask(13, {0, 2, 4, 6, 8, 10, 11})}, {"three", degMask(13, {0, 5, 9})}}},
         {"31-EDO", 0, 31, 1.f, {{"meantone", degMask(31, {0, 5, 10, 13, 18, 23, 28})}, {"three", degMask(31, {0, 10, 18})}}},
         {"120-EDO", 0, 120, 1.f, {{"MOS 7", degMask(120, {0, 22, 44, 66, 71, 93, 115})}, {"three", degMask(120, {0, 50, 70})}}},
-        {"Carlos Alpha", 1, 9, alpha, {{"five", degMask(9, {0, 2, 4, 5, 7})}, {"two", degMask(9, {0, 4})}}},
+        {"9 steps of a fifth", 1, 9, fifth, {{"five", degMask(9, {0, 2, 4, 5, 7})}, {"two", degMask(9, {0, 4})}}},
     };
     for (const Tuning& tu : tunings) {
         std::vector<std::pair<std::string, std::vector<uint8_t>>> masks = tu.masks;

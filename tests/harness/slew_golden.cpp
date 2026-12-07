@@ -9,8 +9,6 @@
 #include <cstring>
 #include <functional>
 
-void initRackContext();  // rack_context.cpp
-
 namespace {
 
 const float C3 = -1.f, C4 = 0.f, D4 = 2.f / 12.f, F4 = 5.f / 12.f, E4 = 4.f / 12.f, G4 = 7.f / 12.f, A4 = 9.f / 12.f, C5 = 1.f, A3 = -0.25f;

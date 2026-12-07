@@ -1828,7 +1828,7 @@ S mos120_sweep/Post/Down 4800 slow sweep, uneven gaps: each degree in turn, swit
 4648 -5 -0.0416666679
 4683 -5 -0.224999994
 E
-S tet_alpha_sweep/Pre/Dir 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Pre/Dir 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 130 0 0.129991665
 342 2 0.129991665
@@ -1862,7 +1862,7 @@ S tet_alpha_sweep/Pre/Dir 4800 TET sweep, 5-note mask: stickiness in cents in Pr
 4544 0 0
 4670 0 -0.129991665
 E
-S tet_alpha_sweep/Pre/Nearest 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Pre/Nearest 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 342 2 0.129991665
 679 4 0.259983331
@@ -1879,7 +1879,7 @@ S tet_alpha_sweep/Pre/Nearest 4800 TET sweep, 5-note mask: stickiness in cents i
 4207 2 0.129991665
 4544 0 0
 E
-S tet_alpha_sweep/Pre/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Pre/Up 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 130 0 0.129991665
 342 2 0.129991665
@@ -1912,7 +1912,7 @@ S tet_alpha_sweep/Pre/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pre
 4544 0 0.129991665
 4670 0 0
 E
-S tet_alpha_sweep/Pre/Down 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Pre/Down 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 -0.129991665
 130 0 0
 342 2 0
@@ -1945,7 +1945,7 @@ S tet_alpha_sweep/Pre/Down 4800 TET sweep, 5-note mask: stickiness in cents in P
 4544 0 0
 4670 0 -0.129991665
 E
-S tet_alpha_sweep/Post/Dir 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Post/Dir 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 130 0 0.129991665
 342 2 0.129991665
@@ -1979,7 +1979,7 @@ S tet_alpha_sweep/Post/Dir 4800 TET sweep, 5-note mask: stickiness in cents in P
 4544 0 0
 4670 0 -0.129991665
 E
-S tet_alpha_sweep/Post/Nearest 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Post/Nearest 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 342 2 0.129991665
 679 4 0.259983331
@@ -1996,7 +1996,7 @@ S tet_alpha_sweep/Post/Nearest 4800 TET sweep, 5-note mask: stickiness in cents 
 4207 2 0.129991665
 4544 0 0
 E
-S tet_alpha_sweep/Post/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Post/Up 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 0
 130 0 0.129991665
 342 2 0.129991665
@@ -2029,7 +2029,7 @@ S tet_alpha_sweep/Post/Up 4800 TET sweep, 5-note mask: stickiness in cents in Pr
 4544 0 0.129991665
 4670 0 0
 E
-S tet_alpha_sweep/Post/Down 4800 TET sweep, 5-note mask: stickiness in cents in Pre and Post
+S fifth9_sweep/Post/Down 4800 non-octave sweep, 5-note mask: stickiness in cents in Pre and Post
 0 0 -0.129991665
 130 0 0
 342 2 0
@@ -2062,7 +2062,7 @@ S tet_alpha_sweep/Post/Down 4800 TET sweep, 5-note mask: stickiness in cents in 
 4544 0 0
 4670 0 -0.129991665
 E
-S tet_alpha_chatter_s20/Pre/Dir 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Pre/Dir 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 1 0 0.0649958327
 241 0 0
@@ -2085,16 +2085,16 @@ S tet_alpha_chatter_s20/Pre/Dir 4800 +-15c around a TET boundary stays inside 20
 4321 0 0.0649958327
 4561 0 0
 E
-S tet_alpha_chatter_s20/Pre/Nearest 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Pre/Nearest 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 E
-S tet_alpha_chatter_s20/Pre/Up 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Pre/Up 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0.0649958327
 E
-S tet_alpha_chatter_s20/Pre/Down 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Pre/Down 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 E
-S tet_alpha_chatter_s20/Post/Dir 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Post/Dir 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 1 0 0.0649958327
 241 0 0
@@ -2117,12 +2117,12 @@ S tet_alpha_chatter_s20/Post/Dir 4800 +-15c around a TET boundary stays inside 2
 4321 0 0.0649958327
 4561 0 0
 E
-S tet_alpha_chatter_s20/Post/Nearest 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Post/Nearest 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 E
-S tet_alpha_chatter_s20/Post/Up 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Post/Up 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0.0649958327
 E
-S tet_alpha_chatter_s20/Post/Down 4800 +-15c around a TET boundary stays inside 20c stickiness
+S fifth9_chatter_s20/Post/Down 4800 +-15c around a non-octave boundary stays inside 20c stickiness
 0 0 0
 E

@@ -2,6 +2,7 @@
 // CoreState: the quantizer's settings as a patch saves them, and their JSON keys. Only the module's save and
 // load code and the patch JSON tests include this, since it brings in Jansson: the Rack SDK's copy in the
 // plugin, and the system's in the headless core tests.
+#include "TuningPresets.hpp"
 #include "TuningTable.hpp"
 #include <jansson.h>
 #include <cstdint>
@@ -18,9 +19,9 @@ struct CoreState {
 	// Tuning / system
 	int    edo = 12;                     // "edo"
 	int    tuningMode = 0;               // "tuningMode", a TuningMode
-	int    tetSteps = 9;                 // "tetSteps"
-	float  tetPeriodOct = 0.f;           // "tetPeriodOct"
-	ImportedTuning imported;             // "importedNotes", "importedPeriodCents" and "importedName", saved only in kTuningImported
+	int    nonOctaveSteps = hi::music::defaultNonOctavePreset().steps;        // "nonOctaveSteps"
+	float  nonOctavePeriodOct = hi::music::defaultNonOctavePreset().periodOct; // "nonOctavePeriodOct"
+	UnequalTuning unequal;              // "unequalNotes", "unequalPeriodCents" and "unequalName", saved only in kTuningUnequal
 	std::vector<uint8_t> customMaskGeneric; // "customMaskGeneric"
 	// Per‑channel enable + octave shift
 	bool   qzEnabled[16] = {false};      // keys: qzEnabled1..qzEnabled16

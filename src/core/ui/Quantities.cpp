@@ -29,9 +29,8 @@ namespace hi { namespace ui {
     std::string SemitoneVoltQuantity::getDisplayValueString() {
         float v = getValue();
         int mode = (snapOffsetModePtr ? *snapOffsetModePtr : 0);
-        if (mode == 1) { // semitones in current EDO
-            int N = (edoPtr && *edoPtr > 0) ? *edoPtr : 12;
-            int st = (int)std::round(v * (float)N);
+        if (mode == 1) { // steps of the playing tuning
+            int st = (int)std::round(v * stepsPerOctave());
             return rack::string::f("%d st", st);
         } else if (mode == 2) { // cents (1/1200 V)
             int ct = (int)std::round(v * 1200.f);
@@ -51,8 +50,7 @@ namespace hi { namespace ui {
         bool semis = (mode==1)&&!hasV; if (hasSt) semis=true;
         bool cents = (mode==2)&&!hasV; if (hasCt) cents=true;
         if (semis) {
-            int N = (edoPtr && *edoPtr > 0) ? *edoPtr : 12;
-            float volts = x / (float)N;
+            float volts = x / stepsPerOctave();
             setValue(rack::clamp(volts, -10.f, 10.f));
         } else if (cents) {
             float volts = x / 1200.f;

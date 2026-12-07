@@ -1,10 +1,10 @@
 // Unit tests for the tuning tables (src/core/TuningTable) and their publication to process()
-// (src/core/TablePublisher): the generator's invariants for every EDO and TET preset, the invariant
+// (src/core/TablePublisher): the generator's invariants for every EDO and non-octave preset, the invariant
 // check, the scale arrays and midpoints, the nearest allowed note in cents, the bound on Pre's nudges,
 // and the publisher's hand-off.
 #include "../src/core/TuningTable.hpp"
 #include "../src/core/TablePublisher.hpp"
-#include "../src/core/EdoTetPresets.hpp"
+#include "../src/core/TuningPresets.hpp"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -37,8 +37,8 @@ TuningTable edo(int n, const std::vector<uint8_t>& mask, int root = 0) {
 
 const std::vector<uint8_t> kMajor = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
 
-// Every EDO from 1 to 120 and every TET preset gives a table that holds the invariants, with its notes
-// at equal steps and the TET's period exactly as the quantizer computes it.
+// Every EDO from 1 to 120 and every non-octave preset gives a table that holds the invariants, with its notes
+// at equal steps and the preset's period exactly as the quantizer computes it.
 void testGeneratedTablesHoldInvariants() {
     for (int n = 1; n <= 120; ++n) {
         const TuningTable t = hi::dsp::tableForSettings(0, n, 9, 0.f, {}, 0, std::vector<uint8_t>((size_t)n, 1));
@@ -49,13 +49,11 @@ void testGeneratedTablesHoldInvariants() {
         for (int i = 0; i < n; ++i) equal = equal && std::fabs(t.offsets[(size_t)i] - 1200.0 * i / n) < 1e-9;
         check(equal, std::to_string(n) + "-EDO's notes are equal steps");
     }
-    std::vector<hi::music::tets::Tet> tets = hi::music::tets::carlos();
-    for (const auto& tet : hi::music::tets::tetExperimental()) tets.push_back(tet);
-    for (const auto& tet : tets) {
-        const TuningTable t = hi::dsp::tableForSettings(1, 12, tet.steps, tet.periodOct, {}, 0, std::vector<uint8_t>((size_t)tet.steps, 1));
+    for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
+        const TuningTable t = hi::dsp::tableForSettings(1, 12, p.steps, p.periodOct, {}, 0, std::vector<uint8_t>((size_t)p.steps, 1));
         const char* broken = hi::dsp::checkTable(t);
-        check(broken == nullptr, std::string(tet.name) + " holds the invariants" + (broken ? std::string(": ") + broken : ""));
-        check(t.size() == tet.steps && t.periodOct == tet.periodOct, std::string(tet.name) + " has its steps and exact period");
+        check(broken == nullptr, std::string(p.name) + " holds the invariants" + (broken ? std::string(": ") + broken : ""));
+        check(t.size() == p.steps && t.periodOct == p.periodOct, std::string(p.name) + " has its steps and exact period");
     }
 }
 
@@ -146,11 +144,9 @@ void testSettingsFallbacks() {
     const std::vector<uint8_t> none;
     const TuningTable unsetEdo = hi::dsp::tableForSettings(0, 0, 9, 0.f, {}, 0, none);
     check(unsetEdo.size() == 12 && unsetEdo.periodCents == 1200.0, "an unset EDO is 12-EDO");
-    const TuningTable unsetTet = hi::dsp::tableForSettings(1, 12, 0, 0.f, {}, 0, none);
-    check(unsetTet.size() == 9 && unsetTet.periodOct == std::log2(3.f / 2.f), "an unset TET is 9 steps of log2(3/2) octaves");
-    const TuningTable tet = hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), {}, 0, none);
-    check(tet.size() == 13 && tet.periodOct == std::log2(3.f) && tet.periodCents == 1200.0 * (double)std::log2(3.f),
-          "a TET keeps its steps and its exact period");
+    const TuningTable nonOctave = hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), {}, 0, none);
+    check(nonOctave.size() == 13 && nonOctave.periodOct == std::log2(3.f) && nonOctave.periodCents == 1200.0 * (double)std::log2(3.f),
+          "a non-octave tuning keeps its steps and its exact period");
 }
 
 float volts(double cents) { return (float)(cents / 1200.0); }
@@ -224,9 +220,9 @@ void testBoundNote() {
     check(boundNote(-6, quarter, onlyFs) == -3, "bound with no allowed note within it, below: the lowest note within it");
 }
 
-// A 5-limit just major tuning, as an import would hold it.
-hi::dsp::ImportedTuning justMajor() {
-    hi::dsp::ImportedTuning j;
+// A 5-limit just major tuning, an unequal tuning.
+hi::dsp::UnequalTuning justMajor() {
+    hi::dsp::UnequalTuning j;
     for (double ratio : {1.0, 9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0})
         j.offsets.push_back(1200.0 * std::log2(ratio));
     j.periodCents = 1200.0;
@@ -234,13 +230,13 @@ hi::dsp::ImportedTuning justMajor() {
     return j;
 }
 
-// Root moves an imported tuning (Root moves unequal tunings): with Root D a just major table's first note
+// Root moves an unequal tuning (Root moves unequal tunings): with Root D a just major table's first note
 // plays 200 cents above middle C, 0 V, and every note keeps its ratio to it, in every period; the scale
-// counts from the first note, and the lookups count from the origin. EDO and TET tables keep origin 0.
-void testImportedTableOrigin() {
-    const hi::dsp::ImportedTuning just = justMajor();
+// counts from the first note, and the lookups count from the origin. EDO and non-octave tables keep origin 0.
+void testUnequalTableOrigin() {
+    const hi::dsp::UnequalTuning just = justMajor();
     const std::vector<uint8_t> none;
-    const TuningTable d = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 2, none);
+    const TuningTable d = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 2, none);
     check(hi::dsp::checkTable(d) == nullptr, "just major on D holds the invariants");
     check(d.originCents == 200.0 && d.name == "Just major", "Root D puts the first note 200 cents above middle C");
     bool ratios = true, nearest = true;
@@ -257,9 +253,9 @@ void testImportedTableOrigin() {
     check(nearestAt(0.0) == -1, "middle C, nearer the C# at 88 cents than the B at -94, plays that C#");
     check(nearestAt(150.0) == 0 && nearestAt(140.0) == -1, "the C#-D midpoint, at 144 cents, counts from the origin");
 
-    const TuningTable c = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 14, none);
+    const TuningTable c = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 14, none);
     check(c.originCents == 200.0, "a root above 11 wraps to its note name");
-    const TuningTable scale = hi::dsp::tableForSettings(hi::dsp::kTuningImported, 12, 9, 0.f, just, 2, degMask(7, {0, 2, 4}));
+    const TuningTable scale = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 2, degMask(7, {0, 2, 4}));
     check(scale.allowed == std::vector<uint8_t>({1, 0, 1, 0, 1, 0, 0}), "the scale counts from the first note, whatever the root");
 
     // The range limit's notes count from the origin: the highest note within 1 V and the lowest within -1 V
@@ -272,7 +268,7 @@ void testImportedTableOrigin() {
     check(bottom >= -1200.0 && hi::dsp::noteCents(below, d) < -1200.0, "the bound's bottom is the lowest note within -1 V");
 
     check(edo(12, kMajor, 5).originCents == 0.0 && hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), just, 5, none).originCents == 0.0,
-          "EDO and TET tables keep origin 0, whatever the root");
+          "EDO and non-octave tables keep origin 0, whatever the root");
 }
 
 // The publisher hands process() the newest table and frees the older ones once process() moved past them.
@@ -325,7 +321,7 @@ int run_tuning_table_tests() {
     testMidpoints();
     testNearestAllowedNote();
     testBoundNote();
-    testImportedTableOrigin();
+    testUnequalTableOrigin();
     testPublisher();
     testPublisherAcrossThreads();
     if (failures) std::fprintf(stderr, "Tuning table tests: %d failed\n", failures);

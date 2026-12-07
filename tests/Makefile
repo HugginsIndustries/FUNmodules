@@ -21,6 +21,7 @@ SRCS := main.cpp \
 	StepLatch.cpp \
 	SlewTests.cpp \
 	TuningTableTests.cpp \
+	TuningPresetsTests.cpp \
 	TableDifferentialTests.cpp \
 	ScalaParserTests.cpp \
 	PatchJsonTests.cpp \
@@ -35,9 +36,9 @@ SRCS := main.cpp \
 	../src/core/TuningTable.cpp \
 	../src/core/TablePublisher.cpp \
 	../src/core/ScalaParser.cpp \
-	../src/core/EdoTetPresets.cpp
+	../src/core/TuningPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
-HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TuningLookups.hpp
 OUT := ../build/core_tests
 
 .PHONY: all run clean

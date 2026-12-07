@@ -8,6 +8,10 @@
 #include <string>
 #include <cmath>
 
+// A Rack context with an engine, which a ParamQuantity's getValue and setValue go through, for the harness
+// programs that link rack_context.cpp: slew_golden and module_check.
+void initRackContext();
+
 struct H {
     PolyQuanta* m;
     rack::engine::Module::ProcessArgs args;

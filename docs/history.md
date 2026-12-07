@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### M1g: Put every PolyQuanta tuning in one Tuning menu, with built-in just and historical tunings
+
+- Scala Import's Presets slice: one Tuning menu groups EDO, Non-octave, Just intonation and Historical temperaments, and eight built-in tunings play as unequal tunings that Root moves, so uneven tunings are playable before the Scala import itself lands.
+- Switching into or out of an unequal tuning carries each note by its interval above the root, and the root as r/12 of the unequal tuning's period, both ways; between EDO and non-octave tunings the carry is unchanged, bit for bit.
+- The review found that placing notes by absolute position out of an unequal tuning changed a scale on a round trip, such as Pythagorean major through Bohlen-Pierce and back at 10 of 12 roots, and that the offset knobs' Semitones counted the EDO setting in every tuning; both are fixed and tested.
+- The Carlos scales take the least-squares fit that Benson gives, which rounds to Carlos's own published steps, the Golden Ratio and Fibonacci presets divide exact φ, and the Harmonic Series presets went, since they were 16- and 32-EDO.
+- The non-octave patch keys were renamed with the unequal ones, so an older patch on a non-octave tuning loads Carlos Alpha, as **Old patches** allows.
+- The developer's test passed on 2026-12-06, on the CachyOS desktop with VCV Rack Pro 2.6.6, v2.1.0-dev.9: F# Pentatonic Minor kept its notes and root from 12-EDO to Pythagorean and back, and through 13-EDO and back; they found the one menu much clearer, and Pythagorean a little nicer for their generative ambient music.
+
 ### Docs: Plan one Tuning menu, and settle Root in historical temperaments
 
 - Root moves every unequal tuning, built-in or imported, historical temperaments included, so a temperament plays its best intervals in the root's key instead of keeping each key's colour; **Tunings on their own terms** records the principle and closes the open question (the developer's: "everything outside of EDO should be handled in whatever way makes the most sense and produces the best result").

@@ -7,6 +7,7 @@
  */
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
+#include "../TablePublisher.hpp" // the playing table, whose steps the Semitones display counts
 #include <cmath>
 #include <cctype>
 #include <string>
@@ -26,13 +27,15 @@ namespace hi { namespace ui {
         std::string getDisplayValueString() override;
     };
 
-    // Voltage / semitone / cent aware quantity. Uses module pointers to decide
-    // how to format and parse values. Quantize mode 1 = semitones (EDO or TET),
-    // mode 2 = cents (1/1200 V). Otherwise show volts. Behavior identical to
-    // original implementation.
+    // Voltage / semitone / cent aware quantity. Uses module pointers to decide how to format and parse
+    // values. Snap mode 1 = semitones, counted in the playing table's steps per octave, as process() snaps
+    // them (hi::dsp::stepsPerOctave), so the display matches what plays in every tuning; mode 2 = cents
+    // (1/1200 V). Otherwise show volts.
     struct SemitoneVoltQuantity : rack::engine::ParamQuantity {
         const int* snapOffsetModePtr = nullptr; // 1=semitones, 2=cents
-        const int* edoPtr = nullptr;
+        const hi::dsp::TablePublisher* tables = nullptr; // the module's tables; read on the UI thread
+        // The playing tuning's steps per octave, 12 without a module
+        float stepsPerOctave() const { return tables ? hi::dsp::stepsPerOctave(tables->latest()) : 12.f; }
         std::string getDisplayValueString() override;
         void setDisplayValueString(std::string s) override;
     };

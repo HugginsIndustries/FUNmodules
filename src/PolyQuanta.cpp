@@ -101,13 +101,14 @@
  *   `snapOffsetMode`.
  * - **Quantizer**: `quantizerPos` (Pre/Post).
  * - **Via CoreState**: `quantStrength`, `quantRoundMode`, `stickinessCents`, `edo`, `tuningMode`,
- *   `tetSteps`, `tetPeriodOct`, an imported tuning's notes, period and name, the scale mask,
+ *   `nonOctaveSteps`, `nonOctavePeriodOct`, an unequal tuning's notes, period and name, the scale mask,
  *   `rootNote`, `scaleIndex`, and each channel's `qzEnabled` and `postOctShift`.
  *
  * # UI & Menus (highlights)
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
  *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), panel export.
- * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, EDO/TET selection,
+ * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
+ *   just intonation and historical temperaments),
  *   custom masks (12/24/generic), per-channel octave shifts; submenu headers show their values.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
  * - **Per-param menus**: per-channel offset snap (Volts/Semitones/Cents); slew enable/disable
@@ -219,6 +220,16 @@ static std::string degreeLabel(int row, int root, int N, float periodOct) {
     if (std::fabs(cents) > 5.f) return rack::string::f("%d", row + 1);
     if (std::fabs(cents) < 0.1f) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
     return rack::string::f("%d (%s %+.0f¢)", row + 1, kNames[nn.pitchClass], cents);
+}
+
+// Degrees row label in an unequal tuning: its number, counting the root's row as 1, then the 12-EDO note
+// nearest the note it names, with its offset in whole cents unless that rounds to 0. Every row is named,
+// since an unequal tuning's notes are meant as named notes.
+static std::string unequalDegreeLabel(int row, int rootNote, const std::vector<double>& offsets) {
+    const hi::music::NearestNote nn = hi::music::unequalDegreeNote(row, rootNote, offsets);
+    const long cents = std::lround(nn.offsetSemis * 100.f);
+    if (cents == 0) return rack::string::f("%d (%s)", row + 1, kNames[nn.pitchClass]);
+    return rack::string::f("%d (%s %+ld¢)", row + 1, kNames[nn.pitchClass], cents);
 }
 
 // Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no
@@ -431,7 +442,7 @@ for all DSP processing, user interface, and persistence operations.
 └──────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ SOPHISTICATED QUANTIZATION ENGINE ──────────────────────────────────────────┐
-│ • Multi-tuning support: EDO (octave-based) and TET (non-octave) systems      │
+│ • Multi-tuning support: EDO, non-octave and unequal tunings                  │
 │ • Scale flexibility: preset scales, custom masks, and MOS pattern detection  │
 │ • Advanced quantizer behavior: directional snap, hysteresis, rounding modes  │
 │ • Per-channel controls: individual enable/disable and octave shifting        │
@@ -647,25 +658,24 @@ struct PolyQuanta : Module {
     float stickinessCents = 5.f;            // User range: 0-20 cents, clamped at each boundary to the table's limit (maxStickUp, maxStickDn)
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // TUNING SYSTEM CONFIGURATION - EDO/TET settings and scale definitions
+    // TUNING SYSTEM CONFIGURATION - EDO, non-octave and unequal tunings, and scale definitions
     // ═══════════════════════════════════════════════════════════════════════════
     // Every writer of the tuning, scale, mask and root settings below must call scaleChanged(), or
     // process() keeps quantizing with the old table.
     
     // Tuning system type selector
-    int tuningMode = hi::dsp::kTuningEdo;    // hi::dsp::TuningMode: EDO (octave-based), TET (non-octave) or imported
+    int tuningMode = hi::dsp::kTuningEdo;    // hi::dsp::TuningMode: EDO (octave-based), non-octave or unequal
     
     // EDO (Equal Division of Octave) - traditional Western and microtonal systems
     int edo = 12;                            // Default: 12-EDO (standard Western tuning)
                                             // Menu offers curated presets from 5-EDO to 120-EDO
     
-    // TET (Equal Temperament) - non-octave repeating systems like Carlos temperaments
-    int   tetSteps = 9;                      // Default: Carlos Alpha (9 divisions of perfect fifth)
-    float tetPeriodOct = std::log2(3.f/2.f); // Period size in octaves (log2 of frequency ratio)
-                                            // Perfect fifth ≈ 0.5849625 octaves
+    // Non-octave tunings: equal steps of a period other than the octave, from the Non-octave presets
+    int   nonOctaveSteps = hi::music::defaultNonOctavePreset().steps;          // Default: Carlos Alpha
+    float nonOctavePeriodOct = hi::music::defaultNonOctavePreset().periodOct;  // Its period in octaves
 
-    // The imported tuning's notes, period and name, which tuning mode 2 plays
-    hi::dsp::ImportedTuning importedTuning;
+    // The unequal tuning tuning mode 2 plays, built in or imported: its notes, period and name
+    hi::dsp::UnequalTuning unequalTuning;
     
     // ═══════════════════════════════════════════════════════════════════════════
     // SCALE SYSTEM - Custom and predefined musical scales
@@ -682,12 +692,12 @@ struct PolyQuanta : Module {
     struct MOSCache {
         bool     valid       = false;        // Cache validity flag
         bool     found       = false;        // Whether a MOS pattern was detected
-        int      N           = 0;            // Number of divisions (edo or tetSteps)
+        int      N           = 0;            // Number of divisions (edo or nonOctaveSteps)
         int      m           = 0;            // MOS size (number of notes in the scale)
         int      g           = 0;            // MOS generator (step size that creates the pattern)
-        int      tuningMode  = 0;            // Tuning system: 0=EDO, 1=TET
+        int      tuningMode  = 0;            // Tuning system: 0=EDO, 1=non-octave
         int      edo         = 0;            // EDO value when cached
-        int      tetSteps    = 0;            // TET steps when cached
+        int      nonOctaveSteps = 0;         // Non-octave steps when cached
         int      rootNote    = 0;            // Root note when cached
         uint64_t maskHash    = 0;            // Hash fingerprint of scale mask configuration
     } mosCache;
@@ -697,12 +707,13 @@ struct PolyQuanta : Module {
     // call and which resets the latches.
     void scaleChanged() {
         mosCache.valid = false;
+        presetCache.valid = false;
         tables.publish(tableForSettings());
     }
 
     // The quantizer's table for the current tuning, root and scale.
     hi::dsp::TuningTable tableForSettings() const {
-        return hi::dsp::tableForSettings(tuningMode, edo, tetSteps, tetPeriodOct, importedTuning, rootNote, customMaskGeneric);
+        return hi::dsp::tableForSettings(tuningMode, edo, nonOctaveSteps, nonOctavePeriodOct, unequalTuning, rootNote, customMaskGeneric);
     }
     
     // The tuning's period in octaves, as the quantizer uses it: the newest table's. UI thread only.
@@ -712,13 +723,18 @@ struct PolyQuanta : Module {
 
     // The tuning's notes per period as the scale menus use it, 12 when unset.
     int scaleSteps() const {
-        const int N = (tuningMode == hi::dsp::kTuningImported) ? (int)importedTuning.offsets.size()
-                    : (tuningMode == hi::dsp::kTuningEdo) ? edo : tetSteps;
+        const int N = (tuningMode == hi::dsp::kTuningUnequal) ? (int)unequalTuning.offsets.size()
+                    : (tuningMode == hi::dsp::kTuningEdo) ? edo : nonOctaveSteps;
         return N > 0 ? N : 12;
     }
 
+    // The preset scales the Scale menu lists for the tuning (hi::music::scale::presetScales).
+    hi::music::scale::PresetScales presetScales() const {
+        return hi::music::scale::presetScales(tuningMode, edo, nonOctaveSteps, nonOctavePeriodOct, unequalTuning);
+    }
+
     // playingPreset()'s last answer, with what it was worked out from, since the Scale menu's rows
-    // and its header read it every frame while the menu is open. UI thread only.
+    // and its header read it every frame while the menu is open; scaleChanged() clears it. UI thread only.
     struct PresetCache {
         bool valid = false;
         int N = 0;                                // scaleSteps()
@@ -737,7 +753,9 @@ struct PolyQuanta : Module {
             presetCache.N = N;
             presetCache.scaleIndex = scaleIndex;
             presetCache.maskHash = h;
-            presetCache.preset = hi::music::scale::detectMatchingScale(hi::music::mask::current(customMaskGeneric, N), N, scaleIndex);
+            const hi::music::scale::PresetScales presets = presetScales();
+            presetCache.preset = hi::music::scale::detectMatchingScale(hi::music::mask::current(customMaskGeneric, N), presets.scales,
+                                                                       presets.count, scaleIndex);
         }
         return presetCache.preset;
     }
@@ -749,23 +767,40 @@ struct PolyQuanta : Module {
         scaleChanged();
     }
 
-    // Switches to an EDO of `steps` steps (kTuningEdo) or a TET of `steps` steps per period of
-    // `tetPeriod` octaves (kTuningTet), carrying the root and each note of the scale over from the current
-    // tuning by its position in the period (Scales keep their shape across tunings in docs/design.md). Does
-    // nothing while an imported tuning plays (Tuning controls lock while imported), whose root is a 12-EDO
-    // note and whose notes aren't equal steps, which retuned would misread.
-    void changeTuning(int mode, int steps, float tetPeriod) {
-        if (tuningMode == hi::dsp::kTuningImported) return;
-        const hi::music::mask::Retuned carried = hi::music::mask::retuned(customMaskGeneric, rootNote, scaleSteps(), steps);
+    // The tuning as a tuning change reads it: its notes and period, and whether Root moves it.
+    hi::music::mask::TuningShape tuningShape() const {
+        return hi::music::mask::shapeOf(tableForSettings(), tuningMode == hi::dsp::kTuningUnequal);
+    }
+
+    // Carries the root and each note of the scale over from the tuning to one of shape `to`, by position in
+    // the period (Scales keep their shape across tunings in docs/design.md).
+    void carryScaleTo(const hi::music::mask::TuningShape& to) {
+        const hi::music::mask::Retuned carried = hi::music::mask::retuned(customMaskGeneric, rootNote, tuningShape(), to);
         rootNote = carried.root;
         customMaskGeneric = carried.mask;
+    }
+
+    // Switches to an EDO of `steps` steps (kTuningEdo) or a non-octave tuning of `steps` steps per period of
+    // `periodOct` octaves (kTuningNonOctave), from any tuning, carrying the root and the scale over.
+    void changeTuning(int mode, int steps, float periodOct) {
+        carryScaleTo(hi::music::mask::shapeOf(hi::dsp::tableForSettings(mode, steps, steps, periodOct, {}, 0, {}), false));
         tuningMode = mode;
         if (mode == hi::dsp::kTuningEdo) {
             edo = steps;
         } else {
-            tetSteps = steps;
-            tetPeriodOct = tetPeriod;
+            nonOctaveSteps = steps;
+            nonOctavePeriodOct = periodOct;
         }
+        scaleChanged();
+    }
+
+    // Switches to an unequal tuning, built in or imported, from any tuning, carrying the root and the scale
+    // over; leaving an unequal tuning is a tuning change like any other (Imported tunings can be left in
+    // docs/design.md).
+    void changeToUnequal(const hi::dsp::UnequalTuning& tuning) {
+        carryScaleTo(hi::music::mask::shapeOf(hi::dsp::unequalTable(tuning, 0, nullptr, 0), true));
+        tuningMode = hi::dsp::kTuningUnequal;
+        unequalTuning = tuning;
         scaleChanged();
     }
 
@@ -884,8 +919,10 @@ struct PolyQuanta : Module {
     // GLOBAL QUANTIZATION SETTINGS - Root note and scale selection
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Musical root note for quantization (scale degree 0); writers call scaleChanged(), as above
-    int rootNote = 0;                        // Index: 0..(edo-1). For 12-EDO: 0=C, 1=C#, ..., 11=B
+    // Musical root note for quantization (scale degree 0); writers call scaleChanged(), as above. A step,
+    // 0..N-1, in EDO and non-octave tunings (in 12-EDO 0=C, 1=C#, ..., 11=B), and one of the 12 notes, 0=C to
+    // 11=B, in an unequal tuning, which it moves.
+    int rootNote = 0;
     
     // Preset scale selection index for current EDO
     int scaleIndex = 0;                      // The preset last picked, in its EDO's table; it only names the scale (see ScaleDefs.hpp)
@@ -1040,7 +1077,7 @@ struct PolyQuanta : Module {
             // Range: -10V to +10V, default: 0V (no offset)
             auto* pq = configParam<OffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
             pq->snapOffsetModePtr = &snapOffsetModeCh[i];  // Link to per-channel snap mode
-            pq->edoPtr = &edo;                             // Link to current EDO for semitone display
+            pq->tables = &tables;                          // The playing table's steps, for the semitone display
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
             // Range: 0.0 to 1.0 (0 is no glide, then exponential from 0.1 ms to 10 s), default: 0.0 (instant)
@@ -1198,7 +1235,7 @@ struct PolyQuanta : Module {
         {
             auto* gq = configParam<GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
             gq->snapOffsetModePtr = &snapOffsetMode;  // Link to global snap mode setting
-            gq->edoPtr = &edo;                        // Link to current EDO for semitone display
+            gq->tables = &tables;                     // The playing table's steps, for the semitone display
         }
         
         // Simple toggle quantity for offset mode switch display
@@ -1936,7 +1973,7 @@ struct PolyQuanta : Module {
     // └────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ ADVANCED QUANTIZATION ENGINE ─────────────────────────────────────────────────────────────────┐
-    // │ • Multi-tuning support: 12/24-EDO, custom EDOs (1-127), and non-octave TET systems             │
+    // │ • Multi-tuning support: EDOs 1-120, non-octave tunings, just intonation and temperaments       │
     // │ • Scale systems: built-in scales, custom masks (12/24/generic-EDO), MOS pattern detection      │
     // │ • Directional snap with hysteresis: maintains quantization stability during slow changes       │
     // │ • Schmitt latch logic: center-anchored hysteresis prevents oscillation near step boundaries    │
@@ -2318,9 +2355,9 @@ struct PolyQuanta : Module {
             // Offset Quantization: Snap Offsets to Musical Grid (Optional Per-Channel)
             // ───────────────────────────────────────────────────────────────────────────────────────────
             int qm = snapOffsetModeCh[c];                              // Get offset quantization mode for this channel
-            if (qm == 1) {                                             // Semitone (EDO or TET) quantization
-                // Steps per octave (volts) = steps per period divided by period size in octaves
-                float stepsPerOct = (float)table.size() / table.periodOct; // Calculate steps per volt
+            if (qm == 1) {                                             // Semitone (EDO or non-octave) quantization
+                // The playing tuning's steps per octave, which the offset knob's Semitones display counts too
+                float stepsPerOct = hi::dsp::stepsPerOctave(table);       // Steps per volt
                 offTot = std::round(offTot * stepsPerOct) / stepsPerOct; // Quantize to nearest semitone
             } else if (qm == 2) {                                      // Cents (1/1200 V) quantization
                 offTot = std::round(offTot * 1200.f) / 1200.f;         // Quantize to nearest cent
@@ -2628,9 +2665,9 @@ static void fillCoreStateFromModule(const PolyQuanta& m, hi::dsp::CoreState& cs)
     // ───────────────────────────────────────────────────────────────────────────────────────
     cs.edo = m.edo;                                                   // Equal Division of Octave steps
     cs.tuningMode = m.tuningMode;                                     // hi::dsp::TuningMode
-    cs.tetSteps = m.tetSteps;                                         // Steps per TET period
-    cs.tetPeriodOct = m.tetPeriodOct;                                 // TET period in octaves
-    cs.imported = m.importedTuning;                                   // The imported tuning
+    cs.nonOctaveSteps = m.nonOctaveSteps;                             // Steps per non-octave period
+    cs.nonOctavePeriodOct = m.nonOctavePeriodOct;                     // Non-octave period in octaves
+    cs.unequal = m.unequalTuning;                                     // The unequal tuning
     
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Custom Scale Configuration
@@ -2648,7 +2685,7 @@ static void fillCoreStateFromModule(const PolyQuanta& m, hi::dsp::CoreState& cs)
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Scale and Root Note Selection
     // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.rootNote = m.rootNote;                                        // Root note (0-11, C-B)
+    cs.rootNote = m.rootNote;                                        // Root: a step, or one of the 12 notes in an unequal tuning
     cs.scaleIndex = m.scaleIndex;                                     // Preset scale index
 }
 /**
@@ -2670,9 +2707,9 @@ static void applyCoreStateToModule(const hi::dsp::CoreState& cs, PolyQuanta& m) 
     // ───────────────────────────────────────────────────────────────────────────────────────
     m.edo = cs.edo;                                                   // Restore EDO steps
     m.tuningMode = cs.tuningMode;                                     // Restore tuning mode
-    m.tetSteps = cs.tetSteps;                                         // Restore TET steps
-    m.tetPeriodOct = cs.tetPeriodOct;                                 // Restore TET period
-    m.importedTuning = cs.imported;                                   // Restore the imported tuning
+    m.nonOctaveSteps = cs.nonOctaveSteps;                             // Restore non-octave steps
+    m.nonOctavePeriodOct = cs.nonOctavePeriodOct;                     // Restore non-octave period
+    m.unequalTuning = cs.unequal;                                     // Restore the unequal tuning
     
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Custom Scale Configuration Restoration
@@ -2754,9 +2791,10 @@ namespace hi { namespace music { namespace mos {
         if(!mod) return false;                                            // Validate input
         // Determine tuning system parameters
         const int N = mod->scaleSteps();                                  // Notes per period
-        if(N < 2) { 
+        // No MOS in fewer than 2 steps, or in an unequal tuning (MOS detection in docs/design.md)
+        if(N < 2 || mod->tuningMode == hi::dsp::kTuningUnequal) { 
             mod->mosCache.valid = false; 
-            return false;                                                 // No MOS in fewer than 2 steps
+            return false;
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2767,7 +2805,7 @@ namespace hi { namespace music { namespace mos {
             mod->mosCache.N == N &&
             mod->mosCache.tuningMode == mod->tuningMode &&
             mod->mosCache.edo == mod->edo &&
-            mod->mosCache.tetSteps == mod->tetSteps &&
+            mod->mosCache.nonOctaveSteps == mod->nonOctaveSteps &&
             mod->mosCache.rootNote == mod->rootNote &&
             mod->mosCache.maskHash == h;
         
@@ -2787,7 +2825,7 @@ namespace hi { namespace music { namespace mos {
         mod->mosCache.N = N;                                             // Store division count
         mod->mosCache.tuningMode = mod->tuningMode;                      // Store tuning mode
         mod->mosCache.edo = mod->edo;                                    // Store EDO value
-        mod->mosCache.tetSteps = mod->tetSteps;                          // Store TET steps
+        mod->mosCache.nonOctaveSteps = mod->nonOctaveSteps;               // Store non-octave steps
         mod->mosCache.rootNote = mod->rootNote;                          // Store root note
         mod->mosCache.maskHash = h;                                      // Store mask hash
         mod->mosCache.found = false;                                     // Initialize as not found
@@ -2819,6 +2857,277 @@ static std::string scaleValueText(PolyQuanta* m) {
     if (hi::music::mos::detectCurrentMOS(m, mosM, mosG))
         return rack::string::f("%s, MOS %d/gen %d", scaleStr.c_str(), mosM, mosG);
     return scaleStr;
+}
+
+// An EDO as the EDO rows and the EDO item show it: its number and its step size.
+static std::string edoLabel(int e) { return rack::string::f("%d (%.2f¢)", e, 1200.f / (float)e); }
+
+// The Tuning menu header's value, the tuning playing (One Tuning menu in docs/design.md): an EDO by its number
+// and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
+// preset, which no menu sets, shows nothing.
+static std::string tuningValueText(const PolyQuanta* m) {
+    if (m->tuningMode == hi::dsp::kTuningEdo)
+        return (m->edo >= 1 && m->edo <= 120) ? rack::string::f("%d-EDO (%.2f¢)", m->edo, 1200.f / (float)m->edo) : std::string();
+    if (m->tuningMode == hi::dsp::kTuningNonOctave) {
+        const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct);
+        return preset ? std::string(preset->name) : std::string();
+    }
+    return m->unequalTuning.name;
+}
+
+// The Tuning menu (One Tuning menu in docs/design.md): every tuning, grouped by kind in submenus, each group's
+// item showing its pick while that group plays. Picking a tuning carries the root and the scale over. A free
+// function, so the module harness can build it and drive its items without a window.
+static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
+    menu->addChild(hi::ui::menu::createSubmenuItem("Tuning", [m](rack::ui::Menu* tuningMenu) {
+        // EDO: curated quick picks with descriptions, then every EDO from 1 to 120
+        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("EDO", [m](rack::ui::Menu* sm) {
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Curated EDO Quick Selection List
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Provides musically meaningful EDO divisions with descriptive explanations
+            struct Quick { int edo; const char* desc; };
+            static const Quick quicks[] = {
+                {5,  "Equal pentatonic; spacious, open."},
+                {6,  "Whole-tone planing; dreamy."},
+                {7,  "“Neutral diatonic” with singable modes."},
+                {8,  "Symmetric; tritone center."},
+                {9,  "Neutral chain; edgy fifths."},
+                {10, "Wide-step palette; broad fifth analogue."},
+                {11, "Neutral 2nds/3rds; distinctive color."},
+                {12, "Baseline tonal workflow & compatibility."},
+                {13, "Blackwood flavor; coherent alien triads."},
+                {14, "Slightly finer than 12; softened fifths."},
+                {16, "Binary grid; symmetric flows."},
+                {17, "Alt to 12; bright minor/soft major."},
+                {18, "Third-tone palette ideal for expressive slides."},
+                {19, "Meantone-like diatonicism; strong fifths."},
+                {20, "Hybrid diatonic/symmetric design."},
+                {22, "Porcupine temperament; crunchy chords."},
+                {24, "Quarter-tone system; nests with 12."},
+                {25, "Mid-resolution microtonal; pairs with 50."},
+                {26, "Neutral thirds; distinctive harmonic color."},
+                {27, "Tripled 9-EDO; third-tone precision."},
+                {29, "Superpyth temperament; wide fifths."},
+                {31, "Meantone champion; near-JI accuracy."},
+                {34, "Superpyth double; enhanced precision."},
+                {36, "Sixth-tone system; dense inflection."},
+                {38, "Double-19; added precision."},
+                {41, "Strong 7-limit approximations."},
+                {43, "Partch-like color while equal."},
+                {44, "Double-22; finer porcupine grain."},
+                {48, "Eighth-tone; nests with 12/24."},
+                {50, "Fine control; halves of 25-EDO."},
+                {52, "Double-26; smoother stepwork."},
+                {53, "Near-JI accuracy; 5/7-limit hero."},
+                {55, "Divisible by 5 & 11; limit color sets."},
+                {60, "Five per semitone; consistent micro-bends."},
+                {62, "Double-31; precise meantone family."},
+                {64, "Power-of-two grid; precise experiments."},
+                {72, "Twelfth-tone system; embeds 12/24/36."},
+                {96, "Sixteenth-tone; detailed retuning."},
+                {120, "Ultra-fine granularity; easy rescaling."}
+            };
+            
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Quick Picks Menu Section
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            sm->addChild(rack::createMenuLabel("Quick picks"));
+            for (const auto& q : quicks) {
+                int e = q.edo;
+                sm->addChild(hi::ui::menu::createCheckItem(
+                    edoLabel(e), q.desc,
+                    [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
+                    [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
+                ));
+            }
+            
+            sm->addChild(new MenuSeparator);
+            
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Full Range (1-120 EDO) Navigator - Complete N-EDO Selection
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            sm->addChild(rack::createMenuLabel("N-EDO"));
+            auto addRange = [m](rack::ui::Menu* dst, int a, int b){
+                for (int e = a; e <= b; ++e) {
+                    dst->addChild(hi::ui::menu::createCheckItem(
+                        edoLabel(e), "",
+                        [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
+                        [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
+                    ));
+                }
+            };
+            
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Range-Based EDO Selection Submenus
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            sm->addChild(hi::ui::menu::createSubmenuItem("1-30", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 1, 30); }));
+            sm->addChild(hi::ui::menu::createSubmenuItem("31-60", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 31, 60); }));
+            sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
+            sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
+        })->withValue([m]{
+            return (m->tuningMode == hi::dsp::kTuningEdo && m->edo >= 1 && m->edo <= 120) ? edoLabel(m->edo) : std::string();
+        }));
+
+        // Non-octave: the presets, each with its steps and step size
+        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("Non-octave", [m](rack::ui::Menu* sm) {
+            for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
+                const hi::music::NonOctavePreset* preset = &p;
+                const float cents = 1200.f * p.periodOct / (float)p.steps;
+                sm->addChild(hi::ui::menu::createCheckItem(
+                    rack::string::f("%s — %d steps / period, %.1f cents/step", p.name, p.steps, cents), "",
+                    [m, preset]{
+                        return m->tuningMode == hi::dsp::kTuningNonOctave &&
+                               hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct) == preset;
+                    },
+                    [m, preset]{ m->changeTuning(hi::dsp::kTuningNonOctave, preset->steps, preset->periodOct); }));
+            }
+        })->withValue([m]{ return m->tuningMode == hi::dsp::kTuningNonOctave ? tuningValueText(m) : std::string(); }));
+
+        // Just intonation and Historical temperaments: the built-in unequal tunings, by name
+        auto addUnequalGroup = [m, tuningMenu](const char* title, const std::vector<hi::dsp::UnequalTuning>* group) {
+            // The group's tuning that plays, or nullptr
+            auto playing = [m, group]() -> const hi::dsp::UnequalTuning* {
+                if (m->tuningMode != hi::dsp::kTuningUnequal) return nullptr;
+                const hi::dsp::UnequalTuning* preset = hi::music::findUnequalPreset(m->unequalTuning);
+                for (const hi::dsp::UnequalTuning& u : *group) if (&u == preset) return preset;
+                return nullptr;
+            };
+            tuningMenu->addChild(hi::ui::menu::createSubmenuItem(title, [m, group, playing](rack::ui::Menu* sm) {
+                for (const hi::dsp::UnequalTuning& u : *group) {
+                    const hi::dsp::UnequalTuning* preset = &u;
+                    sm->addChild(hi::ui::menu::createCheckItem(u.name, "",
+                        [playing, preset]{ return playing() == preset; },
+                        [m, preset]{ m->changeToUnequal(*preset); }));
+                }
+            })->withValue([playing]{
+                const hi::dsp::UnequalTuning* preset = playing();
+                return preset ? preset->name : std::string();
+            }));
+        };
+        addUnequalGroup("Just intonation", &hi::music::justIntonationPresets());
+        addUnequalGroup("Historical temperaments", &hi::music::historicalPresets());
+    })->withValue([m]{ return tuningValueText(m); }));
+}
+
+// The Scale menu: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the custom
+// scale's editors, the Degrees rows among them. Its header names the scale and its MOS. A free function, so
+// the module harness can build it and read its items without a window.
+static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
+    menu->addChild(hi::ui::menu::createSubmenuItem("Scale", [m](rack::ui::Menu* sm) {
+        
+        // Helper function to select a preset scale and enable custom mode
+        auto selectPresetScale = [m](const hi::music::Scale* scales, int scaleIndex, int scaleCount) {
+            if (scaleIndex >= 0 && scaleIndex < scaleCount) {
+                m->scaleIndex = scaleIndex;
+                m->setScaleMask(hi::music::mask::fromPreset(scales[scaleIndex], m->scaleSteps()));
+            }
+        };
+        
+        // The tuning's preset scales, with checkmarks for matching scales
+        const hi::music::scale::PresetScales presets = m->presetScales();
+        if (presets.scales && presets.count > 0) {
+            const hi::music::Scale* scales = presets.scales;
+            const int count = presets.count;
+            sm->addChild(hi::ui::menu::createSubmenuItem(presets.label, [m, scales, count, selectPresetScale](rack::ui::Menu* smScales) {
+                for (int i = 0; i < count; ++i) {
+                    // The preset that holds the scale as it plays gets the checkmark
+                    smScales->addChild(hi::ui::menu::createCheckItem(scales[i].name, "",
+                        [m, scales, i]{ return m->playingPreset() == &scales[i]; },
+                        [scales, i, count, selectPresetScale]{
+                            selectPresetScale(scales, i, count);
+                        }));
+                }
+            }));
+        }
+        
+        // MOS (Moment of Symmetry) presets, in EDO and non-octave tunings only (MOS detection in docs/design.md)
+        if (m->tuningMode != hi::dsp::kTuningUnequal) {
+            sm->addChild(hi::ui::menu::createSubmenuItem("MOS presets (current EDO)", [m](rack::ui::Menu* smMos){
+                const int N = m->scaleSteps();
+
+                // Get MOS generators for current EDO
+                auto it = hi::music::mos::curated.find(N);
+                if (it != hi::music::mos::curated.end()) {
+                    const auto& gens = it->second;
+                    for (int g : gens) {
+                        // Create submenu for each generator
+                        std::string genLabel = rack::string::f("Generator %d", g);
+                        smMos->addChild(hi::ui::menu::createSubmenuItem(genLabel, [m, N, g](rack::ui::Menu* smGen){
+                            // Find the best generator for 7-note scales as reference
+                            int bestGen = hi::music::mos::findBestGenerator(N, 7);
+                        
+                            // Try different mode sizes (5-9 notes)
+                            for (int modeSize = 5; modeSize <= 9; modeSize++) {
+                                auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
+                                if (cyc.size() >= 2 && hi::music::mos::isMOS(cyc, N)) {
+                                    std::string pattern = hi::music::mos::patternLS(cyc, N);
+                                    bool isBest = (g == bestGen && modeSize == 7);
+                                    std::string label = rack::string::f("%d-note (%s)%s", 
+                                        modeSize, pattern.c_str(), isBest ? " ★" : "");
+                                
+                                    smGen->addChild(hi::ui::menu::createItem(label, "", [m, N, g, modeSize]{
+                                        // The generator's cycle from the root, as a root-relative mask
+                                        auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
+                                        if (cyc.size() >= 2) m->setScaleMask(hi::music::mask::fromSteps(cyc, N));
+                                    }));
+                                }
+                            }
+                        
+                            if (smGen->children.empty()) {
+                                smGen->addChild(rack::createMenuLabel("No valid MOS scales found"));
+                            }
+                        }));
+                    }
+                } else {
+                    smMos->addChild(rack::createMenuLabel("No MOS generators available"));
+                }
+            }));
+        }
+
+        // Custom Scale Editor - Direct menu items. The editors start from the mask as it plays
+        // (mask::current), and none leaves the scale without a note.
+        sm->addChild(hi::ui::menu::createItem("Select All Notes", "", [m]{
+            m->setScaleMask(hi::music::mask::full(m->scaleSteps()));
+        }));
+        
+        sm->addChild(hi::ui::menu::createItem("Clear to Root", "", [m]{
+            m->setScaleMask(hi::music::mask::rootOnly(m->scaleSteps()));
+        }));
+        
+        sm->addChild(hi::ui::menu::createItem("Invert Selection", "", [m]{
+            m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
+        })->enabledWhen([m]{ return hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps()); },
+                        hi::ui::notes::kScaleKeepsANote));
+        
+        // 12-EDO Alignment Helper (EDO Mode Only)
+        if (m->tuningMode == hi::dsp::kTuningEdo) {
+            sm->addChild(hi::ui::menu::createItem("Select aligned 12-EDO notes", "", [m]{
+                m->setScaleMask(hi::music::mask::aligned12(std::max(1, m->edo)));
+            }));
+        }
+            
+        // Individual Degree Editor with proper division
+        sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [m](rack::ui::Menu* smDeg){
+            const int N = m->scaleSteps();
+            
+            // Row i toggles mask entry i, the step i steps above the root, and names that note.
+            // The rows tick the scale as it plays, and the only ticked row is disabled.
+            const float period = m->periodOct();
+            hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period](rack::ui::Menu* dst, int first, int last) {
+                for (int i = first; i <= last; ++i) {
+                    const std::string label = (m->tuningMode == hi::dsp::kTuningUnequal)
+                        ? hi::ui::notes::unequalDegreeLabel(i, m->rootNote, m->unequalTuning.offsets)
+                        : hi::ui::notes::degreeLabel(i, m->rootNote, N, period);
+                    dst->addChild(hi::ui::menu::createCheckItem(label, "",
+                        [m, N, i]{ return hi::music::mask::isOn(m->customMaskGeneric, N, i); },
+                        [m, N, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, N, i)); })
+                        ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->customMaskGeneric, N, i); },
+                                      hi::ui::notes::kScaleKeepsANote));
+                }
+            });
+        }));
+    })->withValue([m]{ return scaleValueText(m); }));
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -3030,7 +3339,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         sm->addChild(hi::ui::menu::createCheckItem("Voltage (±10 V)", "",
                             [m]{ return m->snapOffsetMode == 0; },
                             [applyAll]{ applyAll(0); }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/TET accurate)", "",
+                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
                             [m]{ return m->snapOffsetMode == 1; },
                             [applyAll]{ applyAll(1); }));
                         sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
@@ -3162,7 +3471,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         sm->addChild(hi::ui::menu::createCheckItem("Voltages (±10 V)", "",
                             [m, chIndex]{ return m->snapOffsetModeCh[chIndex] == 0; },
                             [m, chIndex]{ m->snapOffsetModeCh[chIndex] = 0; }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/TET accurate)", "",
+                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
                             [m, chIndex]{ return m->snapOffsetModeCh[chIndex] == 1; },
                             [m, chIndex]{ m->snapOffsetModeCh[chIndex] = 1; }));
                         sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
@@ -3413,9 +3722,8 @@ struct PolyQuantaWidget : ModuleWidget {
     //
     // QUANTIZATION SECTION:
     // - Signal chain order (Quantize→Slew vs Slew→Quantize)
-    // - Tuning system selection (EDO octave vs TET non-octave)
-    // - EDO selection with curated quick picks (5-120 EDO) plus full range navigator
-    // - TET configuration with period controls and Carlos family presets
+    // - The Tuning menu: EDO, with curated quick picks (5-120 EDO) plus the full range, the non-octave
+    //   presets, and the built-in just-intonation and historical tunings
     // - Root note selection with intelligent 12-EDO pitch-class labeling
     // - Scale selection including preset scales, MOS generators, 12-EDO seeding,
     //   and comprehensive custom scale editor with individual degree toggles; its header names
@@ -3563,118 +3871,17 @@ struct PolyQuantaWidget : ModuleWidget {
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Tuning System Configuration
+            // Tuning: every tuning, grouped by kind (appendTuningMenu)
             // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createSubmenuItem("Tuning system", [m](rack::ui::Menu* sm){
-                sm->addChild(hi::ui::menu::createCheckItem("EDO (octave)", "", 
-                    [m]{ return m->tuningMode == hi::dsp::kTuningEdo; }, 
-                    [m]{ m->changeTuning(hi::dsp::kTuningEdo, m->edo, 1.f); }));
-                sm->addChild(hi::ui::menu::createCheckItem("TET (non-octave)", "", 
-                    [m]{ return m->tuningMode == hi::dsp::kTuningTet; }, 
-                    [m]{ m->changeTuning(hi::dsp::kTuningTet, m->tetSteps, m->tetPeriodOct); }));
-            })->withValue([m]{ return std::string(m->tuningMode == hi::dsp::kTuningEdo ? "EDO" : m->tuningMode == hi::dsp::kTuningTet ? "TET" : ""); }));
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // EDO (Equal Division of Octave) Selection Menu
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Provides curated quick picks with descriptions plus full range (1-120 EDO) navigator
-            // EDO e as the rows and the header show it: its number and its step size
-            auto edoLabel = [](int e){ return rack::string::f("%d (%.2f¢)", e, 1200.f / (float)e); };
-            menu->addChild(hi::ui::menu::createSubmenuItem("EDO", [m, edoLabel](rack::ui::Menu* sm){
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Curated EDO Quick Selection List
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Provides musically meaningful EDO divisions with descriptive explanations
-                struct Quick { int edo; const char* desc; };
-                static const Quick quicks[] = {
-                    {5,  "Equal pentatonic; spacious, open."},
-                    {6,  "Whole-tone planing; dreamy."},
-                    {7,  "“Neutral diatonic” with singable modes."},
-                    {8,  "Symmetric; tritone center."},
-                    {9,  "Neutral chain; edgy fifths."},
-                    {10, "Wide-step palette; broad fifth analogue."},
-                    {11, "Neutral 2nds/3rds; distinctive color."},
-                    {12, "Baseline tonal workflow & compatibility."},
-                    {13, "Blackwood flavor; coherent alien triads."},
-                    {14, "Slightly finer than 12; softened fifths."},
-                    {16, "Binary grid; symmetric flows."},
-                    {17, "Alt to 12; bright minor/soft major."},
-                    {18, "Third-tone palette ideal for expressive slides."},
-                    {19, "Meantone-like diatonicism; strong fifths."},
-                    {20, "Hybrid diatonic/symmetric design."},
-                    {22, "Porcupine temperament; crunchy chords."},
-                    {24, "Quarter-tone system; nests with 12."},
-                    {25, "Mid-resolution microtonal; pairs with 50."},
-                    {26, "Neutral thirds; distinctive harmonic color."},
-                    {27, "Tripled 9-EDO; third-tone precision."},
-                    {29, "Superpyth temperament; wide fifths."},
-                    {31, "Meantone champion; near-JI accuracy."},
-                    {34, "Superpyth double; enhanced precision."},
-                    {36, "Sixth-tone system; dense inflection."},
-                    {38, "Double-19; added precision."},
-                    {41, "Strong 7-limit approximations."},
-                    {43, "Partch-like color while equal."},
-                    {44, "Double-22; finer porcupine grain."},
-                    {48, "Eighth-tone; nests with 12/24."},
-                    {50, "Fine control; halves of 25-EDO."},
-                    {52, "Double-26; smoother stepwork."},
-                    {53, "Near-JI accuracy; 5/7-limit hero."},
-                    {55, "Divisible by 5 & 11; limit color sets."},
-                    {60, "Five per semitone; consistent micro-bends."},
-                    {62, "Double-31; precise meantone family."},
-                    {64, "Power-of-two grid; precise experiments."},
-                    {72, "Twelfth-tone system; embeds 12/24/36."},
-                    {96, "Sixteenth-tone; detailed retuning."},
-                    {120, "Ultra-fine granularity; easy rescaling."}
-                };
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Quick Picks Menu Section
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                sm->addChild(rack::createMenuLabel("Quick picks"));
-                for (const auto& q : quicks) {
-                    int e = q.edo;
-                    sm->addChild(hi::ui::menu::createCheckItem(
-                        edoLabel(e), q.desc,
-                        [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
-                        [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
-                    ));
-                }
-                
-                sm->addChild(new MenuSeparator);
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Full Range (1-120 EDO) Navigator - Complete N-EDO Selection
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                sm->addChild(rack::createMenuLabel("N-EDO"));
-                auto addRange = [m, edoLabel](rack::ui::Menu* dst, int a, int b){
-                    for (int e = a; e <= b; ++e) {
-                        dst->addChild(hi::ui::menu::createCheckItem(
-                            edoLabel(e), "",
-                            [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
-                            [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
-                        ));
-                    }
-                };
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Range-Based EDO Selection Submenus
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                sm->addChild(hi::ui::menu::createSubmenuItem("1-30", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 1, 30); }));
-                sm->addChild(hi::ui::menu::createSubmenuItem("31-60", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 31, 60); }));
-                sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
-                sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
-            })->withValue([m, edoLabel]{
-                return (m->tuningMode == hi::dsp::kTuningEdo && m->edo >= 1 && m->edo <= 120) ? edoLabel(m->edo) : std::string();
-            }));
+            appendTuningMenu(menu, m);
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Root Note Configuration Menu
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C). In an imported
+            // Labels entries by their 12-EDO pitch-class mapping from 1 V/oct (0 -> C). In an unequal
             // tuning Root moves the tuning to one of the 12 notes (Root moves unequal tunings in docs/design.md).
             menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
-                if (m->tuningMode == hi::dsp::kTuningImported) {
+                if (m->tuningMode == hi::dsp::kTuningUnequal) {
                     for (int n = 0; n < 12; ++n)
                         sm->addChild(hi::ui::menu::createCheckItem(hi::ui::notes::kNames[n], "",
                             [m, n]{ return m->rootNote == n; },
@@ -3692,7 +3899,7 @@ struct PolyQuantaWidget : ModuleWidget {
                     }
                 });
             })->withValue([m]{
-                if (m->tuningMode == hi::dsp::kTuningImported)
+                if (m->tuningMode == hi::dsp::kTuningUnequal)
                     return std::string(m->rootNote >= 0 && m->rootNote < 12 ? hi::ui::notes::kNames[m->rootNote] : "");
                 const int N = m->scaleSteps();
                 if (m->rootNote < 0 || m->rootNote >= N) return std::string();
@@ -3700,169 +3907,9 @@ struct PolyQuantaWidget : ModuleWidget {
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Scale Selection and Custom Degrees Editor
+            // Scale: presets, MOS presets and the custom Degrees editor (appendScaleMenu)
             // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createSubmenuItem("Scale", [m](rack::ui::Menu* sm) {
-                
-                // Helper function to select a preset scale and enable custom mode
-                auto selectPresetScale = [m](const hi::music::Scale* scales, int scaleIndex, int scaleCount) {
-                    if (scaleIndex >= 0 && scaleIndex < scaleCount) {
-                        m->scaleIndex = scaleIndex;
-                        m->setScaleMask(hi::music::mask::fromPreset(scales[scaleIndex], m->scaleSteps()));
-                    }
-                };
-                
-                // Helper function to add scale submenu with checkmarks for matching scales
-                auto addScaleSubmenu = [&](const char* category, int scaleEdo) {
-                    const hi::music::Scale* scales = hi::music::scalesEDO(scaleEdo);
-                    int count = hi::music::numScalesEDO(scaleEdo);
-                    sm->addChild(hi::ui::menu::createSubmenuItem(category, [m, scales, count, selectPresetScale](rack::ui::Menu* smScales) {
-                        for (int i = 0; i < count; ++i) {
-                            // The preset that holds the scale as it plays gets the checkmark
-                            smScales->addChild(hi::ui::menu::createCheckItem(scales[i].name, "",
-                                [m, scales, i]{ return m->playingPreset() == &scales[i]; },
-                                [scales, i, count, selectPresetScale]{
-                                    selectPresetScale(scales, i, count);
-                                }));
-                        }
-                    }));
-                };
-                
-                // Show appropriate scales based on current tuning system
-                if (m->tuningMode == hi::dsp::kTuningEdo) {
-                    // EDO tuning systems
-                    int edo = m->edo;
-                    
-                    if (edo >= 1 && edo <= 120) {
-                        // Each EDO lists its own chords and scales
-                        std::string label = rack::string::f("%d-EDO Chords & Scales", edo);
-                        addScaleSubmenu(label.c_str(), edo);
-                    }
-                } else {
-                    // TET tunings list the scales for their own step count, grouped by their period
-                    const int steps = m->tetSteps;
-                    const float period = m->tetPeriodOct;
-                    const char* category = "Experimental";
-                    if (std::fabs(period - std::log2(3.f)) < 1e-6f)
-                        category = "Bohlen-Pierce";                                   // tritave-based
-                    else if (std::fabs(period - std::log2(1.618f)) < 1e-6f)
-                        category = (steps == 5 || steps == 8) ? "Fibonacci Scales" : "Golden Ratio Scales";
-                    addScaleSubmenu(category, steps);
-                }
-                
-                // MOS (Moment of Symmetry) Presets
-                    sm->addChild(hi::ui::menu::createSubmenuItem("MOS presets (current EDO)", [m](rack::ui::Menu* smMos){
-                    const int N = m->scaleSteps();
-                    
-                    // Get MOS generators for current EDO
-                        auto it = hi::music::mos::curated.find(N);
-                    if (it != hi::music::mos::curated.end()) {
-                        const auto& gens = it->second;
-                        for (int g : gens) {
-                            // Create submenu for each generator
-                            std::string genLabel = rack::string::f("Generator %d", g);
-                            smMos->addChild(hi::ui::menu::createSubmenuItem(genLabel, [m, N, g](rack::ui::Menu* smGen){
-                                // Find the best generator for 7-note scales as reference
-                                int bestGen = hi::music::mos::findBestGenerator(N, 7);
-                                
-                                // Try different mode sizes (5-9 notes)
-                                for (int modeSize = 5; modeSize <= 9; modeSize++) {
-                                    auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                    if (cyc.size() >= 2 && hi::music::mos::isMOS(cyc, N)) {
-                                        std::string pattern = hi::music::mos::patternLS(cyc, N);
-                                        bool isBest = (g == bestGen && modeSize == 7);
-                                        std::string label = rack::string::f("%d-note (%s)%s", 
-                                            modeSize, pattern.c_str(), isBest ? " ★" : "");
-                                        
-                                        smGen->addChild(hi::ui::menu::createItem(label, "", [m, N, g, modeSize]{
-                                            // The generator's cycle from the root, as a root-relative mask
-                                            auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                            if (cyc.size() >= 2) m->setScaleMask(hi::music::mask::fromSteps(cyc, N));
-                                        }));
-                                    }
-                                }
-                                
-                                if (smGen->children.empty()) {
-                                    smGen->addChild(rack::createMenuLabel("No valid MOS scales found"));
-                                }
-                            }));
-                        }
-                    } else {
-                        smMos->addChild(rack::createMenuLabel("No MOS generators available"));
-                        }
-                    }));
-
-                // Custom Scale Editor - Direct menu items. The editors start from the mask as it plays
-                // (mask::current), and none leaves the scale without a note.
-                sm->addChild(hi::ui::menu::createItem("Select All Notes", "", [m]{
-                    m->setScaleMask(hi::music::mask::full(m->scaleSteps()));
-                }));
-                
-                sm->addChild(hi::ui::menu::createItem("Clear to Root", "", [m]{
-                    m->setScaleMask(hi::music::mask::rootOnly(m->scaleSteps()));
-                }));
-                
-                sm->addChild(hi::ui::menu::createItem("Invert Selection", "", [m]{
-                    m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
-                })->enabledWhen([m]{ return hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps()); },
-                                hi::ui::notes::kScaleKeepsANote));
-                
-                // 12-EDO Alignment Helper (EDO Mode Only)
-                if (m->tuningMode == hi::dsp::kTuningEdo) {
-                    sm->addChild(hi::ui::menu::createItem("Select aligned 12-EDO notes", "", [m]{
-                        m->setScaleMask(hi::music::mask::aligned12(std::max(1, m->edo)));
-                    }));
-                }
-                    
-                // Individual Degree Editor with proper division
-                sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [m](rack::ui::Menu* smDeg){
-                    const int N = m->scaleSteps();
-                    
-                    // Row i toggles mask entry i, the step i steps above the root, and names that note.
-                    // The rows tick the scale as it plays, and the only ticked row is disabled.
-                    const float period = m->periodOct();
-                    hi::ui::menu::addRowsInSubmenus(smDeg, N, 1, [m, N, period](rack::ui::Menu* dst, int first, int last) {
-                        for (int i = first; i <= last; ++i) {
-                            std::string label = hi::ui::notes::degreeLabel(i, m->rootNote, N, period);
-                            dst->addChild(hi::ui::menu::createCheckItem(label, "",
-                                [m, N, i]{ return hi::music::mask::isOn(m->customMaskGeneric, N, i); },
-                                [m, N, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, N, i)); })
-                                ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->customMaskGeneric, N, i); },
-                                              hi::ui::notes::kScaleKeepsANote));
-                        }
-                    });
-                }));
-            })->withValue([m]{ return scaleValueText(m); }));
-            
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // TET PRESETS (NON-OCTAVE) - COMPREHENSIVE TUNING SYSTEMS
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // Whether TET preset t is the tuning
-            auto isTet = [m](const hi::music::tets::Tet& t){
-                return m->tuningMode == hi::dsp::kTuningTet && m->tetSteps == t.steps && std::fabs(m->tetPeriodOct - t.periodOct) < 1e-6f;
-            };
-            menu->addChild(hi::ui::menu::createSubmenuItem("TET presets (non-octave)", [m, isTet](rack::ui::Menu* sm){
-                // Helper function to add TET preset menu items
-                auto add = [&](const hi::music::tets::Tet& t){
-                    float cents = 1200.f * t.periodOct / (float)t.steps;
-                    std::string label = rack::string::f("%s — %d steps / period, %.1f cents/step", t.name, t.steps, cents);
-                    sm->addChild(hi::ui::menu::createCheckItem(label, "", 
-                        [isTet, &t]{ return isTet(t); },
-                        [m, &t]{ m->changeTuning(hi::dsp::kTuningTet, t.steps, t.periodOct); }));   // keeps the root and the custom scale
-                };
-                
-                // Carlos family of non-octave temperaments
-                sm->addChild(rack::createMenuLabel("Carlos"));
-                for (const auto& t : hi::music::tets::carlos()) add(t);
-                
-                // Experimental/Modern non-octave tunings
-                sm->addChild(rack::createMenuLabel("Experimental"));
-                for (const auto& t : hi::music::tets::tetExperimental()) add(t);
-            })->withValue([isTet]{
-                for (const auto& t : hi::music::tets::carlos()) if (isTet(t)) return std::string(t.name);
-                for (const auto& t : hi::music::tets::tetExperimental()) if (isTet(t)) return std::string(t.name);
-                return std::string();
-            }));
+            appendScaleMenu(menu, m);
             
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // QUANTIZE STRENGTH SLIDER

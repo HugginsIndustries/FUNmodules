@@ -21,10 +21,10 @@ namespace pqgolden {
 struct Scenario {
     std::string name;             // unique id: <group>/<Pre|Post>/<Dir|Nearest|Up|Down>
     std::string behavior;         // known behavior the group shows, in a few words (documentation only)
-    int tuningMode = 0;           // 0 = EDO, 1 = TET
+    int tuningMode = 0;           // 0 = EDO, 1 = non-octave
     int edo = 12;                 // EDO divisions (tuningMode 0)
-    int tetSteps = 9;             // TET steps per period (tuningMode 1)
-    float tetPeriodOct = 0.f;     // TET period in octaves (tuningMode 1)
+    int nonOctaveSteps = 9;       // non-octave steps per period (tuningMode 1)
+    float nonOctavePeriodOct = 0.f; // non-octave period in octaves (tuningMode 1)
     int root = 0;                 // root step
     std::vector<uint8_t> mask;    // root-relative degree mask, size N
     int pos = 1;                  // 0 = Pre, 1 = Post
@@ -75,7 +75,7 @@ inline std::vector<Scenario> buildScenarios() {
     static const char* POS[2] = {"Pre", "Post"};
     static const char* RND[4] = {"Dir", "Nearest", "Up", "Down"};
     // Exact float values (round-trip literals): float(4/12), float(7/12), float(log2 1.5).
-    const float E4 = 0.333333343f, G4 = 0.583333313f, ALPHA_PERIOD = 0.584962487f;
+    const float E4 = 0.333333343f, G4 = 0.583333313f, FIFTH_PERIOD = 0.584962487f;
     const std::vector<uint8_t> major = degMask(12, {0, 2, 4, 5, 7, 9, 11});
     const std::vector<uint8_t> chromatic = std::vector<uint8_t>(12, 1);
 
@@ -85,7 +85,7 @@ inline std::vector<Scenario> buildScenarios() {
         return groups.back();
     };
 
-    // Sequencer C4 E4 G4 C5 G4 E4 C4 at exact 12-TET volts, C major.
+    // Sequencer C4 E4 G4 C5 G4 E4 C4 at exact 12-EDO volts, C major.
     {   Scenario& s = add("seq_cmajor", "sequencer notes play exactly, with no notes in between, in every mode");
         s.mask = major;
         for (float v : {0.f, E4, G4, 1.f, G4, E4, 0.f}) hold(s.in, v, 100); }
@@ -168,17 +168,17 @@ inline std::vector<Scenario> buildScenarios() {
         ramp(s.in, mcToU20(-120000), mcToU20(1320000), 2400);
         ramp(s.in, mcToU20(1320000), mcToU20(-120000), 2400); }
 
-    // TET Carlos Alpha (9 steps of log2 1.5) with a 5-note mask, stickiness 20c, sweep over
-    // a period and a half and back.
-    {   Scenario& s = add("tet_alpha_sweep", "TET sweep, 5-note mask: stickiness in cents in Pre and Post");
-        s.tuningMode = 1; s.tetSteps = 9; s.tetPeriodOct = ALPHA_PERIOD; s.stick = 20.f;
+    // A non-octave tuning of 9 steps of an exact 3:2 (log2 1.5) with a 5-note mask, stickiness 20c, sweep
+    // over a period and a half and back.
+    {   Scenario& s = add("fifth9_sweep", "non-octave sweep, 5-note mask: stickiness in cents in Pre and Post");
+        s.tuningMode = 1; s.nonOctaveSteps = 9; s.nonOctavePeriodOct = FIFTH_PERIOD; s.stick = 20.f;
         s.mask = degMask(9, {0, 2, 4, 5, 7});
         ramp(s.in, mcToU20(-60000), mcToU20(1050000), 2400);
         ramp(s.in, mcToU20(1050000), mcToU20(-60000), 2400); }
 
-    // Carlos Alpha step is 78c; +-15c around the first boundary (39c) stays inside 20c stickiness.
-    {   Scenario& s = add("tet_alpha_chatter_s20", "+-15c around a TET boundary stays inside 20c stickiness");
-        s.tuningMode = 1; s.tetSteps = 9; s.tetPeriodOct = ALPHA_PERIOD;
+    // Its step is 78c; +-15c around the first boundary (39c) stays inside 20c stickiness.
+    {   Scenario& s = add("fifth9_chatter_s20", "+-15c around a non-octave boundary stays inside 20c stickiness");
+        s.tuningMode = 1; s.nonOctaveSteps = 9; s.nonOctavePeriodOct = FIFTH_PERIOD;
         s.stick = 20.f; s.mask = std::vector<uint8_t>(9, 1);
         tri(s.in, mcToU20(39000), mcToU20(15000), 480, 4800); }
 

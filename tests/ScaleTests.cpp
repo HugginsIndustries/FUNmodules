@@ -1,7 +1,9 @@
 // Unit tests for the scale data: the built-in scale tables and the preset a mask is named after, the
-// Degrees menu's note names, MOS detection, and the mask writers.
+// Degrees menu's note names, MOS detection, the mask writers, and tuning changes, unequal tunings included.
 #include "../src/core/ScaleDefs.hpp"
 #include "../src/core/ScaleMask.hpp"
+#include "../src/core/TuningPresets.hpp"
+#include "TuningLookups.hpp"
 #include "../src/core/QuantLatch.hpp"
 #include "../src/core/PolyQuantaCore.hpp"
 #include <cmath>
@@ -131,9 +133,9 @@ struct Tuning { const char* name; int tuningMode; int steps; float periodOct; };
 const Tuning kTunings[] = {
     {"12-EDO", 0, 12, 1.f},
     {"24-EDO", 0, 24, 1.f},
-    {"a TET of 9 steps over 1.5 octaves", 1, 9, 1.5f},
-    {"Carlos Alpha", 1, 9, std::log2(1.5f)},
-    {"a TET of 16 steps over an octave", 1, 16, 1.f},
+    {"a non-octave tuning of 9 steps over 1.5 octaves", 1, 9, 1.5f},
+    {"9 steps of a fifth", 1, 9, std::log2(1.5f)},
+    {"a non-octave tuning of 16 steps over an octave", 1, 16, 1.f},
 };
 
 // The quantizer's table for `t` with `root` and a root-relative mask.
@@ -278,7 +280,7 @@ void testMaskWriters() {
           "12-EDO C major in 19-EDO plays its nearest steps");
 }
 
-// Switching tuning, to an EDO, a TET or a TET preset, carries the scale over by each note's position in the
+// Switching between EDO and non-octave tunings carries the scale over by each note's position in the
 // period (Scales keep their shape across tunings): between every pair of 1- to 60-step tunings with seeded
 // random scales and roots, every note of the new scale lies within half a new step of an old note's pitch,
 // around the period, every old note lands on one, and the root on its nearest step. A scale that plays every
@@ -334,15 +336,273 @@ void testTuningChangesKeepTheShape() {
             }
     check(everyNote, "a scale that plays every note keeps playing every note, as a new module's empty scale going to Bohlen-Pierce");
 
-    // 12-EDO C major to Carlos Alpha, 9 steps of a fifth, plays 7 of its steps, not all 9
+    // 12-EDO C major to Carlos Alpha, 9 steps of about a fifth, plays 7 of its steps, not all 9
     const std::vector<int> major = {0, 2, 4, 5, 7, 9, 11};
     const mask::Retuned alpha = mask::retuned(maskOf(12, major), 0, 12, 9);
     check(alpha.root == 0 && stepsOf(alpha.mask) == std::vector<int>({0, 2, 3, 4, 5, 7, 8}), "12-EDO C major in Carlos Alpha holds its shape");
-    const Tuning alphaTuning = {"Carlos Alpha", 1, 9, std::log2(1.5f)};
+    const Tuning alphaTuning = {"Carlos Alpha", 1, 9, hi::music::defaultNonOctavePreset().periodOct};
     const hi::dsp::TuningTable alphaTable = tableFor(alphaTuning, alpha.root, alpha.mask);
     int playing = 0;
     for (uint8_t a : alphaTable.allowed) playing += a;
     check(playing == 7, "C major carried to Carlos Alpha plays 7 of its 9 steps");
+}
+
+hi::music::mask::TuningShape equalShape(int n, double periodCents = 1200.0) {
+    return hi::music::mask::shapeOf(hi::dsp::makeEqualTable(n, periodCents, nullptr, 0, 0), false);
+}
+// The shape of the built-in unequal tuning named `name`.
+hi::music::mask::TuningShape unequalShape(const std::string& name) {
+    return hi::music::mask::shapeOf(hi::dsp::unequalTable(pqtests::builtIn(name), 0, nullptr, 0), true);
+}
+
+// Switching into and out of an unequal tuning carries the scale over by position in the period (Scales keep
+// their shape across tunings): into an unequal tuning the root goes to the 12-EDO note nearest its position
+// and each note keeps its interval above it, landing on the tuning's nearest note; out of one, the root and
+// each note go to the step nearest their pitch, the root's 12-EDO pitch plus the note's offset.
+void testUnequalTuningChanges() {
+    namespace mask = hi::music::mask;
+    std::mt19937 rng(20261206);
+    // 1,200 seeded 12-EDO scales, 20 at each root for each 12-note built-in tuning, carry into it note for note
+    // and back unchanged, since each of their notes lies within 30 cents of 12-EDO's
+    int changed = 0;
+    std::string first;
+    for (const char* name : {"Pythagorean", "5-limit just", "Quarter-comma meantone", "Werckmeister III", "Vallotti"}) {
+        const mask::TuningShape twelve = equalShape(12), tuning = unequalShape(name);
+        for (int root = 0; root < 12; ++root)
+            for (int k = 0; k < 20; ++k) {
+                std::vector<uint8_t> m(12, 0);
+                for (auto& bit : m) bit = (rng() % 2) ? 1 : 0;
+                m[(size_t)(rng() % 12)] = 1;
+                const mask::Retuned in = mask::retuned(m, root, twelve, tuning);
+                const mask::Retuned back = mask::retuned(in.mask, in.root, tuning, twelve);
+                if ((in.root != root || in.mask != m || back.root != root || back.mask != m) && changed++ == 0)
+                    first = std::string(" (") + name + " at root " + std::to_string(root) + ")";
+            }
+    }
+    check(changed == 0, "seeded 12-EDO scales carry into the 12-note built-in tunings note for note, and back unchanged" + first);
+
+    const std::vector<uint8_t> major = maskOf(12, {0, 2, 4, 5, 7, 9, 11});
+    // 12-EDO C major into the harmonic tunings: the harmonics nearest its notes
+    const mask::Retuned otonal = mask::retuned(major, 0, equalShape(12), unequalShape("Otonal 8–16"));
+    check(otonal.root == 0 && stepsOf(otonal.mask) == std::vector<int>({0, 1, 2, 3, 4, 5, 7}),
+          "12-EDO C major in Otonal 8–16 plays 1/1 9/8 5/4 11/8 3/2 13/8 15/8");
+    const mask::Retuned utonal = mask::retuned(major, 0, equalShape(12), unequalShape("Utonal 16–8"));
+    check(utonal.root == 0 && stepsOf(utonal.mask) == std::vector<int>({0, 2, 3, 4, 5, 6}), "12-EDO C major in Utonal 16–8 plays six of its notes");
+    // Into the tritave the scale stretches, but an unequal tuning's root keeps its name: D, 2/12 of the octave,
+    // is Root D, 2/12 of the tritave
+    const mask::Retuned odd = mask::retuned(major, 2, equalShape(12), unequalShape("Odd harmonics"));
+    check(odd.root == 2 && stepsOf(odd.mask) == std::vector<int>({0, 1, 2}), "12-EDO D major in Odd harmonics is on D with all three notes");
+
+    // Pythagorean major into 53-EDO is 53-EDO's Pythagorean Major, and into 19-EDO its major seventh, 1109.8
+    // cents, is nearer step 18 than step 17
+    const mask::TuningShape pythagorean = unequalShape("Pythagorean");
+    const mask::Retuned in53 = mask::retuned(major, 0, pythagorean, equalShape(53));
+    const hi::music::Scale* pythagoreanMajor53 = findScale(53, "Pythagorean Major");
+    check(pythagoreanMajor53 && in53.root == 0 && in53.mask == pythagoreanMajor53->mask, "Pythagorean major in 53-EDO is its Pythagorean Major");
+    const mask::Retuned in19 = mask::retuned(major, 0, pythagorean, equalShape(19));
+    check(stepsOf(in19.mask) == std::vector<int>({0, 3, 6, 8, 11, 14, 18}), "Pythagorean major in 19-EDO plays each note's nearest step");
+
+    // A root that a finer EDO left above 11 lands on the 12-EDO note nearest it: 24-EDO's step 22 is B
+    const mask::Retuned fromB = mask::retuned(maskOf(24, {0, 8, 14}), 22, equalShape(24), pythagorean);
+    check(fromB.root == 11 && stepsOf(fromB.mask) == std::vector<int>({0, 4, 7}), "24-EDO step 22 is Root B in Pythagorean");
+    // The root lands on the tuning's first note, though the tuning moves with Root: from 24-EDO step 1, 50
+    // cents, Root rounds to C# and the old root, 50 cents below it, is nearer Pythagorean's B, 90 cents below
+    const mask::Retuned fromQuarter = mask::retuned(maskOf(24, {0, 8, 14}), 1, equalShape(24), pythagorean);
+    check(fromQuarter.root == 1 && fromQuarter.mask[0], "24-EDO's quarter tone above C is Root C#, with the root on the first note");
+    bool rootFirst = true;
+    for (int k = 0; k < 200; ++k) {
+        const int n = 1 + (int)(rng() % 60);
+        std::vector<uint8_t> m((size_t)n, 0);
+        for (auto& bit : m) bit = (rng() % 3 == 0) ? 1 : 0;
+        m[0] = 1;
+        for (const char* name : {"Pythagorean", "Otonal 8–16", "Odd harmonics", "Quarter-comma meantone"})
+            rootFirst = rootFirst && mask::retuned(m, (int)(rng() % (unsigned)n), equalShape(n), unequalShape(name)).mask[0];
+    }
+    check(rootFirst, "a scale with its root on keeps it on the unequal tuning's first note");
+
+    // A scale that plays every note plays every note of the new tuning, both ways
+    bool everyNote = true;
+    for (const std::vector<uint8_t>& m : {std::vector<uint8_t>(), mask::full(12), maskOf(12, {})})
+        everyNote = everyNote && mask::retuned(m, 3, equalShape(12), unequalShape("Otonal 8–16")).mask == mask::full(8);
+    for (const std::vector<uint8_t>& m : {std::vector<uint8_t>(), mask::full(8), maskOf(5, {0, 2})})
+        everyNote = everyNote && mask::retuned(m, 3, unequalShape("Otonal 8–16"), equalShape(31)).mask == mask::full(31);
+    check(everyNote, "a scale that plays every note keeps playing every note into and out of an unequal tuning");
+
+    // Between EDO and non-octave tunings the shapes give retuned by step counts, bit for bit
+    bool same = true;
+    for (int from : {5, 12, 19, 31})
+        for (int to : {7, 12, 13, 53}) {
+            const std::vector<uint8_t> m = maskOf(from, {0, 1, 3});
+            const mask::Retuned a = mask::retuned(m, 2, equalShape(from), equalShape(to, 1901.955));
+            const mask::Retuned b = mask::retuned(m, 2, from, to);
+            same = same && a.root == b.root && a.mask == b.mask;
+        }
+    check(same, "EDO and non-octave tuning changes are as before");
+}
+
+// Switches between non-octave and unequal tunings, both ways, and between unequal tunings, carry the scale
+// over and back: the root by its position in the period, each note by its interval above the root.
+void testNonOctaveAndUnequalSwitches() {
+    namespace mask = hi::music::mask;
+    const std::vector<uint8_t> major = maskOf(12, {0, 2, 4, 5, 7, 9, 11});
+    const hi::music::NonOctavePreset& alpha = hi::music::defaultNonOctavePreset();
+    const mask::TuningShape twelve = equalShape(12), alphaShape = equalShape(alpha.steps, 1200.0 * (double)alpha.periodOct);
+    const mask::TuningShape bohlenPierce = equalShape(13, 1200.0 * std::log2(3.0)), pythagorean = unequalShape("Pythagorean");
+
+    // 12-EDO C major in Carlos Alpha, then in Pythagorean: Alpha's notes, k steps of 77.97 cents in its
+    // 701.7-cent period, stretched to the octave, 133.3k cents, each on Pythagorean's nearest note
+    const mask::Retuned inAlpha = mask::retuned(major, 0, twelve, alphaShape);
+    const mask::Retuned fromAlpha = mask::retuned(inAlpha.mask, inAlpha.root, alphaShape, pythagorean);
+    check(fromAlpha.root == 0 && stepsOf(fromAlpha.mask) == std::vector<int>({0, 3, 4, 5, 7, 9, 11}),
+          "C major by way of Carlos Alpha in Pythagorean plays 0 3 4 5 7 9 11");
+    // The root goes by position: 12-EDO's D, half way between Alpha's steps 1 and 2, takes step 2, and Alpha's
+    // step 2, 2/9 of its period, is 2/9 of the octave in Pythagorean, 267 cents, nearest D#
+    const mask::Retuned dInAlpha = mask::retuned(major, 2, twelve, alphaShape);
+    check(dInAlpha.root == 2 && mask::retuned(dInAlpha.mask, dInAlpha.root, alphaShape, pythagorean).root == 3,
+          "12-EDO's D is Alpha's step 2, which is Pythagorean's D#");
+    // And back: Carlos Alpha into Pythagorean and back to Alpha keeps the Alpha scale, at every root
+    int changed = 0;
+    std::string first;
+    for (int root = 0; root < 12; ++root) {
+        const mask::Retuned a = mask::retuned(major, root, twelve, alphaShape);
+        const mask::Retuned p = mask::retuned(a.mask, a.root, alphaShape, pythagorean);
+        const mask::Retuned back = mask::retuned(p.mask, p.root, pythagorean, alphaShape);
+        if ((back.root != a.root || back.mask != a.mask) && changed++ == 0) first = " (12-EDO root " + std::to_string(root) + ")";
+    }
+    check(changed == 0, "Carlos Alpha's scale into Pythagorean and back is unchanged at every root" + first);
+
+    // Pythagorean C major in Bohlen-Pierce: each note's share of the octave, of the 13-step tritave
+    const mask::Retuned inBp = mask::retuned(major, 0, pythagorean, bohlenPierce);
+    check(inBp.root == 0 && stepsOf(inBp.mask) == std::vector<int>({0, 2, 4, 5, 8, 10, 12}), "Pythagorean C major in Bohlen-Pierce plays 0 2 4 5 8 10 12");
+    // And back: Pythagorean major into Bohlen-Pierce and back is major at the same root, at every root
+    changed = 0;
+    first.clear();
+    for (int root = 0; root < 12; ++root) {
+        const mask::Retuned bp = mask::retuned(major, root, pythagorean, bohlenPierce);
+        const mask::Retuned back = mask::retuned(bp.mask, bp.root, bohlenPierce, pythagorean);
+        if ((back.root != root || back.mask != major) && changed++ == 0) first = " (root " + std::to_string(root) + ")";
+    }
+    check(changed == 0, "Pythagorean major into Bohlen-Pierce and back is major at every root" + first);
+
+    // Between the 12-note built-ins every scale carries note for note, at every root: Pythagorean major is
+    // 5-limit just major
+    std::mt19937 rng(20261207);
+    changed = 0;
+    first.clear();
+    const char* const twelveNote[] = {"Pythagorean", "5-limit just", "Quarter-comma meantone", "Werckmeister III", "Vallotti"};
+    for (const char* from : twelveNote)
+        for (const char* to : twelveNote)
+            for (int root = 0; root < 12; ++root)
+                for (int k = 0; k < 6; ++k) {
+                    std::vector<uint8_t> m = major;
+                    if (k > 0) {
+                        for (auto& bit : m) bit = (rng() % 2) ? 1 : 0;
+                        m[(size_t)(rng() % 12)] = 1;
+                    }
+                    const mask::Retuned r = mask::retuned(m, root, unequalShape(from), unequalShape(to));
+                    if ((r.root != root || r.mask != m) && changed++ == 0)
+                        first = std::string(" (") + from + " to " + to + " at root " + std::to_string(root) + ")";
+                }
+    check(changed == 0, "between the 12-note built-in tunings every scale carries note for note at its root" + first);
+
+    // Through a tritave unequal tuning the root keeps its name and comes back: every 12-EDO root and every
+    // Pythagorean root into Odd harmonics and back, and Bohlen-Pierce's step 10, 10/13 of the tritave, which is
+    // Root A, 9/12, in Odd harmonics
+    const mask::TuningShape odd = unequalShape("Odd harmonics");
+    bool sameRoot = true;
+    for (int root = 0; root < 12; ++root) {
+        const mask::Retuned fromTwelve = mask::retuned(major, root, twelve, odd);
+        const mask::Retuned fromPythagorean = mask::retuned(major, root, pythagorean, odd);
+        sameRoot = sameRoot && fromTwelve.root == root && mask::retuned(fromTwelve.mask, fromTwelve.root, odd, twelve).root == root &&
+                   fromPythagorean.root == root && mask::retuned(fromPythagorean.mask, fromPythagorean.root, odd, pythagorean).root == root;
+    }
+    check(sameRoot, "12-EDO and Pythagorean roots keep their names into Odd harmonics and back");
+    const mask::Retuned bpInOdd = mask::retuned(maskOf(13, {0, 4, 6}), 10, bohlenPierce, odd);
+    check(bpInOdd.root == 9 && mask::retuned(bpInOdd.mask, bpInOdd.root, odd, bohlenPierce).root == 10,
+          "Bohlen-Pierce's step 10 is Root A in Odd harmonics, and comes back as step 10");
+    // Pythagorean major in Odd harmonics keeps its intervals stretched to the tritave: 0 to 1110 cents of the
+    // octave are 0 to 1759 of the tritave, so 5/3 and 7/3 both play, and back every note plays
+    const mask::Retuned majorInOdd = mask::retuned(major, 0, pythagorean, odd);
+    check(stepsOf(majorInOdd.mask) == std::vector<int>({0, 1, 2}), "Pythagorean major in Odd harmonics plays all three notes");
+    check(mask::retuned(majorInOdd.mask, majorInOdd.root, odd, pythagorean).mask == mask::full(12),
+          "Odd harmonics with every note plays every note of Pythagorean");
+}
+
+// A tie picks the upper step or note whichever way its last bit rounds, which the plugin's
+// -funsafe-math-optimizations may change: each tie below is nudged a last bit low.
+void testTiesGoUp() {
+    namespace mask = hi::music::mask;
+    const mask::TuningShape pythagorean = unequalShape("Pythagorean");
+    // The root: 24-EDO's step 1, 50 cents, half way between C and C#, is Root C# in Pythagorean
+    mask::TuningShape quarter = equalShape(24);
+    quarter.offsets[1] = std::nextafter(50.0, 0.0);
+    check(mask::retuned(maskOf(24, {0}), 1, quarter, pythagorean).root == 1, "a root half way between two notes takes the upper one");
+    // A note into an equal tuning: 150 cents above C, half way between 12-EDO's C# and D, is D
+    mask::TuningShape halfway;
+    halfway.offsets = {0.0, std::nextafter(150.0, 0.0)};
+    halfway.rootMovesTuning = true;
+    check(stepsOf(mask::retuned(maskOf(2, {1}), 0, halfway, equalShape(12)).mask) == std::vector<int>({2}),
+          "a note half way between two steps takes the upper one");
+    // A note into an unequal tuning: 24-EDO's step 1 above C, half way between the notes at 0 and 100 cents, is 100
+    mask::TuningShape semitone;
+    semitone.offsets = {0.0, 100.0};
+    semitone.rootMovesTuning = true;
+    check(stepsOf(mask::retuned(maskOf(24, {1}), 0, quarter, semitone).mask) == std::vector<int>({1}),
+          "a note half way between two notes takes the upper one");
+}
+
+// The Scale menu's preset scales for each kind of tuning (Scale presets in unequal tunings): an EDO's own, a
+// non-octave tuning's for its step count under its preset's group, 12-EDO's for a 12-note unequal tuning of an
+// octave, and none for other unequal tunings.
+void testPresetScales() {
+    using hi::music::scale::presetScales;
+    const hi::music::scale::PresetScales edo19 = presetScales(0, 19, 9, 1.f, {});
+    check(edo19.scales == hi::music::scalesEDO(19) && edo19.count == hi::music::numScalesEDO(19) && edo19.label == "19-EDO Chords & Scales",
+          "19-EDO lists its own presets");
+    check(presetScales(0, 121, 9, 1.f, {}).scales == nullptr, "an EDO beyond 120 lists none");
+    struct Group { const char* preset; const char* label; };
+    for (const Group& g : {Group{"Carlos Alpha", "Experimental"}, Group{"Bohlen-Pierce", "Bohlen-Pierce"},
+                           Group{"Golden Ratio", "Golden Ratio Scales"}, Group{"Fibonacci (5-tone)", "Fibonacci Scales"}}) {
+        const hi::music::NonOctavePreset& p = pqtests::nonOctavePreset(g.preset);
+        const hi::music::scale::PresetScales s = presetScales(1, 12, p.steps, p.periodOct, {});
+        check(s.scales == hi::music::scalesEDO(p.steps) && s.label == g.label, std::string(g.preset) + " lists its step count's presets under " + g.label);
+    }
+    check(presetScales(1, 12, 9, std::log2(1.5f), {}).label == "Experimental", "a non-octave tuning that is no preset lists them as Experimental");
+    for (const hi::dsp::UnequalTuning* t : hi::music::unequalPresets()) {
+        const hi::music::scale::PresetScales s = presetScales(2, 12, 9, 1.f, *t);
+        const bool twelveNote = t->offsets.size() == 12;
+        check(twelveNote ? (s.scales == hi::music::scalesEDO(12) && s.count == hi::music::numScalesEDO(12)) : s.scales == nullptr,
+              t->name + (twelveNote ? " lists 12-EDO's presets" : " lists none"));
+    }
+}
+
+// Each Degrees row in an unequal tuning names the 12-EDO note nearest the note it names, which Root moves:
+// the note that sounds when only that row is on.
+void testUnequalDegreeNotes() {
+    int wrong = 0;
+    std::string first;
+    for (const hi::dsp::UnequalTuning* tuning : hi::music::unequalPresets()) {
+        const hi::dsp::UnequalTuning& t = *tuning;
+        for (int root = 0; root < 12; ++root)
+            for (int row = 0; row < (int)t.offsets.size(); ++row) {
+                std::vector<uint8_t> m(t.offsets.size(), 0);
+                m[(size_t)row] = 1;
+                const hi::dsp::TuningTable table = hi::dsp::unequalTable(t, root, m.data(), (int)m.size());
+                hi::dsp::TableNote k;
+                k.entry = row;
+                const double semis = hi::dsp::noteCents(k, table) / 100.0;
+                const hi::music::NearestNote got = hi::music::unequalDegreeNote(row, root, t.offsets);
+                const int pitchClass = (int)(((std::lround(semis) % 12) + 12) % 12);
+                if ((!table.allowed[(size_t)row] || got.pitchClass != pitchClass || std::fabs(got.offsetSemis - (semis - std::round(semis))) > 1e-6) &&
+                    wrong++ == 0)
+                    first = " (" + t.name + " root " + std::to_string(root) + " row " + std::to_string(row) + ")";
+            }
+    }
+    check(wrong == 0, "each unequal Degrees row names the note that sounds" + first);
+    const hi::music::NearestNote e = hi::music::unequalDegreeNote(4, 0, pqtests::builtIn("5-limit just").offsets);
+    check(e.pitchClass == 4 && std::lround(e.offsetSemis * 100.f) == -14, "5-limit just's 5/4 on C is E -14 cents");
+    const hi::music::NearestNote eleven = hi::music::unequalDegreeNote(3, 2, pqtests::builtIn("Otonal 8–16").offsets);
+    check(eleven.pitchClass == 8 && std::lround(eleven.offsetSemis * 100.f) == -49, "Otonal 8–16's 11/8 on D is G# -49 cents");
 }
 
 // A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
@@ -421,6 +681,11 @@ int run_scale_tests() {
     testMOSDetection();
     testMaskWriters();
     testTuningChangesKeepTheShape();
+    testUnequalTuningChanges();
+    testUnequalDegreeNotes();
+    testNonOctaveAndUnequalSwitches();
+    testTiesGoUp();
+    testPresetScales();
     testScalesKeepANote();
     if (failures) std::fprintf(stderr, "%d scale test(s) failed.\n", failures);
     return failures ? 1 : 0;

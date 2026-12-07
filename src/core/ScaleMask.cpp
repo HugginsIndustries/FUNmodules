@@ -1,4 +1,5 @@
 #include "ScaleMask.hpp"
+#include "TuningPresets.hpp"
 #include "TuningTable.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,17 +11,24 @@ static int wrapStep(int step, int N) {
     return r < 0 ? r + N : r;
 }
 
-NearestNote nearestNote(int step, int N, float periodOct) {
-    const float semis = (float)step * 12.f * periodOct / (float)N;
-    const int nearest = (int)std::round(semis);
+NearestNote nearestNoteOf(double semis) {
+    const double nearest = std::round(semis);
     NearestNote out;
-    out.pitchClass = wrapStep(nearest, 12);
-    out.offsetSemis = semis - (float)nearest;
+    out.pitchClass = wrapStep((int)nearest, 12);
+    out.offsetSemis = (float)(semis - nearest);
     return out;
+}
+
+NearestNote nearestNote(int step, int N, float periodOct) {
+    return nearestNoteOf((double)step * 12.0 * (double)periodOct / (double)N);
 }
 
 NearestNote degreeNote(int row, int root, int N, float periodOct) {
     return nearestNote(wrapStep(row + root, N), N, periodOct);
+}
+
+NearestNote unequalDegreeNote(int row, int rootNote, const std::vector<double>& offsets) {
+    return nearestNoteOf((100.0 * (double)wrapStep(rootNote, 12) + offsets[(size_t)row]) / 100.0);
 }
 
 namespace mask {
@@ -111,6 +119,65 @@ Retuned retuned(const std::vector<uint8_t>& mask, int root, int Nsrc, int Ndst) 
     }
     return out;
 }
+
+TuningShape shapeOf(const hi::dsp::TuningTable& table, bool rootMovesTuning) {
+    TuningShape s;
+    s.offsets = table.offsets;
+    s.periodCents = table.periodCents;
+    s.rootMovesTuning = rootMovesTuning;
+    return s;
+}
+
+// Ties within this, in steps or cents, count as ties, so a value that is half a step from two notes in exact
+// arithmetic picks the upper one whichever way its last bit rounds, as it may under the plugin's
+// -funsafe-math-optimizations.
+static const double kTie = 1e-9;
+
+// The nearest whole number to `x`, the upper one on a tie.
+static int roundHalfUp(double x) { return (int)std::floor(x + 0.5 + kTie); }
+
+// The note of `t` nearest `cents` above its first note, around the period, the upper one on a tie.
+static int nearestEntry(const TuningShape& t, double cents) {
+    double x = std::fmod(cents, t.periodCents);
+    if (x < 0.0) x += t.periodCents;
+    const int n = (int)t.offsets.size();
+    // offsets[0] == 0 <= x, so a note is at or below it
+    const int below = (int)(std::upper_bound(t.offsets.begin(), t.offsets.end(), x) - t.offsets.begin()) - 1;
+    const double above = below + 1 < n ? t.offsets[(size_t)below + 1] : t.periodCents;
+    return (above - x <= x - t.offsets[(size_t)below] + kTie) ? (below + 1) % n : below;
+}
+
+Retuned retuned(const std::vector<uint8_t>& mask, int root, const TuningShape& from, const TuningShape& to) {
+    const int Nsrc = (int)from.offsets.size(), Ndst = (int)to.offsets.size();
+    if (!from.rootMovesTuning && !to.rootMovesTuning) return retuned(mask, root, Nsrc, Ndst);
+    // Each degree's interval above the root, in cents: an unequal tuning's own notes, which Root moves, or the
+    // steps from the root
+    const int r = wrapStep(root, from.rootMovesTuning ? 12 : Nsrc);
+    auto interval = [&](int degree) {
+        if (from.rootMovesTuning) return from.offsets[(size_t)degree];
+        const int step = r + degree;
+        return (step < Nsrc ? from.offsets[(size_t)step] : from.offsets[(size_t)(step - Nsrc)] + from.periodCents) - from.offsets[(size_t)r];
+    };
+    // The root's position in the period: a step's pitch over the period, and an unequal tuning's root, one of
+    // the 12 notes, r/12, both ways, so it keeps its name between unequal tunings whatever their periods
+    Retuned out;
+    const double rootPosition = from.rootMovesTuning ? (double)r / 12.0 : from.offsets[(size_t)r] / from.periodCents;
+    out.root = wrapStep(roundHalfUp(rootPosition * (to.rootMovesTuning ? 12.0 : (double)Ndst)), to.rootMovesTuning ? 12 : Ndst);
+    const std::vector<uint8_t> src = current(mask, Nsrc);
+    if (std::find(src.begin(), src.end(), 0) == src.end()) {   // every note plays
+        out.mask = full(Ndst);
+        return out;
+    }
+    out.mask.assign((size_t)Ndst, 0);
+    // Each note keeps its interval above the root, as a share of the period, whatever the root's rounding
+    for (int i = 0; i < Nsrc; ++i) if (src[(size_t)i]) {
+        const double share = interval(i) / from.periodCents;
+        const int entry = to.rootMovesTuning ? nearestEntry(to, share * to.periodCents)
+                                             : wrapStep(roundHalfUp(share * (double)Ndst), Ndst);
+        out.mask[(size_t)entry] = 1;
+    }
+    return out;
+}
 } // namespace mask
 
 namespace scale {
@@ -129,16 +196,37 @@ bool masksEqual(const std::vector<uint8_t>& mask1, const std::vector<uint8_t>& m
     return normalizeMask(mask1) == normalizeMask(mask2);
 }
 
-const Scale* detectMatchingScale(const std::vector<uint8_t>& customMask, int edo, int scaleIndex) {
-    if (customMask.empty()) return nullptr;
-    const Scale* scales = scalesEDO(edo);
-    const int numScales = numScalesEDO(edo);
-    if (!scales || numScales <= 0) return nullptr;
+const Scale* detectMatchingScale(const std::vector<uint8_t>& customMask, const Scale* scales, int numScales, int scaleIndex) {
+    if (customMask.empty() || !scales || numScales <= 0) return nullptr;
     if (scaleIndex >= 0 && scaleIndex < numScales && masksEqual(customMask, scales[scaleIndex].mask))
         return &scales[scaleIndex];
     for (int i = 0; i < numScales; ++i)
         if (masksEqual(customMask, scales[i].mask)) return &scales[i];
     return nullptr;
+}
+
+const Scale* detectMatchingScale(const std::vector<uint8_t>& customMask, int edo, int scaleIndex) {
+    return detectMatchingScale(customMask, scalesEDO(edo), numScalesEDO(edo), scaleIndex);
+}
+
+PresetScales presetScales(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const hi::dsp::UnequalTuning& unequal) {
+    PresetScales p;
+    int steps = 0;
+    if (tuningMode == hi::dsp::kTuningEdo) {
+        steps = edo;
+        p.label = std::to_string(edo) + "-EDO Chords & Scales";
+    } else if (tuningMode == hi::dsp::kTuningNonOctave) {
+        steps = nonOctaveSteps;
+        const NonOctavePreset* preset = findNonOctavePreset(nonOctaveSteps, nonOctavePeriodOct);
+        p.label = preset ? preset->scaleGroup : "Experimental";
+    } else {
+        if (unequal.offsets.size() != 12 || std::fabs(unequal.periodCents - 1200.0) >= hi::dsp::kMinNoteGapCents) return p;
+        steps = 12;
+        p.label = "12-note Chords & Scales";
+    }
+    p.scales = scalesEDO(steps);
+    p.count = numScalesEDO(steps);
+    return p;
 }
 } // namespace scale
 

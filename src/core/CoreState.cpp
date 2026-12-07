@@ -11,16 +11,16 @@ void coreToJson(json_t* root, const CoreState& s) noexcept {
     // Tuning system
     json_object_set_new(root, "edo", json_integer(s.edo));
     json_object_set_new(root, "tuningMode", json_integer(s.tuningMode));
-    json_object_set_new(root, "tetSteps", json_integer(s.tetSteps));
-    json_object_set_new(root, "tetPeriodOct", json_real(s.tetPeriodOct));
-    // An imported tuning's notes in cents, which reals keep exactly, its period and its name
+    json_object_set_new(root, "nonOctaveSteps", json_integer(s.nonOctaveSteps));
+    json_object_set_new(root, "nonOctavePeriodOct", json_real(s.nonOctavePeriodOct));
+    // An unequal tuning's notes in cents, which reals keep exactly, its period and its name
     // (Patches hold their tunings in docs/design.md)
-    if (s.tuningMode == kTuningImported) {
+    if (s.tuningMode == kTuningUnequal) {
         json_t* notes = json_array();
-        for (double cents : s.imported.offsets) json_array_append_new(notes, json_real(cents));
-        json_object_set_new(root, "importedNotes", notes);
-        json_object_set_new(root, "importedPeriodCents", json_real(s.imported.periodCents));
-        json_object_set_new(root, "importedName", json_string(s.imported.name.c_str()));
+        for (double cents : s.unequal.offsets) json_array_append_new(notes, json_real(cents));
+        json_object_set_new(root, "unequalNotes", notes);
+        json_object_set_new(root, "unequalPeriodCents", json_real(s.unequal.periodCents));
+        json_object_set_new(root, "unequalName", json_string(s.unequal.name.c_str()));
     }
     // Custom mask
     if (!s.customMaskGeneric.empty()) {
@@ -50,16 +50,16 @@ void coreFromJson(const json_t* root, CoreState& s) noexcept {
     getInt("quantRoundMode", s.quantRoundMode);
     getFloat("stickinessCents", s.stickinessCents);
     // Tuning system
-    getInt("edo", s.edo); getInt("tuningMode", s.tuningMode); getInt("tetSteps", s.tetSteps); getFloat("tetPeriodOct", s.tetPeriodOct);
-    // An imported tuning
-    if (auto* notes = json_object_get(root, "importedNotes")) {
+    getInt("edo", s.edo); getInt("tuningMode", s.tuningMode); getInt("nonOctaveSteps", s.nonOctaveSteps); getFloat("nonOctavePeriodOct", s.nonOctavePeriodOct);
+    // An unequal tuning
+    if (auto* notes = json_object_get(root, "unequalNotes")) {
         if (json_is_array(notes)) {
-            s.imported.offsets.clear();
-            for (size_t i = 0; i < json_array_size(notes); ++i) s.imported.offsets.push_back(json_number_value(json_array_get(notes, i)));
+            s.unequal.offsets.clear();
+            for (size_t i = 0; i < json_array_size(notes); ++i) s.unequal.offsets.push_back(json_number_value(json_array_get(notes, i)));
         }
     }
-    if (auto* j = json_object_get(root, "importedPeriodCents")) { if (json_is_number(j)) s.imported.periodCents = json_number_value(j); }
-    if (auto* j = json_object_get(root, "importedName")) { if (json_is_string(j)) s.imported.name = json_string_value(j); }
+    if (auto* j = json_object_get(root, "unequalPeriodCents")) { if (json_is_number(j)) s.unequal.periodCents = json_number_value(j); }
+    if (auto* j = json_object_get(root, "unequalName")) { if (json_is_string(j)) s.unequal.name = json_string_value(j); }
     // Custom mask
     s.customMaskGeneric.clear();
     if (auto* arr = json_object_get(root, "customMaskGeneric")) {
