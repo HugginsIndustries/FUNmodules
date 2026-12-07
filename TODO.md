@@ -5,6 +5,7 @@ Small work that isn't a bug and is too small to be a milestone, and continuing w
 ## Release
 
 - Set up the release pass before v2.1.0: `RELEASE-NOTES.md`, `docs/checklists/testing-checklist.md`, and the Publishing steps in `CLAUDE.md`. The new checklist's Release Specific section gathers the Release checks of v2.1.0's milestones completed before it exists.
+- Save a clean screenshot of the current panel over `res/images/PolyQuanta.png`, the README's image, before v2.1.0, since it shows an older layout.
 
 ## CI
 

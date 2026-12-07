@@ -2,6 +2,12 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-07
+
+### Docs: Replace the README's outdated panel image before v2.1.0
+
+- `TODO.md`'s release to-dos gain a clean screenshot of the current panel for the README, whose image shows an older layout (the developer's: "that png you're looking at is outdated.").
+
 ## 2026-12-06
 
 ### Docs: Move the scale and tuning ideas to TODO.md, and group the feature ideas by release theme
