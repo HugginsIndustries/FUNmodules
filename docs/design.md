@@ -37,6 +37,21 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 - **Vibrato.** Vibrato wobbles every channel's pitch after the quantizer, at a rate in Hz and a depth in cents, starting a set delay after each note change, which also restarts its cycle. Being after the quantizer, stickiness never hides it, the round modes never see it, and it never starts a strum.
 
+## Randomize
+
+- **Randomize per knob.** Each slew, offset and shape knob's menu has a Randomize section: a "Please randomize me :)" tick, Amount and Chance sliders from 0 to 100%, and its range's min and max in the knob's own unit. An unticked knob never randomizes; there are no locks, and the tick never turns into one.
+- **Apply to.** A slew or offset knob's "Apply to ▸" copies its Randomize section, the tick, Amount, Chance and range, to all, the odd or the even channels' knobs of its kind, and a shape knob's "Apply to both shapes" copies it to the other shape.
+- **Randomize defaults.** A knob starts ticked, with Amount and Chance at 100%, and its range the whole travel of a slew or shape knob, or ±2 periods of the tuning for an offset.
+- **Batch ticks.** The module menu's Randomize submenu has a tick each for the slews, the offsets and the shapes, ticked while every knob of that kind is; a click ticks them all, or unticks them all when all are ticked. It also holds "Shapes follow channel 1", off by default.
+- **Randomize ranges.** A range's min never passes its max, since each slider stops at the other's value. Offset ranges are whole steps of the tuning and follow a tuning change as the offset knobs do, and slew ranges show times as the slew knobs do.
+- **Steps bounce off the range.** A knob's step is random, up to the panel Amount × its channel's Amount CV × the knob's Amount, times its range's width, and bounces off the range's ends rather than sticking to them, so values spread evenly over the range at every Amount and 100% is a fresh pick anywhere in it. A knob outside its range moves into it first. Randomizing turns the knobs themselves, so the panel shows what plays.
+- **Two chance gates.** A trigger first passes the panel Chance knob's gate, then each ticked knob of its channel passes its own, its channel's Chance CV × the knob's Chance, drawn for each knob, so on one trigger some knobs move and the rest hold. A mono trigger draws the first gate once for every channel, and a poly trigger once per channel.
+- **Poly trigger and CV.** The TRIG input and the Amount and Chance CV inputs are polyphonic: channel N drives channel N's slew and offset knobs. They follow Rack's polyphony standard (https://vcvrack.com/manual/VoltageStandards), as `Port::getPolyVoltage` does: a mono cable drives every channel, and a channel a poly cable lacks reads 0 V, so it never triggers and its CV is 0%. The CV inputs read 0–10 V as 0–100%, and an unpatched CV input counts as 100%.
+- **Shapes ride channel 1.** The rise and fall shapes randomize on channel 1's trigger once it passes its first gate, each through its own second gate. With "Shapes follow channel 1" on, they also take channel 1's Amount and Chance CV; off, they take the panel Amount and their own Amount and Chance, with no CV.
+- **PUSH ME always randomizes.** PUSH ME skips both gates, since pressing it is a deliberate action, and moves every ticked knob within its range by the same step a trigger would.
+- **Rack's Randomize follows the ticks.** Rack's own Randomize gives each ticked knob a fresh pick within its range, without chance, and leaves every other knob, switch and button alone.
+- **No built-in clock.** Randomizing fires only from PUSH ME, the TRIG input and Rack's Randomize, with its timing from the patch, so PolyQuanta has no timer or clock sync of its own.
+
 ## Scales
 
 - **MOS detection.** The Scale menu's header shows any mode of a MOS scale of 2 to 24 notes, with its note count and generator, in any EDO or non-octave tuning. Of a generator and its inverse it shows the one that stacks up from the root over most of the scale, and the smaller one when they tie, so in 12-EDO Ionian shows generator 7 and Aeolian generator 5.
@@ -80,17 +95,19 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **Knobs read like Rack's.** Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and its tooltip read "label: number unit", such as "Global offset: 0.25 V", and its field shows only the number.
   - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter", and the slew knobs read "Glissando" in Quantize → Glissando.
   - Numbers show Rack's default precision, 5 significant digits, steps included, so an offset knob reads "5 st".
-  - Times show milliseconds below 1 s and seconds from 1 s, on the slew knobs and the Randomize time.
+  - Times show milliseconds below 1 s and seconds from 1 s, on the slew knobs.
   - The rise and fall shape knobs show their plain value, from -1 to 1, since the panel's markings say which way is which.
   - The Attenuverter's gain shows " ×", as each channel's Scale (attenuverter) slider does, such as "Attenuverter: 1 ×".
-  - The Randomize time in sync mode shows its clock ratio, such as "÷8", "1×" or "×8", in its field too, since a ratio isn't a number with a unit.
   - The switches are Rack's own switches, so a switch's menu lists its two choices, such as "Slew add" and "Attenuverter", with a tick on the one set.
-- **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's steps or the Range offset's volts, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing. The Randomize time in sync mode reads a ratio, such as "÷8", "/8" or "-8" to divide and "×8" or "8" to multiply.
-- **Knob fields keep their value.** A knob's own field text, such as "5", "0.25" or "÷8", entered unchanged keeps its value, in each of the knob's modes, and text Rack can't read as a number changes nothing, as on Rack's own knobs.
+- **Knobs take plain numbers.** A number typed into a knob is read in the unit its menu line shows, such as an offset's steps or the Range offset's volts, or a time's milliseconds or seconds as the knob shows them when it's typed. Rack reads the typed text, as on its own knobs, so a number with a unit after it changes nothing.
+- **Knob fields keep their value.** A knob's own field text, such as "5" or "0.25", entered unchanged keeps its value, in each of the knob's modes, and text Rack can't read as a number changes nothing, as on Rack's own knobs.
 
 ## Panel
 
 - **Quantizer features take no CV.** On PolyQuanta, quantize strength, detune, chord mode, glissando and vibrato are set from its menus and slew knobs, with no CV input, since their CV belongs to **PolyQuantaXL**.
+- **Channels grouped on the panel.** Each channel's slew knob, offset knob, cents readout and light sit together on the panel, so a channel is set and read in one place.
+- **The panel keeps its art.** The panel keeps its background, the HI logo and the hand-drawn smiley, whatever else on it changes.
+- **The randomize panel.** The panel's randomize section has PUSH ME, the TRIG input, the Amount knob as the master amount, the Chance knob as the first gate, and the Amount and Chance CV inputs.
 
 ## Planned modules
 
@@ -100,9 +117,6 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Open questions
 
-- **Chance.** Which of these PolyQuanta's randomizing gains, and how each works and is controlled:
-  - randomization with a min and max range and an amount, per parameter or globally;
-  - probability settings per channel or parameter, in menus or by CV.
 - **PolyQuantaXL's routing.** Which of these PolyQuantaXL builds first, and how each works and is controlled:
   - signal chain control per channel, with batch settings;
   - mixing inputs to several outputs, perhaps randomized;
