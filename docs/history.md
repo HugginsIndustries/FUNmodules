@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-06
 
+### Docs: Group MILESTONES.md by planned release
+
+- `MILESTONES.md` follows the tracker's new layout: one section per planned release, with one sentence and then its milestones in build order, in place of the Planned Releases outline and the Active and Planned Milestones lists.
+- v2.1.0's section holds only its heading and sentence, since all its milestones have landed, and stays until the release ships.
+- Each planned release has its own series number, and a milestone gets its ID in that series when it's added, so planned milestones no longer wait for promotion to get one (the developer's: "each planned release gets it's own first number").
+- Starting the next release, once one is published, is now the release skill's last part, in place of promoting milestones (the developer's: "it becomes the last step in the `pre-release` skill after release is shipped").
+- A landed milestone leaves every Depends on that names it, and a condition on starting that isn't a milestone gets its own Starts when bullet (the developer's: "so then milestones are clear whether they are ready to go or not without having to look through history and other milestones").
+
 ### M1g - Scala Import
 
 - Scala Import is complete: every tuning is picked from one Tuning menu, built-in just and historical tunings play as unequal tunings that Root moves, and a Scala `.scl` file imports from the same menu and plays the same way, while a file that fails shows why and the tuning stays.
