@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Show the current panel in the README
+
+- `res/images/PolyQuanta.png`, the README's image, is the developer's screenshot of the current panel, cropped to the panel alone, in place of an older layout, and its `TODO.md` line is done.
+
 ### Docs: Name the release notes and testing checklist, and write the publishing steps
 
 - `CLAUDE.md`'s Docs list names `RELEASE-NOTES.md` and the testing checklist, and its Release section gives the publishing steps: tag the merge commit that finishes the release, then create the GitHub release by hand from that tag, with its release notes entry and the three `.vcvplugin` packages from CI (the developer's: "Yes, apply both").
