@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Cite the implement skill's New screens in the layout modules override
+
+- `CLAUDE.md`'s **Layout modules instead of sketches** override cites the implement skill's New screens, since that skill now builds a big new screen in the app for the developer to judge rather than a throwaway sketch; the override itself is unchanged.
+
 ### Chore: Start v2.2.0 at v2.2.0-dev.1
 
 - v2.1.0 — Beyond Twelve is published at tag `v2.1.0`, on main's `d414c6f`. The developer created the GitHub release, and CI's tag run attached its four packages: Linux, Windows, Intel Mac and Apple Silicon Mac (the developer's: "published, start Part 3").
