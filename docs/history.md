@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Record Directional Snap's flicker at slow LFOs' peaks
+
+- GitHub issue 5, from v2.0.x, reported Directional Snap flickering at a slow sine's peaks and skipping a scale note after the slope reverses; the developer asked whether it still needs a fix (the developer's: "if so, it gets added to ISSUES. either way, i'll remove the github issue since i don't track them on there anymore.").
+- Measured on today's module with the issue's settings, the skip no longer happens in either signal chain, across 50 runs and a sweep of 4,808 peaks. The flicker still does, from the cause `ISSUES.md` already recorded for very slow input, but at every peak and trough of a slow LFO rather than only for inputs that are always slow, so that entry now says so, with the figures, and is renamed **Directional Snap flickers on slow input and at slow LFOs' peaks**.
+- A peak that goes just past a note plays that note briefly before stepping back, which **Directional Snap** asks for, and the probe and its output are in `artifacts/scratch/issue-5-directional/`.
+
 ### Docs: Cite the implement skill's New screens in the layout modules override
 
 - `CLAUDE.md`'s **Layout modules instead of sketches** override cites the implement skill's New screens, since that skill now builds a big new screen in the app for the developer to judge rather than a throwaway sketch; the override itself is unchanged.

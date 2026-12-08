@@ -4,11 +4,15 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 
 ## Quantizer
 
-### Directional Snap flickers on very slow input
+### Directional Snap flickers on slow input and at slow LFOs' peaks
 
-- **What goes wrong**: With Directional rounding, an input that rises or falls very slowly switches between the next note and the latched one many times instead of changing once.
-- **How to make it happen**: Send PolyQuanta an input moving slower than about 1.2¢ per second, such as a 0.001 Hz LFO at a small amplitude, with Directional rounding. Rising from E4+1¢ for 10 s at 0.48¢ and 1¢ per second changed the output 798 and 1,663 times in both signal chains, and at 1.5¢ and 2.4¢ per second once (measured).
-- **How much it matters**: Rare, since common slow sources move much faster: a 0.01 Hz triangle of 2 Vpp moves about 48¢ per second. While it happens, each switch is an audible note change.
+- **What goes wrong**: With Directional rounding, an input that moves very slowly switches between the next note and the latched one several times instead of changing once. Every LFO slows to that speed for a moment at each peak and trough, so a slow LFO flickers there whenever the input is past the latched note at that moment.
+- **How to make it happen**: Send PolyQuanta an input moving slower than about 1.2¢ per second with Directional rounding. Rising from E4+1¢ for 10 s at 0.48¢ and 1¢ per second changed the output 798 and 1,663 times in both signal chains, and at 1.5¢ and 2.4¢ per second once (measured). With a sine in C minor pentatonic and 10¢ stickiness, in both signal chains (measured 2026-12-07):
+  - at 0.05 Hz and ±0.25 V, every peak and trough flips 2 to 4 extra times over about 40 ms;
+  - at 0.01 Hz and ±0.25 V, each one flips about 100 extra times over about 2 s;
+  - at 0.05 Hz and ±1 V, only a peak that goes just past a note flickers;
+  - at 0.2 Hz, nothing flickers.
+- **How much it matters**: Any slow LFO into Directional, the default rounding, gets a burst of audible note changes at each peak and trough: a short one at 0.05 Hz and a long one at 0.01 Hz. Faster sources pass through that speed too quickly to trigger it.
 - **Since**: v2.0.0, where Directional took its direction from one sample's change and flickered below about 58¢ per second at 48 kHz (inferred).
 - **Where**: `QuantLatch::trackDirection` in `src/core/QuantLatch.cpp`: the direction lapses when the input moves less than `kDirectionMoveVolts` (1e-5 V) within `kDirectionHoldSec` (10 ms).
 
