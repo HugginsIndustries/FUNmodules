@@ -137,7 +137,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
 - `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
 
-### M2c - Offsets in Steps
+### M2c1 - Offsets in Steps
 
 - **Status**: ⏳ Planned
 - **Goal**: Every offset moves PolyQuanta's input by the tuning's steps, and a per-channel detune moves its output by cents.
@@ -190,37 +190,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - `make -C tests/harness golden-check` passes unchanged with every detune at 0.
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
 
-### M2d - Quantize Strength per Channel
-
-- **Status**: ⏳ Planned
-- **Goal**: Each channel has its own quantize strength under the global one, and a channel at 0% replaces the switch that took it out of the quantizer.
-- **Depends on**: Settings in the Core and Engine in the Core, whose per-channel settings, batch helper and engine this uses.
-- **Design**: **Quantize strength** and **Raw voices at 0%** in `docs/design.md`.
-
-#### Scope
-
-- Each channel's offset-knob menu gets a "Quantize strength" slider, 0–100% and 100% by default, multiplied by the global strength, as **Quantize strength** says. Its keys are `quantStrength1` to `quantStrength16`, and the global `quantStrength` key stays.
-- An "Apply to ▸" submenu applies the channel's strength to All, Odd or Even channels.
-- The blend is one core helper that both chains call, written `note + (raw − note) × (1 − strength)`, so 100% plays the note exactly.
-- A channel at 0% effective strength skips the latch and plays its input exactly. It releases its latch as turning Quantize to scale off does now, so it starts from its input when raised.
-- Quantize to scale goes, as **Raw voices at 0%** says: the channel's item, the Global offset knob's "Batch: Quantize to scale", the per-channel setting and its keys `qzEnabled1` to `qzEnabled16`.
-- The benchmark's "Quantize off" scenario becomes a strength-0% scenario.
-
-#### Traps
-
-- At 100% the blend today, `raw + (note − raw) × 1`, can miss the note by one float step when the raw value and the note are more than a factor of two apart, as near 0 V: a Directional glide made 34 output changes for 7 notes, all within 1e-4¢ of a note (measured).
-- So the new blend can move golden values by a float step where today's missed the note: each changed value is then the note itself (inferred).
-- `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `qzEnabled`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
-
-#### Acceptance
-
-- `core_tests` show the blend helper playing the note exactly at 100% and the raw value exactly at 0%.
-- `module-check` shows a channel at 50% under a global 50% blending at 25%, "Apply to ▸" applying a strength to the chosen channels, and the new keys round-tripping.
-- `make -C tests/harness golden-check` passes, with each changed value the note itself, and the slew golden that turned quantize off playing the same ramp at strength 0%.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
-- `make quick` and `make core_tests` pass.
-
-### M2e - Shape Knob Curves
+### M2c2 - Shape Knob Curves
 
 - **Status**: ⏳ Planned
 - **Goal**: The Rise and Fall shape knobs curve each glide instead of changing its time.
@@ -255,7 +225,68 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - `make quick` passes.
 - Spot check: in the developer's test, glides at -1, 0 and 1 sound like their curves.
 
-### M2f - Chord Mode
+### M2c3 - Vibrato
+
+- **Status**: ⏳ Planned
+- **Goal**: Every channel can play a vibrato after the quantizer, with a set rate, depth and onset delay.
+- **Depends on**: Settings in the Core and Engine in the Core, whose settings, menus and engine this extends.
+- **Design**: **Vibrato**, **Strum holds the note** and **Readouts show the output** in `docs/design.md`.
+
+#### Scope
+
+- A "Vibrato" submenu in the main menu, a free function in `src/core/ui/`, holds On, off by default, and sliders for Rate, about 0.1–20 Hz, Depth, 0–100.00¢, and Delay, 0–2 s. The developer's test refines the ranges and defaults. Its keys are `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`.
+- A core `Vibrato` holds each channel's onset delay over a core oscillator that keeps each channel's phase and its sine apart from the delay, so PolyFlux's LFO can grow from the same oscillator. The vibrato is added with the detune after every other stage, just before the output limit, on every channel, and each note change restarts its cycle and its delay, as **Vibrato** says.
+- During a strum start delay the channel holds its note and its vibrato keeps running on top, as **Strum holds the note** says.
+- The readouts keep showing each channel's output, vibrato included, as **Readouts show the output** says.
+- With Sum to mono on, each voice's vibrato goes into the sum.
+
+#### Traps
+
+- A strum start delay today repeats the channel's last output, which would freeze a vibrato mid-swing.
+- Core builds without the Rack SDK, so the sine is core's own polynomial, not the SDK's `rack::simd::sin`.
+- A sine for 16 channels costs about 15 ns per sample with a short polynomial and up to about 80 ns with `std::sin`, and nothing with vibrato off (inferred).
+- The readouts change every frame while a vibrato plays.
+- A channel at 0% strength has no latched note, so its vibrato never restarts (inferred).
+
+#### Acceptance
+
+- `core_tests` show the vibrato's rate, depth and delay, and its restart at a note change.
+- `module-check` drives the Vibrato menu, shows a strum start delay holding the note while the vibrato keeps moving, and round-trips the keys.
+- `make -C tests/harness golden-check` passes unchanged with vibrato off.
+- The benchmark, run alternately against main with vibrato off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a vibrato row.
+- `make quick` and `make core_tests` pass.
+
+### M2d1 - Quantize Strength per Channel
+
+- **Status**: ⏳ Planned
+- **Goal**: Each channel has its own quantize strength under the global one, and a channel at 0% replaces the switch that took it out of the quantizer.
+- **Depends on**: Settings in the Core and Engine in the Core, whose per-channel settings, batch helper and engine this uses.
+- **Design**: **Quantize strength** and **Raw voices at 0%** in `docs/design.md`.
+
+#### Scope
+
+- Each channel's offset-knob menu gets a "Quantize strength" slider, 0–100% and 100% by default, multiplied by the global strength, as **Quantize strength** says. Its keys are `quantStrength1` to `quantStrength16`, and the global `quantStrength` key stays.
+- An "Apply to ▸" submenu applies the channel's strength to All, Odd or Even channels.
+- The blend is one core helper that both chains call, written `note + (raw − note) × (1 − strength)`, so 100% plays the note exactly.
+- A channel at 0% effective strength skips the latch and plays its input exactly. It releases its latch as turning Quantize to scale off does now, so it starts from its input when raised.
+- Quantize to scale goes, as **Raw voices at 0%** says: the channel's item, the Global offset knob's "Batch: Quantize to scale", the per-channel setting and its keys `qzEnabled1` to `qzEnabled16`.
+- The benchmark's "Quantize off" scenario becomes a strength-0% scenario.
+
+#### Traps
+
+- At 100% the blend today, `raw + (note − raw) × 1`, can miss the note by one float step when the raw value and the note are more than a factor of two apart, as near 0 V: a Directional glide made 34 output changes for 7 notes, all within 1e-4¢ of a note (measured).
+- So the new blend can move golden values by a float step where today's missed the note: each changed value is then the note itself (inferred).
+- `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `qzEnabled`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
+
+#### Acceptance
+
+- `core_tests` show the blend helper playing the note exactly at 100% and the raw value exactly at 0%.
+- `module-check` shows a channel at 50% under a global 50% blending at 25%, "Apply to ▸" applying a strength to the chosen channels, and the new keys round-tripping.
+- `make -C tests/harness golden-check` passes, with each changed value the note itself, and the slew golden that turned quantize off playing the same ramp at strength 0%.
+- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
+- `make quick` and `make core_tests` pass.
+
+### M2d2 - Chord Mode
 
 - **Status**: ⏳ Planned
 - **Goal**: A melody into PolyQuanta comes out as chords in its scale, one voice per channel.
@@ -286,7 +317,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - The benchmark, run alternately against main with chords off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a chord row.
 - `make quick` and `make core_tests` pass.
 
-### M2g - Glissando
+### M2e - Glissando
 
 - **Status**: ⏳ Planned
 - **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, over the slew knob's time.
@@ -318,37 +349,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - `module-check` drives the Signal chain and Glissando notes submenus, shows the greyed item's reason and the slew knobs' "Glissando" label, and round-trips the keys.
 - `make -C tests/harness golden-check` passes with the new scenarios, and the others unchanged.
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a glissando row.
-- `make quick` and `make core_tests` pass.
-
-### M2h - Vibrato
-
-- **Status**: ⏳ Planned
-- **Goal**: Every channel can play a vibrato after the quantizer, with a set rate, depth and onset delay.
-- **Depends on**: Settings in the Core and Engine in the Core, whose settings, menus and engine this extends.
-- **Design**: **Vibrato**, **Strum holds the note** and **Readouts show the output** in `docs/design.md`.
-
-#### Scope
-
-- A "Vibrato" submenu in the main menu, a free function in `src/core/ui/`, holds On, off by default, and sliders for Rate, about 0.1–20 Hz, Depth, 0–100.00¢, and Delay, 0–2 s. The developer's test refines the ranges and defaults. Its keys are `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`.
-- A core `Vibrato` holds each channel's onset delay over a core oscillator that keeps each channel's phase and its sine apart from the delay, so PolyFlux's LFO can grow from the same oscillator. The vibrato is added with the detune after every other stage, just before the output limit, on every channel, and each note change restarts its cycle and its delay, as **Vibrato** says.
-- During a strum start delay the channel holds its note and its vibrato keeps running on top, as **Strum holds the note** says.
-- The readouts keep showing each channel's output, vibrato included, as **Readouts show the output** says.
-- With Sum to mono on, each voice's vibrato goes into the sum.
-
-#### Traps
-
-- A strum start delay today repeats the channel's last output, which would freeze a vibrato mid-swing.
-- Core builds without the Rack SDK, so the sine is core's own polynomial, not the SDK's `rack::simd::sin`.
-- A sine for 16 channels costs about 15 ns per sample with a short polynomial and up to about 80 ns with `std::sin`, and nothing with vibrato off (inferred).
-- The readouts change every frame while a vibrato plays.
-- A channel at 0% strength has no latched note, so its vibrato never restarts (inferred).
-
-#### Acceptance
-
-- `core_tests` show the vibrato's rate, depth and delay, and its restart at a note change.
-- `module-check` drives the Vibrato menu, shows a strum start delay holding the note while the vibrato keeps moving, and round-trips the keys.
-- `make -C tests/harness golden-check` passes unchanged with vibrato off.
-- The benchmark, run alternately against main with vibrato off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a vibrato row.
 - `make quick` and `make core_tests` pass.
 
 ## v2.3.0 — Chance
@@ -717,7 +717,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - A channel's note change gives one trigger on that channel, and a held or gliding note none: core tests of the engine's note changes and the pulses, and XL's module check for the output.
 - Spot check: the trigger out into an envelope plays a note on each change.
 
-### M4c - Per-Channel Signal Chains
+### M4c1 - Per-Channel Signal Chains
 
 - **Status**: ⏳ Planned
 - **Goal**: Each of PolyQuantaXL's channels has its own signal chain and strum switch, and XL's "Apply to ▸" submenus also reach channels 1–8, 9–16 and ticked channels.
@@ -757,7 +757,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - A switch to take a channel out of the quantizer, since a channel at 0% strength plays its input, as **Raw voices at 0%** says.
 - Offsets in volts or cents for a channel, since offsets move by steps, as **Offsets in steps** says.
 
-### M4d - Assignable CV Inputs
+### M4c2 - Assignable CV Inputs
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's MOD 1–4 each modulate the targets ticked in its menu by its own depth for each, per channel from a poly cable and on every channel from a mono one.
@@ -793,7 +793,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - The morph position as a target, which is Scale Morph.
 
-### M4e - Mixing Inputs to Outputs
+### M4c3 - Mixing Inputs to Outputs
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL mixes IN A and IN B into its channels and sends them to OUT 1–4, by the model the developer picks on the layout module.
@@ -822,7 +822,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - XL's CPU use is measured: the benchmark.
 - Spot check: two sequences into IN A and IN B come out on the outputs as the model routes them.
 
-### M4f - Scale Morph
+### M4d1 - Scale Morph
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL holds two scales and morphs between them one note at a time, by a morph position that a MOD input can drive.
@@ -861,7 +861,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - A morph driven by a MOD input is measured: the benchmark.
 - Spot check: C major as Scale A, C minor as Scale B, and a slow LFO into a MOD input ticked to the morph position drift between them one note at a time.
 
-### M4g - Randomized Routing
+### M4d2 - Randomized Routing
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's routing can be randomized on a trigger, through the core randomizer.
@@ -887,7 +887,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - Its settings are restored on load: XL's module check.
 - Spot check: a clock into the trigger reshuffles two sequences across the outputs.
 
-### M4h - PolyQuantaXL Panel Art
+### M4e - PolyQuantaXL Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.
@@ -1048,7 +1048,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 - `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
 - Spot check: PolyFlux's GATE into PolyQuanta's TRIG re-rolls each voice on its own ratio.
 
-### M5c - Chance on Every Pulse
+### M5c1 - Chance on Every Pulse
 
 - **Status**: ⏳ Planned
 - **Goal**: Each of PolyFlux's channels passes each pulse by its Probability knob, and PUSH ME, TRIG, Amount and Chance re-roll its ratio and Probability knobs within their ranges, through the core randomizer.
@@ -1077,7 +1077,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 - `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
 - Spot check: with every Probability at 50%, a steady clock thins each channel's gates on its own.
 
-### M5d - LFOs
+### M5c2 - LFOs
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's LFO out carries a wave over each channel's period, with its shape, Spread and range set on the panel.
@@ -1106,7 +1106,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 - `make quick` and `make -C tests/harness module-check` pass.
 - Spot check: the LFO into PolyQuantaXL's MOD 1, ticked to slew time, gives each voice its own glide.
 
-### M5e - Random Sequences
+### M5d - Random Sequences
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's STEP out holds each channel's value from its looping random sequence, which steps on each pulse that passes and gives a step a new value by the Mutate chance.
@@ -1140,7 +1140,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - A step row of knobs read by 16 playheads, one of the candidates in `docs/design.md`'s open question **PolyFlux's later motion**.
 
-### M5f - Assignable CV Inputs on PolyFlux
+### M5e - Assignable CV Inputs on PolyFlux
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's MOD 1 and 2 each modulate the targets ticked in their menus by their own depth for each, per channel from a poly cable and on every channel from a mono one.
@@ -1167,7 +1167,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 - `make quick` and `make core_tests` pass.
 - Spot check: a slow LFO into MOD 1, ticked to the tempo, speeds and slows every channel together.
 
-### M5g - PolyFlux Panel Art
+### M5f - PolyFlux Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.

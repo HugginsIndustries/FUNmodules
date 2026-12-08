@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Group the milestones that can be built together
+
+- Milestones that need only the same earlier work, and change separate parts of the code, are grouped to be built at the same time, tested together and landed together (the developer's: "let's go through the milestones doc and get any milestones that can run together grouped before continuing.", then "Yes, group them").
+- v2.2.0 groups Offsets in Steps, Shape Knob Curves and Vibrato, three separate stages of the signal chain, then Quantize Strength per Channel and Chord Mode, which meet only where the chord applies inside the strength.
+- v2.4.0 groups Per-Channel Signal Chains, Assignable CV Inputs and Mixing Inputs to Outputs, then Scale Morph and Randomized Routing, and v2.5.0 groups Chance on Every Pulse and LFOs.
+- v2.3.0's two milestones stay apart, since its panel needs its randomizer, and features that reshape the same stage, such as chords and glissando, stay one after another.
+- The groups take one letter each, numbered from 1, so v2.2.0 drops from eight test rounds to five, v2.4.0 from eight to five, and v2.5.0 from seven to six. Vibrato moved up in v2.2.0 to sit with its group.
+
 ### Docs: Record Directional Snap's flicker at slow LFOs' peaks
 
 - GitHub issue 5, from v2.0.x, reported Directional Snap flickering at a slow sine's peaks and skipping a scale note after the slope reverses; the developer asked whether it still needs a fix (the developer's: "if so, it gets added to ISSUES. either way, i'll remove the github issue since i don't track them on there anymore.").
