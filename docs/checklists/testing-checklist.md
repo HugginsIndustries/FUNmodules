@@ -20,7 +20,7 @@ An agent runs these and ticks them.
 - [x] `make -C tests/harness golden-check` passes.
 - [x] `make -C tests/harness module-check` passes.
 - [x] `build.yml`'s latest run on main passes: the core tests and the Linux, Windows, and macOS packages.
-- [x] `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1` passes.
+- [x] `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef v2.1.0 -Release` passes.
 - [x] `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1` passes.
 - [x] Docs review: the current-state docs match current behavior.
 - [x] Docs review: the changelog section being released and the release notes entry follow their style rules.
@@ -39,21 +39,9 @@ An agent runs these and ticks them.
 
 An agent verifies these from the repo, its docs, or the release workflow's runs during the pass, and ticks them.
 
-- [x] The export item is shown only for a version with a `-dev` suffix, and the release version has none.
-
 ### Manual checks
 
 These need a person, real devices, or a VM.
-
-- [x] A sequencer through PolyQuanta at default settings plays the notes it's sent, in Quantize → Slew and in Slew → Quantize.
-- [x] Stickiness holds a note steady while the input wavers near a scale boundary.
-- [x] The 17-EDO and 24-EDO Scale menus list only their own scales.
-- [x] With a root other than C, the Degrees menu names the notes that sound.
-- [x] With every slew knob at 0 notes change at once, and with slew turned up glides land on the target note.
-- [x] In Quantize → Slew with Up or Down, notes move to the next scale note across whole-tone gaps.
-- [x] Picking a built-in just-intonation or historical tuning plays its notes, Root moves it, and picking an EDO afterwards keeps the scale.
-- [x] Importing a Scala file plays its notes, and a malformed file shows why it failed.
-- [x] The module browser's preview of PolyQuanta shows every knob and switch.
 
 ## Release Flow
 

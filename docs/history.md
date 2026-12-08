@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Chore: Start v2.2.0 at v2.2.0-dev.1
+
+- v2.1.0 — Beyond Twelve is published at tag `v2.1.0`, on main's `d414c6f`. The developer created the GitHub release, and CI's tag run attached its four packages: Linux, Windows, Intel Mac and Apple Silicon Mac (the developer's: "published, start Part 3").
+- v2.2.0 starts at v2.2.0-dev.1: the testing checklist drops v2.1.0's release checks, and its milestone checker now runs against the `v2.1.0` tag.
+
 ### Bugfix: Ship the panel and logo SVGs without paths to files on the machine they were drawn on
 
 - The panel and logo SVGs lose the hidden reference images and Inkscape export paths that named files on the machine they were drawn on, including a Windows user folder, since `res/` ships in every package (the developer's: "Yes, both"). Rack's SVG parser reads each file to the same shapes before and after, so nothing on the panels changes.
