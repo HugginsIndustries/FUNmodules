@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Name the core engine in CLAUDE.md's audio-thread rule and risky areas
+
+- `CLAUDE.md`'s audio-thread rule covers `QuantaEngine::process` beside every module's `process()`, and its risky areas name the per-sample path in the engine and the patch JSON in `src/core/SettingsJson.*`, now that the per-sample chain and the JSON live in the core (the developer's: "Apply and push").
+
 ### M2b - Engine in the Core
 
 - PolyQuanta's per-sample chain runs in the core's `hi::dsp::QuantaEngine`. One function, compiled once, takes the settings and the tuning table as const, so v2.2.0's features and PolyQuantaXL run on the same engine. PolyQuanta's `process()` keeps only the randomize timing, syncing its knobs, filling the engine's inputs, and writing its ports and lights.
