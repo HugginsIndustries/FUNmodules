@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Name the patch golden in CLAUDE.md
+
+- `CLAUDE.md`'s harness commands, its checks for a change and its worktree rule name the new patch golden beside the latch and slew goldens: `golden-check` runs for any change to patch JSON too, and a conflict in the patch golden or the patch JSON code means regenerating the goldens and checking that each changed patch comes from one side's change (the developer's: "Yes, apply and push").
+
 ### M2a: Check every key a PolyQuanta patch saves, by name and value, and pin the saved patches before its settings move into core
 
 - Before PolyQuanta's settings and patch JSON move into the core, `module-check` checks all 149 keys a patch saves, by name, JSON type and value, where only `CoreState`'s 45 and `quantizerPos` were checked; each setting takes a fixed code over eight runs in six tunings, so any two settings differ in some run and a swap or rename in both saving and loading fails.
