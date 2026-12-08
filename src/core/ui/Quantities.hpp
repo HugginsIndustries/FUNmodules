@@ -9,7 +9,7 @@
  */
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
-#include "../TablePublisher.hpp" // the playing table, whose steps the Semitones display counts
+#include "../TuningModel.hpp" // the playing table, whose steps the Semitones display counts
 #include <string>
 namespace hi { namespace ui {
     // A knob's time as it shows it: in milliseconds below 1 s and in seconds from 1 s. A number typed into the knob is
@@ -31,10 +31,10 @@ namespace hi { namespace ui {
     // tuning, or at 2 the whole cents (1/1200 V) it snaps to. A typed number is read in that unit.
     struct SemitoneVoltQuantity : rack::engine::ParamQuantity {
         const int* snapOffsetModePtr = nullptr; // 1=semitones, 2=cents
-        const hi::dsp::TablePublisher* tables = nullptr; // the module's tables; read on the UI thread
+        const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
         int snapMode() const { return snapOffsetModePtr ? *snapOffsetModePtr : 0; }
         // The playing tuning's steps per octave, 12 without a module
-        float stepsPerOctave() const { return tables ? hi::dsp::stepsPerOctave(tables->latest()) : 12.f; }
+        float stepsPerOctave() const { return tuning ? hi::dsp::stepsPerOctave(tuning->latest()) : 12.f; }
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;

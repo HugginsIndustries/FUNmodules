@@ -34,33 +34,40 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         used[(size_t)code] = true;
         return ((code >> run) & 1) != 0;
     };
-    m.forcedChannels = 7;
-    m.sumToMonoOut = on(1); m.avgWhenSumming = on(2); m.pitchSafeGlide = on(3); m.softClipOut = on(4);
-    m.clipVppIndex = 4;
-    m.rangeMode = on(5) ? 1 : 0;
-    m.snapOffsetMode = on(6) ? 2 : 1;
-    m.gSlew.mode = on(7); m.gSlew.a = 0.25f; m.gSlew.b = 0.875f;
-    m.gOffset.mode = on(8); m.gOffset.a = -1.5f; m.gOffset.b = 2.25f;
-    m.attenuverterAlwaysOn = on(9); m.slewAddAlwaysOn = on(10); m.globalOffsetAlwaysOn = on(11); m.rangeOffsetAlwaysOn = on(12);
-    m.strumEnabled = on(13); m.strumMode = on(14) ? 2 : 1; m.strumType = on(15) ? 1 : 0; m.strumMs = 0.125f;
-    m.randSlew = on(16); m.randOffset = on(17); m.randShapes = on(18); m.randMaxPct = 0.375f;
-    m.rndAutoEnabled = on(19); m.rndSyncMode = on(20); m.rndTimeRawFree = 0.3125f; m.rndTimeRawSync = 0.6875f;
-    m.quantStrength = 0.71875f; m.quantRoundMode = 3; m.stickinessCents = 7.5f; m.scaleIndex = 8;
-    m.lockRiseShape = on(21); m.lockFallShape = on(22); m.allowRiseShape = on(23); m.allowFallShape = on(24);
-    m.polyFadeSec = 0.1875f;
-    m.quantizerPos = on(25) ? 1 : 0;
+    hi::dsp::OutputSettings& out = m.settings.output;
+    out.forcedChannels = 7;
+    out.sumToMono = on(1); out.average = on(2); out.softClip = on(4);
+    out.rangeVppIndex = 4;
+    out.rangeMode = on(5) ? 1 : 0;
+    hi::dsp::GlobalKnobSettings& g = m.settings.globals;
+    g.offsetSnap = on(6) ? 2 : 1;
+    g.slew.mode = on(7); g.slew.a = 0.25f; g.slew.b = 0.875f;
+    g.offset.mode = on(8); g.offset.a = -1.5f; g.offset.b = 2.25f;
+    g.attenuverterAlwaysOn = on(9); g.slewAddAlwaysOn = on(10); g.globalOffsetAlwaysOn = on(11); g.rangeOffsetAlwaysOn = on(12);
+    hi::dsp::StrumSettings& strum = m.settings.strum;
+    strum.enabled = on(13); strum.direction = on(14) ? 2 : 1; strum.behavior = on(15) ? 1 : 0; strum.spreadMs = 0.125f;
+    hi::dsp::RandomizeSettings& r = m.settings.randomize;
+    r.slews = on(16); r.offsets = on(17); r.shapes = on(18); r.amount = 0.375f;
+    r.autoOn = on(19); r.sync = on(20); r.timeFree = 0.3125f; r.timeSync = 0.6875f;
+    hi::dsp::QuantizerSettings& q = m.settings.quantizer;
+    q.strength = 0.71875f; q.roundMode = 3; q.stickinessCents = 7.5f;
+    setTuning(m, [](hi::dsp::TuningSettings& t) { t.scaleIndex = 8; });
+    r.lockRiseShape = on(21); r.lockFallShape = on(22); r.allowRiseShape = on(23); r.allowFallShape = on(24);
+    out.fadeSec = 0.1875f;
+    q.position = on(25) ? 1 : 0;
     for (int i = 0; i < 16; ++i) {
         const int c = 26 + 8 * i;     // the channel's eight codes
-        m.snapOffsetModeCh[i] = on(c) ? 2 : 1;
-        m.qzEnabled[i] = on(c + 1);
-        m.slewEnabled[i] = on(c + 2);
-        m.lockSlew[i] = on(c + 3);
-        m.lockOffset[i] = on(c + 4);
-        m.allowSlew[i] = on(c + 5);
-        m.allowOffset[i] = on(c + 6);
-        m.periodShift[i] = (on(c + 7) ? -1 : 1) * (1 + i % 5);
-        m.preScale[i] = 2.f + 0.25f * (float)i;
-        m.preOffset[i] = -1.f - 0.5f * (float)i;
+        hi::dsp::ChannelSettings& ch = m.settings.channels[i];
+        ch.offsetSnap = on(c) ? 2 : 1;
+        ch.quantize = on(c + 1);
+        ch.slew = on(c + 2);
+        r.lockSlew[i] = on(c + 3);
+        r.lockOffset[i] = on(c + 4);
+        r.allowSlew[i] = on(c + 5);
+        r.allowOffset[i] = on(c + 6);
+        ch.periodShift = (on(c + 7) ? -1 : 1) * (1 + i % 5);
+        ch.preScale = 2.f + 0.25f * (float)i;
+        ch.preOffset = -1.f - 0.5f * (float)i;
     }
 }
 
@@ -74,24 +81,30 @@ struct Setup {
 inline std::vector<Setup> tuningSetups() {
     return {
         {"19-EDO", [](PolyQuanta& m) {
-            m.tuningMode = hi::dsp::kTuningEdo; m.edo = 19; m.rootNote = 5;
-            m.customMaskGeneric = maskFrom(19, {0, 3, 6, 8, 11, 14, 17});
+            setTuning(m, [](hi::dsp::TuningSettings& t) {
+                t.tuningMode = hi::dsp::kTuningEdo; t.edo = 19; t.rootNote = 5;
+                t.mask = maskFrom(19, {0, 3, 6, 8, 11, 14, 17});
+            });
         }},
         {"Bohlen-Pierce", [](PolyQuanta& m) {     // a period other than the default preset's
-            m.tuningMode = hi::dsp::kTuningNonOctave; m.nonOctaveSteps = 13;
-            m.nonOctavePeriodOct = pqtests::nonOctavePreset("Bohlen-Pierce").periodOct;
-            m.rootNote = 10;
-            m.customMaskGeneric = maskFrom(13, {0, 2, 3, 5, 6, 8, 9, 11, 12});
+            setTuning(m, [](hi::dsp::TuningSettings& t) {
+                t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = 13;
+                t.nonOctavePeriodOct = pqtests::nonOctavePreset("Bohlen-Pierce").periodOct;
+                t.rootNote = 10;
+                t.mask = maskFrom(13, {0, 2, 3, 5, 6, 8, 9, 11, 12});
+            });
         }},
         {"Vallotti", [](PolyQuanta& m) {
-            m.changeToUnequal(pqtests::builtIn("Vallotti"));
-            m.rootNote = 11;
-            m.customMaskGeneric = maskFrom(12, {0, 2, 3, 5, 7, 8, 10});
+            m.tuning.changeToUnequal(pqtests::builtIn("Vallotti"));
+            m.tuning.setRoot(11);
+            m.tuning.setScaleMask(maskFrom(12, {0, 2, 3, 5, 7, 8, 10}));
         }},
         {"unequal just tritave", [](PolyQuanta& m) {
-            m.tuningMode = hi::dsp::kTuningUnequal; m.rootNote = 6;
-            m.unequalTuning = pqtests::justTritave();
-            m.customMaskGeneric = maskFrom(9, {0, 2, 3, 5, 7, 8});
+            setTuning(m, [](hi::dsp::TuningSettings& t) {
+                t.tuningMode = hi::dsp::kTuningUnequal; t.rootNote = 6;
+                t.unequal = pqtests::justTritave();
+                t.mask = maskFrom(9, {0, 2, 3, 5, 7, 8});
+            });
         }},
         {"Latin-1 import", [](PolyQuanta& m) {     // a description that isn't UTF-8 in the file
             const std::string failure = m.importScala(std::string(PQ_SCALA_FILES) + "/latin1-description.scl");
@@ -99,21 +112,20 @@ inline std::vector<Setup> tuningSetups() {
                 std::fprintf(stderr, "The Latin-1 setup's import failed: %s\n", failure.c_str());
                 std::abort();
             }
-            m.rootNote = 10;
-            m.customMaskGeneric = maskFrom(2, {0, 1});
+            m.tuning.setRoot(10);
+            m.tuning.setScaleMask(maskFrom(2, {0, 1}));
         }},
         {"12-EDO without a scale", [](PolyQuanta& m) {     // a new module's tuning, whose patch has no customMaskGeneric
-            m.rootNote = 11;
+            m.tuning.setRoot(11);
         }},
     };
 }
 
-// The module `setup` makes, with every other setting as run `run` sets it and its table published.
+// The module `setup` makes, with every other setting as run `run` sets it, and the table its tuning writers published.
 inline PolyQuanta* savedModule(const Setup& setup, int run) {
     PolyQuanta* m = new PolyQuanta();
     setup.setUp(*m);
     setEverySetting(*m, run);
-    m->scaleChanged();
     return m;
 }
 

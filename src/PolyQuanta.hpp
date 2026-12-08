@@ -19,15 +19,15 @@
  #include <rack.hpp> // Include the Rack SDK
 #include "plugin.hpp" // Include the main plugin header which provides access to VCV Rack's Module class and basic types
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
-#include "core/CoreState.hpp" // The quantizer's settings as patches save them
+#include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
+#include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
+#include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
-#include "core/TablePublisher.hpp" // Hands the quantizer's tuning tables from the UI thread to process()
 #include "core/Slew.hpp" // Per-channel slew stage and the slew-time knob taper
 #include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
 #include "core/ScaleDefs.hpp" // Centralized musical scale definitions
 #include "core/ScaleMask.hpp" // Scale mask degrees and the notes they name
 #include "core/TuningPresets.hpp" // The built-in non-octave, just-intonation and historical tunings
-#include "core/ScalaParser.hpp" // Reads the Scala .scl files the Tuning menu imports
 #include "core/CentsText.hpp" // Cents shown to two decimals
 #include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing

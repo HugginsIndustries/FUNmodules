@@ -1,7 +1,8 @@
-// Round trips of CoreState through patch JSON (coreToJson and coreFromJson in CoreState), written as
-// Rack writes a patch, with JSON_INDENT(2) and Jansson's default 17 significant digits: a generated tuning
-// saves its settings and an unequal tuning its notes, period and name, and each loads back exactly.
-#include "../src/core/CoreState.hpp"
+// Round trips of the tuning and the quantizer's settings through patch JSON (tuningToJson, tuningFromJson,
+// settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
+// Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
+// period and name, and each loads back exactly. module_check checks every key the module's patch holds.
+#include "../src/core/SettingsJson.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TableCompare.hpp"
 #include "TuningLookups.hpp"
@@ -20,49 +21,56 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  Patch JSON test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// `s` saved to patch text and loaded into a default CoreState, and whether the text has `key`.
-hi::dsp::CoreState roundTrip(const hi::dsp::CoreState& s, std::string* text = nullptr) {
+// `in` saved to patch text by `save` and loaded by `load` into a default `T`, and the text.
+template <typename T>
+T roundTrip(const T& in, void (*save)(json_t*, const T&) noexcept, void (*load)(const json_t*, T&) noexcept, std::string* text = nullptr) {
     json_t* saved = json_object();
-    hi::dsp::coreToJson(saved, s);
+    save(saved, in);
     char* dumped = json_dumps(saved, JSON_INDENT(2));
     json_decref(saved);
     if (text) *text = dumped;
     json_error_t error;
     json_t* loaded = json_loads(dumped, 0, &error);
     std::free(dumped);
-    hi::dsp::CoreState out;
-    hi::dsp::coreFromJson(loaded, out);
+    T out;
+    load(loaded, out);
     json_decref(loaded);
     return out;
 }
 
-bool sameState(const hi::dsp::CoreState& a, const hi::dsp::CoreState& b) {
-    bool same = a.quantStrength == b.quantStrength && a.quantRoundMode == b.quantRoundMode && a.stickinessCents == b.stickinessCents &&
-                a.edo == b.edo && a.tuningMode == b.tuningMode && a.nonOctaveSteps == b.nonOctaveSteps && a.nonOctavePeriodOct == b.nonOctavePeriodOct &&
-                a.customMaskGeneric == b.customMaskGeneric && a.rootNote == b.rootNote && a.scaleIndex == b.scaleIndex;
-    for (int i = 0; i < 16; ++i) same = same && a.qzEnabled[i] == b.qzEnabled[i] && a.periodShift[i] == b.periodShift[i];
+hi::dsp::TuningSettings roundTrip(const hi::dsp::TuningSettings& t, std::string* text = nullptr) {
+    return roundTrip(t, &hi::dsp::tuningToJson, &hi::dsp::tuningFromJson, text);
+}
+
+bool sameTuning(const hi::dsp::TuningSettings& a, const hi::dsp::TuningSettings& b) {
+    bool same = a.edo == b.edo && a.tuningMode == b.tuningMode && a.nonOctaveSteps == b.nonOctaveSteps &&
+                a.nonOctavePeriodOct == b.nonOctavePeriodOct && a.mask == b.mask && a.rootNote == b.rootNote &&
+                a.scaleIndex == b.scaleIndex;
     if (a.tuningMode == hi::dsp::kTuningUnequal)
         same = same && a.unequal.offsets == b.unequal.offsets && a.unequal.periodCents == b.unequal.periodCents &&
                a.unequal.name == b.unequal.name;
     return same;
 }
 
-hi::dsp::TuningTable tableOf(const hi::dsp::CoreState& s) {
-    return hi::dsp::tableForSettings(s.tuningMode, s.edo, s.nonOctaveSteps, s.nonOctavePeriodOct, s.unequal, s.rootNote, s.customMaskGeneric);
+// The quantizer's settings, and each channel's quantize switch and period shift.
+bool sameQuantizer(const hi::dsp::QuantaSettings& a, const hi::dsp::QuantaSettings& b) {
+    bool same = a.quantizer.position == b.quantizer.position && a.quantizer.strength == b.quantizer.strength &&
+                a.quantizer.roundMode == b.quantizer.roundMode && a.quantizer.stickinessCents == b.quantizer.stickinessCents;
+    for (int i = 0; i < 16; ++i)
+        same = same && a.channels[i].quantize == b.channels[i].quantize && a.channels[i].periodShift == b.channels[i].periodShift;
+    return same;
 }
 
 using pqtests::sameTable;
 
-// Settings away from every default, so a key that isn't saved or loaded shows: Carlos Beta, not the default
+// Tuning settings away from every default, so a key that isn't saved or loaded shows: Carlos Beta, not the default
 // Carlos Alpha.
-hi::dsp::CoreState unusual() {
-    hi::dsp::CoreState s;
-    s.quantStrength = 0.73f; s.quantRoundMode = 2; s.stickinessCents = 7.5f;
+hi::dsp::TuningSettings unusual() {
+    hi::dsp::TuningSettings t;
     const hi::music::NonOctavePreset& beta = hi::music::nonOctavePresets()[1];
-    s.edo = 19; s.nonOctaveSteps = beta.steps; s.nonOctavePeriodOct = beta.periodOct;
-    s.scaleIndex = 3;
-    for (int i = 0; i < 16; ++i) { s.qzEnabled[i] = (i % 3) == 0; s.periodShift[i] = (i % 11) - 5; }
-    return s;
+    t.edo = 19; t.nonOctaveSteps = beta.steps; t.nonOctavePeriodOct = beta.periodOct;
+    t.scaleIndex = 3;
+    return t;
 }
 
 // A patch saves and loads its tuning, scale and root exactly: 19-EDO with a scale and root 5, Carlos Beta with
@@ -70,45 +78,60 @@ hi::dsp::CoreState unusual() {
 // just tuning of the tritave, 3/1, with Root D, a scale and a name, whose notes, period and name load bit for
 // bit and rebuild the same table.
 void testRoundTrips() {
-    hi::dsp::CoreState edo = unusual();
+    hi::dsp::TuningSettings edo = unusual();
     edo.tuningMode = hi::dsp::kTuningEdo; edo.rootNote = 5;
-    edo.customMaskGeneric = {1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
-    hi::dsp::CoreState beta = unusual();
+    edo.mask = {1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    hi::dsp::TuningSettings beta = unusual();
     beta.tuningMode = hi::dsp::kTuningNonOctave; beta.rootNote = 2;
-    beta.customMaskGeneric = {1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1};
-    hi::dsp::CoreState pythagorean = unusual();
+    beta.mask = {1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1};
+    hi::dsp::TuningSettings pythagorean = unusual();
     pythagorean.tuningMode = hi::dsp::kTuningUnequal; pythagorean.rootNote = 7;
     pythagorean.unequal = pqtests::builtIn("Pythagorean");
-    pythagorean.customMaskGeneric = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
-    hi::dsp::CoreState tritave = unusual();
+    pythagorean.mask = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
+    hi::dsp::TuningSettings tritave = unusual();
     tritave.tuningMode = hi::dsp::kTuningUnequal; tritave.rootNote = 2;
     tritave.unequal = pqtests::justTritave();
     tritave.unequal.name = "Just tritave, \"Bohlen-Pierce\" – ü";
-    tritave.customMaskGeneric = {1, 0, 1, 1, 0, 1, 0, 1, 1};
+    tritave.mask = {1, 0, 1, 1, 0, 1, 0, 1, 1};
 
-    struct Case { const char* name; hi::dsp::CoreState state; };
+    struct Case { const char* name; hi::dsp::TuningSettings tuning; };
     for (const Case& c : {Case{"19-EDO", edo}, Case{"Carlos Beta", beta}, Case{"Pythagorean", pythagorean}, Case{"just tritave", tritave}}) {
         std::string text;
-        const hi::dsp::CoreState loaded = roundTrip(c.state, &text);
-        check(sameState(c.state, loaded), std::string(c.name) + ": every saved setting loads exactly");
-        check(sameTable(tableOf(c.state), tableOf(loaded)), std::string(c.name) + ": the loaded settings build the same table");
+        const hi::dsp::TuningSettings loaded = roundTrip(c.tuning, &text);
+        check(sameTuning(c.tuning, loaded), std::string(c.name) + ": every saved setting loads exactly");
+        check(sameTable(hi::dsp::tableForSettings(c.tuning), hi::dsp::tableForSettings(loaded)), std::string(c.name) + ": the loaded settings build the same table");
         const bool hasNotes = text.find("\"unequalNotes\"") != std::string::npos;
-        check(hasNotes == (c.state.tuningMode == hi::dsp::kTuningUnequal), std::string(c.name) + ": only an unequal tuning saves its notes");
-        check(text.find("\"periodShift1\"") != std::string::npos && text.find("\"periodShift16\"") != std::string::npos,
-              std::string(c.name) + ": each channel's period shift saves as periodShift1 to periodShift16");
+        check(hasNotes == (c.tuning.tuningMode == hi::dsp::kTuningUnequal), std::string(c.name) + ": only an unequal tuning saves its notes");
     }
-    check(tableOf(roundTrip(tritave)).originCents == 200.0, "the unequal tuning loads with Root D's origin");
+    check(hi::dsp::tableForSettings(roundTrip(tritave)).originCents == 200.0, "the unequal tuning loads with Root D's origin");
     check(hi::music::findUnequalPreset(roundTrip(pythagorean).unequal) == &pqtests::builtIn("Pythagorean"),
           "a saved Pythagorean loads as the built-in Pythagorean, so the Tuning menu still names it");
+}
+
+// The quantizer's settings away from their defaults, and each channel's quantize switch and period shift, load
+// exactly, each channel's under its own key.
+void testQuantizerRoundTrip() {
+    hi::dsp::QuantaSettings s;
+    s.quantizer.position = hi::dsp::QuantizerSettings::Pre;
+    s.quantizer.strength = 0.73f; s.quantizer.roundMode = 2; s.quantizer.stickinessCents = 7.5f;
+    for (int i = 0; i < 16; ++i) { s.channels[i].quantize = (i % 3) == 0; s.channels[i].periodShift = (i % 11) - 5; }
+    std::string text;
+    const hi::dsp::QuantaSettings loaded = roundTrip(s, &hi::dsp::settingsToJson, &hi::dsp::settingsFromJson, &text);
+    check(sameQuantizer(s, loaded), "the quantizer's settings and each channel's quantize switch and period shift load exactly");
+    check(text.find("\"periodShift1\"") != std::string::npos && text.find("\"periodShift16\"") != std::string::npos,
+          "each channel's period shift saves as periodShift1 to periodShift16");
 }
 
 // A key a patch lacks keeps its default.
 void testMissingKeysKeepDefaults() {
     json_t* empty = json_object();
-    hi::dsp::CoreState loaded;
-    hi::dsp::coreFromJson(empty, loaded);
+    hi::dsp::TuningSettings loaded;
+    hi::dsp::tuningFromJson(empty, loaded);
+    hi::dsp::QuantaSettings settings;
+    hi::dsp::settingsFromJson(empty, settings);
     json_decref(empty);
-    check(sameState(hi::dsp::CoreState(), loaded), "a patch without the quantizer's keys loads its defaults");
+    check(sameTuning(hi::dsp::TuningSettings(), loaded), "a patch without the tuning's keys loads its defaults");
+    check(sameQuantizer(hi::dsp::QuantaSettings(), settings), "a patch without the quantizer's keys loads its defaults");
     const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(loaded.nonOctaveSteps, loaded.nonOctavePeriodOct);
     check(preset && std::string(preset->name) == "Carlos Alpha", "a patch without the non-octave keys loads Carlos Alpha, a preset");
 }
@@ -120,6 +143,7 @@ namespace pqtests {
 int run_patch_json_tests() {
     failures = 0;
     testRoundTrips();
+    testQuantizerRoundTrip();
     testMissingKeysKeepDefaults();
     if (failures) std::fprintf(stderr, "Patch JSON tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;

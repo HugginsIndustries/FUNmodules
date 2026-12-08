@@ -24,7 +24,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 | Slice | Status | Delivers |
 | --- | --- | --- |
 | Round trips | ✅ Complete | Patch round-trip tests for every key the module writes, against today's code |
-| Settings | ⏳ Planned | The tuning model, per-channel and module-wide settings, and their JSON in core |
+| Settings | ✅ Complete | The tuning model, per-channel and module-wide settings, and their JSON in core |
 | Menus | ⏳ Planned | The quantizer menus in `src/core/ui/`, and every batch menu on one helper |
 
 #### Round trips slice
@@ -89,6 +89,24 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - `tests/golden/patch_goldens.txt` changes only by losing `pitchSafeGlide`'s key.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
 
+**Evidence**
+
+- Built as `src/core/QuantaSettings.hpp`, with `ChannelSettings` and the module-wide groups, `src/core/TuningSettings.hpp`, `src/core/TuningModel.hpp` and `.cpp`, and `src/core/SettingsJson.hpp` and `.cpp`, as `docs/architecture.md` describes; `CoreState` and its glue are deleted.
+- `SettingsJson` has a pair for each group of `QuantaSettings` and one for `TuningSettings`, so a module saves only the groups it has; `settingsToJson` and `settingsFromJson` take every group.
+- Beyond the Scope's list, the randomize settings, the scope, locks and allows, amount, Auto, Sync and the time knob's two values, went into a core `RandomizeSettings` group with their JSON, since the JSON covers every key the module writes.
+- `dataFromJson` loads every setting into new settings and then replaces the module's, as it loaded the tuning before, where the module's own keys loaded in place. This differs only for a patch that lacks keys, which no release writes.
+- Booleans and integers load only from their own JSON type, and reals from any number, where a few of the module's keys read before without a type check. This differs only for a patch that holds another type, which no release writes.
+- The tuning model's caches keep only a valid flag, since every writer clears them, and `playingPreset` and `mos` are const.
+- The Scale menu's preset pick is the tuning model's `pickPreset`.
+- The `RND_*_PARAM < PARAMS_LEN` guards, always true, went with the code that moved.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass, with no compiler warnings (measured).
+- `tests/golden/patch_goldens.txt` lost exactly its 49 `pitchSafeGlide` lines, one in each patch, and nothing else; the latch and slew goldens stayed byte-identical (measured).
+- `module-check` passes over the same 48 patches with 148 keys in the table, the Round trips slice's 149 less `pitchSafeGlide`, read from the core settings; `sumToMonoOut` and `softClipOut` swapped in both saving and loading in `SettingsJson`, with `preOffset`'s read dropped, failed 120 checks, each naming its key (measured).
+- `module-check` loads each saved patch without ten of its settings' keys into another setup's module whose settings are away from their defaults, and finds each missing key's setting at a new module's value and every other as saved. Shown failing first: `dataFromJson` loading in place failed 438 checks, each naming a missing key, restored from a copy after the build (measured).
+- `tests/TuningModelTests.cpp` checks every writer publishes the settings' table and the Scale menu's preset and MOS follow it. Shown failing first: `setRoot` without its publish failed 2 checks, and the writers without clearing the caches 19, restored from copies after each build (measured).
+- The benchmark, 8 invocations each, alternating with main's build on 2026-12-07 on a Ryzen 9 7950X, put each row's median from -3.7% to +2.0% of main's, with pairs differing by -30 to +17 ns, within run-to-run noise; `docs/performance.md` takes the new time per sample and cost per call (measured).
+- `docs/architecture.md` describes the settings, the tuning model and the JSON, `docs/performance.md` the new numbers, and `check-docs.ps1` passes.
+
 #### Menus slice
 
 **Scope**
@@ -145,6 +163,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - One core type, `hi::dsp::QuantaEngine`, runs both passes, strum, the poly width fades and seeding, and the sum to mono with its ramp, from a per-call struct the module fills with each channel's input volts, the knob values and the sample time. It writes 16 values and the widths, and owns the slews, the latch, strum's state, the `KnobTime`s and `seedFromTarget`.
 - PolyQuanta's `process()` reads its ports and knobs, restores a dual-mode knob, runs the randomize timing, calls the engine, and writes its ports and lights.
+- Before calling the engine, the module copies its knobs and switches into the settings' copies of them, kept for their patch keys: the Global knobs' banks and modes, and Randomize's amount, Auto, Sync and Time values. The engine takes the settings as const.
 - A per-sample value a module adds later, such as a CV input's, goes in the per-call struct and never writes settings, so menus and patches keep showing the base values.
 - Strum's delay comments, which say ms where the values are seconds, and `Strum.hpp`'s narration of its move from the module file, say what the code does.
 
@@ -299,7 +318,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - At 100% the blend today, `raw + (note − raw) × 1`, can miss the note by one float step when the raw value and the note are more than a factor of two apart, as near 0 V: a Directional glide made 34 output changes for 7 notes, all within 1e-4¢ of a note (measured).
 - So the new blend can move golden values by a float step where today's missed the note: each changed value is then the note itself (inferred).
-- `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `qzEnabled`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
+- `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `ChannelSettings::quantize`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
 
 #### Acceptance
 
@@ -392,6 +411,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - The module seeds the generator from Rack's random numbers, and the core tests from a fixed seed.
 - The module keeps the Rack side: reading the knobs into the randomizer and writing back the knobs it moved, as `doRandomize`'s param writes stay in the module under Settings in the Core.
 - The randomizer's header is Jansson-free, with its JSON in a separate file beside the core settings' JSON, as Settings in the Core lays them out.
+- The randomizer's per-knob settings and "Shapes follow channel 1" replace `RandomizeSettings`' scope flags, locks, allows and `amount` in `src/core/QuantaSettings.hpp`, and their keys, `randSlew`, `randOffset`, `randShapes`, `randMaxPct` and the lock and allow keys, leave `SettingsJson`'s randomize pair. The randomizer's own JSON pair saves its keys, and the module's `dataToJson` and `dataFromJson` call it beside `settingsToJson` and `settingsFromJson`. `RandomizeSettings` keeps Auto, Sync and the Time knob's values, with their keys, until New Panel with Chance and Poly Inputs removes them.
 - The Randomize menus are built in `src/core/ui/` beside Settings in the Core's menus, taking the randomizer's settings, and their "Apply to ▸" is that milestone's batch helper.
 - Patches save each kind's settings as arrays with one entry per knob, and "Shapes follow channel 1" as one value.
 
@@ -443,7 +463,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Make `doRandomize()` call the core for each event: PUSH ME skips each knob's chance, and TRIG/CLK's and the Auto timer's events pass through it.
 - Override `onRandomize` so Rack's Randomize gives each ticked knob a fresh pick within its range and changes nothing else.
 - Save and load the settings through the core's helpers in `dataToJson` and `dataFromJson`, and drop the keys `randSlew`, `randOffset`, `randShapes`, `randMaxPct`, `lockSlew1` to `lockSlew16`, `lockOffset1` to `lockOffset16`, `allowSlew1` to `allowSlew16`, `allowOffset1` to `allowOffset16`, and the shapes' lock and allow keys.
-- Remove the scope flags, the lock and allow arrays, `randSpanClamp`, and `randMaxPct`, wherever Settings in the Core put them, which repeated the Amount knob and whose comment gives a wrong range of 0.1 to 1.0.
+- Remove the scope flags, the lock and allow arrays, `randSpanClamp`, and `RandomizeSettings::amount`, saved as `randMaxPct`, which repeats the Amount knob.
 - Update `README.md`, `docs/architecture.md` and `src/PolyQuanta.cpp`'s header comment, and add the change to `CHANGELOG.md`'s `[Unreleased]`.
 
 **Traps**
@@ -537,8 +557,8 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Read TRIG with a low threshold of 0.1 V and a high one of 1 V, as **Trigger thresholds** says, which fixes TRIG stops firing when its low sits above 0 V.
 - Randomize the shapes on channel 1's trigger, as **Shapes ride channel 1** says.
 - Read channel N's Amount and Chance CV, from the inputs the Panel layout slice placed, only at a trigger that fires channel N, with `getNormalPolyVoltage(10.f, N)`, 0–10 V as 0–100%, clamped, and pass them to the core's step and chance draw.
-- Remove the free timer, the clock measurement, its ratios and their scheduler from `process()`, `hi::dsp::rndtime` from `src/core/KnobMaps.hpp` with its core tests, and the keys `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree` and `rndTimeRawSync`.
-- Delete with the clock code `rndPrevRatioIdx` and `rndNextFireTime`, which nothing reads, and the `RND_*_PARAM < PARAMS_LEN` guards, which are always true.
+- Remove the free timer, the clock measurement, its ratios and their scheduler from `process()`, `hi::dsp::rndtime` from `src/core/KnobMaps.hpp` with its core tests, and the keys `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree` and `rndTimeRawSync` with their `RandomizeSettings` fields.
+- Delete with the clock code `rndPrevRatioIdx` and `rndNextFireTime`, which nothing reads.
 - Add a poly-trigger scenario to the harness's benchmark, and update `docs/performance.md`.
 - Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md` where it names the benchmark's scenarios, and `src/PolyQuanta.cpp`'s header comment, and add the change to `CHANGELOG.md`'s `[Unreleased]`.
 

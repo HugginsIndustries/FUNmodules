@@ -1,0 +1,106 @@
+#pragma once
+// QuantaSettings: a module's settings other than its tuning, as plain data the module, its menus and process() read
+// and write directly. Each field names the patch key SettingsJson saves it under. Jansson-free, so headers that only
+// use the settings don't bring in Jansson.
+// Menus write them on the UI thread while process() reads them. process() writes only the copies of knobs and
+// switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and offset), and
+// RandomizeSettings' amount, autoOn, sync, timeFree and timeSync.
+
+namespace hi { namespace dsp {
+
+// One channel's settings.
+struct ChannelSettings {
+    bool  quantize = false;    // "qzEnabled1" to "qzEnabled16"
+    bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
+    int   offsetSnap = 0;      // "snapOffsetModeCh": its offset knob's unit, 0 volts, 1 the tuning's steps, 2 cents
+    int   periodShift = 0;     // "periodShift1" to "periodShift16": whole periods of the tuning, -5 to +5, before the
+                               // quantizer (Period shift in docs/design.md)
+    float preScale = 1.f;      // "preScale": the input's scale before the Range stage, -10 to 10
+    float preOffset = 0.f;     // "preOffset": volts added after that scale, -10 to 10
+};
+
+// The quantizer: where it sits in the signal chain, its strength, its round mode and its stickiness.
+struct QuantizerSettings {
+    // The signal chain: Quantize → Slew (Pre) or Slew → Quantize (Post)
+    enum Position { Pre = 0, Post = 1 };
+    int   position = Post;            // "quantizerPos"
+    float strength = 1.f;             // "quantStrength": 0 plays the input, 1 its note
+    int   roundMode = 0;              // "quantRoundMode": 0 Directional Snap, 1 Nearest, 2 Up, 3 Down
+    float stickinessCents = 5.f;      // "stickinessCents", clamped at each boundary to the table's limit
+};
+
+// Strum.
+struct StrumSettings {
+    bool  enabled = false;            // "strumEnabled"
+    int   behavior = 1;               // "strumType": 0 time-stretch, 1 start-delay
+    int   direction = 0;              // "strumMode": 0 up, 1 down, 2 random
+    float spreadMs = 0.f;             // "strumMs": the delay between channels, in milliseconds
+};
+
+// The channel count, the output and the Range stage.
+struct OutputSettings {
+    int   forcedChannels = 0;         // "forcedChannels": 0 follows the input, 1 to 16 forces that count
+    float fadeSec = 0.1f;             // "polyFadeSec": the fade out and in at a channel count change
+    bool  sumToMono = false;          // "sumToMonoOut"
+    bool  average = false;            // "avgWhenSumming": average rather than add when summing
+    bool  softClip = false;           // "softClipOut": soft clip in the Range stage's Clip mode and at the output
+    int   rangeVppIndex = 0;          // "clipVppIndex": 20, 15, 10, 5, 2 or 1 Vpp (hi::dsp::range::clipLimitFromIndex)
+    int   rangeMode = 0;              // "rangeMode": 0 Clip, 1 Scale
+};
+
+// A dual-mode knob's value in each of its modes, and which mode it's in, so switching modes brings back the other
+// mode's value. process() copies the knob into its mode's bank, and the mode from the knob's switch.
+struct DualBank {
+    float a;                          // the value in mode A
+    float b;                          // the value in mode B
+    bool  mode;                       // false for mode A, true for mode B
+    DualBank(float aValue = 0.f, float bValue = 0.f) : a(aValue), b(bValue), mode(false) {}
+};
+
+// The Global slew and offset knobs: each one's banks, whether each mode applies in the other, and the Global offset
+// knob's unit.
+struct GlobalKnobSettings {
+    DualBank slew{0.f, 0.55f};        // "globalSlewMode", "globalSlewBank0" and "globalSlewBank1": Slew add, and
+                                      // Attenuverter, from unity gain
+    DualBank offset;                  // "globalOffsetMode", "globalOffsetBank0" and "globalOffsetBank1": Global offset,
+                                      // and Range offset
+    bool attenuverterAlwaysOn = true; // "attenuverterAlwaysOn"
+    bool slewAddAlwaysOn = true;      // "slewAddAlwaysOn"
+    bool globalOffsetAlwaysOn = true; // "globalOffsetAlwaysOn"
+    bool rangeOffsetAlwaysOn = true;  // "rangeOffsetAlwaysOn"
+    int  offsetSnap = 0;              // "snapOffsetMode": the Global offset knob's unit, as a channel's offsetSnap
+};
+
+// Randomize: which knobs it moves and by how much, and its Auto timing.
+struct RandomizeSettings {
+    // Its scope: while a kind is on, each knob of that kind randomizes unless locked; while it's off, only allowed
+    // knobs do
+    bool slews = true;                // "randSlew"
+    bool offsets = true;              // "randOffset"
+    bool shapes = true;               // "randShapes"
+    bool lockSlew[16] = {};           // "lockSlew1" to "lockSlew16"
+    bool lockOffset[16] = {};         // "lockOffset1" to "lockOffset16"
+    bool allowSlew[16] = {};          // "allowSlew1" to "allowSlew16"
+    bool allowOffset[16] = {};        // "allowOffset1" to "allowOffset16"
+    bool lockRiseShape = false;       // "lockRiseShape"
+    bool lockFallShape = false;       // "lockFallShape"
+    bool allowRiseShape = false;      // "allowRiseShape"
+    bool allowFallShape = false;      // "allowFallShape"
+    float amount = 1.f;               // "randMaxPct": the Amount knob, 0 to 1, which process() copies here
+    bool autoOn = false;              // "rndAutoEnabled": the Auto switch, which process() copies here
+    bool sync = false;                // "rndSyncMode": the Sync switch, which process() copies here
+    float timeFree = 0.5f;            // "rndTimeRawFree": the Time knob in free mode, which process() copies here
+    float timeSync = 0.5f;            // "rndTimeRawSync": the Time knob in sync mode, which process() copies here
+};
+
+// Every setting of a module but its tuning (TuningModel).
+struct QuantaSettings {
+    QuantizerSettings quantizer;
+    StrumSettings strum;
+    OutputSettings output;
+    GlobalKnobSettings globals;
+    RandomizeSettings randomize;
+    ChannelSettings channels[16];
+};
+
+}} // namespace hi::dsp

@@ -46,7 +46,7 @@ static std::vector<float> makeInputs(int kind, int nS, int N, const std::vector<
 static double runScn(const Scn& k, int nS, long* counts = nullptr) {
     H h; std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
     h.cfgEDO(k.N, 0, mk); h.mode(k.pos, k.rm, 5.f);
-    for (int c = 0; c < 16; ++c) h.m->qzEnabled[c] = k.qz;
+    for (int c = 0; c < 16; ++c) h.m->settings.channels[c].quantize = k.qz;
     // Slew on: each channel's knob at a 0.2 ms glide, which every knob at 0 gave before a knob at 0
     // meant no glide, so builds from before and after that do the same work.
     if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(2e-4f));

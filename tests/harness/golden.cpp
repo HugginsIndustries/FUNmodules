@@ -25,20 +25,21 @@ int main() {
         // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
         m->inputs[PolyQuanta::IN_INPUT].channels = 1;
         m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-        m->qzEnabled[0] = true;
-        m->slewEnabled[0] = false;
-        m->tuningMode = s.tuningMode; m->edo = s.edo; m->nonOctaveSteps = s.nonOctaveSteps;
-        m->nonOctavePeriodOct = s.nonOctavePeriodOct; m->rootNote = s.root;
-        m->customMaskGeneric = s.mask;
-        m->scaleChanged();                  // as the menus do after writing the tuning and mask
-        m->quantizerPos = s.pos; m->quantRoundMode = s.round; m->stickinessCents = s.stick;
-        m->quantStrength = 1.f;
+        m->settings.channels[0].quantize = true;
+        m->settings.channels[0].slew = false;
+        setTuning(*m, [&s](hi::dsp::TuningSettings& t) {
+            t.tuningMode = s.tuningMode; t.edo = s.edo; t.nonOctaveSteps = s.nonOctaveSteps;
+            t.nonOctavePeriodOct = s.nonOctavePeriodOct; t.rootNote = s.root; t.mask = s.mask;
+        });
+        hi::dsp::QuantizerSettings& q = m->settings.quantizer;
+        q.position = s.pos; q.roundMode = s.round; q.stickinessCents = s.stick;
+        q.strength = 1.f;
         std::printf("S %s %d %s\n", s.name.c_str(), (int)s.in.size(), s.behavior.c_str());
         int lastNote = 0; float lastOut = 0.f;
         for (size_t i = 0; i < s.in.size(); ++i) {
             m->inputs[PolyQuanta::IN_INPUT].setVoltage(s.in[i], 0);
             m->process(args); args.frame++;
-            const int note = hi::dsp::noteNumber(m->quantLatch.ch[0].latched, m->tables.latest());
+            const int note = hi::dsp::noteNumber(m->quantLatch.ch[0].latched, m->tuning.latest());
             const float out = m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
             // Bitwise change test so the golden records every distinct output value.
             if (i == 0 || note != lastNote || std::memcmp(&out, &lastOut, sizeof out) != 0)

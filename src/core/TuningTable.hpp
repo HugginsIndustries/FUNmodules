@@ -83,7 +83,7 @@ TuningTable unequalTable(const UnequalTuning& tuning, int rootNote, const uint8_
 
 // The table for PolyQuanta's tuning settings (TuningMode), with the quantizer's fallbacks: 12 steps for an
 // unset EDO, and every step allowed when the mask plays every note. A non-octave tuning plays its settings,
-// which CoreState and the module default to Carlos Alpha.
+// which TuningSettings default to Carlos Alpha.
 TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const UnequalTuning& unequal,
                              int rootNote, const std::vector<uint8_t>& mask);
 

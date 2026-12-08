@@ -58,7 +58,7 @@
  * - 16 × bipolar channel indicators (activity/polarity).
  *
  * # DSP Core
- * - **Slew/glide** with independent rise/fall shaping; optional **pitch-safe** normalization (1 V/oct).
+ * - **Slew/glide** with independent rise/fall shaping.
  * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped).
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
@@ -92,18 +92,12 @@
  *   randomization scope, strum, and status readouts, and in a dev build the panel layout export.
  *
  * # State & Persistence (JSON)
- * - **Poly & output**: `forcedChannels`, `sumToMonoOut`, `avgWhenSumming`, `softClipOut`, `polyFadeSec`.
- * - **Range & safety**: `clipVppIndex` (20/15/10/5/2/1 V), `rangeMode` (0=Clip, 1=Scale).
- * - **Globals**: always-on flags for attenuverter/slew/offset; dual-mode banks for Slew/Offset +
- *   current mode selectors.
- * - **Randomization**: `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree`, `rndTimeRawSync`,
- *   `randMaxPct`, scope flags for Slews/Offsets/Shapes.
- * - **Per-channel**: `preScale[16]`, `preOffset[16]`, `slewDisabledMask` (bitfield), per-channel
- *   `snapOffsetMode`.
- * - **Quantizer**: `quantizerPos` (Pre/Post).
- * - **Via CoreState**: `quantStrength`, `quantRoundMode`, `stickinessCents`, `edo`, `tuningMode`,
- *   `nonOctaveSteps`, `nonOctavePeriodOct`, an unequal tuning's notes, period and name, the scale mask,
- *   `rootNote`, `scaleIndex`, and each channel's `qzEnabled` and `periodShift`.
+ * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
+ *   quantizer, strum, output and range, the Global knobs' banks and always-on flags, randomize, and each
+ *   channel's settings, and `tuning`, a `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and
+ *   scale, whose every writer publishes the quantizer's table.
+ * - dataToJson() and dataFromJson() save and load both through src/core/SettingsJson.hpp, which names each
+ *   key; dataFromJson() then sets the Global knobs, their mode switches and the Randomize controls to match.
  *
  * # UI & Menus (highlights)
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
@@ -121,10 +115,10 @@
  * - Range mode **Scale** compresses toward 0 V; **Clip** limits (or soft-clips if enabled).
  *
  * # Extensibility
- * - New params/ports: extend *_Id enums and `config*`; update JSON and CoreState glue; keep
- *   ParamQuantity helpers near their feature clusters.
- * - New scales/tunings: extend CoreState + mask editors; preserve bit widths (12/24) and generic vector.
- * - Larger features: consider extracting helper structs adjacent to CoreState; keep audio path alloc-free.
+ * - New params/ports: extend *_Id enums and `config*`; keep ParamQuantity helpers near their feature clusters.
+ * - New settings: a field in QuantaSettings or TuningSettings, with its key in SettingsJson.
+ * - Features are built in src/core, where another module can share them (Features shared through the core in
+ *   docs/design.md); keep the audio path alloc-free.
  *
  * # Implementation Index (jump points in this file, by name)
  * - Module class (`struct PolyQuanta`)
@@ -134,7 +128,6 @@
  * - process(const ProcessArgs&)
  * - onReset()
  * - dataToJson() / dataFromJson()
- * - CoreState glue (`fillCoreStateFromModule` / `applyCoreStateToModule`)
  * - The menus' free functions (`appendTuningMenu`, `appendStickinessMenu`, `appendRootMenu`, `appendScaleMenu`,
  *   an offset knob's `appendPeriodShiftItems`, and `appendResetAllShiftsItem`), which the module harness drives,
  *   and the Scala import
@@ -173,19 +166,6 @@
 // Inline helpers
 // -----------------------------------------------------------------------------
 
-// MOS (Moment of Symmetry) helper functions for musical scale analysis
-// These functions detect and build scales that have rotational symmetry properties
-namespace hi { namespace music { namespace mos {
-    // Detect if the current custom scale is a Moment of Symmetry (MOS) scale
-    // MOS scales have special mathematical properties and sound balanced
-    // mod: pointer to module instance to analyze
-    // mOut: output parameter for scale size (number of notes)
-    // gOut: output parameter for generator step size
-    // Returns: true if current scale is detected as MOS, false otherwise
-    bool detectCurrentMOS(PolyQuanta* mod, int& mOut, int& gOut);
-} } }
-
-
 // LED control utilities for bipolar (green/red) channel activity indicators
 namespace hi { namespace ui { namespace led {
 // Set brightness of bipolar LED pair based on positive/negative voltage
@@ -204,19 +184,6 @@ static inline void setBipolar(rack::engine::Light& g, rack::engine::Light& r, fl
     r.setBrightnessSmooth(rs, dt);
 }
 }}} // namespace hi::ui::led
-
-// Dual-mode control utilities for knobs that can switch between two different functions
-namespace hi { namespace ui { namespace dual {
-// Template structure for storing two values and a mode flag
-// Used for knobs that can switch between two different parameter types
-// T: the data type for the stored values (typically float)
-template<typename T>
-struct DualBank { 
-    T a{};           // Value for mode A (e.g., slew-add time)
-    T b{};           // Value for mode B (e.g., attenuverter gain)
-    bool mode = false; // Current mode: false = use 'a', true = use 'b'
-};
-}}} // namespace hi::ui::dual
 
 // Random number utilities for parameter randomization
 namespace hi { namespace util { namespace rnd {
@@ -239,30 +206,6 @@ static inline void randSpanClamp(float& v, float lo, float hi, float maxPct) {
     v = rack::clamp(v + dv, lo, hi);  // Apply change and clamp to bounds
 }
 }}} // namespace hi::util::rnd
-
-// JSON helper utilities for reading and writing boolean values
-namespace hi { namespace util { namespace jsonh {
-// Write a boolean value to a JSON object
-// root: JSON object to write to
-// key: string key for the boolean value
-// value: boolean value to store
-static inline void writeBool(::json_t* root, const char* key, bool value) { 
-    json_object_set_new(root, key, json_boolean(value)); 
-}
-
-// Read a boolean value from a JSON object with default fallback
-// root: JSON object to read from (can be null)
-// key: string key to look up
-// def: default value to return if key not found or root is null
-// Returns: boolean value from JSON, or default if not found
-static inline bool readBool(::json_t* root, const char* key, bool def) { 
-    if (!root) return def;  // Return default if no JSON object
-    if (auto* j = json_object_get(root, key)) { 
-        return json_boolean_value(j);  // Extract boolean value
-    } 
-    return def;  // Return default if key not found
-}
-}}} // namespace hi::util::jsonh
 
 // Polyphony transition utilities for smooth channel count changes
 namespace hi { namespace dsp { namespace polytrans {
@@ -289,18 +232,6 @@ using namespace rack::componentlibrary;  // Standard UI components (knobs, ports
 namespace hconst = hi::consts;           // Alias for audio/math constants
 // Import transition phase enum values for brevity in this file
 using namespace hi::dsp::polytrans;
-
-// Forward declarations for CoreState serialization functions
-// These functions bridge between the module's state and a centralized core state structure
-// Definitions are placed after the full PolyQuanta class to avoid incomplete-type errors
-
-// Copy quantization settings from module instance to core state structure
-// Used during JSON serialization to centralize quantization data
-static void fillCoreStateFromModule(const struct PolyQuanta& m, hi::dsp::CoreState& cs) noexcept;
-
-// Apply quantization settings from core state structure to module instance  
-// Used during JSON deserialization to restore quantization data
-static void applyCoreStateToModule(const hi::dsp::CoreState& cs, struct PolyQuanta& m) noexcept;
 
 /*
 -----------------------------------------------------------------------
@@ -342,11 +273,11 @@ for all DSP processing, user interface, and persistence operations.
 │ • Trigger detection: randomization button and external gate processing      │
 └─────────────────────────────────────────────────────────────────────────────┘
 
-┌─ MODULE CONFIGURATION OPTIONS ──────────────────────────────────────────────┐
-│ • Polyphony control: forced channel counts, mono summing, averaging modes   │
-│ • DSP processing: pitch-safe glide, soft clipping, voltage range selection  │
-│ • Range enforcement: clip vs scale modes for pre-quantization conditioning  │
-│ • Offset quantization: per-channel snap modes (voltage/semitones/cents)     │
+┌─ SETTINGS (src/core) ───────────────────────────────────────────────────────┐
+│ • settings (QuantaSettings): quantizer, strum, output and range, the Global │
+│   knobs' banks and always-on flags, randomize, and each channel's settings  │
+│ • tuning (TuningModel): the tuning, root and scale, and the quantizer's     │
+│   tables, which its every writer publishes                                  │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ ADVANCED DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────┐
@@ -390,8 +321,7 @@ for all DSP processing, user interface, and persistence operations.
 
 ┌─ UTILITY METHODS & HELPERS ──────────────────────────────────────────────────┐
 │ • currentClipLimit(): Voltage range mapper for consistent limiting           │
-│ • MOS detection cache: performance optimization for UI menu generation       │
-│ • Hash fingerprinting: efficient scale configuration change detection        │
+│ • importScala(): reads a Scala file for the tuning model to play             │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ CORE METHODS (see detailed documentation below) ────────────────────────────┐
@@ -423,7 +353,7 @@ struct PolyQuanta : Module {
         SL13_PARAM, SL14_PARAM, OFF13_PARAM, OFF14_PARAM, // Channel 13-14
         SL15_PARAM, SL16_PARAM, OFF15_PARAM, OFF16_PARAM, // Channel 15-16
         // Unused placeholders where per-channel quantize buttons were: they keep the ids of the params after
-        // them, so knobs saved in patches keep their places. Each channel's quantizing is in its menu (qzEnabled).
+        // them, so knobs saved in patches keep their places. Each channel's quantizing is in its menu (ChannelSettings::quantize).
         QZ1_PARAM, QZ2_PARAM, QZ3_PARAM, QZ4_PARAM,       // Channels 1-4
         QZ5_PARAM, QZ6_PARAM, QZ7_PARAM, QZ8_PARAM,       // Channels 5-8
         QZ9_PARAM, QZ10_PARAM, QZ11_PARAM, QZ12_PARAM,    // Channels 9-12
@@ -492,53 +422,33 @@ struct PolyQuanta : Module {
     bool seedFromTarget[16] = {false};
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // MODULE CONFIGURATION OPTIONS - User-configurable behavior settings
+    // SETTINGS - Every setting a patch saves, in core (src/core/QuantaSettings.hpp and TuningModel.hpp)
     // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Polyphony control settings
-    int forcedChannels = 0;        // Channel count: 0=Auto (match input), 1-16=force specific count
-    bool sumToMonoOut = false;     // Output mode: false=polyphonic, true=sum all channels to mono
-    bool avgWhenSumming = false;   // Summing behavior: false=add voltages, true=average voltages
-    
-    // DSP processing options
-    bool pitchSafeGlide = false;   // Slew scaling: false=voltage-based, true=semitone-based (1V/oct)
-    bool softClipOut = false;      // Clipping type: false=hard clamp, true=soft saturation curve
-    // Output voltage range selection (affects both range mode and safety clipping)
-    // Index maps to: 0=±10V, 1=±7.5V, 2=±5V, 3=±2.5V, 4=±1V, 5=±0.5V
-    int clipVppIndex = 0;
-    
-    // Range enforcement mode for pre-quantization signal conditioning
-    int rangeMode = 0;             // 0=Clip (hard limit), 1=Scale (compress to fit)
-    
-    // Per-channel offset parameter quantization modes
-    int snapOffsetModeCh[16] = {0}; // Per-channel: 0=Voltage, 1=Semitones, 2=Cents
-    int snapOffsetMode = 0;         // Global batch setting applied to all channels
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // DUAL-MODE GLOBAL CONTROLS - Advanced knob behavior with mode switching
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Dual-function knob state storage - each knob remembers values for both modes
-    hi::ui::dual::DualBank<float> gSlew;    // Mode A: slew-add time, Mode B: attenuverter gain
-    hi::ui::dual::DualBank<float> gOffset;  // Mode A: global offset voltage, Mode B: range center offset
-    
-    // Cross-mode application flags - allow simultaneous use of both knob functions
-    bool attenuverterAlwaysOn = true;     // Apply gain scaling even in slew-add mode
-    bool slewAddAlwaysOn = true;          // Apply slew time addition even in attenuverter mode
-    bool globalOffsetAlwaysOn = true;     // Apply global offset even in range offset mode
-    bool rangeOffsetAlwaysOn = true;      // Apply range centering even in global offset mode
+    // The quantizer, strum, output and range, the Global knobs, randomize, and each channel's settings. The menus
+    // write them on the UI thread while process() reads them.
+    hi::dsp::QuantaSettings settings;
+    // The tuning, root and scale: every writer publishes the quantizer's table, which process() acquires once per
+    // call, and the menus read the newest.
+    hi::dsp::TuningModel tuning;
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // STRUM TIMING SYSTEM - Sequential channel triggering for musical effects
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    bool strumEnabled = false;     // Master enable for strum timing (default: disabled)
-    int strumMode = 0;             // Pattern: 0=Up (1→16), 1=Down (16→1), 2=Random order
-    //   0 = Time-stretch (adds per-channel delay to effective glide time)
-    //   1 = Start-delay (holds start by per-channel delay, glide duration unchanged)
-    int strumType = 1;             // Timing behavior: 0=Time-stretch, 1=Start-delay (default)
-    float strumMs = 0.f;           // Inter-channel delay in milliseconds (0=simultaneous)
-    
+    // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any tuning
+    // change does, named after its description, or after the file's name without its extension when the description
+    // is empty (Imported tunings show their description in docs/design.md). Returns "" when it plays, otherwise why it
+    // failed, in words naming the file, with the tuning as it was (Failed imports keep the current tuning).
+    std::string importScala(const std::string& path) {
+        const std::string fileName = rack::system::getFilename(path);
+        std::string text;
+        try {
+            const std::vector<uint8_t> bytes = rack::system::readFile(path);
+            text.assign(bytes.begin(), bytes.end());
+        } catch (const std::exception&) {
+            return "Couldn't read " + fileName + ".";
+        }
+        const std::string reason = tuning.playScala(text, rack::system::getStem(path));
+        return reason.empty() ? "" : "Couldn't import " + fileName + ": " + reason;
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════
     // STRUM DELAY STATE - Runtime tracking for per-channel timing offsets
     // ═══════════════════════════════════════════════════════════════════════════
@@ -551,237 +461,9 @@ struct PolyQuanta : Module {
     static constexpr float STRUM_TARGET_TOL = 1e-4f; // Strum target change hysteresis (volts)
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // MODE TRACKING - State change detection
+    // RANDOMIZATION TIMING STATE - Auto-randomize's timer and clock measurement
     // ═══════════════════════════════════════════════════════════════════════════
-    
-    bool prevPitchSafeGlide = false;     // Track pitch-safe glide mode changes, which reassign strum delays
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // QUANTIZER CONFIGURATION - Musical quantization behavior and signal chain order
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Quantizer position in the signal chain determines processing order
-    enum QuantizerPos { Pre = 0, Post = 1 };
-    int quantizerPos = QuantizerPos::Post;   // Default: Slew→Quantize (pitch-accurate)
-    // Signal-chain options:
-    // - Pre (legacy): Quantize→Slew - allows pitch bending but may detune during long glides
-    // - Post (default): Slew→Quantize - maintains pitch accuracy throughout glide transitions
-
-    // Quantization strength: blend between raw input and quantized output
-    float quantStrength = 1.f;              // Range: 0.0 (bypass) to 1.0 (full quantization)
-    
-    // Quantization rounding behavior when input falls between scale degrees
-    int quantRoundMode = 0;                  // Default: Directional Snap for musical expression
-    // Rounding modes:
-    // 0 = Directional Snap: ceil when rising, floor when falling (follows musical gesture)
-    // 1 = Nearest: standard closest-note rounding (traditional quantizer behavior)
-    // 2 = Up: always ceil to next higher note (chromatic runs upward)
-    // 3 = Down: always floor to next lower note (chromatic runs downward)
-    
-    // Hysteresis (stickiness) prevents rapid switching between adjacent notes during slow slides
-    float stickinessCents = 5.f;            // User range: 0-20 cents, clamped at each boundary to the table's limit (maxStickUp, maxStickDn)
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // TUNING SYSTEM CONFIGURATION - EDO, non-octave and unequal tunings, and scale definitions
-    // ═══════════════════════════════════════════════════════════════════════════
-    // Every writer of the tuning, scale, mask and root settings below must call scaleChanged(), or
-    // process() keeps quantizing with the old table.
-    
-    // Tuning system type selector
-    int tuningMode = hi::dsp::kTuningEdo;    // hi::dsp::TuningMode: EDO (octave-based), non-octave or unequal
-    
-    // EDO (Equal Division of Octave) - traditional Western and microtonal systems
-    int edo = 12;                            // Default: 12-EDO (standard Western tuning)
-                                            // Menu offers curated presets from 5-EDO to 120-EDO
-    
-    // Non-octave tunings: equal steps of a period other than the octave, from the Non-octave presets
-    int   nonOctaveSteps = hi::music::defaultNonOctavePreset().steps;          // Default: Carlos Alpha
-    float nonOctavePeriodOct = hi::music::defaultNonOctavePreset().periodOct;  // Its period in octaves
-
-    // The unequal tuning tuning mode 2 plays, built in or imported: its notes, period and name
-    hi::dsp::UnequalTuning unequalTuning;
-    
-    // ═══════════════════════════════════════════════════════════════════════════
-    // SCALE SYSTEM - Custom and predefined musical scales
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Custom scale storage - unified vector-based system for all EDOs
-    std::vector<uint8_t> customMaskGeneric; // Dynamic array: 0/1 flag per scale degree
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // MOS DETECTION CACHE - Moment of Symmetry analysis for UI display optimization
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Cache structure to avoid expensive MOS detection recalculation in UI menus
-    struct MOSCache {
-        bool     valid       = false;        // Cache validity flag
-        bool     found       = false;        // Whether a MOS pattern was detected
-        int      N           = 0;            // Number of divisions (edo or nonOctaveSteps)
-        int      m           = 0;            // MOS size (number of notes in the scale)
-        int      g           = 0;            // MOS generator (step size that creates the pattern)
-        int      tuningMode  = 0;            // Tuning system: 0=EDO, 1=non-octave
-        int      edo         = 0;            // EDO value when cached
-        int      nonOctaveSteps = 0;         // Non-octave steps when cached
-        int      rootNote    = 0;            // Root note when cached
-        uint64_t maskHash    = 0;            // Hash fingerprint of scale mask configuration
-    } mosCache;
-
-    // Call after every change to the scale or tuning, mask edits included: invalidates the MOS
-    // cache, and builds and publishes the quantizer's table, which process() picks up on its next
-    // call and which resets the latches.
-    void scaleChanged() {
-        mosCache.valid = false;
-        presetCache.valid = false;
-        tables.publish(tableForSettings());
-    }
-
-    // The quantizer's table for the current tuning, root and scale.
-    hi::dsp::TuningTable tableForSettings() const {
-        return hi::dsp::tableForSettings(tuningMode, edo, nonOctaveSteps, nonOctavePeriodOct, unequalTuning, rootNote, customMaskGeneric);
-    }
-    
-    // The tuning's period in octaves, as the quantizer uses it: the newest table's. UI thread only.
-    float periodOct() const {
-        return tables.latest().periodOct;
-    }
-
-    // The tuning's notes per period as the scale menus use it, 12 when unset.
-    int scaleSteps() const {
-        const int N = (tuningMode == hi::dsp::kTuningUnequal) ? (int)unequalTuning.offsets.size()
-                    : (tuningMode == hi::dsp::kTuningEdo) ? edo : nonOctaveSteps;
-        return N > 0 ? N : 12;
-    }
-
-    // The preset scales the Scale menu lists for the tuning (hi::music::scale::presetScales).
-    hi::music::scale::PresetScales presetScales() const {
-        return hi::music::scale::presetScales(tuningMode, edo, nonOctaveSteps, nonOctavePeriodOct, unequalTuning);
-    }
-
-    // playingPreset()'s last answer, with what it was worked out from, since the Scale menu's rows
-    // and its header read it every frame while the menu is open; scaleChanged() clears it. UI thread only.
-    struct PresetCache {
-        bool valid = false;
-        int N = 0;                                // scaleSteps()
-        int scaleIndex = 0;
-        uint64_t maskHash = 0;                    // hashMask(N): the mask and the root
-        const hi::music::Scale* preset = nullptr;
-    } presetCache;
-
-    // The preset that holds the scale as it plays, which the Scale menu's header and checkmark
-    // name, or nullptr when none does. Looked up again only after a change. UI thread only.
-    const hi::music::Scale* playingPreset() {
-        const int N = scaleSteps();
-        const uint64_t h = hashMask(N);
-        if (!(presetCache.valid && presetCache.N == N && presetCache.scaleIndex == scaleIndex && presetCache.maskHash == h)) {
-            presetCache.valid = true;
-            presetCache.N = N;
-            presetCache.scaleIndex = scaleIndex;
-            presetCache.maskHash = h;
-            const hi::music::scale::PresetScales presets = presetScales();
-            presetCache.preset = hi::music::scale::detectMatchingScale(hi::music::mask::current(customMaskGeneric, N), presets.scales,
-                                                                       presets.count, scaleIndex);
-        }
-        return presetCache.preset;
-    }
-
-    // Stores a mask from the Scale menu's writers. The mask is copy-assigned, as the writers always did,
-    // so one no longer than the current mask keeps its buffer.
-    void setScaleMask(const std::vector<uint8_t>& mask) {
-        customMaskGeneric = mask;
-        scaleChanged();
-    }
-
-    // The tuning as a tuning change reads it: its notes and period, and whether Root moves it.
-    hi::music::mask::TuningShape tuningShape() const {
-        return hi::music::mask::shapeOf(tableForSettings(), tuningMode == hi::dsp::kTuningUnequal);
-    }
-
-    // Carries the root and each note of the scale over from the tuning to one of shape `to`, by position in
-    // the period (Scales keep their shape across tunings in docs/design.md).
-    void carryScaleTo(const hi::music::mask::TuningShape& to) {
-        const hi::music::mask::Retuned carried = hi::music::mask::retuned(customMaskGeneric, rootNote, tuningShape(), to);
-        rootNote = carried.root;
-        customMaskGeneric = carried.mask;
-    }
-
-    // Switches to an EDO of `steps` steps (kTuningEdo) or a non-octave tuning of `steps` steps per period of
-    // `periodOct` octaves (kTuningNonOctave), from any tuning, carrying the root and the scale over.
-    void changeTuning(int mode, int steps, float periodOct) {
-        carryScaleTo(hi::music::mask::shapeOf(hi::dsp::tableForSettings(mode, steps, steps, periodOct, {}, 0, {}), false));
-        tuningMode = mode;
-        if (mode == hi::dsp::kTuningEdo) {
-            edo = steps;
-        } else {
-            nonOctaveSteps = steps;
-            nonOctavePeriodOct = periodOct;
-        }
-        scaleChanged();
-    }
-
-    // Switches to an unequal tuning, built in or imported, from any tuning, carrying the root and the scale
-    // over; leaving an unequal tuning is a tuning change like any other (Imported tunings can be left in
-    // docs/design.md).
-    void changeToUnequal(const hi::dsp::UnequalTuning& tuning) {
-        carryScaleTo(hi::music::mask::shapeOf(hi::dsp::unequalTable(tuning, 0, nullptr, 0), true));
-        tuningMode = hi::dsp::kTuningUnequal;
-        unequalTuning = tuning;
-        scaleChanged();
-    }
-
-    // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any
-    // tuning change does, named after its description, or after the file's name without its extension when
-    // the description is empty (Imported tunings show their description in docs/design.md). Returns "" when
-    // it plays, otherwise why it failed, in words naming the file, with the tuning as it was (Failed imports
-    // keep the current tuning).
-    std::string importScala(const std::string& path) {
-        const std::string fileName = rack::system::getFilename(path);
-        std::string text;
-        try {
-            const std::vector<uint8_t> bytes = rack::system::readFile(path);
-            text.assign(bytes.begin(), bytes.end());
-        } catch (const std::exception&) {
-            return "Couldn't read " + fileName + ".";
-        }
-        const hi::dsp::ScalaParse parsed = hi::dsp::parseScala(text);
-        if (!parsed.ok()) return "Couldn't import " + fileName + ": " + parsed.reason;
-        hi::dsp::UnequalTuning tuning;
-        tuning.offsets = parsed.table.offsets;
-        tuning.periodCents = parsed.table.periodCents;
-        tuning.name = parsed.table.name.empty() ? rack::system::getStem(path) : parsed.table.name;
-        changeToUnequal(tuning);
-        return "";
-    }
-
-    // Generate stable hash fingerprint for current scale mask configuration
-    // Used to detect when cache needs refreshing due to scale changes
-    uint64_t hashMask(int N) const {
-        uint64_t h = 1469598103934665603ull;  // FNV-1a hash basis constant
-        auto fnv1a = [&h](uint64_t v){ h ^= v; h *= 1099511628211ull; };  // FNV-1a hash function
-        fnv1a((uint64_t)N);                   // Include division count
-        fnv1a((uint64_t)rootNote);            // Include current root note
-        // Hash custom mask for all EDO sizes using unified vector system
-        size_t len = customMaskGeneric.size();
-        for(size_t i=0;i<std::min<size_t>(len,(size_t)N);++i) 
-            fnv1a((uint64_t)(customMaskGeneric[i]&1));  // Hash each bit
-        fnv1a((uint64_t)len);               // Include mask length
-        return h;
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // RANDOMIZATION SYSTEM - Scope control and automatic timing
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Randomization scope flags - determine which parameter types are affected
-    bool randSlew = true;                    // Include slew time parameters in randomization
-    bool randOffset = true;                  // Include offset voltage parameters in randomization
-    bool randShapes = true;                  // Include rise/fall shape parameters in randomization
-    
-    // Randomization magnitude control
-    float randMaxPct = 1.f;                  // Maximum delta as fraction of full range (0.1-1.0)
-    
-    // Auto-randomization timing system
-    bool rndAutoEnabled = false;             // Master enable for automatic randomization
-    bool rndSyncMode = false;                // Timing mode: false=free-running, true=sync to clock
     // Clock measurement and timing state for sync mode
     dsp::SchmittTrigger rndClockTrig;        // Trigger detector for external clock input
     double rndTimerSec = 0.0;                // Free-running timer accumulator (seconds, double precision for long runs)
@@ -789,10 +471,6 @@ struct PolyQuanta : Module {
     double rndClockLastEdge = -1.0;          // Timestamp of last rising edge (absolute seconds, stored with extra precision)
     bool  rndClockReady = false;             // Flag: at least two edges measured for period calc
     double rndAbsTimeSec = 0.0;              // Running absolute time counter for edge timing (double precision to prevent drift)
-    
-    // Per-mode knob position memory - preserves settings when switching timing modes
-    float rndTimeRawFree = 0.5f;             // Free-running mode: raw knob value (0.0-1.0)
-    float rndTimeRawSync = 0.5f;             // Sync mode: raw knob value (0.0-1.0)
     bool  prevRndSyncMode = false;           // Previous sync mode state for change detection
     double rndNextFireTime = -1.0;           // Scheduled randomization time (sync mode, absolute, kept in double precision)
     
@@ -806,24 +484,6 @@ struct PolyQuanta : Module {
     int   rndPrevRatioIdx = -1;              // Previous ratio index for phase reset detection
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // RANDOMIZATION LOCKS - Per-control exclusion from randomization
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Per-channel parameter locks (prevent randomization when scope is enabled)
-    bool lockSlew[16] = {false};             // Lock individual slew time controls
-    bool lockOffset[16] = {false};           // Lock individual offset voltage controls
-    
-    // Global parameter locks
-    bool lockRiseShape = false;              // Lock rise shape curve parameter
-    bool lockFallShape = false;              // Lock fall shape curve parameter
-    
-    // Per-control randomize allows (opt-in when scope is disabled)
-    bool allowSlew[16] = {false};            // Allow individual slew controls when scope OFF
-    bool allowOffset[16] = {false};          // Allow individual offset controls when scope OFF
-    bool allowRiseShape = false;             // Allow rise shape when scope OFF
-    bool allowFallShape = false;             // Allow fall shape when scope OFF
-
-    // ═══════════════════════════════════════════════════════════════════════════
     // PARAMETER INDEX MAPPING - Static arrays for channel-to-enum translation
     // ═══════════════════════════════════════════════════════════════════════════
     
@@ -831,56 +491,9 @@ struct PolyQuanta : Module {
 	static const int SL_PARAM[16];           // Slew time parameter indices
 	static const int OFF_PARAM[16];          // Offset voltage parameter indices
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // QUANTIZATION STATE - Per-channel quantizer behavior and history
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Per-channel quantization enable flags (replaces legacy front-panel buttons)
-    bool qzEnabled[16] = {false};            // Enable quantization for each channel
-    
     // Each channel's quantizer latch and the config-change detector they share, in core so
     // headless tests can drive them (src/core/QuantLatch.hpp)
     hi::dsp::QuantLatch quantLatch;
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // PER-CHANNEL PRE-RANGE TRANSFORMS - Individual channel scaling and offset
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Applied BEFORE global Range Clip/Scale processing
-    // Formula: output = (input * preScale[ch]) + preOffset[ch]
-    // Allows per-voice window adjustment without requiring additional panel controls
-    float preScale[16]  = {0};               // Scaling factor: -10.0 to +10.0 (default: 1.0)
-    float preOffset[16] = {0};               // Offset voltage: -10.0V to +10.0V (default: 0.0V)
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // PER-CHANNEL PROCESSING CONTROLS - Individual channel behavior modifiers
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Each channel's shift, in whole periods of the playing tuning, -5 to +5 (0 default), applied before the
-    // quantizer (Period shift in docs/design.md)
-    int periodShift[16] = {0};
-
-    // Per-channel slew processing enable/disable flags (all channels enabled by default)
-    bool slewEnabled[16] = {true, true, true, true, true, true, true, true,
-                            true, true, true, true, true, true, true, true};
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // GLOBAL QUANTIZATION SETTINGS - Root note and scale selection
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Musical root note for quantization (scale degree 0); writers call scaleChanged(), as above. A step,
-    // 0..N-1, in EDO and non-octave tunings (in 12-EDO 0=C, 1=C#, ..., 11=B), and one of the 12 notes, 0=C to
-    // 11=B, in an unequal tuning, which it moves.
-    int rootNote = 0;
-    
-    // Preset scale selection index for current EDO
-    int scaleIndex = 0;                      // The preset last picked, in its EDO's table; it only names the scale (see ScaleDefs.hpp)
-
-    // The quantizer's tuning tables: scaleChanged() publishes a new one on the UI thread, and process()
-    // acquires the newest once per call. Declared after every setting the table reads.
-    hi::dsp::TablePublisher tables{tableForSettings()};
-
-    // Note: Preset scale data tables are defined in hi::music::scales12()/scales24()
 
     // ═══════════════════════════════════════════════════════════════════════════
     // POLYPHONY TRANSITION SYSTEM - Pop-free channel count changes
@@ -894,21 +507,10 @@ struct PolyQuanta : Module {
     
     // Centralized polyphony transition state manager
     hi::dsp::polytrans::State polyTrans;    // Handles fade phases and channel count management
-    
-    // Configurable fade duration for smooth channel transitions
-    float polyFadeSec = 0.1f;               // Fade time in seconds (0.1s = 100ms default)
 
     // ═══════════════════════════════════════════════════════════════════════════
     // UTILITY METHODS - Musical quantization and voltage range mapping
     // ═══════════════════════════════════════════════════════════════════════════
-
-    /*
-    -------------------------------------------------------------------
-        currentClipLimit(): Range voltage mapper
-        - Maps clipVppIndex selection to ±limit voltage values
-        - Used by range processing for consistent voltage limiting
-    -------------------------------------------------------------------
-    */
 
     // A width change switched the channel count: channels from..to-1 start from their targets on
     // their next pass
@@ -922,17 +524,16 @@ struct PolyQuanta : Module {
     hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float rangeOffset, float sampleRate) const {
         hi::dsp::LatchSettings s;
         s.table = &table;
-        s.quantRoundMode = quantRoundMode; s.stickinessCents = stickinessCents;
+        s.quantRoundMode = settings.quantizer.roundMode; s.stickinessCents = settings.quantizer.stickinessCents;
         s.clipLimit = clipLimit;
         s.rangeOffset = rangeOffset;
         s.sampleRate = sampleRate;
         return s;
     }
 
-    // Range voltage mapper: convert clipVppIndex to actual voltage limit
-    // Returns half-range value (±limit) for symmetric voltage clipping/scaling
+    // The Range stage's limit, half its Vpp, for clipping or scaling around 0 V
     float currentClipLimit() const { 
-        return hi::dsp::range::clipLimitFromIndex(clipVppIndex); 
+        return hi::dsp::range::clipLimitFromIndex(settings.output.rangeVppIndex); 
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -948,8 +549,6 @@ struct PolyQuanta : Module {
     // │ • 16 offset parameters: ±10V range with SemitoneVoltQuantity for volt/step/cent display         │
     // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
     // │ • Per-channel quantizer enable states managed via context menu (not front-panel)                │
-    // │ • Quantizer latching state initialization for all channels                                      │
-    // │ • Per-channel pre-processing transform defaults (scale=1.0x, offset=0V)                         │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ GLOBAL CURVE SHAPING CONTROLS ─────────────────────────────────────────────────────────────────┐
@@ -992,11 +591,6 @@ struct PolyQuanta : Module {
     // │   - 127-position ratio mapping in hi::dsp::rndtime, shared with process()                       │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
-    // ┌─ RUNTIME STATE INITIALIZATION ──────────────────────────────────────────────────────────────────┐
-    // │ • Dual-mode bank seeding: sensible defaults for both modes of global controls                   │
-    // │ • Quantizer state management: latching initialization and configuration change detection        │
-    // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
     // │ • Each knob gives Rack its label, number and unit, and Rack formats the number and reads        │
     // │   typed text, so the knobs read as Rack's own do (Knobs read like Rack's in docs/design.md)     │
@@ -1019,27 +613,19 @@ struct PolyQuanta : Module {
             // Offset parameter: voltage offset with optional semitone/cent quantization
             // Range: -10V to +10V, default: 0V (no offset)
             auto* pq = configParam<hi::ui::SemitoneVoltQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
-            pq->snapOffsetModePtr = &snapOffsetModeCh[i];  // Link to per-channel snap mode
-            pq->tables = &tables;                          // The playing table's steps, for the semitone display
+            pq->snapOffsetModePtr = &settings.channels[i].offsetSnap;  // Link to per-channel snap mode
+            pq->tuning = &tuning;                          // The playing table's steps, for the semitone display
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
             // Range: 0.0 to 1.0 (0 is no glide, then exponential from 0.1 ms to 10 s), default: 0.0 (instant)
             configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
             
-            // Note: Per-channel quantization enable is now controlled via context menu (qzEnabled[])
-            // rather than front-panel buttons for cleaner UI
+            // Each channel's quantize switch is in its offset knob's menu (ChannelSettings::quantize), not on the panel
         }
         // Configure global slew curve shape parameters
         // Range: -1.0 (logarithmic) to +1.0 (exponential), default: 0.0 (linear)
         configParam(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
         configParam(FALL_SHAPE_PARAM, -1.f, 1.f, 0.f, "Fall shape");
-
-        // Initialize per-channel pre-processing transform defaults
-        // These transforms are applied before global range processing
-        for (int i = 0; i < 16; ++i) {
-            preScale[i] = 1.f;   // No scaling by default (1.0x multiplier)
-            preOffset[i] = 0.f;  // No pre-offset by default (0V addition)
-        }
 
         // ═══════════════════════════════════════════════════════════════════════════
         // DUAL-MODE GLOBAL CONTROL CONFIGURATION - Advanced parameter quantities
@@ -1055,7 +641,7 @@ struct PolyQuanta : Module {
         struct GlobalSlewDualQuantity : hi::ui::SlewTimeQuantity {
             bool attenuverter() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->gSlew.mode;
+                return m && m->settings.globals.slew.mode;
             }
             std::string getLabel() override { return attenuverter() ? "Attenuverter" : "Slew add"; }
             std::string getUnit() override { return attenuverter() ? " ×" : hi::ui::SlewTimeQuantity::getUnit(); }
@@ -1083,7 +669,7 @@ struct PolyQuanta : Module {
         struct GlobalOffsetDualQuantity : hi::ui::SemitoneVoltQuantity {
             bool rangeOffset() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->gOffset.mode;
+                return m && m->settings.globals.offset.mode;
             }
             std::string getLabel() override { return rangeOffset() ? "Range offset" : "Global offset"; }
             std::string getUnit() override { return rangeOffset() ? " V" : hi::ui::SemitoneVoltQuantity::getUnit(); }
@@ -1099,8 +685,8 @@ struct PolyQuanta : Module {
         // Configure the dual-mode global offset parameter with custom quantity
         {
             auto* gq = configParam<GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
-            gq->snapOffsetModePtr = &snapOffsetMode;  // Link to global snap mode setting
-            gq->tables = &tables;                     // The playing table's steps, for the semitone display
+            gq->snapOffsetModePtr = &settings.globals.offsetSnap;  // Link to global snap mode setting
+            gq->tuning = &tuning;                     // The playing table's steps, for the semitone display
         }
         
         // The Global offset knob's mode switch, whose menu lists both modes, as Rack's own switches do
@@ -1114,20 +700,6 @@ struct PolyQuanta : Module {
         configInput(IN_INPUT, "Poly signal");                           // Main polyphonic audio input
         configInput(RND_TRIG_INPUT, "Randomize trigger (gate)");        // External randomization trigger
         configOutput(OUT_OUTPUT, "Poly signal (slewed + offset)");      // Processed polyphonic output
-
-        // ═══════════════════════════════════════════════════════════════════════════
-        // DUAL-MODE BANK INITIALIZATION - Default values for mode switching
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        // Initialize global slew dual-mode banks with sensible defaults
-        gSlew.a = params[GLOBAL_SLEW_PARAM].getValue();  // Mode A: current knob position (slew-add)
-        gSlew.b = 0.55f;                                 // Mode B: unity gain (1.0x attenuverter)
-        gSlew.mode = false;                              // Start in Mode A (slew-add)
-        
-        // Initialize global offset dual-mode banks with sensible defaults
-        gOffset.a = params[GLOBAL_OFFSET_PARAM].getValue(); // Mode A: current knob position (global offset)
-        gOffset.b = 0.f;                                    // Mode B: centered range offset (0V)
-        gOffset.mode = false;                               // Start in Mode A (global offset)
 
         // ═══════════════════════════════════════════════════════════════════════════
         // BYPASS AND RANDOMIZATION CONFIGURATION - Additional module controls
@@ -1149,7 +721,7 @@ struct PolyQuanta : Module {
         struct RandomTimeQuantity : rack::engine::ParamQuantity {
             bool sync() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->rndSyncMode;
+                return m && m->settings.randomize.sync;
             }
             float sec() { return hi::dsp::rndtime::rawToSec(getValue()); }
             float getDisplayValue() override { return hi::ui::shownTime(sec()); }
@@ -1196,353 +768,46 @@ struct PolyQuanta : Module {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // JSON Persistence: dataToJson() - Save Module State
+    // JSON Persistence: dataToJson() and dataFromJson() - Save and Restore the Settings
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Saves all module options, dual-mode states/banks, quantization settings, per-channel toggles 
-    // and period shifts, and randomize locks/allows. A key a patch lacks keeps its default when loaded
-    // (Old patches in docs/design.md).
+    // Every setting a patch holds, through the core's SettingsJson, which names each key.
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Core Module Configuration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        json_object_set_new(rootJ, "forcedChannels", json_integer(forcedChannels));    // Forced channel count (0 = Auto)
-        hi::util::jsonh::writeBool(rootJ, "sumToMonoOut", sumToMonoOut);                // Sum polyphonic output to mono
-        hi::util::jsonh::writeBool(rootJ, "avgWhenSumming", avgWhenSumming);            // Average instead of sum when combining
-        hi::util::jsonh::writeBool(rootJ, "pitchSafeGlide", pitchSafeGlide);           // Pitch-safe glide mode
-        hi::util::jsonh::writeBool(rootJ, "softClipOut", softClipOut);                 // Soft clipping on output
-        json_object_set_new(rootJ, "clipVppIndex", json_integer(clipVppIndex));        // Voltage clipping range index
-        json_object_set_new(rootJ, "rangeMode", json_integer(rangeMode));              // Range handling mode (clip/scale)
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Offset Snap Mode Configuration (Global and Per-Channel)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        json_object_set_new(rootJ, "snapOffsetMode", json_integer(snapOffsetMode));    // Global snap offset mode enum
-        
-        // Save per-channel snap offset modes as JSON array
-        {
-            json_t* arr = json_array();
-            for (int i = 0; i < 16; ++i) {
-                json_array_append_new(arr, json_integer(snapOffsetModeCh[i]));         // Per-channel snap mode
-            }
-            json_object_set_new(rootJ, "snapOffsetModeCh", arr);
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Dual-Mode Global Controls (Slew and Offset)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Global slew control: slew-add mode vs attenuverter mode
-        hi::util::jsonh::writeBool(rootJ, "globalSlewMode", gSlew.mode);               // Current mode (false=slew-add, true=attenuverter)
-        json_object_set_new(rootJ, "globalSlewBank0", json_real(gSlew.a));             // Bank A value (slew-add mode)
-        json_object_set_new(rootJ, "globalSlewBank1", json_real(gSlew.b));             // Bank B value (attenuverter mode)
-        
-        // Global offset control: global offset mode vs range offset mode
-        hi::util::jsonh::writeBool(rootJ, "globalOffsetMode", gOffset.mode);           // Current mode (false=global, true=range)
-        json_object_set_new(rootJ, "globalOffsetBank0", json_real(gOffset.a));        // Bank A value (global offset mode)
-        json_object_set_new(rootJ, "globalOffsetBank1", json_real(gOffset.b));        // Bank B value (range offset mode)
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Always-On Flags for Dual-Mode Controls
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        hi::util::jsonh::writeBool(rootJ, "attenuverterAlwaysOn", attenuverterAlwaysOn);   // Force attenuverter mode always active
-        hi::util::jsonh::writeBool(rootJ, "slewAddAlwaysOn", slewAddAlwaysOn);             // Force slew-add mode always active
-        hi::util::jsonh::writeBool(rootJ, "globalOffsetAlwaysOn", globalOffsetAlwaysOn);   // Force global offset mode always active
-        hi::util::jsonh::writeBool(rootJ, "rangeOffsetAlwaysOn", rangeOffsetAlwaysOn);     // Force range offset mode always active
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Strum Configuration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        hi::util::jsonh::writeBool(rootJ, "strumEnabled", strumEnabled);               // Enable strum timing patterns
-        json_object_set_new(rootJ, "strumMode", json_integer(strumMode));              // Strum pattern mode (up/down/random)
-        json_object_set_new(rootJ, "strumType", json_integer(strumType));             // Strum timing type (time-stretch vs start-delay)
-        json_object_set_new(rootJ, "strumMs", json_real(strumMs));                    // Strum timing duration in milliseconds
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Randomization Scope Configuration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        hi::util::jsonh::writeBool(rootJ, "randSlew", randSlew);                      // Include slew rates in randomization
-        hi::util::jsonh::writeBool(rootJ, "randOffset", randOffset);                  // Include offsets in randomization
-        hi::util::jsonh::writeBool(rootJ, "randShapes", randShapes);                  // Include curve shapes in randomization
-        json_object_set_new(rootJ, "randMaxPct", json_real(randMaxPct));              // Maximum randomization percentage
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Configuration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        hi::util::jsonh::writeBool(rootJ, "rndAutoEnabled", rndAutoEnabled);          // Enable automatic randomization
-        hi::util::jsonh::writeBool(rootJ, "rndSyncMode", rndSyncMode);                // Sync mode (clock ratios vs free time)
-        
-        // Persist per-mode raw time knob values for dual-mode time parameter
-        json_object_set_new(rootJ, "rndTimeRawFree", json_real(rndTimeRawFree));      // Free-running time mode value
-        json_object_set_new(rootJ, "rndTimeRawSync", json_real(rndTimeRawSync));      // Clock sync mode value
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Quantization Core State Delegation
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (tuning, scale, per-channel enables and period shifts) to the core
-        {
-            hi::dsp::CoreState cs;                                      // Create core state structure
-            fillCoreStateFromModule(*this, cs);                        // Copy module state to core structure
-            hi::dsp::coreToJson(rootJ, cs);                            // Serialize core state to JSON
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Randomization Lock and Allow States
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-channel randomization control settings
-        for (int i = 0; i < 16; ++i) {
-            char key[32];
-            // Lock states: prevent randomization of specific parameters
-            std::snprintf(key, sizeof(key), "lockSlew%d", i + 1);
-            hi::util::jsonh::writeBool(rootJ, key, lockSlew[i]);        // Lock slew rate from randomization
-            std::snprintf(key, sizeof(key), "lockOffset%d", i + 1);
-            hi::util::jsonh::writeBool(rootJ, key, lockOffset[i]);      // Lock offset from randomization
-            
-            // Allow states: enable randomization of specific parameters
-            std::snprintf(key, sizeof(key), "allowSlew%d", i + 1);
-            hi::util::jsonh::writeBool(rootJ, key, allowSlew[i]);       // Allow slew rate randomization
-            std::snprintf(key, sizeof(key), "allowOffset%d", i + 1);
-            hi::util::jsonh::writeBool(rootJ, key, allowOffset[i]);     // Allow offset randomization
-        }
-        
-        // Global curve shape randomization control
-        hi::util::jsonh::writeBool(rootJ, "lockRiseShape", lockRiseShape);     // Lock rise curve shape from randomization
-        hi::util::jsonh::writeBool(rootJ, "lockFallShape", lockFallShape);     // Lock fall curve shape from randomization
-        hi::util::jsonh::writeBool(rootJ, "allowRiseShape", allowRiseShape);   // Allow rise curve shape randomization
-        hi::util::jsonh::writeBool(rootJ, "allowFallShape", allowFallShape);   // Allow fall curve shape randomization
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Slew Enable State (Compact Bitmask Storage)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Store slew enable states as a compact 16-bit bitmask (bit=1 means disabled)
-        {
-            uint16_t slewDisabledMask = 0;
-            for (int i = 0; i < 16; ++i) {
-                if (!slewEnabled[i]) slewDisabledMask |= (1 << i);         // Set bit if slew is disabled
-            }
-            json_object_set_new(rootJ, "slewDisabledMask", json_integer(slewDisabledMask));
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Pre-Range Transform Settings
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Save per-channel voltage scaling factors as JSON array
-        {
-            json_t* a = json_array();
-            for (int i = 0; i < 16; ++i) {
-                json_array_append_new(a, json_real(preScale[i]));          // Voltage scaling factor for each channel
-            }
-            json_object_set_new(rootJ, "preScale", a);
-        }
-        
-        // Save per-channel voltage offset values as JSON array
-        {
-            json_t* a = json_array();
-            for (int i = 0; i < 16; ++i) {
-                json_array_append_new(a, json_real(preOffset[i]));         // Voltage offset for each channel
-            }
-            json_object_set_new(rootJ, "preOffset", a);
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Additional Module Settings
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        json_object_set_new(rootJ, "polyFadeSec", json_real(polyFadeSec));            // Polyphony transition fade duration
-        json_object_set_new(rootJ, "quantizerPos", json_integer(quantizerPos));       // Quantizer position (0=Pre, 1=Post)
-        
+        hi::dsp::settingsToJson(rootJ, settings);
+        hi::dsp::tuningToJson(rootJ, tuning.settings());
         return rootJ;
     }
-    
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // JSON Persistence: dataFromJson() - Restore Module State
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Restores every saved field; a missing key keeps its default (Old patches in docs/design.md). Also
-    // restores dual-mode bank values to knobs and modes to switches.
-    void dataFromJson(json_t* rootJ) override {
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Core Module Configuration Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        if (auto* j = json_object_get(rootJ, "forcedChannels")) forcedChannels = (int)json_integer_value(j);
-        
-        // Restore core module settings with fallback defaults
-        sumToMonoOut = hi::util::jsonh::readBool(rootJ, "sumToMonoOut", sumToMonoOut);
-        avgWhenSumming = hi::util::jsonh::readBool(rootJ, "avgWhenSumming", avgWhenSumming);
-        pitchSafeGlide = hi::util::jsonh::readBool(rootJ, "pitchSafeGlide", pitchSafeGlide);
-        softClipOut = hi::util::jsonh::readBool(rootJ, "softClipOut", softClipOut);
-        
-        // Restore integer settings with JSON validation
-        if (auto* j = json_object_get(rootJ, "clipVppIndex")) clipVppIndex = (int)json_integer_value(j);
-        if (auto* j = json_object_get(rootJ, "rangeMode")) rangeMode = (int)json_integer_value(j);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Offset Snap Mode Configuration Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        if (auto* jm = json_object_get(rootJ, "snapOffsetMode")) {
-            if (json_is_integer(jm)) snapOffsetMode = (int)json_integer_value(jm);
-        }
-        if (auto* arr = json_object_get(rootJ, "snapOffsetModeCh")) {
-            if (json_is_array(arr) && json_array_size(arr) == 16) {
-                for (int i = 0; i < 16; ++i) {
-                    auto* v = json_array_get(arr, i);
-                    if (v && json_is_integer(v)) snapOffsetModeCh[i] = (int)json_integer_value(v);
-                }
-            }
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Dual-Mode Global Controls Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Global slew control: restore mode and bank values
-        gSlew.mode = hi::util::jsonh::readBool(rootJ, "globalSlewMode", gSlew.mode);
-        if (auto* j = json_object_get(rootJ, "globalSlewBank0")) gSlew.a = (float)json_number_value(j);
-        if (auto* j = json_object_get(rootJ, "globalSlewBank1")) gSlew.b = (float)json_number_value(j);
-        
-        // Global offset control: restore mode and bank values
-        gOffset.mode = hi::util::jsonh::readBool(rootJ, "globalOffsetMode", gOffset.mode);
-        if (auto* j = json_object_get(rootJ, "globalOffsetBank0")) gOffset.a = (float)json_number_value(j);
-        if (auto* j = json_object_get(rootJ, "globalOffsetBank1")) gOffset.b = (float)json_number_value(j);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Always-On Flags for Dual-Mode Controls
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        attenuverterAlwaysOn = hi::util::jsonh::readBool(rootJ, "attenuverterAlwaysOn", attenuverterAlwaysOn);
-        slewAddAlwaysOn = hi::util::jsonh::readBool(rootJ, "slewAddAlwaysOn", slewAddAlwaysOn);
-        globalOffsetAlwaysOn = hi::util::jsonh::readBool(rootJ, "globalOffsetAlwaysOn", globalOffsetAlwaysOn);
-        rangeOffsetAlwaysOn = hi::util::jsonh::readBool(rootJ, "rangeOffsetAlwaysOn", rangeOffsetAlwaysOn);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Parameter Synchronization: Update Knob Positions to Reflect Loaded Modes
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Ensure physical knob positions match the loaded dual-mode states
-        params[GLOBAL_SLEW_PARAM].setValue(gSlew.mode ? gSlew.b : gSlew.a);            // Set knob to active bank value
-        params[GLOBAL_SLEW_MODE_PARAM].setValue(gSlew.mode ? 1.f : 0.f);               // Set mode switch position
-        params[GLOBAL_OFFSET_PARAM].setValue(gOffset.mode ? gOffset.b : gOffset.a);    // Set knob to active bank value
-        params[GLOBAL_OFFSET_MODE_PARAM].setValue(gOffset.mode ? 1.f : 0.f);           // Set mode switch position
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Strum Configuration Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        strumEnabled = hi::util::jsonh::readBool(rootJ, "strumEnabled", strumEnabled);
-        if (auto* j = json_object_get(rootJ, "strumMode")) strumMode = (int)json_integer_value(j);
-        if (auto* j = json_object_get(rootJ, "strumType")) strumType = (int)json_integer_value(j);
-        if (auto* j = json_object_get(rootJ, "strumMs")) strumMs = (float)json_number_value(j);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Randomization Scope Configuration Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        randSlew = hi::util::jsonh::readBool(rootJ, "randSlew", randSlew);              // Include slew rates in randomization
-        randOffset = hi::util::jsonh::readBool(rootJ, "randOffset", randOffset);        // Include offsets in randomization
-        randShapes = hi::util::jsonh::readBool(rootJ, "randShapes", randShapes);        // Include curve shapes in randomization
-        if (auto* j = json_object_get(rootJ, "randMaxPct")) randMaxPct = (float)json_number_value(j);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Configuration Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        rndAutoEnabled = hi::util::jsonh::readBool(rootJ, "rndAutoEnabled", rndAutoEnabled);  // Enable automatic randomization
-        rndSyncMode = hi::util::jsonh::readBool(rootJ, "rndSyncMode", rndSyncMode);           // Sync mode (clock ratios vs free time)
-        
-        // Restore per-mode raw time knob values for dual-mode time parameter
-        if (auto* j = json_object_get(rootJ, "rndTimeRawFree")) rndTimeRawFree = (float)json_number_value(j);
-        if (auto* j = json_object_get(rootJ, "rndTimeRawSync")) rndTimeRawSync = (float)json_number_value(j);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Parameter Value Restoration: Apply Loaded Values to Physical Controls
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Set randomization parameter values to match loaded state
-        if (RND_TIME_PARAM < PARAMS_LEN) params[RND_TIME_PARAM].setValue(rndSyncMode ? rndTimeRawSync : rndTimeRawFree);
-        if (RND_AMT_PARAM < PARAMS_LEN) params[RND_AMT_PARAM].setValue(randMaxPct);
-        if (RND_AUTO_PARAM < PARAMS_LEN) params[RND_AUTO_PARAM].setValue(rndAutoEnabled ? 1.f : 0.f);
-        if (RND_SYNC_PARAM < PARAMS_LEN) params[RND_SYNC_PARAM].setValue(rndSyncMode ? 1.f : 0.f);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Quantization Core State Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Delegate quantization settings (tuning, scale, per-channel enables and period shifts) to the core
-        {
-            hi::dsp::CoreState cs;                                      // Create core state structure with defaults
-            hi::dsp::coreFromJson(rootJ, cs);                          // Deserialize core state from JSON
-            applyCoreStateToModule(cs, *this);                         // Apply core state to module variables
-            scaleChanged();                                            // Loaded scale resets the latches and MOS cache
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Randomization Lock and Allow States Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-channel randomization control settings
-        for (int i = 0; i < 16; ++i) {
-            char key[32];
-            // Restore lock states: prevent randomization of specific parameters
-            std::snprintf(key, sizeof(key), "lockSlew%d", i + 1);
-            lockSlew[i] = hi::util::jsonh::readBool(rootJ, key, lockSlew[i]);      // Lock slew rate from randomization
-            std::snprintf(key, sizeof(key), "lockOffset%d", i + 1);
-            lockOffset[i] = hi::util::jsonh::readBool(rootJ, key, lockOffset[i]);  // Lock offset from randomization
-            
-            // Restore allow states: enable randomization of specific parameters
-            std::snprintf(key, sizeof(key), "allowSlew%d", i + 1);
-            allowSlew[i] = hi::util::jsonh::readBool(rootJ, key, allowSlew[i]);    // Allow slew rate randomization
-            std::snprintf(key, sizeof(key), "allowOffset%d", i + 1);
-            allowOffset[i] = hi::util::jsonh::readBool(rootJ, key, allowOffset[i]); // Allow offset randomization
-        }
-        
-        // Global curve shape randomization control
-        lockRiseShape = hi::util::jsonh::readBool(rootJ, "lockRiseShape", lockRiseShape);     // Lock rise curve shape from randomization
-        lockFallShape = hi::util::jsonh::readBool(rootJ, "lockFallShape", lockFallShape);     // Lock fall curve shape from randomization
-        allowRiseShape = hi::util::jsonh::readBool(rootJ, "allowRiseShape", allowRiseShape);  // Allow rise curve shape randomization
-        allowFallShape = hi::util::jsonh::readBool(rootJ, "allowFallShape", allowFallShape);  // Allow fall curve shape randomization
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Slew Enable State Restoration (Compact Bitmask)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Restore slew enable states from compact 16-bit bitmask (a missing key leaves every channel's slew on)
-        {
-            uint16_t slewDisabledMask = 0;
-            if (auto* j = json_object_get(rootJ, "slewDisabledMask")) {
-                slewDisabledMask = (uint16_t)json_integer_value(j);
-            }
-            // Restore per-channel enable state from bitmask (bit=1 means disabled)
-            for (int i = 0; i < 16; ++i) {
-                slewEnabled[i] = !(slewDisabledMask & (1 << i));           // Convert bitmask back to boolean array
-            }
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Pre-Range Transform Settings Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Restore per-channel voltage scaling factors from JSON array (defaults already set in constructor)
-        if (auto* arr = json_object_get(rootJ, "preScale")) {
-            if (json_is_array(arr)) {
-                size_t n = json_array_size(arr);
-                for (size_t i = 0; i < n && i < 16; ++i) {
-                    preScale[i] = (float)json_number_value(json_array_get(arr, i));  // Voltage scaling factor for each channel
-                }
-            }
-        }
-        
-        // Restore per-channel voltage offset values from JSON array
-        if (auto* arr = json_object_get(rootJ, "preOffset")) {
-            if (json_is_array(arr)) {
-                size_t n = json_array_size(arr);
-                for (size_t i = 0; i < n && i < 16; ++i) {
-                    preOffset[i] = (float)json_number_value(json_array_get(arr, i)); // Voltage offset for each channel
-                }
-            }
-        }
 
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Additional Module Settings Restoration
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        if (auto* j = json_object_get(rootJ, "polyFadeSec")) polyFadeSec = (float)json_number_value(j);
-        if (auto* jq = json_object_get(rootJ, "quantizerPos")) {
-            if (json_is_integer(jq)) quantizerPos = (int)json_integer_value(jq);
-        }
+    // Loads every setting from the patch, a key it lacks keeping its default (Old patches in docs/design.md), then
+    // sets the Global slew and offset knobs to their modes' banks, their mode switches, and the Randomize controls to
+    // the loaded settings, since process() reads those settings back from them.
+    void dataFromJson(json_t* rootJ) override {
+        hi::dsp::QuantaSettings loaded;
+        hi::dsp::settingsFromJson(rootJ, loaded);
+        settings = loaded;
+        hi::dsp::TuningSettings loadedTuning;
+        hi::dsp::tuningFromJson(rootJ, loadedTuning);
+        tuning.load(loadedTuning);                  // publishes its table, which resets the latches
+
+        const hi::dsp::GlobalKnobSettings& g = settings.globals;
+        params[GLOBAL_SLEW_PARAM].setValue(g.slew.mode ? g.slew.b : g.slew.a);
+        params[GLOBAL_SLEW_MODE_PARAM].setValue(g.slew.mode ? 1.f : 0.f);
+        params[GLOBAL_OFFSET_PARAM].setValue(g.offset.mode ? g.offset.b : g.offset.a);
+        params[GLOBAL_OFFSET_MODE_PARAM].setValue(g.offset.mode ? 1.f : 0.f);
+        const hi::dsp::RandomizeSettings& r = settings.randomize;
+        params[RND_TIME_PARAM].setValue(r.sync ? r.timeSync : r.timeFree);
+        params[RND_AMT_PARAM].setValue(r.amount);
+        params[RND_AUTO_PARAM].setValue(r.autoOn ? 1.f : 0.f);
+        params[RND_SYNC_PARAM].setValue(r.sync ? 1.f : 0.f);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Module Lifecycle: onReset() - Clear Runtime State
+    // Module Lifecycle: onReset() - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Clears last outputs, LEDs, and strum delay state.
-    // Does not modify user options or saved parameters.
+    // Rack's Initialize: clears last outputs, LEDs, the latches, strum delay state and the randomize timing,
+    // and resets each channel's pre-range scale and offset. Every other setting a patch holds stays.
     void onReset() override {
+        const hi::dsp::ChannelSettings defaults;
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel State Reset
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1555,8 +820,8 @@ struct PolyQuanta : Module {
             strumPrevTarget[i] = 0.f;                                   // Reset last processed target snapshot
             strumPrevInit[i] = false;                                   // Mark strum target history as uninitialized
             quantLatch.ch[i] = hi::dsp::QuantChannel();                 // Fresh latch and direction tracker
-            preScale[i] = 1.f;                                          // Reset pre-range scaling to unity
-            preOffset[i] = 0.f;                                         // Reset pre-range offset to zero
+            settings.channels[i].preScale = defaults.preScale;          // Reset pre-range scaling to unity
+            settings.channels[i].preOffset = defaults.preOffset;        // Reset pre-range offset to zero
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1586,14 +851,15 @@ struct PolyQuanta : Module {
     // (when scope ON) or allows (when scope OFF). Magnitude is bounded by the Max percentage option.
     void doRandomize() {
         using hi::util::rnd::randSpanClamp;
-        float maxPct = clamp(randMaxPct, 0.f, 1.f);                     // Clamp randomization strength to valid range
+        const hi::dsp::RandomizeSettings& r = settings.randomize;
+        float maxPct = clamp(r.amount, 0.f, 1.f);                     // Clamp randomization strength to valid range
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel Slew and Offset Randomization
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         for (int i = 0; i < 16; ++i) {
             // Determine if slew rate should be randomized based on scope and lock/allow state
-            bool doSlew = randSlew ? (!lockSlew[i]) : allowSlew[i];     // Scope ON: respect locks, Scope OFF: respect allows
+            bool doSlew = r.slews ? (!r.lockSlew[i]) : r.allowSlew[i];     // Scope ON: respect locks, Scope OFF: respect allows
             if (doSlew) {
                 float v = params[SL_PARAM[i]].getValue();               // Get current slew rate [0,1]
                 randSpanClamp(v, 0.f, 1.f, maxPct);                    // Apply bounded randomization
@@ -1601,7 +867,7 @@ struct PolyQuanta : Module {
             }
             
             // Determine if offset should be randomized based on scope and lock/allow state
-            bool doOff = randOffset ? (!lockOffset[i]) : allowOffset[i]; // Scope ON: respect locks, Scope OFF: respect allows
+            bool doOff = r.offsets ? (!r.lockOffset[i]) : r.allowOffset[i]; // Scope ON: respect locks, Scope OFF: respect allows
             if (doOff) {
                 float v = params[OFF_PARAM[i]].getValue();              // Get current offset [-10,10]
                 randSpanClamp(v, -10.f, 10.f, maxPct);                 // Apply bounded randomization
@@ -1614,7 +880,7 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         {
             // Determine if rise shape should be randomized based on scope and lock/allow state
-            bool doRise = randShapes ? (!lockRiseShape) : allowRiseShape; // Scope ON: respect locks, Scope OFF: respect allows
+            bool doRise = r.shapes ? (!r.lockRiseShape) : r.allowRiseShape; // Scope ON: respect locks, Scope OFF: respect allows
             if (doRise) {
                 float v = params[RISE_SHAPE_PARAM].getValue();          // Get current rise shape [-1,1]
                 randSpanClamp(v, -1.f, 1.f, maxPct);                   // Apply bounded randomization
@@ -1622,7 +888,7 @@ struct PolyQuanta : Module {
             }
             
             // Determine if fall shape should be randomized based on scope and lock/allow state
-            bool doFall = randShapes ? (!lockFallShape) : allowFallShape; // Scope ON: respect locks, Scope OFF: respect allows
+            bool doFall = r.shapes ? (!r.lockFallShape) : r.allowFallShape; // Scope ON: respect locks, Scope OFF: respect allows
             if (doFall) {
                 float v = params[FALL_SHAPE_PARAM].getValue();          // Get current fall shape [-1,1]
                 randSpanClamp(v, -1.f, 1.f, maxPct);                   // Apply bounded randomization
@@ -1712,7 +978,12 @@ struct PolyQuanta : Module {
 
         void process(const ProcessArgs& args) override {
         // The newest tuning table, the only tuning state process() reads; it stays valid until the next call
-        const hi::dsp::TuningTable& table = tables.acquire();
+        const hi::dsp::TuningTable& table = tuning.acquire();
+        const hi::dsp::OutputSettings& out = settings.output;
+        const hi::dsp::StrumSettings& strum = settings.strum;
+        const hi::dsp::QuantizerSettings& quantizer = settings.quantizer;
+        hi::dsp::GlobalKnobSettings& globals = settings.globals;     // process() keeps the knobs' banks
+        hi::dsp::RandomizeSettings& rnd = settings.randomize;       // process() copies the Randomize controls here
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Polyphony Management: Determine Input/Output Channel Counts with Fading
@@ -1722,11 +993,11 @@ struct PolyQuanta : Module {
         const int inCh = inConn ? inputs[IN_INPUT].getChannels() : 0;       // Get input channel count
             // Calculate desired processing and output channel counts
             int desiredProcN = 0;
-            if (forcedChannels > 0)
-            desiredProcN = rack::math::clamp(forcedChannels, 1, 16);    // User-forced channel count
+            if (out.forcedChannels > 0)
+            desiredProcN = rack::math::clamp(out.forcedChannels, 1, 16);    // User-forced channel count
             else
             desiredProcN = hi::dsp::poly::processWidth(inConn, inCh, 16); // Auto-detect from input
-        int desiredOutN = sumToMonoOut ? 1 : desiredProcN;             // Mono sum or match processing width
+        int desiredOutN = out.sumToMono ? 1 : desiredProcN;             // Mono sum or match processing width
 
     // Note: We intentionally use polyTrans.* directly below (no local aliases)
     // to make it obvious these are fields of the shared transition state.
@@ -1750,7 +1021,7 @@ struct PolyQuanta : Module {
             polyTrans.pendingOutN = desiredOutN;                        // Store pending output count
             
             // Start fade out if time > 0, otherwise immediate switch
-            if (polyFadeSec > 0.f) {
+            if (out.fadeSec > 0.f) {
                 polyTrans.transPhase = TRANS_FADE_OUT;                  // Begin fade-out transition
             } else {
                 // Immediate switch (no fade time configured)
@@ -1772,25 +1043,24 @@ struct PolyQuanta : Module {
         // Randomization System: Handle Manual Triggers and Auto-Randomization Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
             // Update randomization parameters from front-panel controls
-            if (RND_AMT_PARAM < PARAMS_LEN)
-            randMaxPct = rack::clamp(params[RND_AMT_PARAM].getValue(), 0.f, 1.f); // Clamp randomization strength
+        rnd.amount = rack::clamp(params[RND_AMT_PARAM].getValue(), 0.f, 1.f); // Clamp randomization strength
         
         // Cache toggle states for randomization system
-            if (RND_AUTO_PARAM < PARAMS_LEN) rndAutoEnabled = params[RND_AUTO_PARAM].getValue() > 0.5f;
-        if (RND_SYNC_PARAM < PARAMS_LEN) rndSyncMode = params[RND_SYNC_PARAM].getValue() > 0.5f;
+        rnd.autoOn = params[RND_AUTO_PARAM].getValue() > 0.5f;
+        rnd.sync = params[RND_SYNC_PARAM].getValue() > 0.5f;
         
         // Handle mode switch: recall per-mode stored raw value & reset schedulers appropriately
-        if (rndSyncMode != prevRndSyncMode) {
-            if (RND_TIME_PARAM < PARAMS_LEN) params[RND_TIME_PARAM].setValue(rndSyncMode ? rndTimeRawSync : rndTimeRawFree);
-            if (rndSyncMode) { rndNextFireTime = -1.0; } else { rndTimerSec = 0.0; } // Reset appropriate scheduler with double timestamps
-            prevRndSyncMode = rndSyncMode;                              // Update previous state
+        if (rnd.sync != prevRndSyncMode) {
+            params[RND_TIME_PARAM].setValue(rnd.sync ? rnd.timeSync : rnd.timeFree);
+            if (rnd.sync) { rndNextFireTime = -1.0; } else { rndTimerSec = 0.0; } // Reset appropriate scheduler with double timestamps
+            prevRndSyncMode = rnd.sync;                                 // Update previous state
         }
         
         // Manual randomization button always fires immediately
         bool manualFire = rndBtnTrig.process(params[RND_PARAM].getValue() > 0.5f);
         
         // External trigger immediate fire only when NOT in sync mode (in sync mode, triggers are used for timing)
-        bool extFire = (!rndSyncMode) && rndGateTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
+        bool extFire = (!rnd.sync) && rndGateTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
         if (manualFire || extFire) {
             doRandomize();                                              // Execute randomization immediately
         }
@@ -1803,7 +1073,7 @@ struct PolyQuanta : Module {
         rndAbsTimeSec += dt;                                            // Update absolute time counter
         bool edgeThisBlock = false;
         
-        if (rndSyncMode) {
+        if (rnd.sync) {
             // Measure clock period (single SchmittTrigger.process call per block)
             edgeThisBlock = rndClockTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
             if (edgeThisBlock) {
@@ -1826,11 +1096,11 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Auto-Randomization Scheduling: Free-Running or Clock-Synchronized
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        if (rndAutoEnabled) {
-            float raw = (RND_TIME_PARAM < PARAMS_LEN) ? params[RND_TIME_PARAM].getValue() : 0.5f;
+        if (rnd.autoOn) {
+            float raw = params[RND_TIME_PARAM].getValue();
             
-            if (rndSyncMode) {
-                rndTimeRawSync = raw;                                   // Store raw value for sync mode
+            if (rnd.sync) {
+                rnd.timeSync = raw;                                     // Store raw value for sync mode
                 if (rndClockReady && rndClockPeriodSec > 0.0) {
                     // The clock ratio the knob shows (hi::dsp::rndtime), one of div and mul being 1
                     const hi::dsp::rndtime::Ratio ratio = hi::dsp::rndtime::ratioAt(hi::dsp::rndtime::indexOf(raw));
@@ -1902,7 +1172,7 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────
                 // Free-Running Mode: Logarithmic Time-Based Auto-Randomization
                 // ───────────────────────────────────────────────────────────────────────────
-                rndTimeRawFree = raw;                                       // Store raw value for free mode
+                rnd.timeFree = raw;                                         // Store raw value for free mode
                 float intervalSec = hi::dsp::rndtime::rawToSec(raw);         // Convert to seconds using log scale
                 if (intervalSec < 0.001f) intervalSec = 0.001f;            // Enforce minimum interval (1ms)
                 rndTimerSec += dt;                                          // Accumulate elapsed time in double precision
@@ -1935,6 +1205,8 @@ struct PolyQuanta : Module {
         bool modeOffNow = params[GLOBAL_OFFSET_MODE_PARAM].getValue() > 0.5f; // Current offset mode toggle
         
         // Persist active bank values from current raw knob positions
+        hi::dsp::DualBank& gSlew = globals.slew;
+        hi::dsp::DualBank& gOffset = globals.offset;
         if (gSlew.mode) gSlew.b = params[GLOBAL_SLEW_PARAM].getValue(); else gSlew.a = params[GLOBAL_SLEW_PARAM].getValue();
         if (gOffset.mode) gOffset.b = params[GLOBAL_OFFSET_PARAM].getValue(); else gOffset.a = params[GLOBAL_OFFSET_PARAM].getValue();
         
@@ -1955,8 +1227,8 @@ struct PolyQuanta : Module {
         float gGain = 1.f;                                      // Attenuverter gain multiplier
         
         // Determine which modes are active (considering "always on" overrides)
-        bool useSlewAdd = (!gSlew.mode) || slewAddAlwaysOn;     // Use slew-add mode
-        bool useAttv = (gSlew.mode) || attenuverterAlwaysOn;    // Use attenuverter mode
+        bool useSlewAdd = (!gSlew.mode) || globals.slewAddAlwaysOn;     // Use slew-add mode
+        bool useAttv = (gSlew.mode) || globals.attenuverterAlwaysOn;    // Use attenuverter mode
         
         if (useSlewAdd) {
             // Use the banked value for slew-add when knob is currently set to attenuverter
@@ -1973,8 +1245,8 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         float rangeOffset = 0.f;                               // Moves the range window, after the Range stage and before the quantizer
         float globalOffset = 0.f;                              // Applied with per-channel offsets
-        bool useRangeOff = gOffset.mode || rangeOffsetAlwaysOn; // Use range offset mode
-        bool useGlobOff = (!gOffset.mode) || globalOffsetAlwaysOn; // Use global offset mode
+        bool useRangeOff = gOffset.mode || globals.rangeOffsetAlwaysOn; // Use range offset mode
+        bool useGlobOff = (!gOffset.mode) || globals.globalOffsetAlwaysOn; // Use global offset mode
         
         if (useRangeOff) {
             float v = gOffset.mode ? params[GLOBAL_OFFSET_PARAM].getValue() : gOffset.b;
@@ -1987,14 +1259,13 @@ struct PolyQuanta : Module {
         
         // The Range stage limits or scales around 0 V; the Range offset then moves its window
         auto preRange = [&](float v) -> float {
-            return hi::dsp::range::apply(v, rangeMode == 0 ? hi::dsp::range::Mode::Clip : hi::dsp::range::Mode::Scale, clipLimit, softClipOut);
+            return hi::dsp::range::apply(v, out.rangeMode == 0 ? hi::dsp::range::Mode::Clip : hi::dsp::range::Mode::Scale, clipLimit, out.softClip);
         };
 
         // ═══════════════════════════════════════════════════════════════════════════
         // MAIN DSP PROCESSING - Two-Pass Algorithm for Slew and Quantization
         // ═══════════════════════════════════════════════════════════════════════════
         
-        bool modeChanged = (pitchSafeGlide != prevPitchSafeGlide);     // Detect pitch-safe mode changes
         float outVals[16] = {0};                                       // Final output values per channel
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -2007,7 +1278,7 @@ struct PolyQuanta : Module {
         bool strumTickNeeded = false;
 
         for (int c = 0; c < polyTrans.curProcN; ++c) {
-            if (strumEnabled && strumType == 1 && strumDelayLeft[c] > 0.f) {
+            if (strum.enabled && strum.behavior == 1 && strumDelayLeft[c] > 0.f) {
                 strumTickNeeded = true;
             }
 
@@ -2035,7 +1306,7 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Offset Quantization: Snap Offsets to Musical Grid (Optional Per-Channel)
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            int qm = snapOffsetModeCh[c];                              // Get offset quantization mode for this channel
+            int qm = settings.channels[c].offsetSnap;                              // Get offset quantization mode for this channel
             if (qm == 1) {                                             // Semitone (EDO or non-octave) quantization
                 // The playing tuning's steps per octave, which the offset knob's Semitones display counts too
                 float stepsPerOct = hi::dsp::stepsPerOctave(table);       // Steps per volt
@@ -2051,7 +1322,7 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Per-Channel Pre-Range Transform: Apply Scaling and Offset Before Global Range Processing
             // ───────────────────────────────────────────────────────────────────────────────────────────
-            targetArr[c] = targetArr[c] * preScale[c] + preOffset[c];  // Apply per-channel transform
+            targetArr[c] = targetArr[c] * settings.channels[c].preScale + settings.channels[c].preOffset;  // Apply per-channel transform
             float targetProcessed = targetArr[c];                      // Cache processed target for reuse
 
             // A channel that starts playing isn't a target change: start the strum change detector here
@@ -2074,27 +1345,26 @@ struct PolyQuanta : Module {
         // Strum Delay Assignment: Calculate Per-Channel Timing Offsets for Chord Articulation
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         auto assignDelayFor = [&](int ch) {
-            if (!(strumEnabled && strumMs > 0.f && polyTrans.curProcN > 1)) { 
+            if (!(strum.enabled && strum.spreadMs > 0.f && polyTrans.curProcN > 1)) { 
                 strumDelayAssigned[ch] = 0.f; 
                 strumDelayLeft[ch] = 0.f; 
                 return; 
             }
             // Convert strum mode to DSP enum
-            hi::dsp::strum::Mode mode = (strumMode == 0 ? hi::dsp::strum::Mode::Up : 
-                                        (strumMode == 1 ? hi::dsp::strum::Mode::Down : 
+            hi::dsp::strum::Mode mode = (strum.direction == 0 ? hi::dsp::strum::Mode::Up : 
+                                        (strum.direction == 1 ? hi::dsp::strum::Mode::Down : 
                                          hi::dsp::strum::Mode::Random));
             float tmp[16] = {0};                                       // Temporary delay array
-            hi::dsp::strum::assign(strumMs, polyTrans.curProcN, mode, tmp); // Calculate strum delays
+            hi::dsp::strum::assign(strum.spreadMs, polyTrans.curProcN, mode, tmp); // Calculate strum delays
             strumDelayAssigned[ch] = tmp[ch];                          // Store assigned delay
             strumDelayLeft[ch] = tmp[ch];                              // Initialize remaining delay
         };
         
         // Trigger strum delay assignment on real target changes only, so a held output that falls
         // behind a moving input doesn't restart its own delay
-        if (strumEnabled && strumMs > 0.f && polyTrans.curProcN > 1) {
+        if (strum.enabled && strum.spreadMs > 0.f && polyTrans.curProcN > 1) {
             for (int c = 0; c < polyTrans.curProcN; ++c) {
-                // Assign new delays when: mode changed or target changed
-                if (modeChanged || targetChangedArr[c])
+                if (targetChangedArr[c])
                     assignDelayFor(c);
             }
         }
@@ -2109,6 +1379,7 @@ struct PolyQuanta : Module {
         const bool updateLights = lightDivider.process();
         const float lightDt = args.sampleTime * (float)kLightDivision;
     for (int c = 0; c < polyTrans.curProcN; ++c) {
+            const hi::dsp::ChannelSettings& ch = settings.channels[c];
             float target = targetArr[c];                               // Get pre-computed target value
             
             float yPrev = lastOut[c];                                  // Previous output, held during a strum start delay
@@ -2118,9 +1389,9 @@ struct PolyQuanta : Module {
             // ───────────────────────────────────────────────────────────────────────────────────────────
             float sec = slewKnobTime[c].get(params[SL_PARAM[c]].getValue()); // Per-channel slew time
             float gsec = gsecAdd;                                      // Global slew addition from dual-mode
-            float assignedDelay = (strumEnabled && polyTrans.curProcN > 1) ? strumDelayAssigned[c] : 0.f;
+            float assignedDelay = (strum.enabled && polyTrans.curProcN > 1) ? strumDelayAssigned[c] : 0.f;
             
-            if (strumEnabled && strumType == 0) {
+            if (strum.enabled && strum.behavior == 0) {
                 // Time-stretch mode: add assigned delay to effective glide time
                 sec += gsec + assignedDelay;
             } else {
@@ -2129,14 +1400,14 @@ struct PolyQuanta : Module {
             }
             
             // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
-            const float slewSec = slewEnabled[c] ? sec : 0.f;
+            const float slewSec = ch.slew ? sec : 0.f;
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Start Delay Processing: Handle Strum Timing in Start-Delay Mode
             // ───────────────────────────────────────────────────────────────────────────────────────────
             float yRaw = target;                                       // Initialize with target value
-            bool inStartDelay = (strumEnabled && strumType == 1 && strumDelayLeft[c] > 0.f);
-            if (quantizerPos == QuantizerPos::Post) {
+            bool inStartDelay = (strum.enabled && strum.behavior == 1 && strumDelayLeft[c] > 0.f);
+            if (quantizer.position == hi::dsp::QuantizerSettings::Post) {
                 if (seedFromTarget[c]) slews[c].reset(target);         // After a width change, start at the target
                 // Slew BEFORE the quantizer only when the voice is not being held by start-delay
                 if (!inStartDelay) yRaw = slews[c].process(target, slewSec, riseMul, fallMul, args.sampleTime);
@@ -2149,22 +1420,22 @@ struct PolyQuanta : Module {
             // The Range offset moves the window and the period shift moves the channel by whole periods of the
             // tuning, both before the quantizer, so every note played is quantized within the range (Range in
             // volts and Period shift in docs/design.md)
-            const float yIn = yPre + rangeOffset + (float)periodShift[c] * table.periodOct;
+            const float yIn = yPre + rangeOffset + (float)ch.periodShift * table.periodOct;
 
             // ───────────────────────────────────────────────────────────────────────────────────────────
             // Quantizer Position Logic: Pre (Q→S) vs Post (S→Q) Processing Order
             // ───────────────────────────────────────────────────────────────────────────────────────────
             float yFinal = 0.f;
-            if (quantizerPos == QuantizerPos::Pre) {
+            if (quantizer.position == hi::dsp::QuantizerSettings::Pre) {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Pre-Quantization Mode: Legacy Q→S Order (Quantize → Mix Strength → Slew)
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 float yQ = yIn;                                        // The note, or the input when not quantized
                 
-                if (qzEnabled[c]) {
+                if (ch.quantize) {
                     // Per-channel latch and round-mode nudges, within the range window moved by the period shift
                     // (src/core/QuantLatch.cpp, QuantLatch::processPre)
-                    yQ = quantLatch.processPre(c, yIn, periodShift[c]);
+                    yQ = quantLatch.processPre(c, yIn, ch.periodShift);
                 } else { 
                     quantLatch.release(c);                                     // Re-seed from the input when quantized again
                 }
@@ -2172,7 +1443,7 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Quantization Strength Blending: Mix Raw and Quantized Signals
                 // ───────────────────────────────────────────────────────────────────────────────────────
-                float t = clamp(quantStrength, 0.f, 1.f);                  // Quantization strength (0=raw, 1=quantized)
+                float t = clamp(quantizer.strength, 0.f, 1.f);             // Quantization strength (0=raw, 1=quantized)
                 float yMix = yIn + (yQ - yIn) * t;                         // Blend the input and its note
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2190,11 +1461,11 @@ struct PolyQuanta : Module {
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 float yOutQuant = yIn;                                     // Will hold final blended result
                 
-                if (qzEnabled[c]) {
+                if (ch.quantize) {
                     // Per-channel latch and scale-aware rounding (src/core/QuantLatch.cpp, QuantLatch::processPost)
                     float yq = quantLatch.processPost(c, yIn);
                     // Quantization strength blending (Post mode)
-                    float t = clamp(quantStrength, 0.f, 1.f);              // Clamp blend factor to valid range
+                    float t = clamp(quantizer.strength, 0.f, 1.f);         // Clamp blend factor to valid range
                     yOutQuant = yIn + (yq - yIn) * t;                      // Blend: the slewed input + (its note - it) * strength
                 } else {
                     quantLatch.release(c);                                     // Re-seed from the input when quantized again
@@ -2214,7 +1485,7 @@ struct PolyQuanta : Module {
             // A channel seeded on this pass has no output of its own yet, so it plays its chain's value.
             float yOut = (inStartDelay && !seedFromTarget[c]) ? yPrev : yFinal;
 
-            if (softClipOut)
+            if (out.softClip)
                 yOut = hi::dsp::clip::soft(yOut, hconst::MAX_VOLT_CLAMP);  // Smooth saturation curve
             else
                 yOut = clamp(yOut, -hconst::MAX_VOLT_CLAMP, hconst::MAX_VOLT_CLAMP); // Hard limiting
@@ -2237,12 +1508,12 @@ struct PolyQuanta : Module {
     // Apply polyphony transition ramp for pop-free fade during channel count changes
     float ramp = clamp(polyTrans.polyRamp, 0.f, 1.f);                 // Get current fade ramp (0=silent, 1=full)
     
-    if (sumToMonoOut) {
+    if (out.sumToMono) {
         // Sum all active channels to single mono output
         float sum = 0.f;
         for (int c = 0; c < polyTrans.curProcN; ++c) 
             sum += outVals[c];                                         // Accumulate all channel outputs
-        if (avgWhenSumming && polyTrans.curProcN > 0) 
+        if (out.average && polyTrans.curProcN > 0) 
             sum /= (float)polyTrans.curProcN;                         // Average instead of sum if enabled
         outputs[OUT_OUTPUT].setVoltage(clamp(sum * ramp, -hconst::MAX_VOLT_CLAMP, hconst::MAX_VOLT_CLAMP), 0);
     } else {
@@ -2269,11 +1540,11 @@ struct PolyQuanta : Module {
     // ───────────────────────────────────────────────────────────────────────────────────────
     // Handle fade phase progression at the end of processing block
     if (polyTrans.transPhase == TRANS_FADE_OUT) {
-        if (polyFadeSec <= 0.f) {                                     // Instant fade (no time specified)
+        if (out.fadeSec <= 0.f) {                                     // Instant fade (no time specified)
             polyTrans.polyRamp = 0.f;                                 // Set ramp to silent immediately
         } else {
             // Gradual fade-out over specified time period
-            polyTrans.polyRamp = std::max(0.f, polyTrans.polyRamp - (float)args.sampleTime / polyFadeSec);
+            polyTrans.polyRamp = std::max(0.f, polyTrans.polyRamp - (float)args.sampleTime / out.fadeSec);
         }
         if (polyTrans.polyRamp <= 0.f + 1e-6f) {
             // Fade-out complete - switch to new channel configuration while silent
@@ -2288,11 +1559,11 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────
         // Fade-In Progression
         // ───────────────────────────────────────────────────────────────────────────────────────
-        if (polyFadeSec <= 0.f) {                                        // Instant fade-in
+        if (out.fadeSec <= 0.f) {                                        // Instant fade-in
             polyTrans.polyRamp = 1.f;                                    // Set ramp to full volume
         } else {
             // Gradual fade-in over specified time period
-            polyTrans.polyRamp = std::min(1.f, polyTrans.polyRamp + (float)args.sampleTime / polyFadeSec);
+            polyTrans.polyRamp = std::min(1.f, polyTrans.polyRamp + (float)args.sampleTime / out.fadeSec);
         }
         if (polyTrans.polyRamp >= 1.f - 1e-6f) {
             polyTrans.polyRamp = 1.f;                                     // Ensure exact 1.0 when complete
@@ -2304,107 +1575,8 @@ struct PolyQuanta : Module {
         // ───────────────────────────────────────────────────────────────────────────────────────
         polyTrans.polyRamp = 1.f;                                        // Keep ramp at full volume
     }
-
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Process Method State Preservation
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    prevPitchSafeGlide = pitchSafeGlide;                                 // Remember mode for next frame
     }
 };
-
-// ═════════════════════════════════════════════════════════════════════════════════════════
-// CoreState Glue Helper Definitions
-// ═════════════════════════════════════════════════════════════════════════════════════════
-// These functions provide centralized serialization/deserialization logic for the DSP core
-// state, mirroring the previous JSON read/write logic exactly with no behavior changes.
-// This abstraction allows the core DSP state to be saved/restored independently of the
-// full module state, enabling features like presets and state snapshots.
-// ═════════════════════════════════════════════════════════════════════════════════════════
-
-/**
- * @brief Copies quantization and tuning state from module to CoreState structure
- * @param m Source PolyQuanta module instance (read-only)
- * @param cs Destination CoreState structure to populate
- * @note This function extracts only the core DSP parameters, not UI or randomization state
- */
-static void fillCoreStateFromModule(const PolyQuanta& m, hi::dsp::CoreState& cs) noexcept {
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Quantization Parameters
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.quantStrength = m.quantStrength;                               // Blend factor (0=bypass, 1=full)
-    cs.quantRoundMode = m.quantRoundMode;                             // Rounding mode (nearest/directional/etc)
-    cs.stickinessCents = m.stickinessCents;                           // Hysteresis amount in cents
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Tuning System Configuration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.edo = m.edo;                                                   // Equal Division of Octave steps
-    cs.tuningMode = m.tuningMode;                                     // hi::dsp::TuningMode
-    cs.nonOctaveSteps = m.nonOctaveSteps;                             // Steps per non-octave period
-    cs.nonOctavePeriodOct = m.nonOctavePeriodOct;                     // Non-octave period in octaves
-    cs.unequal = m.unequalTuning;                                     // The unequal tuning
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Custom Scale Configuration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.customMaskGeneric = m.customMaskGeneric;                      // Custom scale mask for all EDOs
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Per-Channel Quantization Settings
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    for (int i = 0; i < 16; ++i) { 
-        cs.qzEnabled[i] = m.qzEnabled[i];                             // Per-channel quantize enable
-        cs.periodShift[i] = m.periodShift[i];                      // Per-channel period shift
-    }
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Scale and Root Note Selection
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    cs.rootNote = m.rootNote;                                        // Root: a step, or one of the 12 notes in an unequal tuning
-    cs.scaleIndex = m.scaleIndex;                                     // Preset scale index
-}
-/**
- * @brief Applies CoreState configuration to module instance
- * @param cs Source CoreState structure (read-only)
- * @param m Destination PolyQuanta module to configure
- * @note This function restores core DSP parameters from saved state
- */
-static void applyCoreStateToModule(const hi::dsp::CoreState& cs, PolyQuanta& m) noexcept {
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Quantization Parameters Restoration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    m.quantStrength = cs.quantStrength;                               // Restore blend factor
-    m.quantRoundMode = cs.quantRoundMode;                             // Restore rounding mode
-    m.stickinessCents = cs.stickinessCents;                           // Restore hysteresis amount
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Tuning System Configuration Restoration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    m.edo = cs.edo;                                                   // Restore EDO steps
-    m.tuningMode = cs.tuningMode;                                     // Restore tuning mode
-    m.nonOctaveSteps = cs.nonOctaveSteps;                             // Restore non-octave steps
-    m.nonOctavePeriodOct = cs.nonOctavePeriodOct;                     // Restore non-octave period
-    m.unequalTuning = cs.unequal;                                     // Restore the unequal tuning
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Custom Scale Configuration Restoration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    m.customMaskGeneric = cs.customMaskGeneric;                      // Restore custom scale mask (vector copy)
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Per-Channel Settings Restoration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    for (int i = 0; i < 16; ++i) { 
-        m.qzEnabled[i] = cs.qzEnabled[i];                             // Restore per-channel quantize enable
-        m.periodShift[i] = cs.periodShift[i];                      // Restore per-channel period shift
-    }
-    
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Scale and Root Note Restoration
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    m.rootNote = cs.rootNote;                                        // Restore root note
-    m.scaleIndex = cs.scaleIndex;                                     // Restore preset scale index
-}
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // Parameter Index Mapping Arrays
@@ -2444,92 +1616,17 @@ const int PolyQuanta::OFF_PARAM[16] = {
     PolyQuanta::OFF15_PARAM, PolyQuanta::OFF16_PARAM                 // Channels 15-16
 };
 
-// ═════════════════════════════════════════════════════════════════════════════════════════
-// MOS (Moment of Symmetry) Helper Functions
-// ═════════════════════════════════════════════════════════════════════════════════════════
-// These functions implement algorithms for detecting and generating Moment of Symmetry scales,
-// which are mathematical structures that create musically coherent scales from cyclic patterns.
-// MOS scales are generated by taking every g-th step in an N-step cycle, where g and N are
-// coprime, creating scales with optimal harmonic properties.
-// ═════════════════════════════════════════════════════════════════════════════════════════
-
-namespace hi { namespace music { namespace mos {
-    /**
-     * @brief Detects if the current custom scale is a MOS (Moment of Symmetry) pattern
-     * @param mod Source PolyQuanta module to analyze
-     * @param mOut Output parameter for number of scale steps (if MOS detected)
-     * @param gOut Output parameter for generator step size (if MOS detected)
-     * @return true if current scale is a valid MOS pattern, false otherwise
-     * @note Uses cached results when possible to avoid expensive recalculation
-     */
-    bool detectCurrentMOS(PolyQuanta* mod, int& mOut, int& gOut){
-        if(!mod) return false;                                            // Validate input
-        // Determine tuning system parameters
-        const int N = mod->scaleSteps();                                  // Notes per period
-        // No MOS in fewer than 2 steps, or in an unequal tuning (MOS detection in docs/design.md)
-        if(N < 2 || mod->tuningMode == hi::dsp::kTuningUnequal) { 
-            mod->mosCache.valid = false; 
-            return false;
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Cache Management for Performance Optimization
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        uint64_t h = mod->hashMask(N);                                   // Generate hash of current mask
-        bool keyMatch = mod->mosCache.valid &&
-            mod->mosCache.N == N &&
-            mod->mosCache.tuningMode == mod->tuningMode &&
-            mod->mosCache.edo == mod->edo &&
-            mod->mosCache.nonOctaveSteps == mod->nonOctaveSteps &&
-            mod->mosCache.rootNote == mod->rootNote &&
-            mod->mosCache.maskHash == h;
-        
-        if(keyMatch){
-            // Return cached result if parameters haven't changed
-            if(mod->mosCache.found){ 
-                mOut = mod->mosCache.m; 
-                gOut = mod->mosCache.g; 
-            }
-            return mod->mosCache.found;
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Cache Update - Store Current Parameters
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        mod->mosCache.valid = true;                                      // Mark cache as valid
-        mod->mosCache.N = N;                                             // Store division count
-        mod->mosCache.tuningMode = mod->tuningMode;                      // Store tuning mode
-        mod->mosCache.edo = mod->edo;                                    // Store EDO value
-        mod->mosCache.nonOctaveSteps = mod->nonOctaveSteps;               // Store non-octave steps
-        mod->mosCache.rootNote = mod->rootNote;                          // Store root note
-        mod->mosCache.maskHash = h;                                      // Store mask hash
-        mod->mosCache.found = false;                                     // Initialize as not found
-        mod->mosCache.m = 0; 
-        mod->mosCache.g = 0;                                             // Initialize MOS parameters
-        // Any mode of a MOS scale, with its note count and generator, in the scale as it plays
-        int m = 0, g = 0;
-        if(!findMOS(hi::music::mask::current(mod->customMaskGeneric, N), N, m, g)) return false;   // Not a MOS (cache already updated)
-        mod->mosCache.found = true; 
-        mod->mosCache.m = m; 
-        mod->mosCache.g = g;
-        mOut = m; 
-        gOut = g; 
-        return true;
-    }
-} } }
-
-
 // The Scale menu header's value: the scale's name, with its MOS when it is one. A preset's name
 // carries its category, such as "Chord:" or "Maqām:", which it keeps, except "Scale:", which the
 // header already says.
 static std::string scaleValueText(PolyQuanta* m) {
     // The preset that holds the scale as it plays, if any
     std::string scaleStr = "Custom";
-    if (const hi::music::Scale* matchingScale = m->playingPreset()) scaleStr = matchingScale->name;
+    if (const hi::music::Scale* matchingScale = m->tuning.playingPreset()) scaleStr = matchingScale->name;
     static const std::string kScalePrefix = "Scale: ";
     if (scaleStr.compare(0, kScalePrefix.size(), kScalePrefix) == 0) scaleStr.erase(0, kScalePrefix.size());
     int mosM = 0, mosG = 0;
-    if (hi::music::mos::detectCurrentMOS(m, mosM, mosG))
+    if (m->tuning.mos(mosM, mosG))
         return rack::string::f("%s, MOS %d/gen %d", scaleStr.c_str(), mosM, mosG);
     return scaleStr;
 }
@@ -2541,13 +1638,14 @@ static std::string edoLabel(int e) { return std::to_string(e) + " (" + hi::ui::c
 // and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
 // preset, which no menu sets, shows nothing.
 static std::string tuningValueText(const PolyQuanta* m) {
-    if (m->tuningMode == hi::dsp::kTuningEdo)
-        return (m->edo >= 1 && m->edo <= 120) ? std::to_string(m->edo) + "-EDO (" + hi::ui::centsText(1200.0 / m->edo) + ")" : std::string();
-    if (m->tuningMode == hi::dsp::kTuningNonOctave) {
-        const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct);
+    const hi::dsp::TuningSettings& t = m->tuning.settings();
+    if (t.tuningMode == hi::dsp::kTuningEdo)
+        return (t.edo >= 1 && t.edo <= 120) ? std::to_string(t.edo) + "-EDO (" + hi::ui::centsText(1200.0 / t.edo) + ")" : std::string();
+    if (t.tuningMode == hi::dsp::kTuningNonOctave) {
+        const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(t.nonOctaveSteps, t.nonOctavePeriodOct);
         return preset ? std::string(preset->name) : std::string();
     }
-    return m->unequalTuning.name;
+    return t.unequal.name;
 }
 
 // The folder of the last file picked for import in this Rack session, whether it imported or not, where the next
@@ -2631,8 +1729,8 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
                 int e = q.edo;
                 sm->addChild(hi::ui::menu::createCheckItem(
                     edoLabel(e), q.desc,
-                    [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
-                    [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
+                    [m, e]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == e; },
+                    [m, e]{ m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
                 ));
             }
             
@@ -2646,8 +1744,8 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
                 for (int e = a; e <= b; ++e) {
                     dst->addChild(hi::ui::menu::createCheckItem(
                         edoLabel(e), "",
-                        [m, e]{ return m->tuningMode == hi::dsp::kTuningEdo && m->edo == e; },
-                        [m, e]{ m->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
+                        [m, e]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == e; },
+                        [m, e]{ m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
                     ));
                 }
             };
@@ -2660,7 +1758,7 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
             sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
             sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
         })->withValue([m]{
-            return (m->tuningMode == hi::dsp::kTuningEdo && m->edo >= 1 && m->edo <= 120) ? edoLabel(m->edo) : std::string();
+            return (m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo >= 1 && m->tuning.settings().edo <= 120) ? edoLabel(m->tuning.settings().edo) : std::string();
         }));
 
         // Non-octave: the presets, each with its steps and step size
@@ -2670,19 +1768,19 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
                 sm->addChild(hi::ui::menu::createCheckItem(
                     rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str()), "",
                     [m, preset]{
-                        return m->tuningMode == hi::dsp::kTuningNonOctave &&
-                               hi::music::findNonOctavePreset(m->nonOctaveSteps, m->nonOctavePeriodOct) == preset;
+                        return m->tuning.settings().tuningMode == hi::dsp::kTuningNonOctave &&
+                               hi::music::findNonOctavePreset(m->tuning.settings().nonOctaveSteps, m->tuning.settings().nonOctavePeriodOct) == preset;
                     },
-                    [m, preset]{ m->changeTuning(hi::dsp::kTuningNonOctave, preset->steps, preset->periodOct); }));
+                    [m, preset]{ m->tuning.changeTuning(hi::dsp::kTuningNonOctave, preset->steps, preset->periodOct); }));
             }
-        })->withValue([m]{ return m->tuningMode == hi::dsp::kTuningNonOctave ? tuningValueText(m) : std::string(); }));
+        })->withValue([m]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningNonOctave ? tuningValueText(m) : std::string(); }));
 
         // Just intonation and Historical temperaments: the built-in unequal tunings, by name
         auto addUnequalGroup = [m, tuningMenu](const char* title, const std::vector<hi::dsp::UnequalTuning>* group) {
             // The group's tuning that plays, or nullptr
             auto playing = [m, group]() -> const hi::dsp::UnequalTuning* {
-                if (m->tuningMode != hi::dsp::kTuningUnequal) return nullptr;
-                const hi::dsp::UnequalTuning* preset = hi::music::findUnequalPreset(m->unequalTuning);
+                if (m->tuning.settings().tuningMode != hi::dsp::kTuningUnequal) return nullptr;
+                const hi::dsp::UnequalTuning* preset = hi::music::findUnequalPreset(m->tuning.settings().unequal);
                 for (const hi::dsp::UnequalTuning& u : *group) if (&u == preset) return preset;
                 return nullptr;
             };
@@ -2691,7 +1789,7 @@ static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
                     const hi::dsp::UnequalTuning* preset = &u;
                     sm->addChild(hi::ui::menu::createCheckItem(u.name, "",
                         [playing, preset]{ return playing() == preset; },
-                        [m, preset]{ m->changeToUnequal(*preset); }));
+                        [m, preset]{ m->tuning.changeToUnequal(*preset); }));
                 }
             })->withValue([playing]{
                 const hi::dsp::UnequalTuning* preset = playing();
@@ -2717,19 +1815,19 @@ static void appendStickinessMenu(rack::ui::Menu* menu, PolyQuanta* m) {
     menu->addChild(hi::ui::menu::createSubmenuItem("Stickiness (¢)", [m](rack::ui::Menu* sm){
         for (float v : kStickinessPresets) {
             sm->addChild(hi::ui::menu::createCheckItem(hi::ui::centsText(v), "",
-                [m, v]{ return std::fabs(m->stickinessCents - v) < 1e-3f; },
-                [m, v]{ m->stickinessCents = v; }));
+                [m, v]{ return std::fabs(m->settings.quantizer.stickinessCents - v) < 1e-3f; },
+                [m, v]{ m->settings.quantizer.stickinessCents = v; }));
         }
     })->withValue([m]{
-        return hi::ui::centsText(m->stickinessCents) + " (max " +
-               hi::ui::centsText(hi::ui::floorToHundredth(m->tables.latest().maxStickiness)) + ")";
+        return hi::ui::centsText(m->settings.quantizer.stickinessCents) + " (max " +
+               hi::ui::centsText(hi::ui::floorToHundredth(m->tuning.latest().maxStickiness)) + ")";
     }));
 }
 
 // Whether a channel's shift reads in octaves, in a tuning whose period is an octave, or in periods in other
 // tunings (Period shift in docs/design.md). The tuning can't change while a knob's menu is open, so the menus
 // read it when they're built.
-static bool shiftsByOctave(PolyQuanta* m) { return hi::dsp::periodIsOctave(m->tables.latest().periodCents); }
+static bool shiftsByOctave(PolyQuanta* m) { return hi::dsp::periodIsOctave(m->tuning.latest().periodCents); }
 
 // The word every shift item counts in: "oct" in an octave tuning, and "period" in others.
 static const char* shiftWord(bool octave) { return octave ? "oct" : "period"; }
@@ -2747,15 +1845,15 @@ static std::string periodShiftText(int periods, bool octave) {
 static void appendPeriodShiftItems(rack::ui::Menu* menu, PolyQuanta* m, int ch) {
     const bool octave = shiftsByOctave(m);
     menu->addChild(hi::ui::menu::createItem(std::string("Reset this channel's ") + shiftWord(octave) + " shift", "",
-        [m, ch]{ m->periodShift[ch] = 0; }));
+        [m, ch]{ m->settings.channels[ch].periodShift = 0; }));
     menu->addChild(hi::ui::menu::createSubmenuItem(octave ? "Octave shift" : "Period shift", [m, ch, octave](rack::ui::Menu* sm){
         for (int o = -5; o <= 5; ++o) {
             sm->addChild(hi::ui::menu::createCheckItem(o == 0 ? std::string("0 (default)") : periodShiftText(o, octave), "",
-                [m, ch, o]{ return m->periodShift[ch] == o; },
-                [m, ch, o]{ m->periodShift[ch] = o; }));
+                [m, ch, o]{ return m->settings.channels[ch].periodShift == o; },
+                [m, ch, o]{ m->settings.channels[ch].periodShift = o; }));
         }
     })->withValue([m, ch, octave]{
-        const int o = m->periodShift[ch];
+        const int o = m->settings.channels[ch].periodShift;
         return (o < -5 || o > 5) ? std::string() : periodShiftText(o, octave);
     }));
 }
@@ -2764,7 +1862,7 @@ static void appendPeriodShiftItems(rack::ui::Menu* menu, PolyQuanta* m, int ch) 
 // function, so the module harness can build it and drive it without a window.
 static void appendResetAllShiftsItem(rack::ui::Menu* menu, PolyQuanta* m) {
     menu->addChild(hi::ui::menu::createItem(std::string("Reset all ") + shiftWord(shiftsByOctave(m)) + " shifts", "",
-        [m]{ for (int i = 0; i < 16; ++i) m->periodShift[i] = 0; }));
+        [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].periodShift = 0; }));
 }
 
 // The Root menu. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
@@ -2773,28 +1871,29 @@ static void appendResetAllShiftsItem(rack::ui::Menu* menu, PolyQuanta* m) {
 // free function, so the module harness can build it and drive its items without a window.
 static void appendRootMenu(rack::ui::Menu* menu, PolyQuanta* m) {
     menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
-        if (m->tuningMode == hi::dsp::kTuningUnequal) {
+        if (m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal) {
             for (int n = 0; n < 12; ++n)
                 sm->addChild(hi::ui::menu::createCheckItem(hi::music::noteName(n), "",
-                    [m, n]{ return m->rootNote == n; },
-                    [m, n]{ m->rootNote = n; m->scaleChanged(); }));
+                    [m, n]{ return m->tuning.settings().rootNote == n; },
+                    [m, n]{ m->tuning.setRoot(n); }));
             return;
         }
-        const int N = m->scaleSteps();
-        const float period = m->periodOct();
+        const int N = m->tuning.scaleSteps();
+        const float period = m->tuning.periodOct();
         hi::ui::menu::addRowsInSubmenus(sm, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
             for (int n = first; n <= last; ++n) {
                 dst->addChild(hi::ui::menu::createCheckItem(hi::music::noteLabel(n, hi::music::nearestNote(n, N, period)), "",
-                    [m, n]{ return m->rootNote == n; },
-                    [m, n]{ m->rootNote = n; m->scaleChanged(); }));
+                    [m, n]{ return m->tuning.settings().rootNote == n; },
+                    [m, n]{ m->tuning.setRoot(n); }));
             }
         });
     })->withValue([m]{
-        if (m->tuningMode == hi::dsp::kTuningUnequal)
-            return std::string(m->rootNote >= 0 && m->rootNote < 12 ? hi::music::noteName(m->rootNote) : "");
-        const int N = m->scaleSteps();
-        if (m->rootNote < 0 || m->rootNote >= N) return std::string();
-        return hi::music::noteLabel(m->rootNote, hi::music::nearestNote(m->rootNote, N, m->periodOct()));
+        const int root = m->tuning.settings().rootNote;
+        if (m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal)
+            return std::string(root >= 0 && root < 12 ? hi::music::noteName(root) : "");
+        const int N = m->tuning.scaleSteps();
+        if (root < 0 || root >= N) return std::string();
+        return hi::music::noteLabel(root, hi::music::nearestNote(root, N, m->tuning.periodOct()));
     }));
 }
 
@@ -2808,35 +1907,25 @@ static const char* const kScaleKeepsANote = "A scale needs at least one note";
 static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
     menu->addChild(hi::ui::menu::createSubmenuItem("Scale", [m](rack::ui::Menu* sm) {
         
-        // Helper function to select a preset scale and enable custom mode
-        auto selectPresetScale = [m](const hi::music::Scale* scales, int scaleIndex, int scaleCount) {
-            if (scaleIndex >= 0 && scaleIndex < scaleCount) {
-                m->scaleIndex = scaleIndex;
-                m->setScaleMask(hi::music::mask::fromPreset(scales[scaleIndex], m->scaleSteps()));
-            }
-        };
-        
         // The tuning's preset scales, with checkmarks for matching scales
-        const hi::music::scale::PresetScales presets = m->presetScales();
+        const hi::music::scale::PresetScales presets = m->tuning.presetScales();
         if (presets.scales && presets.count > 0) {
             const hi::music::Scale* scales = presets.scales;
             const int count = presets.count;
-            sm->addChild(hi::ui::menu::createSubmenuItem(presets.label, [m, scales, count, selectPresetScale](rack::ui::Menu* smScales) {
+            sm->addChild(hi::ui::menu::createSubmenuItem(presets.label, [m, scales, count](rack::ui::Menu* smScales) {
                 for (int i = 0; i < count; ++i) {
                     // The preset that holds the scale as it plays gets the checkmark
                     smScales->addChild(hi::ui::menu::createCheckItem(scales[i].name, "",
-                        [m, scales, i]{ return m->playingPreset() == &scales[i]; },
-                        [scales, i, count, selectPresetScale]{
-                            selectPresetScale(scales, i, count);
-                        }));
+                        [m, scales, i]{ return m->tuning.playingPreset() == &scales[i]; },
+                        [m, i]{ m->tuning.pickPreset(i); }));
                 }
             }));
         }
         
         // MOS (Moment of Symmetry) presets, in EDO and non-octave tunings only (MOS detection in docs/design.md)
-        if (m->tuningMode != hi::dsp::kTuningUnequal) {
+        if (m->tuning.settings().tuningMode != hi::dsp::kTuningUnequal) {
             sm->addChild(hi::ui::menu::createSubmenuItem("MOS presets (current EDO)", [m](rack::ui::Menu* smMos){
-                const int N = m->scaleSteps();
+                const int N = m->tuning.scaleSteps();
 
                 // Get MOS generators for current EDO
                 auto it = hi::music::mos::curated.find(N);
@@ -2861,7 +1950,7 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
                                     smGen->addChild(hi::ui::menu::createItem(label, "", [m, N, g, modeSize]{
                                         // The generator's cycle from the root, as a root-relative mask
                                         auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                        if (cyc.size() >= 2) m->setScaleMask(hi::music::mask::fromSteps(cyc, N));
+                                        if (cyc.size() >= 2) m->tuning.setScaleMask(hi::music::mask::fromSteps(cyc, N));
                                     }));
                                 }
                             }
@@ -2880,42 +1969,43 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
         // Custom Scale Editor - Direct menu items. The editors start from the mask as it plays
         // (mask::current), and none leaves the scale without a note.
         sm->addChild(hi::ui::menu::createItem("Select All Notes", "", [m]{
-            m->setScaleMask(hi::music::mask::full(m->scaleSteps()));
+            m->tuning.setScaleMask(hi::music::mask::full(m->tuning.scaleSteps()));
         }));
         
         sm->addChild(hi::ui::menu::createItem("Clear to Root", "", [m]{
-            m->setScaleMask(hi::music::mask::rootOnly(m->scaleSteps()));
+            m->tuning.setScaleMask(hi::music::mask::rootOnly(m->tuning.scaleSteps()));
         }));
         
         sm->addChild(hi::ui::menu::createItem("Invert Selection", "", [m]{
-            m->setScaleMask(hi::music::mask::inverted(m->customMaskGeneric, m->scaleSteps()));
-        })->enabledWhen([m]{ return hi::music::mask::canInvert(m->customMaskGeneric, m->scaleSteps()); },
+            m->tuning.setScaleMask(hi::music::mask::inverted(m->tuning.settings().mask, m->tuning.scaleSteps()));
+        })->enabledWhen([m]{ return hi::music::mask::canInvert(m->tuning.settings().mask, m->tuning.scaleSteps()); },
                         kScaleKeepsANote));
         
         // 12-EDO Alignment Helper (EDO Mode Only)
-        if (m->tuningMode == hi::dsp::kTuningEdo) {
+        if (m->tuning.settings().tuningMode == hi::dsp::kTuningEdo) {
             sm->addChild(hi::ui::menu::createItem("Select aligned 12-EDO notes", "", [m]{
-                m->setScaleMask(hi::music::mask::aligned12(std::max(1, m->edo)));
+                m->tuning.setScaleMask(hi::music::mask::aligned12(std::max(1, m->tuning.settings().edo)));
             }));
         }
             
         // Individual Degree Editor with proper division
         sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [m](rack::ui::Menu* smDeg){
-            const int N = m->scaleSteps();
+            const int N = m->tuning.scaleSteps();
             
             // Row i, numbered i, toggles mask entry i, the step i steps above the root, and names that note's
             // nearest 12-EDO note (Notes named in 12-EDO in docs/design.md). The rows tick the scale as it
             // plays, and the only ticked row is disabled.
-            const float period = m->periodOct();
+            const float period = m->tuning.periodOct();
             hi::ui::menu::addRowsInSubmenus(smDeg, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
                 for (int i = first; i <= last; ++i) {
-                    const std::string label = hi::music::noteLabel(i, (m->tuningMode == hi::dsp::kTuningUnequal)
-                        ? hi::music::unequalDegreeNote(i, m->rootNote, m->unequalTuning.offsets)
-                        : hi::music::degreeNote(i, m->rootNote, N, period));
+                    const hi::dsp::TuningSettings& t = m->tuning.settings();
+                    const std::string label = hi::music::noteLabel(i, (t.tuningMode == hi::dsp::kTuningUnequal)
+                        ? hi::music::unequalDegreeNote(i, t.rootNote, t.unequal.offsets)
+                        : hi::music::degreeNote(i, t.rootNote, N, period));
                     dst->addChild(hi::ui::menu::createCheckItem(label, "",
-                        [m, N, i]{ return hi::music::mask::isOn(m->customMaskGeneric, N, i); },
-                        [m, N, i]{ m->setScaleMask(hi::music::mask::toggled(m->customMaskGeneric, N, i)); })
-                        ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->customMaskGeneric, N, i); },
+                        [m, N, i]{ return hi::music::mask::isOn(m->tuning.settings().mask, N, i); },
+                        [m, N, i]{ m->tuning.setScaleMask(hi::music::mask::toggled(m->tuning.settings().mask, N, i)); })
+                        ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->tuning.settings().mask, N, i); },
                                       kScaleKeepsANote));
                 }
             });
@@ -3093,27 +2183,27 @@ struct PolyQuantaWidget : ModuleWidget {
                     menu->addChild(rack::createMenuLabel("Dual-mode: Global Slew"));
 
                     // Global slew behavior toggles
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Attenuverter always on", &m->attenuverterAlwaysOn));
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global slew always on", &m->slewAddAlwaysOn));
+                    menu->addChild(hi::ui::menu::createBoolPtrItem("Attenuverter always on", &m->settings.globals.attenuverterAlwaysOn));
+                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global slew always on", &m->settings.globals.slewAddAlwaysOn));
 
                     // Batch operations for per-channel slew enable/disable
                     menu->addChild(new MenuSeparator);
                     menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Slew enable/disable", [m](rack::ui::Menu* sm){
                         // Enable operations
                         sm->addChild(hi::ui::menu::createItem("All ON", "",
-                            [m]{ for(int i = 0; i < 16; ++i) m->slewEnabled[i] = true; }));
+                            [m]{ for(int i = 0; i < 16; ++i) m->settings.channels[i].slew = true; }));
                         sm->addChild(hi::ui::menu::createItem("Odd ON", "",
-                            [m]{ for(int i = 0; i < 16; i += 2) m->slewEnabled[i] = true; }));
+                            [m]{ for(int i = 0; i < 16; i += 2) m->settings.channels[i].slew = true; }));
                         sm->addChild(hi::ui::menu::createItem("Even ON", "",
-                            [m]{ for(int i = 1; i < 16; i += 2) m->slewEnabled[i] = true; }));
+                            [m]{ for(int i = 1; i < 16; i += 2) m->settings.channels[i].slew = true; }));
                         sm->addChild(new MenuSeparator);
                         // Disable operations
                         sm->addChild(hi::ui::menu::createItem("All OFF", "",
-                            [m]{ for(int i = 0; i < 16; ++i) m->slewEnabled[i] = false; }));
+                            [m]{ for(int i = 0; i < 16; ++i) m->settings.channels[i].slew = false; }));
                         sm->addChild(hi::ui::menu::createItem("Odd OFF", "",
-                            [m]{ for(int i = 0; i < 16; i += 2) m->slewEnabled[i] = false; }));
+                            [m]{ for(int i = 0; i < 16; i += 2) m->settings.channels[i].slew = false; }));
                         sm->addChild(hi::ui::menu::createItem("Even OFF", "",
-                            [m]{ for(int i = 1; i < 16; i += 2) m->slewEnabled[i] = false; }));
+                            [m]{ for(int i = 1; i < 16; i += 2) m->settings.channels[i].slew = false; }));
                     }));
                 }
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3126,21 +2216,21 @@ struct PolyQuantaWidget : ModuleWidget {
                     // Batch apply offset quantization mode to all channels
                     menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Offset knob snap mode", [m](rack::ui::Menu* sm){
                         auto applyAll = [m](int mode){
-                            m->snapOffsetMode = mode;
-                            for(int i = 0; i < 16; ++i) m->snapOffsetModeCh[i] = mode;
+                            m->settings.globals.offsetSnap = mode;
+                            for(int i = 0; i < 16; ++i) m->settings.channels[i].offsetSnap = mode;
                         };
                         sm->addChild(hi::ui::menu::createCheckItem("Voltage (±10 V)", "",
-                            [m]{ return m->snapOffsetMode == 0; },
+                            [m]{ return m->settings.globals.offsetSnap == 0; },
                             [applyAll]{ applyAll(0); }));
                         sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
-                            [m]{ return m->snapOffsetMode == 1; },
+                            [m]{ return m->settings.globals.offsetSnap == 1; },
                             [applyAll]{ applyAll(1); }));
                         sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
-                            [m]{ return m->snapOffsetMode == 2; },
+                            [m]{ return m->settings.globals.offsetSnap == 2; },
                             [applyAll]{ applyAll(2); }));
                     })->withValue([m]{
                         static const char* const names[3] = {"Voltage", "Semitones", "Cents"};
-                        return std::string(m->snapOffsetMode >= 0 && m->snapOffsetMode < 3 ? names[m->snapOffsetMode] : "");
+                        return std::string(m->settings.globals.offsetSnap >= 0 && m->settings.globals.offsetSnap < 3 ? names[m->settings.globals.offsetSnap] : "");
                     }));
 
                     // Bulk reset all per-channel offset values to zero
@@ -3154,18 +2244,18 @@ struct PolyQuantaWidget : ModuleWidget {
                     // Batch operations for per-channel quantization enable/disable
                     menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Quantize to scale", [m](rack::ui::Menu* sm){
                         sm->addChild(hi::ui::menu::createItem("All ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) m->qzEnabled[i] = true; }));
+                            [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].quantize = true; }));
                         sm->addChild(hi::ui::menu::createItem("Even ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->qzEnabled[i] = true; }));
+                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->settings.channels[i].quantize = true; }));
                         sm->addChild(hi::ui::menu::createItem("Odd ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->qzEnabled[i] = true; }));
+                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->settings.channels[i].quantize = true; }));
                         sm->addChild(new MenuSeparator);
                         sm->addChild(hi::ui::menu::createItem("All OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) m->qzEnabled[i] = false; }));
+                            [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].quantize = false; }));
                         sm->addChild(hi::ui::menu::createItem("Even OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->qzEnabled[i] = false; }));
+                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->settings.channels[i].quantize = false; }));
                         sm->addChild(hi::ui::menu::createItem("Odd OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->qzEnabled[i] = false; }));
+                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->settings.channels[i].quantize = false; }));
                     }));
 
                     // Bulk reset all per-channel period shifts (appendResetAllShiftsItem)
@@ -3175,8 +2265,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     menu->addChild(rack::createMenuLabel("Dual-mode: Global Offset"));
 
                     // Global offset behavior toggles
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global offset always on", &m->globalOffsetAlwaysOn));
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Range offset always on", &m->rangeOffsetAlwaysOn));
+                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global offset always on", &m->settings.globals.globalOffsetAlwaysOn));
+                    menu->addChild(hi::ui::menu::createBoolPtrItem("Range offset always on", &m->settings.globals.rangeOffsetAlwaysOn));
                 }
                 
                 // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3185,15 +2275,15 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Identify which per-channel parameter this is and set up appropriate menu options
                 for (int i = 0; i < 16; ++i) {
                     if (pid == PolyQuanta::SL_PARAM[i]) { 
-                        lockPtr = &m->lockSlew[i]; 
-                        allowPtr = &m->allowSlew[i]; 
+                        lockPtr = &m->settings.randomize.lockSlew[i]; 
+                        allowPtr = &m->settings.randomize.allowSlew[i]; 
                         isSlew = true; 
                         chIndex = i; 
                         break; 
                     }
                     if (pid == PolyQuanta::OFF_PARAM[i]) { 
-                        lockPtr = &m->lockOffset[i]; 
-                        allowPtr = &m->allowOffset[i]; 
+                        lockPtr = &m->settings.randomize.lockOffset[i]; 
+                        allowPtr = &m->settings.randomize.allowOffset[i]; 
                         isOffset = true; 
                         chIndex = i; 
                         break; 
@@ -3209,8 +2299,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     menu->addChild(hi::ui::menu::createCheckItem(
                         "Slew processing enabled",
                         "",
-                        [m, chIndex]{ return m->slewEnabled[chIndex]; },
-                        [m, chIndex]{ m->slewEnabled[chIndex] = !m->slewEnabled[chIndex]; }
+                        [m, chIndex]{ return m->settings.channels[chIndex].slew; },
+                        [m, chIndex]{ m->settings.channels[chIndex].slew = !m->settings.channels[chIndex].slew; }
                     ));
                 }
                 
@@ -3218,13 +2308,13 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Global Shape Parameter Detection
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 if (pid == PolyQuanta::RISE_SHAPE_PARAM) { 
-                    lockPtr = &m->lockRiseShape; 
-                    allowPtr = &m->allowRiseShape; 
+                    lockPtr = &m->settings.randomize.lockRiseShape; 
+                    allowPtr = &m->settings.randomize.allowRiseShape; 
                     isRise = true; 
                 }
                 if (pid == PolyQuanta::FALL_SHAPE_PARAM) { 
-                    lockPtr = &m->lockFallShape; 
-                    allowPtr = &m->allowFallShape; 
+                    lockPtr = &m->settings.randomize.lockFallShape; 
+                    allowPtr = &m->settings.randomize.allowFallShape; 
                     isFall = true; 
                 }
                 
@@ -3240,7 +2330,7 @@ struct PolyQuantaWidget : ModuleWidget {
                     // ───────────────────────────────────────────────────────────────────────────────────────
                     // These sliders bind directly to module float variables via FloatMenuQuantity
                     {
-                        auto* q = new FloatMenuQuantity(&m->preScale[chIndex],
+                        auto* q = new FloatMenuQuantity(&m->settings.channels[chIndex].preScale,
                             -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2);
                         auto* s = new rack::ui::Slider();
                         s->quantity = q; 
@@ -3248,7 +2338,7 @@ struct PolyQuantaWidget : ModuleWidget {
                         menu->addChild(s);
                     }
                     {
-                        auto* q = new FloatMenuQuantity(&m->preOffset[chIndex],
+                        auto* q = new FloatMenuQuantity(&m->settings.channels[chIndex].preOffset,
                             -10.0f, 10.0f, 0.0f, "Offset (post-scale)", " V", 2);
                         auto* s = new rack::ui::Slider();
                         s->quantity = q; 
@@ -3261,17 +2351,17 @@ struct PolyQuantaWidget : ModuleWidget {
                     // ───────────────────────────────────────────────────────────────────────────────────────
                     menu->addChild(hi::ui::menu::createSubmenuItem("Offset knob snap mode", [m, chIndex](rack::ui::Menu* sm){
                         sm->addChild(hi::ui::menu::createCheckItem("Voltages (±10 V)", "",
-                            [m, chIndex]{ return m->snapOffsetModeCh[chIndex] == 0; },
-                            [m, chIndex]{ m->snapOffsetModeCh[chIndex] = 0; }));
+                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 0; },
+                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 0; }));
                         sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
-                            [m, chIndex]{ return m->snapOffsetModeCh[chIndex] == 1; },
-                            [m, chIndex]{ m->snapOffsetModeCh[chIndex] = 1; }));
+                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 1; },
+                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 1; }));
                         sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
-                            [m, chIndex]{ return m->snapOffsetModeCh[chIndex] == 2; },
-                            [m, chIndex]{ m->snapOffsetModeCh[chIndex] = 2; }));
+                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 2; },
+                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 2; }));
                     })->withValue([m, chIndex]{
                         static const char* const names[3] = {"Voltages", "Semitones", "Cents"};
-                        const int mode = m->snapOffsetModeCh[chIndex];
+                        const int mode = m->settings.channels[chIndex].offsetSnap;
                         return std::string(mode >= 0 && mode < 3 ? names[mode] : "");
                     }));
                     
@@ -3285,8 +2375,8 @@ struct PolyQuantaWidget : ModuleWidget {
                     menu->addChild(hi::ui::menu::createCheckItem(
                         "Quantize to scale",
                         "",
-                        [m, chIndex]{ return m->qzEnabled[chIndex]; },
-                        [m, chIndex]{ m->qzEnabled[chIndex] = !m->qzEnabled[chIndex]; }
+                        [m, chIndex]{ return m->settings.channels[chIndex].quantize; },
+                        [m, chIndex]{ m->settings.channels[chIndex].quantize = !m->settings.channels[chIndex].quantize; }
                     ));
 
                     // This channel's period shift: its reset and its submenu (appendPeriodShiftItems)
@@ -3303,9 +2393,9 @@ struct PolyQuantaWidget : ModuleWidget {
                 
                 // Determine randomization menu options based on global scope settings
                 bool scopeOn = false;
-                if (isSlew) scopeOn = m->randSlew;                              // Check slew randomization scope
-                else if (isOffset) scopeOn = m->randOffset;                     // Check offset randomization scope
-                else if (isRise || isFall) scopeOn = m->randShapes;             // Check shape randomization scope
+                if (isSlew) scopeOn = m->settings.randomize.slews;                              // Check slew randomization scope
+                else if (isOffset) scopeOn = m->settings.randomize.offsets;                     // Check offset randomization scope
+                else if (isRise || isFall) scopeOn = m->settings.randomize.shapes;             // Check shape randomization scope
                 
                 if (scopeOn) {
                     // Scope is ON: offer per-control lock (exclude from randomization)
@@ -3521,15 +2611,15 @@ struct PolyQuantaWidget : ModuleWidget {
             menu->addChild(hi::ui::menu::createSubmenuItem("Channels", [m](rack::ui::Menu* sm){
                 // Auto mode: match input polyphony
                 sm->addChild(hi::ui::menu::createCheckItem("Auto (match input)", "", 
-                    [m]{ return m->forcedChannels == 0; }, 
-                    [m]{ m->forcedChannels = 0; }));
+                    [m]{ return m->settings.output.forcedChannels == 0; }, 
+                    [m]{ m->settings.output.forcedChannels = 0; }));
                 sm->addChild(new MenuSeparator);
                 
                 // Fixed channel count options (1-16)
                 for (int n = 1; n <= 16; ++n) {
                     sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%d", n), "", 
-                        [m, n]{ return m->forcedChannels == n; }, 
-                        [m, n]{ m->forcedChannels = n; }));
+                        [m, n]{ return m->settings.output.forcedChannels == n; }, 
+                        [m, n]{ m->settings.output.forcedChannels = n; }));
                 }
                 sm->addChild(new MenuSeparator);
                 
@@ -3539,14 +2629,14 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Controls fade-in/out timing when polyphony changes to prevent audio pops
                 static const float kFadeMs[] = {0.f, 5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
                 static const float kDefaultFadeMs = 100.f;
-                auto isFade = [m](float ms){ return std::fabs(m->polyFadeSec - (ms * 0.001f)) < 1e-6f; };
+                auto isFade = [m](float ms){ return std::fabs(m->settings.output.fadeSec - (ms * 0.001f)) < 1e-6f; };
                 sm->addChild(hi::ui::menu::createSubmenuItem("Channel switch fade time", [m, isFade](rack::ui::Menu* sm2){
                     for (float msVal : kFadeMs) {
                         sm2->addChild(hi::ui::menu::createCheckItem(
                             rack::string::f("%.0f ms%s", msVal, msVal == kDefaultFadeMs ? " (default)" : ""),
                             "",
                             [isFade, msVal]{ return isFade(msVal); },
-                            [m, msVal]{ m->polyFadeSec = msVal * 0.001f; }
+                            [m, msVal]{ m->settings.output.fadeSec = msVal * 0.001f; }
                         ));
                     }
                 })->withValue([isFade]{
@@ -3554,31 +2644,31 @@ struct PolyQuantaWidget : ModuleWidget {
                     return std::string();
                 }));
             })->withValue([m]{
-                if (m->forcedChannels == 0) return std::string("Auto");
-                return (m->forcedChannels >= 1 && m->forcedChannels <= 16) ? rack::string::f("%d", m->forcedChannels) : std::string();
+                if (m->settings.output.forcedChannels == 0) return std::string("Auto");
+                return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= 16) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Output Processing Options
             // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Sum to mono (post‑slew)", &m->sumToMonoOut));
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Average when summing", &m->avgWhenSumming)
-                ->enabledWhen([m]{ return m->sumToMonoOut; }, "Needs Sum to mono"));
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Soft clip (range + final)", &m->softClipOut));
+            menu->addChild(hi::ui::menu::createBoolPtrItem("Sum to mono (post‑slew)", &m->settings.output.sumToMono));
+            menu->addChild(hi::ui::menu::createBoolPtrItem("Average when summing", &m->settings.output.average)
+                ->enabledWhen([m]{ return m->settings.output.sumToMono; }, "Needs Sum to mono"));
+            menu->addChild(hi::ui::menu::createBoolPtrItem("Soft clip (range + final)", &m->settings.output.softClip));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Range Level Configuration (Peak-to-Peak Voltage)
             // ───────────────────────────────────────────────────────────────────────────────────────
-            static const char* const kVppLabels[] = {"20 V", "15 V", "10 V", "5 V", "2 V", "1 V"}; // by clipVppIndex
+            static const char* const kVppLabels[] = {"20 V", "15 V", "10 V", "5 V", "2 V", "1 V"}; // by OutputSettings::rangeVppIndex
             static const int kVppCount = (int)(sizeof(kVppLabels) / sizeof(kVppLabels[0]));
             menu->addChild(hi::ui::menu::createSubmenuItem("Range (Vpp)", [m](rack::ui::Menu* sm){
                 for (int idx = 0; idx < kVppCount; ++idx) {
                     sm->addChild(hi::ui::menu::createCheckItem(kVppLabels[idx], "",
-                        [m, idx]{ return m->clipVppIndex == idx; },
-                        [m, idx]{ m->clipVppIndex = idx; }));
+                        [m, idx]{ return m->settings.output.rangeVppIndex == idx; },
+                        [m, idx]{ m->settings.output.rangeVppIndex = idx; }));
                 }
             })->withValue([m]{
-                return std::string(m->clipVppIndex >= 0 && m->clipVppIndex < kVppCount ? kVppLabels[m->clipVppIndex] : "");
+                return std::string(m->settings.output.rangeVppIndex >= 0 && m->settings.output.rangeVppIndex < kVppCount ? kVppLabels[m->settings.output.rangeVppIndex] : "");
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3586,12 +2676,12 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             menu->addChild(hi::ui::menu::createSubmenuItem("Range mode (pre‑quant)", [m](rack::ui::Menu* sm){
                 sm->addChild(hi::ui::menu::createCheckItem("Clip", "", 
-                    [m]{ return m->rangeMode == 0; }, 
-                    [m]{ m->rangeMode = 0; }));
+                    [m]{ return m->settings.output.rangeMode == 0; }, 
+                    [m]{ m->settings.output.rangeMode = 0; }));
                 sm->addChild(hi::ui::menu::createCheckItem("Scale", "", 
-                    [m]{ return m->rangeMode == 1; }, 
-                    [m]{ m->rangeMode = 1; }));
-            })->withValue([m]{ return std::string(m->rangeMode == 0 ? "Clip" : m->rangeMode == 1 ? "Scale" : ""); }));
+                    [m]{ return m->settings.output.rangeMode == 1; }, 
+                    [m]{ m->settings.output.rangeMode = 1; }));
+            })->withValue([m]{ return std::string(m->settings.output.rangeMode == 0 ? "Clip" : m->settings.output.rangeMode == 1 ? "Scale" : ""); }));
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Controls Section - Module Configuration and Utility Functions
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3614,9 +2704,9 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // These toggles determine which parameter types are affected by randomization
             menu->addChild(hi::ui::menu::createSubmenuItem("Randomize Scope", [m](rack::ui::Menu* sm){
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Slews", &m->randSlew));
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Offsets", &m->randOffset));
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Shapes", &m->randShapes));
+                sm->addChild(hi::ui::menu::createBoolPtrItem("Slews", &m->settings.randomize.slews));
+                sm->addChild(hi::ui::menu::createBoolPtrItem("Offsets", &m->settings.randomize.offsets));
+                sm->addChild(hi::ui::menu::createBoolPtrItem("Shapes", &m->settings.randomize.shapes));
             }));
 
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3631,15 +2721,15 @@ struct PolyQuantaWidget : ModuleWidget {
             menu->addChild(hi::ui::menu::createSubmenuItem("Signal chain →", [m](rack::ui::Menu* sm){
                 // Pre-slew quantization: allows pitch-bend effects through slewing
                 sm->addChild(hi::ui::menu::createCheckItem("Pitch-bend: Quantize → Slew (Q→S)", "", 
-                    [m]{ return m->quantizerPos == PolyQuanta::QuantizerPos::Pre; }, 
-                    [m]{ m->quantizerPos = PolyQuanta::QuantizerPos::Pre; }));
+                    [m]{ return m->settings.quantizer.position == hi::dsp::QuantizerSettings::Pre; }, 
+                    [m]{ m->settings.quantizer.position = hi::dsp::QuantizerSettings::Pre; }));
                 // Post-slew quantization: ensures pitch-accurate final output
                 sm->addChild(hi::ui::menu::createCheckItem("Pitch-accurate: Slew → Quantize (S→Q)", "", 
-                    [m]{ return m->quantizerPos == PolyQuanta::QuantizerPos::Post; }, 
-                    [m]{ m->quantizerPos = PolyQuanta::QuantizerPos::Post; }));
+                    [m]{ return m->settings.quantizer.position == hi::dsp::QuantizerSettings::Post; }, 
+                    [m]{ m->settings.quantizer.position = hi::dsp::QuantizerSettings::Post; }));
             })->withValue([m]{
-                return std::string(m->quantizerPos == PolyQuanta::QuantizerPos::Pre ? "Quantize → Slew"
-                                 : m->quantizerPos == PolyQuanta::QuantizerPos::Post ? "Slew → Quantize" : "");
+                return std::string(m->settings.quantizer.position == hi::dsp::QuantizerSettings::Pre ? "Quantize → Slew"
+                                 : m->settings.quantizer.position == hi::dsp::QuantizerSettings::Post ? "Slew → Quantize" : "");
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -3660,10 +2750,10 @@ struct PolyQuantaWidget : ModuleWidget {
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // QUANTIZE STRENGTH SLIDER
             // ═══════════════════════════════════════════════════════════════════════════════════════
-            // Slider (0..100%) bound directly to m->quantStrength (0..1)
+            // Slider (0..100%) bound directly to m->settings.quantizer.strength (0..1)
             {
                 // Display as percent so users see "Quantize strength: 75 %"
-                auto* q = new PercentMenuQuantity(&m->quantStrength, "Quantize strength", /*default*/100.f, /*precision*/3); // precision=3 needed to show 0-100%
+                auto* q = new PercentMenuQuantity(&m->settings.quantizer.strength, "Quantize strength", /*default*/100.f, /*precision*/3); // precision=3 needed to show 0-100%
                 auto* s = new rack::ui::Slider();
                 s->quantity = q;
                 s->box.size.x = 220.f;                                          // Match other sliders' width for consistent look
@@ -3673,7 +2763,7 @@ struct PolyQuantaWidget : ModuleWidget {
             // ═══════════════════════════════════════════════════════════════════════════════════════
             // QUANTIZE ROUNDING MODE
             // ═══════════════════════════════════════════════════════════════════════════════════════
-            // The round modes by quantRoundMode, the first the default
+            // The round modes by QuantizerSettings::roundMode, the first the default
             struct RoundMode { const char* name; const char* desc; };
             static const RoundMode kRoundModes[] = {
                 {"Directional Snap", "Ceil when rising, floor when falling"},
@@ -3686,11 +2776,11 @@ struct PolyQuantaWidget : ModuleWidget {
                 for (int mode = 0; mode < kRoundModeCount; ++mode) {
                     sm->addChild(hi::ui::menu::createCheckItem(
                         rack::string::f("%s%s", kRoundModes[mode].name, mode == 0 ? " (default)" : ""), kRoundModes[mode].desc,
-                        [m, mode]{ return m->quantRoundMode == mode; },
-                        [m, mode]{ m->quantRoundMode = mode; }));
+                        [m, mode]{ return m->settings.quantizer.roundMode == mode; },
+                        [m, mode]{ m->settings.quantizer.roundMode = mode; }));
                 }
             })->withValue([m]{
-                return std::string(m->quantRoundMode >= 0 && m->quantRoundMode < kRoundModeCount ? kRoundModes[m->quantRoundMode].name : "");
+                return std::string(m->settings.quantizer.roundMode >= 0 && m->settings.quantizer.roundMode < kRoundModeCount ? kRoundModes[m->settings.quantizer.roundMode].name : "");
             }));
             
             // ═══════════════════════════════════════════════════════════════════════════════════════
@@ -3704,47 +2794,46 @@ struct PolyQuantaWidget : ModuleWidget {
             menu->addChild(hi::ui::menu::createSubmenuItem("Strum", [m](rack::ui::Menu* sm){
                 // Enabled toggle (default OFF). When enabling, auto-set spread to 100ms if unset
                 sm->addChild(hi::ui::menu::createCheckItem("Enabled (default off)", "", 
-                    [m]{ return m->strumEnabled; }, 
+                    [m]{ return m->settings.strum.enabled; }, 
                     [m]{
-                        m->strumEnabled = !m->strumEnabled;
-                        if (m->strumEnabled) {
-                            if (m->strumMs <= 0.f) m->strumMs = 100.f;           // Sensible default so enabling has audible effect
+                        m->settings.strum.enabled = !m->settings.strum.enabled;
+                        if (m->settings.strum.enabled) {
+                            if (m->settings.strum.spreadMs <= 0.f) m->settings.strum.spreadMs = 100.f;           // Sensible default so enabling has audible effect
                         } else {
-                            m->strumMs = 0.f;
+                            m->settings.strum.spreadMs = 0.f;
                         }
                     }));
                     
                 sm->addChild(new MenuSeparator);
                 
-                // Strum behavior selection
-                // Strum behavior selection, by strumType
+                // Strum behavior selection, by StrumSettings::behavior
                 static const char* const kBehaviors[] = {"Time-stretch", "Start-delay"};
                 sm->addChild(hi::ui::menu::createSubmenuItem("Behavior", [m](rack::ui::Menu* sm2){
                     for (int type = 0; type < 2; ++type) {
                         sm2->addChild(hi::ui::menu::createCheckItem(kBehaviors[type], "",
-                            [m, type]{ return m->strumType == type; },
-                            [m, type]{ m->strumType = type; }));
+                            [m, type]{ return m->settings.strum.behavior == type; },
+                            [m, type]{ m->settings.strum.behavior = type; }));
                     }
-                })->withValue([m]{ return std::string(m->strumType >= 0 && m->strumType < 2 ? kBehaviors[m->strumType] : ""); }));
+                })->withValue([m]{ return std::string(m->settings.strum.behavior >= 0 && m->settings.strum.behavior < 2 ? kBehaviors[m->settings.strum.behavior] : ""); }));
                 
-                // Strum direction selection, by strumMode
+                // Strum direction selection, by StrumSettings::direction
                 static const char* const kDirections[] = {"Up", "Down", "Random"};
                 sm->addChild(hi::ui::menu::createSubmenuItem("Direction", [m](rack::ui::Menu* sm2){
                     for (int mode = 0; mode < 3; ++mode) {
                         sm2->addChild(hi::ui::menu::createCheckItem(kDirections[mode], "",
-                            [m, mode]{ return m->strumMode == mode; },
-                            [m, mode]{ m->strumMode = mode; }));
+                            [m, mode]{ return m->settings.strum.direction == mode; },
+                            [m, mode]{ m->settings.strum.direction = mode; }));
                     }
-                })->withValue([m]{ return std::string(m->strumMode >= 0 && m->strumMode < 3 ? kDirections[m->strumMode] : ""); }));
+                })->withValue([m]{ return std::string(m->settings.strum.direction >= 0 && m->settings.strum.direction < 3 ? kDirections[m->settings.strum.direction] : ""); }));
                 
                 // Strum spread timing presets
                 static const float kSpreadMs[] = {5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
-                auto isSpread = [m](float v){ return m->strumEnabled && std::fabs(m->strumMs - v) < 1e-3f; };
+                auto isSpread = [m](float v){ return m->settings.strum.enabled && std::fabs(m->settings.strum.spreadMs - v) < 1e-3f; };
                 sm->addChild(hi::ui::menu::createSubmenuItem("Spread (ms)", [m, isSpread](rack::ui::Menu* sm2){
                     for (float v : kSpreadMs) {
                         sm2->addChild(hi::ui::menu::createCheckItem(rack::string::f("%.0f", v), "",
                             [isSpread, v]{ return isSpread(v); },
-                            [m, v]{ m->strumEnabled = true; m->strumMs = v; }));
+                            [m, v]{ m->settings.strum.enabled = true; m->settings.strum.spreadMs = v; }));
                     }
                 })->withValue([isSpread]{
                     for (float v : kSpreadMs) if (isSpread(v)) return rack::string::f("%.0f", v);

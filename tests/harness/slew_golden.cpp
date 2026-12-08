@@ -34,7 +34,7 @@ float noteAt(std::initializer_list<float> notes, int n, int i) {
 }
 
 std::vector<Scenario> scenarios() {
-    const int Post = (int)PolyQuanta::QuantizerPos::Post, Pre = (int)PolyQuanta::QuantizerPos::Pre;
+    const int Post = (int)hi::dsp::QuantizerSettings::Post, Pre = (int)hi::dsp::QuantizerSettings::Pre;
     std::vector<Scenario> s;
     auto steps = [](PolyQuanta& m, int i) {
         m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, E4, G4, C5, A3}, 50, i), 0);
@@ -53,15 +53,15 @@ std::vector<Scenario> scenarios() {
     s.push_back({"held50/Post", "a 1 ms glide to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
                  [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); },
                  [](PolyQuanta& m, int i) {
-                     if (i == 2880) m.quantStrength = 0.5f;
+                     if (i == 2880) m.settings.quantizer.strength = 0.5f;
                      m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 480 ? C4 : A3, 0);
                  }});
     for (int pos : {Post, Pre}) {
         s.push_back({pos == Post ? "offOn/Post" : "offOn/Pre",
                      "slew off, then on with the note held: no jump, then a glide from the held note", pos, 0, 1500,
-                     [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); m.slewEnabled[0] = false; },
+                     [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); m.settings.channels[0].slew = false; },
                      [](PolyQuanta& m, int i) {
-                         if (i == 300) m.slewEnabled[0] = true;
+                         if (i == 300) m.settings.channels[0].slew = true;
                          m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 100 ? C4 : i < 500 ? G4 : F4, 0);
                      }});
     }
@@ -73,10 +73,10 @@ std::vector<Scenario> scenarios() {
                           : "1 to 2 channels, octave shift +1: the new channel starts on its shifted note",
                      pos, 1, fade == 0.f ? 1200 : 11000,
                      [fade, post](PolyQuanta& m) {
-                         m.polyFadeSec = fade;
+                         m.settings.output.fadeSec = fade;
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.periodShift[c] = 1;
+                             if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -89,7 +89,7 @@ std::vector<Scenario> scenarios() {
         s.push_back({pos == Post ? "widthMidGlide/Post" : "widthMidGlide/Pre",
                      "2 to 3 channels with no fade while channel 1 glides: channel 1 keeps gliding", pos, 0, 500,
                      [](PolyQuanta& m) {
-                         m.polyFadeSec = 0.f;
+                         m.settings.output.fadeSec = 0.f;
                          m.inputs[PolyQuanta::IN_INPUT].channels = 2;
                          for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob3ms);
                      },
@@ -106,13 +106,13 @@ std::vector<Scenario> scenarios() {
                           : "start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel, unquantized on a slow ramp, rejoins on it and follows it at once",
                      pos, 2, 600,
                      [post](PolyQuanta& m) {
-                         m.polyFadeSec = 0.f;
-                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.settings.output.fadeSec = 0.f;
+                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
-                         m.qzEnabled[2] = false;                // so the output shows the ramp, not its note
+                         m.settings.channels[2].quantize = false;                // so the output shows the ramp, not its note
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.periodShift[c] = 1;
+                             if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -128,12 +128,12 @@ std::vector<Scenario> scenarios() {
                           : "start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel holds its shifted note through its delay",
                      pos, 2, 900,
                      [post](PolyQuanta& m) {
-                         m.polyFadeSec = 0.f;
-                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.settings.output.fadeSec = 0.f;
+                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
-                             if (!post) m.periodShift[c] = 1;
+                             if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
@@ -150,9 +150,9 @@ std::vector<Scenario> scenarios() {
                      "start-delay strum: a settled channel, unquantized, whose input starts a slow ramp follows it at once",
                      pos, 2, 700,
                      [](PolyQuanta& m) {
-                         m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
-                         m.qzEnabled[2] = false;
+                         m.settings.channels[2].quantize = false;
                          for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                      },
                      [](PolyQuanta& m, int i) {
@@ -165,9 +165,9 @@ std::vector<Scenario> scenarios() {
                  "start-delay strum, octave shift +1: a glide that passes its unshifted target keeps gliding",
                  Pre, 1, 600,
                  [](PolyQuanta& m) {
-                     m.strumEnabled = true; m.strumType = 1; m.strumMode = 0; m.strumMs = 2.f;  // Up, 2 ms apart
+                     m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                      m.inputs[PolyQuanta::IN_INPUT].channels = 2;
-                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.periodShift[c] = 1; }
+                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.settings.channels[c].periodShift = 1; }
                  },
                  [](PolyQuanta& m, int i) {
                      auto& in = m.inputs[PolyQuanta::IN_INPUT];
@@ -184,11 +184,12 @@ void runScenario(const Scenario& sc) {
     // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
     m->inputs[PolyQuanta::IN_INPUT].channels = 1;
     m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-    for (int c = 0; c < 16; ++c) m->qzEnabled[c] = true;
-    m->tuningMode = 0; m->edo = 12; m->rootNote = 0;
-    m->customMaskGeneric = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
-    m->scaleChanged();
-    m->quantizerPos = sc.pos; m->quantRoundMode = 1; m->stickinessCents = 5.f;
+    for (int c = 0; c < 16; ++c) m->settings.channels[c].quantize = true;
+    setTuning(*m, [](hi::dsp::TuningSettings& t) {
+        t.tuningMode = hi::dsp::kTuningEdo; t.edo = 12; t.rootNote = 0; t.mask = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
+    });
+    hi::dsp::QuantizerSettings& q = m->settings.quantizer;
+    q.position = sc.pos; q.roundMode = 1; q.stickinessCents = 5.f;
     sc.setup(*m);
     std::printf("S %s %d %s\n", sc.name, sc.samples, sc.behavior);
     float last = 0.f;

@@ -87,7 +87,7 @@ int run_latch_trajectory_tests() {
         hi::dsp::LatchSettings s;
         s.table = &table;
         s.quantRoundMode = sc.round; s.stickinessCents = sc.stick;
-        s.clipLimit = 10.f; // module default range (clipVppIndex 0)
+        s.clipLimit = 10.f; // module default range (OutputSettings::rangeVppIndex 0)
         size_t r = 0;
         int bad = 0;
         for (int i = 0; i < (int)sc.in.size(); ++i) {

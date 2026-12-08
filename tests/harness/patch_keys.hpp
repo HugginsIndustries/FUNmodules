@@ -1,8 +1,8 @@
 // Every key PolyQuanta's patch holds, by the name dataToJson writes it under, with the value it writes there read
-// from the module's own fields, in the JSON type it writes. module_check saves and loads patches against this table,
-// so a key that changes its name, its type or the setting it holds fails there, even when saving and loading change
-// together. Its key names and JSON types change only when a patch's format does; the fields it reads follow the
-// module's.
+// from the module's settings and tuning, in the JSON type it writes. module_check saves and loads patches against
+// this table, so a key that changes its name, its type or the setting it holds fails there, even when saving and
+// loading change together. Its key names and JSON types change only when a patch's format does; the fields it reads
+// follow the settings'.
 #pragma once
 #include "harness_common.hpp"
 #include <functional>
@@ -11,130 +11,128 @@
 
 namespace patchkeys {
 
-// One key and the value the module's fields give it: a new JSON reference, or nullptr when the module doesn't
+// One key and the value the module's settings give it: a new JSON reference, or nullptr when the module doesn't
 // write the key in its current state.
 struct PatchKey {
     std::string name;
     std::function<json_t*(const PolyQuanta&)> value;
 };
 
-inline json_t* ints16(const int* v) {
+// Each channel's value of one of its settings, as an array of 16.
+template <typename Value>
+json_t* perChannel(const PolyQuanta& m, Value (*value)(const hi::dsp::ChannelSettings&)) {
     json_t* a = json_array();
-    for (int i = 0; i < 16; ++i) json_array_append_new(a, json_integer(v[i]));
-    return a;
-}
-
-inline json_t* reals16(const float* v) {
-    json_t* a = json_array();
-    for (int i = 0; i < 16; ++i) json_array_append_new(a, json_real(v[i]));
+    for (int i = 0; i < 16; ++i) json_array_append_new(a, value(m.settings.channels[i]));
     return a;
 }
 
 // The keys in the order dataToJson writes them.
 inline std::vector<PatchKey> patchKeys() {
     typedef const PolyQuanta& M;
+    typedef const hi::dsp::ChannelSettings& C;
     std::vector<PatchKey> keys;
     auto add = [&keys](const std::string& name, std::function<json_t*(M)> value) { keys.push_back(PatchKey{name, value}); };
     auto channel = [](const char* name, int i) { return std::string(name) + std::to_string(i + 1); };
 
     // Channels, output and range
-    add("forcedChannels", [](M m) { return json_integer(m.forcedChannels); });
-    add("sumToMonoOut", [](M m) { return json_boolean(m.sumToMonoOut); });
-    add("avgWhenSumming", [](M m) { return json_boolean(m.avgWhenSumming); });
-    add("pitchSafeGlide", [](M m) { return json_boolean(m.pitchSafeGlide); });
-    add("softClipOut", [](M m) { return json_boolean(m.softClipOut); });
-    add("clipVppIndex", [](M m) { return json_integer(m.clipVppIndex); });
-    add("rangeMode", [](M m) { return json_integer(m.rangeMode); });
+    add("forcedChannels", [](M m) { return json_integer(m.settings.output.forcedChannels); });
+    add("polyFadeSec", [](M m) { return json_real(m.settings.output.fadeSec); });
+    add("sumToMonoOut", [](M m) { return json_boolean(m.settings.output.sumToMono); });
+    add("avgWhenSumming", [](M m) { return json_boolean(m.settings.output.average); });
+    add("softClipOut", [](M m) { return json_boolean(m.settings.output.softClip); });
+    add("clipVppIndex", [](M m) { return json_integer(m.settings.output.rangeVppIndex); });
+    add("rangeMode", [](M m) { return json_integer(m.settings.output.rangeMode); });
 
-    // The offset knobs' units: the Global offset knob's, and each channel's as an array
-    add("snapOffsetMode", [](M m) { return json_integer(m.snapOffsetMode); });
-    add("snapOffsetModeCh", [](M m) { return ints16(m.snapOffsetModeCh); });
+    // The Global slew and offset knobs: each one's mode, its two banks, and whether each mode applies in the other,
+    // and the Global offset knob's unit
+    add("globalSlewMode", [](M m) { return json_boolean(m.settings.globals.slew.mode); });
+    add("globalSlewBank0", [](M m) { return json_real(m.settings.globals.slew.a); });
+    add("globalSlewBank1", [](M m) { return json_real(m.settings.globals.slew.b); });
+    add("globalOffsetMode", [](M m) { return json_boolean(m.settings.globals.offset.mode); });
+    add("globalOffsetBank0", [](M m) { return json_real(m.settings.globals.offset.a); });
+    add("globalOffsetBank1", [](M m) { return json_real(m.settings.globals.offset.b); });
+    add("attenuverterAlwaysOn", [](M m) { return json_boolean(m.settings.globals.attenuverterAlwaysOn); });
+    add("slewAddAlwaysOn", [](M m) { return json_boolean(m.settings.globals.slewAddAlwaysOn); });
+    add("globalOffsetAlwaysOn", [](M m) { return json_boolean(m.settings.globals.globalOffsetAlwaysOn); });
+    add("rangeOffsetAlwaysOn", [](M m) { return json_boolean(m.settings.globals.rangeOffsetAlwaysOn); });
+    add("snapOffsetMode", [](M m) { return json_integer(m.settings.globals.offsetSnap); });
 
-    // The Global slew and offset knobs: each one's mode, its two banks, and whether each mode applies in the other
-    add("globalSlewMode", [](M m) { return json_boolean(m.gSlew.mode); });
-    add("globalSlewBank0", [](M m) { return json_real(m.gSlew.a); });
-    add("globalSlewBank1", [](M m) { return json_real(m.gSlew.b); });
-    add("globalOffsetMode", [](M m) { return json_boolean(m.gOffset.mode); });
-    add("globalOffsetBank0", [](M m) { return json_real(m.gOffset.a); });
-    add("globalOffsetBank1", [](M m) { return json_real(m.gOffset.b); });
-    add("attenuverterAlwaysOn", [](M m) { return json_boolean(m.attenuverterAlwaysOn); });
-    add("slewAddAlwaysOn", [](M m) { return json_boolean(m.slewAddAlwaysOn); });
-    add("globalOffsetAlwaysOn", [](M m) { return json_boolean(m.globalOffsetAlwaysOn); });
-    add("rangeOffsetAlwaysOn", [](M m) { return json_boolean(m.rangeOffsetAlwaysOn); });
+    // The quantizer
+    add("quantizerPos", [](M m) { return json_integer(m.settings.quantizer.position); });
+    add("quantStrength", [](M m) { return json_real(m.settings.quantizer.strength); });
+    add("quantRoundMode", [](M m) { return json_integer(m.settings.quantizer.roundMode); });
+    add("stickinessCents", [](M m) { return json_real(m.settings.quantizer.stickinessCents); });
 
     // Strum
-    add("strumEnabled", [](M m) { return json_boolean(m.strumEnabled); });
-    add("strumMode", [](M m) { return json_integer(m.strumMode); });
-    add("strumType", [](M m) { return json_integer(m.strumType); });
-    add("strumMs", [](M m) { return json_real(m.strumMs); });
+    add("strumEnabled", [](M m) { return json_boolean(m.settings.strum.enabled); });
+    add("strumType", [](M m) { return json_integer(m.settings.strum.behavior); });
+    add("strumMode", [](M m) { return json_integer(m.settings.strum.direction); });
+    add("strumMs", [](M m) { return json_real(m.settings.strum.spreadMs); });
 
-    // Randomize: its scope, amount, Auto and Sync, and the time knob's value in each mode
-    add("randSlew", [](M m) { return json_boolean(m.randSlew); });
-    add("randOffset", [](M m) { return json_boolean(m.randOffset); });
-    add("randShapes", [](M m) { return json_boolean(m.randShapes); });
-    add("randMaxPct", [](M m) { return json_real(m.randMaxPct); });
-    add("rndAutoEnabled", [](M m) { return json_boolean(m.rndAutoEnabled); });
-    add("rndSyncMode", [](M m) { return json_boolean(m.rndSyncMode); });
-    add("rndTimeRawFree", [](M m) { return json_real(m.rndTimeRawFree); });
-    add("rndTimeRawSync", [](M m) { return json_real(m.rndTimeRawSync); });
+    // Randomize: its scope, its locks, which apply while the scope is on, and allows, which apply while it is off, its
+    // amount, Auto and Sync, and the time knob's value in each mode
+    add("randSlew", [](M m) { return json_boolean(m.settings.randomize.slews); });
+    add("randOffset", [](M m) { return json_boolean(m.settings.randomize.offsets); });
+    add("randShapes", [](M m) { return json_boolean(m.settings.randomize.shapes); });
+    for (int i = 0; i < 16; ++i) {
+        add(channel("lockSlew", i), [i](M m) { return json_boolean(m.settings.randomize.lockSlew[i]); });
+        add(channel("lockOffset", i), [i](M m) { return json_boolean(m.settings.randomize.lockOffset[i]); });
+        add(channel("allowSlew", i), [i](M m) { return json_boolean(m.settings.randomize.allowSlew[i]); });
+        add(channel("allowOffset", i), [i](M m) { return json_boolean(m.settings.randomize.allowOffset[i]); });
+    }
+    add("lockRiseShape", [](M m) { return json_boolean(m.settings.randomize.lockRiseShape); });
+    add("lockFallShape", [](M m) { return json_boolean(m.settings.randomize.lockFallShape); });
+    add("allowRiseShape", [](M m) { return json_boolean(m.settings.randomize.allowRiseShape); });
+    add("allowFallShape", [](M m) { return json_boolean(m.settings.randomize.allowFallShape); });
+    add("randMaxPct", [](M m) { return json_real(m.settings.randomize.amount); });
+    add("rndAutoEnabled", [](M m) { return json_boolean(m.settings.randomize.autoOn); });
+    add("rndSyncMode", [](M m) { return json_boolean(m.settings.randomize.sync); });
+    add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomize.timeFree); });
+    add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomize.timeSync); });
 
-    // The quantizer and the tuning; an unequal tuning's notes, period and name only while one plays, and the scale
-    // only once one is set (Patches hold their tunings)
-    add("quantStrength", [](M m) { return json_real(m.quantStrength); });
-    add("quantRoundMode", [](M m) { return json_integer(m.quantRoundMode); });
-    add("stickinessCents", [](M m) { return json_real(m.stickinessCents); });
-    add("edo", [](M m) { return json_integer(m.edo); });
-    add("tuningMode", [](M m) { return json_integer(m.tuningMode); });
-    add("nonOctaveSteps", [](M m) { return json_integer(m.nonOctaveSteps); });
-    add("nonOctavePeriodOct", [](M m) { return json_real(m.nonOctavePeriodOct); });
+    // Each channel: its quantize switch and period shift under their own keys, its offset unit, scale and offset as
+    // arrays, and its slew as a mask with the channel's bit set when it's off
+    for (int i = 0; i < 16; ++i) {
+        add(channel("qzEnabled", i), [i](M m) { return json_boolean(m.settings.channels[i].quantize); });
+        add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
+    }
+    add("snapOffsetModeCh", [](M m) { return perChannel(m, +[](C c) { return json_integer(c.offsetSnap); }); });
+    add("preScale", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preScale); }); });
+    add("preOffset", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preOffset); }); });
+    add("slewDisabledMask", [](M m) -> json_t* {
+        int mask = 0;
+        for (int i = 0; i < 16; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
+        return json_integer(mask);
+    });
+
+    // The tuning; an unequal tuning's notes, period and name only while one plays, and the scale only once one is set
+    // (Patches hold their tunings)
+    add("tuningMode", [](M m) { return json_integer(m.tuning.settings().tuningMode); });
+    add("edo", [](M m) { return json_integer(m.tuning.settings().edo); });
+    add("nonOctaveSteps", [](M m) { return json_integer(m.tuning.settings().nonOctaveSteps); });
+    add("nonOctavePeriodOct", [](M m) { return json_real(m.tuning.settings().nonOctavePeriodOct); });
     add("unequalNotes", [](M m) -> json_t* {
-        if (m.tuningMode != hi::dsp::kTuningUnequal) return nullptr;
+        if (m.tuning.settings().tuningMode != hi::dsp::kTuningUnequal) return nullptr;
         json_t* a = json_array();
-        for (double cents : m.unequalTuning.offsets) json_array_append_new(a, json_real(cents));
+        for (double cents : m.tuning.settings().unequal.offsets) json_array_append_new(a, json_real(cents));
         return a;
     });
     add("unequalPeriodCents", [](M m) -> json_t* {
-        return m.tuningMode == hi::dsp::kTuningUnequal ? json_real(m.unequalTuning.periodCents) : nullptr;
+        const hi::dsp::TuningSettings& t = m.tuning.settings();
+        return t.tuningMode == hi::dsp::kTuningUnequal ? json_real(t.unequal.periodCents) : nullptr;
     });
     add("unequalName", [](M m) -> json_t* {
-        return m.tuningMode == hi::dsp::kTuningUnequal ? json_string(m.unequalTuning.name.c_str()) : nullptr;
+        const hi::dsp::TuningSettings& t = m.tuning.settings();
+        return t.tuningMode == hi::dsp::kTuningUnequal ? json_string(t.unequal.name.c_str()) : nullptr;
     });
+    add("rootNote", [](M m) { return json_integer(m.tuning.settings().rootNote); });
     add("customMaskGeneric", [](M m) -> json_t* {
-        if (m.customMaskGeneric.empty()) return nullptr;
+        if (m.tuning.settings().mask.empty()) return nullptr;
         json_t* a = json_array();
-        for (uint8_t on : m.customMaskGeneric) json_array_append_new(a, json_integer(on));
+        for (uint8_t on : m.tuning.settings().mask) json_array_append_new(a, json_integer(on));
         return a;
     });
-    for (int i = 0; i < 16; ++i) {
-        add(channel("qzEnabled", i), [i](M m) { return json_boolean(m.qzEnabled[i]); });
-        add(channel("periodShift", i), [i](M m) { return json_integer(m.periodShift[i]); });
-    }
-    add("rootNote", [](M m) { return json_integer(m.rootNote); });
-    add("scaleIndex", [](M m) { return json_integer(m.scaleIndex); });
-
-    // Randomize's locks, which apply while its scope is on, and allows, which apply while it is off
-    for (int i = 0; i < 16; ++i) {
-        add(channel("lockSlew", i), [i](M m) { return json_boolean(m.lockSlew[i]); });
-        add(channel("lockOffset", i), [i](M m) { return json_boolean(m.lockOffset[i]); });
-        add(channel("allowSlew", i), [i](M m) { return json_boolean(m.allowSlew[i]); });
-        add(channel("allowOffset", i), [i](M m) { return json_boolean(m.allowOffset[i]); });
-    }
-    add("lockRiseShape", [](M m) { return json_boolean(m.lockRiseShape); });
-    add("lockFallShape", [](M m) { return json_boolean(m.lockFallShape); });
-    add("allowRiseShape", [](M m) { return json_boolean(m.allowRiseShape); });
-    add("allowFallShape", [](M m) { return json_boolean(m.allowFallShape); });
-
-    // Each channel's slew as a mask with a channel's bit set when its slew is off, and its pre-range scale and offset
-    add("slewDisabledMask", [](M m) -> json_t* {
-        int mask = 0;
-        for (int i = 0; i < 16; ++i) if (!m.slewEnabled[i]) mask |= 1 << i;
-        return json_integer(mask);
-    });
-    add("preScale", [](M m) { return reals16(m.preScale); });
-    add("preOffset", [](M m) { return reals16(m.preOffset); });
-
-    add("polyFadeSec", [](M m) { return json_real(m.polyFadeSec); });
-    add("quantizerPos", [](M m) { return json_integer(m.quantizerPos); });
+    add("scaleIndex", [](M m) { return json_integer(m.tuning.settings().scaleIndex); });
     return keys;
 }
 

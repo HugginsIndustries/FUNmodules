@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### M2a: Move PolyQuanta's settings, tuning and patch JSON into core as the module's live state
+
+- PolyQuanta's settings now live in the core as the module's live state, in groups for the quantizer, strum, output and range, the Global knobs, randomize and each channel. The tuning, root and scale live in a tuning model whose every writer publishes the new table, and the patch JSON has a save and load pair per group, so a second module saves only the groups it has. `CoreState` and its glue are deleted.
+- The unused `pitchSafeGlide` setting went with its key, and the patch golden lost exactly that key's 49 lines and nothing else. The latch and slew goldens stayed byte-identical, and the benchmark stayed within run-to-run noise.
+- A load now fills fresh settings, so a patch missing a key loads that setting's default. Booleans and integers load only from their own JSON type, and reals from any number. Neither changes any patch a release writes, and a new `module-check` case covers the missing keys.
+- Three reviews found no unintended change and shaped the code for the engine move and PolyQuantaXL: the per-group JSON, a plain tuning settings header, and the engine taking the settings as const.
+- It changes what patches save, but the developer chose to land it after review, without a test on a copy of a patch (the developer's: "Land after review").
+
 ### Docs: Name the patch golden in CLAUDE.md
 
 - `CLAUDE.md`'s harness commands, its checks for a change and its worktree rule name the new patch golden beside the latch and slew goldens: `golden-check` runs for any change to patch JSON too, and a conflict in the patch golden or the patch JSON code means regenerating the goldens and checking that each changed patch comes from one side's change (the developer's: "Yes, apply and push").

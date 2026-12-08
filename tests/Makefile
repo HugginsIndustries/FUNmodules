@@ -10,7 +10,7 @@ LDFLAGS ?=
 # The publisher's test runs a second thread.
 CXXFLAGS += -pthread
 LDFLAGS += -pthread
-# CoreState's JSON, which the patch JSON round trips test, uses the system's Jansson, as the plugin uses the Rack SDK's.
+# The settings' JSON, which the patch JSON round trips test, uses the system's Jansson, as the plugin uses the Rack SDK's.
 LDLIBS += -ljansson
 
 SRCS := main.cpp \
@@ -25,11 +25,12 @@ SRCS := main.cpp \
 	TuningPresetsTests.cpp \
 	TableDifferentialTests.cpp \
 	ScalaParserTests.cpp \
+	TuningModelTests.cpp \
 	PatchJsonTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/CentsText.cpp \
-	../src/core/CoreState.cpp \
+	../src/core/SettingsJson.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/ScaleMask.cpp \
@@ -37,6 +38,7 @@ SRCS := main.cpp \
 	../src/core/Strum.cpp \
 	../src/core/TuningTable.cpp \
 	../src/core/TablePublisher.cpp \
+	../src/core/TuningModel.cpp \
 	../src/core/ScalaParser.cpp \
 	../src/core/TuningPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
