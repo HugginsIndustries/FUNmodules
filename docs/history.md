@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Bugfix: Ship the panel and logo SVGs without paths to files on the machine they were drawn on
+
+- The panel and logo SVGs lose the hidden reference images and Inkscape export paths that named files on the machine they were drawn on, including a Windows user folder, since `res/` ships in every package (the developer's: "Yes, both"). Rack's SVG parser reads each file to the same shapes before and after, so nothing on the panels changes.
+
 ### Bugfix: Build on Windows with the documented Rack SDK setting, and keep CI on MINGW64 to match Rack's C runtime
 
 - CI's Windows build stays on MSYS2's MINGW64 despite its deprecation, since Rack 2.6.6's Windows build and VCV's plugin toolchain use its C runtime, msvcrt; UCRT64 would mix C runtimes with Rack, where the Scala import frees memory Rack's file dialog allocated, and CLANG64 doesn't build against the SDK. `build.yml` acknowledges the warning with that reason, and `TODO.md` says when to move (the developer's: "1 - 1 2 - 1 3 - 2").

@@ -553,7 +553,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 **Traps**
 
 - Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so every label is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
-- Today's `res/PolyQuanta.svg` holds two `<image>` elements linking a screenshot by a path on another machine, and a hidden `components` layer, `display:none`, of component markers at the 12 HP panel's positions, neither of which Rack draws, so the redraw drops both (read in the file).
+- Today's `res/PolyQuanta.svg` holds a hidden `components` layer, `display:none`, of component markers at the 12 HP panel's positions, which Rack doesn't draw, so the redraw drops it (read in the file).
 - The art is drawn to the widget's mm constants, which are kept in step with it by hand.
 
 **Acceptance**
@@ -637,7 +637,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 **Traps**
 
-- `res/PolyQuantaXL.svg` is a placeholder from September 2025: a 78 HP canvas with PolyQuanta's 12 HP-era art centred on it, a hidden components layer of 50 markers and no text (measured), and a hidden image link that a later rename broke.
+- `res/PolyQuantaXL.svg` is a placeholder from September 2025: a 78 HP canvas with PolyQuanta's 12 HP-era art centred on it, a hidden components layer of 50 markers and no text (measured).
 - Rack's panels are 128.5 mm tall and a multiple of 5.08 mm wide (https://vcvrack.com/manual/Panel).
 - Rack draws no SVG `<text>`, so the labels are widgets, such as Rack's `ui::Label` (read in the Rack SDK's `include/ui/Label.hpp`), and the tooltips name each control from `configParam`, `configInput` and `configOutput`.
 - One HP is 15 px at Rack's 100% zoom, where a module is 380 px tall (`RACK_GRID_WIDTH` and `RACK_GRID_HEIGHT` in the SDK's `app/common.hpp`), so 36 HP is 540 px and 48 HP is 720 px.
