@@ -116,7 +116,7 @@ void randomizeToJson(json_t* root, const RandomizeSettings& r) noexcept {
     setBool(root, "randSlew", r.slews);
     setBool(root, "randOffset", r.offsets);
     setBool(root, "randShapes", r.shapes);
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < kChannelCount; ++i) {
         setBool(root, channelKey("lockSlew", i), r.lockSlew[i]);
         setBool(root, channelKey("lockOffset", i), r.lockOffset[i]);
         setBool(root, channelKey("allowSlew", i), r.allowSlew[i]);
@@ -137,7 +137,7 @@ void randomizeFromJson(const json_t* root, RandomizeSettings& r) noexcept {
     getBool(root, "randSlew", r.slews);
     getBool(root, "randOffset", r.offsets);
     getBool(root, "randShapes", r.shapes);
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < kChannelCount; ++i) {
         getBool(root, channelKey("lockSlew", i), r.lockSlew[i]);
         getBool(root, channelKey("lockOffset", i), r.lockOffset[i]);
         getBool(root, channelKey("allowSlew", i), r.allowSlew[i]);
@@ -154,12 +154,12 @@ void randomizeFromJson(const json_t* root, RandomizeSettings& r) noexcept {
     getFloat(root, "rndTimeRawSync", r.timeSync);
 }
 
-void channelsToJson(json_t* root, const ChannelSettings (&channels)[16]) noexcept {
+void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCount]) noexcept {
     json_t* snaps = json_array();
     json_t* scales = json_array();
     json_t* offsets = json_array();
     int slewDisabledMask = 0;
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < kChannelCount; ++i) {
         const ChannelSettings& c = channels[i];
         setBool(root, channelKey("qzEnabled", i), c.quantize);
         setInt(root, channelKey("periodShift", i), c.periodShift);
@@ -175,13 +175,13 @@ void channelsToJson(json_t* root, const ChannelSettings (&channels)[16]) noexcep
 }
 
 // An array's entries load in channel order, an offset unit's only from a whole array of 16.
-void channelsFromJson(const json_t* root, ChannelSettings (&channels)[16]) noexcept {
+void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept {
     const json_t* snaps = json_object_get(root, "snapOffsetModeCh");
-    const bool snapsWhole = snaps && json_is_array(snaps) && json_array_size(snaps) == 16;
+    const bool snapsWhole = snaps && json_is_array(snaps) && json_array_size(snaps) == (size_t)kChannelCount;
     const json_t* scales = json_object_get(root, "preScale");
     const json_t* offsets = json_object_get(root, "preOffset");
     const json_t* slewMask = json_object_get(root, "slewDisabledMask");
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < kChannelCount; ++i) {
         ChannelSettings& c = channels[i];
         getBool(root, channelKey("qzEnabled", i), c.quantize);
         getInt(root, channelKey("periodShift", i), c.periodShift);

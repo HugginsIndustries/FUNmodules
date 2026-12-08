@@ -31,4 +31,25 @@ namespace hi { namespace ui {
             default: return " V";
         }
     }
+
+    std::string GlobalSlewDualQuantity::getLabel() { return attenuverter() ? "Attenuverter" : "Slew add"; }
+    std::string GlobalSlewDualQuantity::getUnit() { return attenuverter() ? " ×" : SlewTimeQuantity::getUnit(); }
+    float GlobalSlewDualQuantity::getDisplayValue() {
+        return attenuverter() ? hi::dsp::attenuverter::rawToGain(getValue()) : SlewTimeQuantity::getDisplayValue();
+    }
+    void GlobalSlewDualQuantity::setDisplayValue(float shown) {
+        if (attenuverter()) setValue(hi::dsp::attenuverter::gainToRaw(shown));
+        else SlewTimeQuantity::setDisplayValue(shown);
+    }
+    float GlobalSlewDualQuantity::getDefaultValue() { return attenuverter() ? hi::dsp::attenuverter::gainToRaw(1.f) : 0.f; }
+
+    std::string GlobalOffsetDualQuantity::getLabel() { return rangeOffset() ? "Range offset" : "Global offset"; }
+    std::string GlobalOffsetDualQuantity::getUnit() { return rangeOffset() ? " V" : SemitoneVoltQuantity::getUnit(); }
+    float GlobalOffsetDualQuantity::getDisplayValue() {
+        return rangeOffset() ? hi::dsp::rangeOffsetVolts(getValue()) : SemitoneVoltQuantity::getDisplayValue();
+    }
+    void GlobalOffsetDualQuantity::setDisplayValue(float shown) {
+        if (rangeOffset()) setValue(hi::dsp::rangeOffsetVolts(shown));
+        else SemitoneVoltQuantity::setDisplayValue(shown);
+    }
 }} // namespace hi::ui

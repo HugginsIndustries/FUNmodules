@@ -104,4 +104,41 @@ namespace hi { namespace ui { namespace menu {
         m->addChild(new rack::ui::MenuSeparator);
         m->addChild(rack::createMenuLabel(label));
     }
+
+    void addSlider(Menu* menu, rack::Quantity* quantity) {
+        auto* s = new rack::ui::Slider();
+        s->quantity = quantity;
+        s->box.size.x = 220.f;
+        menu->addChild(s);
+    }
+
+    std::vector<ChannelSet> channelSets(int count) {
+        return {{"All", hi::dsp::allChannels(count)},
+                {"Odd", hi::dsp::oddChannels(count)},
+                {"Even", hi::dsp::evenChannels(count)}};
+    }
+
+    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count, const std::string& suffix,
+                           const std::function<void(int)>& apply) {
+        for (const ChannelSet& set : sets) {
+            const hi::dsp::ChannelMask channels = set.channels;
+            menu->addChild(createItem(suffix.empty() ? set.name : set.name + " " + suffix, "",
+                [channels, count, apply]{ hi::dsp::forEachChannel(channels, count, apply); }));
+        }
+    }
+
+    StayOpenItem* createApplyToItem(std::vector<ChannelSet> sets, int count, std::function<void(int)> apply) {
+        return createSubmenuItem("Apply to", [sets, count, apply](Menu* sub){
+            addChannelSetRows(sub, sets, count, "", apply);
+        });
+    }
+
+    StayOpenItem* createOnOffBatchItem(std::string text, std::vector<ChannelSet> sets, int count,
+                                       std::function<void(int, bool)> set) {
+        return createSubmenuItem(std::move(text), [sets, count, set](Menu* sub){
+            addChannelSetRows(sub, sets, count, "on", [set](int c){ set(c, true); });
+            sub->addChild(new rack::ui::MenuSeparator);
+            addChannelSetRows(sub, sets, count, "off", [set](int c){ set(c, false); });
+        });
+    }
 }}} // namespace hi::ui::menu

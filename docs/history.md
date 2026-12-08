@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### M2a - Settings in the Core
+
+- The Quantization section's menus and each knob's channel items, batch menus and shift resets live in `src/core/ui/`, taking the core settings and tuning model, so PolyQuantaXL can build its menus from them; channel sets come from a Rack-free helper that `core_tests` checks, with one core channel count.
+- The batch menus share one wording and order, "All on", "Odd on", "Even on", then the same three "off", under "Batch: Slew processing", and a channel's snap mode reads "Voltage" as the batch's does, as **Batch menus** records. "Apply to ▸" is built and checked, though no menu offers it until per-channel detune and strength use it.
+- Two reviews found no change beyond the batch wording, and their cleanup gave the menus one shared slider and left notes for PolyQuantaXL on ticked channel sets and the Scala import dialog.
+- The developer tested v2.2.0-dev.2 in Rack with the batch wording as built (the developer's: "test passed, land it"), completing M2a: the settings, tuning model, patch JSON and menus all live in the core.
+
 ### Docs: Name the core settings code that module-check covers
 
 - `CLAUDE.md`'s check for `module-check` names the code it now covers, the patch JSON in `src/core/SettingsJson.*`, the tuning model and its switches, and `dataFromJson`'s knob and switch restores, in place of the deleted `CoreState` copying code (the developer's: "Apply and push").

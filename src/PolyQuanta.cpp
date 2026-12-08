@@ -103,11 +103,12 @@
  * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
  *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), and in a dev build the panel layout export.
  * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
- *   just intonation and historical temperaments, and the Scala .scl import),
- *   custom masks (12/24/generic), per-channel period shifts; submenu headers show their values.
+ *   just intonation and historical temperaments, and the Scala .scl import), custom masks, and strum; submenu
+ *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
- * - **Per-param menus**: per-channel offset snap (Volts/Semitones/Cents); slew enable/disable
- *   (including batch ALL/ODD/EVEN); dual-mode globals with “always-on” overrides.
+ * - **Per-knob menus**: each channel's slew on or off, offset snap mode, pre-range scale and offset, Quantize to
+ *   scale and period shift; the Global knobs' always-on overrides and batch menus over All, Odd and Even channels.
+ *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
  *
  * # Failure Modes / Notes
  * - Scope-locked targets are not randomized.
@@ -128,16 +129,13 @@
  * - process(const ProcessArgs&)
  * - onReset()
  * - dataToJson() / dataFromJson()
- * - The menus' free functions (`appendTuningMenu`, `appendStickinessMenu`, `appendRootMenu`, `appendScaleMenu`,
- *   an offset knob's `appendPeriodShiftItems`, and `appendResetAllShiftsItem`), which the module harness drives,
- *   and the Scala import
- *   (`importScalaFromDialog`)
+ * - The Scala import (`importScalaFromDialog`), and each knob's menu items (`appendKnobMenu`), which the module
+ *   harness drives
  * - Widget (`struct PolyQuantaWidget`)
  * - UI construction (addParam/addInput/…)
  * - Widget::appendContextMenu() (main module menu)
  * - Output range & safety options
  * - Quantization menu section
- * - Strum menu
  */
 
 // -----------------------------------------------------------------------------
@@ -596,7 +594,7 @@ struct PolyQuanta : Module {
     // │   typed text, so the knobs read as Rack's own do (Knobs read like Rack's in docs/design.md)     │
     // │ • SemitoneVoltQuantity: volts, or the steps or whole cents an offset snaps to                   │
     // │ • SlewTimeQuantity: slew time (0, then exponential 0.1ms-10s), in ms below 1 s and s above      │
-    // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name          │
+    // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name, in core │
     // │ • RandomTimeQuantity: a free time, or a clock ratio shown as ÷8, 1× or ×8                       │
     // │ • The mode, Auto and Sync switches are Rack's switches, whose menus list both choices           │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -635,56 +633,19 @@ struct PolyQuanta : Module {
         // DUAL-MODE PARAMETER QUANTITIES - Custom UI behavior for mode-switching controls
         // ═══════════════════════════════════════════════════════════════════════════
         
-        // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, and in
-        // Attenuverter mode the gain, -10 × to 10 ×, as the channel's Scale (attenuverter) slider shows its gain. Its
-        // label is its mode's name (Knobs read like Rack's).
-        struct GlobalSlewDualQuantity : hi::ui::SlewTimeQuantity {
-            bool attenuverter() {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->settings.globals.slew.mode;
-            }
-            std::string getLabel() override { return attenuverter() ? "Attenuverter" : "Slew add"; }
-            std::string getUnit() override { return attenuverter() ? " ×" : hi::ui::SlewTimeQuantity::getUnit(); }
-            float getDisplayValue() override {
-                return attenuverter() ? hi::dsp::attenuverter::rawToGain(getValue()) : hi::ui::SlewTimeQuantity::getDisplayValue();
-            }
-            void setDisplayValue(float shown) override {
-                if (attenuverter()) setValue(hi::dsp::attenuverter::gainToRaw(shown));
-                else hi::ui::SlewTimeQuantity::setDisplayValue(shown);
-            }
-            // Each mode's own default: no added time, or unity gain
-            float getDefaultValue() override { return attenuverter() ? hi::dsp::attenuverter::gainToRaw(1.f) : 0.f; }
-        };
-        
-        // Configure the dual-mode global slew parameter with custom quantity
-        configParam<GlobalSlewDualQuantity>(GLOBAL_SLEW_PARAM, 0.f, 1.f, 0.0f, "Global Slew (dual)", "");
+        // The Global slew knob, labelled with its mode's name, Slew add or Attenuverter, from its bank's mode
+        {
+            auto* sq = configParam<hi::ui::GlobalSlewDualQuantity>(GLOBAL_SLEW_PARAM, 0.f, 1.f, 0.0f, "Global Slew (dual)", "");
+            sq->attenuverterMode = &settings.globals.slew.mode;
+        }
         
         // The Global slew knob's mode switch, whose menu lists both modes, as Rack's own switches do
         configSwitch(GLOBAL_SLEW_MODE_PARAM, 0.f, 1.f, 0.f, "Global Slew knob mode", {"Slew add", "Attenuverter"});
         
-        // The Global offset knob: in Global offset mode an offset in the offsets' unit, as a channel's offset knob, and
-        // in Range offset mode the range's offset in volts, limited to the ±5 V process() plays, which the knob shows
-        // past it, as the offsets show the step or cent they snap to. Its label is its mode's name (Knobs read like
-        // Rack's).
-        struct GlobalOffsetDualQuantity : hi::ui::SemitoneVoltQuantity {
-            bool rangeOffset() {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->settings.globals.offset.mode;
-            }
-            std::string getLabel() override { return rangeOffset() ? "Range offset" : "Global offset"; }
-            std::string getUnit() override { return rangeOffset() ? " V" : hi::ui::SemitoneVoltQuantity::getUnit(); }
-            float getDisplayValue() override {
-                return rangeOffset() ? hi::dsp::rangeOffsetVolts(getValue()) : hi::ui::SemitoneVoltQuantity::getDisplayValue();
-            }
-            void setDisplayValue(float shown) override {
-                if (rangeOffset()) setValue(hi::dsp::rangeOffsetVolts(shown));
-                else hi::ui::SemitoneVoltQuantity::setDisplayValue(shown);
-            }
-        };
-        
-        // Configure the dual-mode global offset parameter with custom quantity
+        // The Global offset knob, labelled with its mode's name, Global offset or Range offset, from its bank's mode
         {
-            auto* gq = configParam<GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
+            auto* gq = configParam<hi::ui::GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
+            gq->rangeOffsetMode = &settings.globals.offset.mode;
             gq->snapOffsetModePtr = &settings.globals.offsetSnap;  // Link to global snap mode setting
             gq->tuning = &tuning;                     // The playing table's steps, for the semitone display
         }
@@ -1616,38 +1577,6 @@ const int PolyQuanta::OFF_PARAM[16] = {
     PolyQuanta::OFF15_PARAM, PolyQuanta::OFF16_PARAM                 // Channels 15-16
 };
 
-// The Scale menu header's value: the scale's name, with its MOS when it is one. A preset's name
-// carries its category, such as "Chord:" or "Maqām:", which it keeps, except "Scale:", which the
-// header already says.
-static std::string scaleValueText(PolyQuanta* m) {
-    // The preset that holds the scale as it plays, if any
-    std::string scaleStr = "Custom";
-    if (const hi::music::Scale* matchingScale = m->tuning.playingPreset()) scaleStr = matchingScale->name;
-    static const std::string kScalePrefix = "Scale: ";
-    if (scaleStr.compare(0, kScalePrefix.size(), kScalePrefix) == 0) scaleStr.erase(0, kScalePrefix.size());
-    int mosM = 0, mosG = 0;
-    if (m->tuning.mos(mosM, mosG))
-        return rack::string::f("%s, MOS %d/gen %d", scaleStr.c_str(), mosM, mosG);
-    return scaleStr;
-}
-
-// An EDO as the EDO rows and the EDO item show it: its number and its step size.
-static std::string edoLabel(int e) { return std::to_string(e) + " (" + hi::ui::centsText(1200.0 / e) + ")"; }
-
-// The Tuning menu header's value, the tuning playing (One Tuning menu in docs/design.md): an EDO by its number
-// and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
-// preset, which no menu sets, shows nothing.
-static std::string tuningValueText(const PolyQuanta* m) {
-    const hi::dsp::TuningSettings& t = m->tuning.settings();
-    if (t.tuningMode == hi::dsp::kTuningEdo)
-        return (t.edo >= 1 && t.edo <= 120) ? std::to_string(t.edo) + "-EDO (" + hi::ui::centsText(1200.0 / t.edo) + ")" : std::string();
-    if (t.tuningMode == hi::dsp::kTuningNonOctave) {
-        const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(t.nonOctaveSteps, t.nonOctavePeriodOct);
-        return preset ? std::string(preset->name) : std::string();
-    }
-    return t.unequal.name;
-}
-
 // The folder of the last file picked for import in this Rack session, whether it imported or not, where the next
 // import's dialog opens (Imports start in the last folder in docs/design.md). Never saved, since a patch holds its
 // tuning, not a file path.
@@ -1667,350 +1596,59 @@ static void importScalaFromDialog(PolyQuanta* m) {
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
-// The Tuning menu (One Tuning menu in docs/design.md): every tuning, grouped by kind in submenus, each group's
-// item showing its pick while that group plays, then the Scala import. Picking a tuning carries the root and the
-// scale over. A free function, so the module harness can build it and drive its items without a window.
-static void appendTuningMenu(rack::ui::Menu* menu, PolyQuanta* m) {
-    menu->addChild(hi::ui::menu::createSubmenuItem("Tuning", [m](rack::ui::Menu* tuningMenu) {
-        // EDO: curated quick picks with descriptions, then every EDO from 1 to 120
-        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("EDO", [m](rack::ui::Menu* sm) {
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Curated EDO Quick Selection List
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Provides musically meaningful EDO divisions with descriptive explanations
-            struct Quick { int edo; const char* desc; };
-            static const Quick quicks[] = {
-                {5,  "Equal pentatonic; spacious, open."},
-                {6,  "Whole-tone planing; dreamy."},
-                {7,  "“Neutral diatonic” with singable modes."},
-                {8,  "Symmetric; tritone center."},
-                {9,  "Neutral chain; edgy fifths."},
-                {10, "Wide-step palette; broad fifth analogue."},
-                {11, "Neutral 2nds/3rds; distinctive color."},
-                {12, "Baseline tonal workflow & compatibility."},
-                {13, "Blackwood flavor; coherent alien triads."},
-                {14, "Slightly finer than 12; softened fifths."},
-                {16, "Binary grid; symmetric flows."},
-                {17, "Alt to 12; bright minor/soft major."},
-                {18, "Third-tone palette ideal for expressive slides."},
-                {19, "Meantone-like diatonicism; strong fifths."},
-                {20, "Hybrid diatonic/symmetric design."},
-                {22, "Porcupine temperament; crunchy chords."},
-                {24, "Quarter-tone system; nests with 12."},
-                {25, "Mid-resolution microtonal; pairs with 50."},
-                {26, "Neutral thirds; distinctive harmonic color."},
-                {27, "Tripled 9-EDO; third-tone precision."},
-                {29, "Superpyth temperament; wide fifths."},
-                {31, "Meantone champion; near-JI accuracy."},
-                {34, "Superpyth double; enhanced precision."},
-                {36, "Sixth-tone system; dense inflection."},
-                {38, "Double-19; added precision."},
-                {41, "Strong 7-limit approximations."},
-                {43, "Partch-like color while equal."},
-                {44, "Double-22; finer porcupine grain."},
-                {48, "Eighth-tone; nests with 12/24."},
-                {50, "Fine control; halves of 25-EDO."},
-                {52, "Double-26; smoother stepwork."},
-                {53, "Near-JI accuracy; 5/7-limit hero."},
-                {55, "Divisible by 5 & 11; limit color sets."},
-                {60, "Five per semitone; consistent micro-bends."},
-                {62, "Double-31; precise meantone family."},
-                {64, "Power-of-two grid; precise experiments."},
-                {72, "Twelfth-tone system; embeds 12/24/36."},
-                {96, "Sixteenth-tone; detailed retuning."},
-                {120, "Ultra-fine granularity; easy rescaling."}
-            };
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Quick Picks Menu Section
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            sm->addChild(rack::createMenuLabel("Quick picks"));
-            for (const auto& q : quicks) {
-                int e = q.edo;
-                sm->addChild(hi::ui::menu::createCheckItem(
-                    edoLabel(e), q.desc,
-                    [m, e]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == e; },
-                    [m, e]{ m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
-                ));
-            }
-            
-            sm->addChild(new MenuSeparator);
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Full Range (1-120 EDO) Navigator - Complete N-EDO Selection
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            sm->addChild(rack::createMenuLabel("N-EDO"));
-            auto addRange = [m](rack::ui::Menu* dst, int a, int b){
-                for (int e = a; e <= b; ++e) {
-                    dst->addChild(hi::ui::menu::createCheckItem(
-                        edoLabel(e), "",
-                        [m, e]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == e; },
-                        [m, e]{ m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
-                    ));
-                }
-            };
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Range-Based EDO Selection Submenus
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            sm->addChild(hi::ui::menu::createSubmenuItem("1-30", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 1, 30); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("31-60", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 31, 60); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
-        })->withValue([m]{
-            return (m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo >= 1 && m->tuning.settings().edo <= 120) ? edoLabel(m->tuning.settings().edo) : std::string();
-        }));
-
-        // Non-octave: the presets, each with its steps and step size
-        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("Non-octave", [m](rack::ui::Menu* sm) {
-            for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
-                const hi::music::NonOctavePreset* preset = &p;
-                sm->addChild(hi::ui::menu::createCheckItem(
-                    rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str()), "",
-                    [m, preset]{
-                        return m->tuning.settings().tuningMode == hi::dsp::kTuningNonOctave &&
-                               hi::music::findNonOctavePreset(m->tuning.settings().nonOctaveSteps, m->tuning.settings().nonOctavePeriodOct) == preset;
-                    },
-                    [m, preset]{ m->tuning.changeTuning(hi::dsp::kTuningNonOctave, preset->steps, preset->periodOct); }));
-            }
-        })->withValue([m]{ return m->tuning.settings().tuningMode == hi::dsp::kTuningNonOctave ? tuningValueText(m) : std::string(); }));
-
-        // Just intonation and Historical temperaments: the built-in unequal tunings, by name
-        auto addUnequalGroup = [m, tuningMenu](const char* title, const std::vector<hi::dsp::UnequalTuning>* group) {
-            // The group's tuning that plays, or nullptr
-            auto playing = [m, group]() -> const hi::dsp::UnequalTuning* {
-                if (m->tuning.settings().tuningMode != hi::dsp::kTuningUnequal) return nullptr;
-                const hi::dsp::UnequalTuning* preset = hi::music::findUnequalPreset(m->tuning.settings().unequal);
-                for (const hi::dsp::UnequalTuning& u : *group) if (&u == preset) return preset;
-                return nullptr;
-            };
-            tuningMenu->addChild(hi::ui::menu::createSubmenuItem(title, [m, group, playing](rack::ui::Menu* sm) {
-                for (const hi::dsp::UnequalTuning& u : *group) {
-                    const hi::dsp::UnequalTuning* preset = &u;
-                    sm->addChild(hi::ui::menu::createCheckItem(u.name, "",
-                        [playing, preset]{ return playing() == preset; },
-                        [m, preset]{ m->tuning.changeToUnequal(*preset); }));
-                }
-            })->withValue([playing]{
-                const hi::dsp::UnequalTuning* preset = playing();
-                return preset ? preset->name : std::string();
-            }));
-        };
-        addUnequalGroup("Just intonation", &hi::music::justIntonationPresets());
-        addUnequalGroup("Historical temperaments", &hi::music::historicalPresets());
-
-        // Import: a Scala file, picked in the system's file dialog. A one-off action outside the module, so it's
-        // Rack's own item, which closes the menu (Menus stay open in docs/design.md).
-        tuningMenu->addChild(new rack::ui::MenuSeparator);
-        tuningMenu->addChild(rack::createMenuItem("Import Scala scale (.scl)…", "", [m]{ importScalaFromDialog(m); }));
-    })->withValue([m]{ return tuningValueText(m); }));
-}
-
-// The Stickiness menu: its presets, and a header with the setting, which may be none of them, and the limit it
-// meets first, from the quantizer's own table, rounded down to a hundredth so it never shows more than the latch
-// applies (Stickiness limit and Cents to two decimals in docs/design.md). A free function, so the module harness
-// can build it and drive its items without a window.
-static void appendStickinessMenu(rack::ui::Menu* menu, PolyQuanta* m) {
-    static const float kStickinessPresets[] = {0.f, 2.f, 5.f, 7.f, 10.f, 15.f, 20.f};
-    menu->addChild(hi::ui::menu::createSubmenuItem("Stickiness (¢)", [m](rack::ui::Menu* sm){
-        for (float v : kStickinessPresets) {
-            sm->addChild(hi::ui::menu::createCheckItem(hi::ui::centsText(v), "",
-                [m, v]{ return std::fabs(m->settings.quantizer.stickinessCents - v) < 1e-3f; },
-                [m, v]{ m->settings.quantizer.stickinessCents = v; }));
-        }
-    })->withValue([m]{
-        return hi::ui::centsText(m->settings.quantizer.stickinessCents) + " (max " +
-               hi::ui::centsText(hi::ui::floorToHundredth(m->tuning.latest().maxStickiness)) + ")";
-    }));
-}
-
-// Whether a channel's shift reads in octaves, in a tuning whose period is an octave, or in periods in other
-// tunings (Period shift in docs/design.md). The tuning can't change while a knob's menu is open, so the menus
-// read it when they're built.
-static bool shiftsByOctave(PolyQuanta* m) { return hi::dsp::periodIsOctave(m->tuning.latest().periodCents); }
-
-// The word every shift item counts in: "oct" in an octave tuning, and "period" in others.
-static const char* shiftWord(bool octave) { return octave ? "oct" : "period"; }
-
-// A shift of `periods` as its rows and value show it: "+1 oct", or "+1 period" and "-2 periods", and "0".
-static std::string periodShiftText(int periods, bool octave) {
-    if (periods == 0) return "0";
-    const bool plural = !octave && std::abs(periods) != 1;
-    return rack::string::f("%+d %s%s", periods, shiftWord(octave), plural ? "s" : "");
-}
-
-// Channel ch's shift items in its offset knob's menu: its reset, and its submenu from -5 to +5, which read
-// "Octave shift" or "Period shift" as the playing tuning's period is. A free function, so the module harness can
-// build it and drive its items without a window.
-static void appendPeriodShiftItems(rack::ui::Menu* menu, PolyQuanta* m, int ch) {
-    const bool octave = shiftsByOctave(m);
-    menu->addChild(hi::ui::menu::createItem(std::string("Reset this channel's ") + shiftWord(octave) + " shift", "",
-        [m, ch]{ m->settings.channels[ch].periodShift = 0; }));
-    menu->addChild(hi::ui::menu::createSubmenuItem(octave ? "Octave shift" : "Period shift", [m, ch, octave](rack::ui::Menu* sm){
-        for (int o = -5; o <= 5; ++o) {
-            sm->addChild(hi::ui::menu::createCheckItem(o == 0 ? std::string("0 (default)") : periodShiftText(o, octave), "",
-                [m, ch, o]{ return m->settings.channels[ch].periodShift == o; },
-                [m, ch, o]{ m->settings.channels[ch].periodShift = o; }));
-        }
-    })->withValue([m, ch, octave]{
-        const int o = m->settings.channels[ch].periodShift;
-        return (o < -5 || o > 5) ? std::string() : periodShiftText(o, octave);
-    }));
-}
-
-// The Global offset knob's reset of every channel's shift, named in the same word as each channel's items. A free
-// function, so the module harness can build it and drive it without a window.
-static void appendResetAllShiftsItem(rack::ui::Menu* menu, PolyQuanta* m) {
-    menu->addChild(hi::ui::menu::createItem(std::string("Reset all ") + shiftWord(shiftsByOctave(m)) + " shifts", "",
-        [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].periodShift = 0; }));
-}
-
-// The Root menu. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
-// 12-EDO note counted from C at step 0 (Notes named in 12-EDO in docs/design.md); in an unequal tuning Root
-// moves the tuning to one of the 12 notes, so the rows are their plain names (Root moves unequal tunings). A
-// free function, so the module harness can build it and drive its items without a window.
-static void appendRootMenu(rack::ui::Menu* menu, PolyQuanta* m) {
-    menu->addChild(hi::ui::menu::createSubmenuItem("Root", [m](rack::ui::Menu* sm) {
-        if (m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal) {
-            for (int n = 0; n < 12; ++n)
-                sm->addChild(hi::ui::menu::createCheckItem(hi::music::noteName(n), "",
-                    [m, n]{ return m->tuning.settings().rootNote == n; },
-                    [m, n]{ m->tuning.setRoot(n); }));
-            return;
-        }
-        const int N = m->tuning.scaleSteps();
-        const float period = m->tuning.periodOct();
-        hi::ui::menu::addRowsInSubmenus(sm, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
-            for (int n = first; n <= last; ++n) {
-                dst->addChild(hi::ui::menu::createCheckItem(hi::music::noteLabel(n, hi::music::nearestNote(n, N, period)), "",
-                    [m, n]{ return m->tuning.settings().rootNote == n; },
-                    [m, n]{ m->tuning.setRoot(n); }));
-            }
+// Each knob's own menu items, after Rack's: the Global knobs' controls, batch menus and always-on items, a channel's
+// slew or offset settings, and each slew, offset and shape knob's randomize lock or allow. The knob resets write the
+// knobs, so they're the module's callbacks. A free function, so the module harness can build any knob's menu and
+// drive its items without a window.
+static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
+    hi::dsp::QuantaSettings& s = m->settings;
+    if (paramId == PolyQuanta::GLOBAL_SLEW_PARAM) {
+        hi::ui::appendGlobalSlewItems(menu, s.globals, s.channels, hi::dsp::kChannelCount, [m]{
+            hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
+                                    [m](int c){ m->params[PolyQuanta::SL_PARAM[c]].setValue(0.f); });
         });
-    })->withValue([m]{
-        const int root = m->tuning.settings().rootNote;
-        if (m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal)
-            return std::string(root >= 0 && root < 12 ? hi::music::noteName(root) : "");
-        const int N = m->tuning.scaleSteps();
-        if (root < 0 || root >= N) return std::string();
-        return hi::music::noteLabel(root, hi::music::nearestNote(root, N, m->tuning.periodOct()));
-    }));
-}
+    }
+    if (paramId == PolyQuanta::GLOBAL_OFFSET_PARAM) {
+        hi::ui::appendGlobalOffsetItems(menu, s.globals, s.channels, hi::dsp::kChannelCount, m->tuning, [m]{
+            hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
+                                    [m](int c){ m->params[PolyQuanta::OFF_PARAM[c]].setValue(0.f); });
+        });
+    }
 
-// Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no notes. Rack's
-// menu items have no tooltips, so the item shows it as its right-hand text.
-static const char* const kScaleKeepsANote = "A scale needs at least one note";
-
-// The Scale menu: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the custom
-// scale's editors, the Degrees rows among them. Its header names the scale and its MOS. A free function, so
-// the module harness can build it and read its items without a window.
-static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
-    menu->addChild(hi::ui::menu::createSubmenuItem("Scale", [m](rack::ui::Menu* sm) {
-        
-        // The tuning's preset scales, with checkmarks for matching scales
-        const hi::music::scale::PresetScales presets = m->tuning.presetScales();
-        if (presets.scales && presets.count > 0) {
-            const hi::music::Scale* scales = presets.scales;
-            const int count = presets.count;
-            sm->addChild(hi::ui::menu::createSubmenuItem(presets.label, [m, scales, count](rack::ui::Menu* smScales) {
-                for (int i = 0; i < count; ++i) {
-                    // The preset that holds the scale as it plays gets the checkmark
-                    smScales->addChild(hi::ui::menu::createCheckItem(scales[i].name, "",
-                        [m, scales, i]{ return m->tuning.playingPreset() == &scales[i]; },
-                        [m, i]{ m->tuning.pickPreset(i); }));
-                }
-            }));
+    // The knob's randomize lock and allow, and whether its kind randomizes (Randomize Scope)
+    bool* lockPtr = nullptr;
+    bool* allowPtr = nullptr;
+    bool scopeOn = false;
+    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
+        if (paramId == PolyQuanta::SL_PARAM[i]) {
+            hi::ui::appendChannelSlewItems(menu, s.channels[i]);
+            lockPtr = &s.randomize.lockSlew[i];
+            allowPtr = &s.randomize.allowSlew[i];
+            scopeOn = s.randomize.slews;
         }
-        
-        // MOS (Moment of Symmetry) presets, in EDO and non-octave tunings only (MOS detection in docs/design.md)
-        if (m->tuning.settings().tuningMode != hi::dsp::kTuningUnequal) {
-            sm->addChild(hi::ui::menu::createSubmenuItem("MOS presets (current EDO)", [m](rack::ui::Menu* smMos){
-                const int N = m->tuning.scaleSteps();
-
-                // Get MOS generators for current EDO
-                auto it = hi::music::mos::curated.find(N);
-                if (it != hi::music::mos::curated.end()) {
-                    const auto& gens = it->second;
-                    for (int g : gens) {
-                        // Create submenu for each generator
-                        std::string genLabel = rack::string::f("Generator %d", g);
-                        smMos->addChild(hi::ui::menu::createSubmenuItem(genLabel, [m, N, g](rack::ui::Menu* smGen){
-                            // Find the best generator for 7-note scales as reference
-                            int bestGen = hi::music::mos::findBestGenerator(N, 7);
-                        
-                            // Try different mode sizes (5-9 notes)
-                            for (int modeSize = 5; modeSize <= 9; modeSize++) {
-                                auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                if (cyc.size() >= 2 && hi::music::mos::isMOS(cyc, N)) {
-                                    std::string pattern = hi::music::mos::patternLS(cyc, N);
-                                    bool isBest = (g == bestGen && modeSize == 7);
-                                    std::string label = rack::string::f("%d-note (%s)%s", 
-                                        modeSize, pattern.c_str(), isBest ? " ★" : "");
-                                
-                                    smGen->addChild(hi::ui::menu::createItem(label, "", [m, N, g, modeSize]{
-                                        // The generator's cycle from the root, as a root-relative mask
-                                        auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                        if (cyc.size() >= 2) m->tuning.setScaleMask(hi::music::mask::fromSteps(cyc, N));
-                                    }));
-                                }
-                            }
-                        
-                            if (smGen->children.empty()) {
-                                smGen->addChild(rack::createMenuLabel("No valid MOS scales found"));
-                            }
-                        }));
-                    }
-                } else {
-                    smMos->addChild(rack::createMenuLabel("No MOS generators available"));
-                }
-            }));
+        if (paramId == PolyQuanta::OFF_PARAM[i]) {
+            hi::ui::appendChannelOffsetItems(menu, s.channels[i], m->tuning);
+            lockPtr = &s.randomize.lockOffset[i];
+            allowPtr = &s.randomize.allowOffset[i];
+            scopeOn = s.randomize.offsets;
         }
+    }
+    if (paramId == PolyQuanta::RISE_SHAPE_PARAM) {
+        lockPtr = &s.randomize.lockRiseShape;
+        allowPtr = &s.randomize.allowRiseShape;
+        scopeOn = s.randomize.shapes;
+    }
+    if (paramId == PolyQuanta::FALL_SHAPE_PARAM) {
+        lockPtr = &s.randomize.lockFallShape;
+        allowPtr = &s.randomize.allowFallShape;
+        scopeOn = s.randomize.shapes;
+    }
+    if (!lockPtr) return;                                              // No randomize item for this knob
 
-        // Custom Scale Editor - Direct menu items. The editors start from the mask as it plays
-        // (mask::current), and none leaves the scale without a note.
-        sm->addChild(hi::ui::menu::createItem("Select All Notes", "", [m]{
-            m->tuning.setScaleMask(hi::music::mask::full(m->tuning.scaleSteps()));
-        }));
-        
-        sm->addChild(hi::ui::menu::createItem("Clear to Root", "", [m]{
-            m->tuning.setScaleMask(hi::music::mask::rootOnly(m->tuning.scaleSteps()));
-        }));
-        
-        sm->addChild(hi::ui::menu::createItem("Invert Selection", "", [m]{
-            m->tuning.setScaleMask(hi::music::mask::inverted(m->tuning.settings().mask, m->tuning.scaleSteps()));
-        })->enabledWhen([m]{ return hi::music::mask::canInvert(m->tuning.settings().mask, m->tuning.scaleSteps()); },
-                        kScaleKeepsANote));
-        
-        // 12-EDO Alignment Helper (EDO Mode Only)
-        if (m->tuning.settings().tuningMode == hi::dsp::kTuningEdo) {
-            sm->addChild(hi::ui::menu::createItem("Select aligned 12-EDO notes", "", [m]{
-                m->tuning.setScaleMask(hi::music::mask::aligned12(std::max(1, m->tuning.settings().edo)));
-            }));
-        }
-            
-        // Individual Degree Editor with proper division
-        sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [m](rack::ui::Menu* smDeg){
-            const int N = m->tuning.scaleSteps();
-            
-            // Row i, numbered i, toggles mask entry i, the step i steps above the root, and names that note's
-            // nearest 12-EDO note (Notes named in 12-EDO in docs/design.md). The rows tick the scale as it
-            // plays, and the only ticked row is disabled.
-            const float period = m->tuning.periodOct();
-            hi::ui::menu::addRowsInSubmenus(smDeg, N, [m, N, period](rack::ui::Menu* dst, int first, int last) {
-                for (int i = first; i <= last; ++i) {
-                    const hi::dsp::TuningSettings& t = m->tuning.settings();
-                    const std::string label = hi::music::noteLabel(i, (t.tuningMode == hi::dsp::kTuningUnequal)
-                        ? hi::music::unequalDegreeNote(i, t.rootNote, t.unequal.offsets)
-                        : hi::music::degreeNote(i, t.rootNote, N, period));
-                    dst->addChild(hi::ui::menu::createCheckItem(label, "",
-                        [m, N, i]{ return hi::music::mask::isOn(m->tuning.settings().mask, N, i); },
-                        [m, N, i]{ m->tuning.setScaleMask(hi::music::mask::toggled(m->tuning.settings().mask, N, i)); })
-                        ->enabledWhen([m, N, i]{ return hi::music::mask::canToggle(m->tuning.settings().mask, N, i); },
-                                      kScaleKeepsANote));
-                }
-            });
-        }));
-    })->withValue([m]{ return scaleValueText(m); }));
+    // While the knob's kind randomizes it can be locked out, and otherwise allowed in
+    hi::ui::menu::addSection(menu, "Randomize");
+    if (scopeOn) menu->addChild(hi::ui::menu::createBoolPtrItem("Don't randomize me :(", lockPtr));
+    else menu->addChild(hi::ui::menu::createBoolPtrItem("Please randomize me :)", allowPtr));
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -2029,11 +1667,7 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
 // - Symmetrical positioning from panel center for visual balance
 //
 // CUSTOM WIDGET CLASSES:
-// - LockableTrimpot: Enhanced Trimpot with comprehensive context menus including:
-//   * Global parameter controls (bulk operations, dual-mode settings)
-//   * Per-channel controls (scale/offset sliders, snap modes, quantization)
-//   * Randomization settings (scope-based lock/allow toggles)
-//   * Batch operations (all/odd/even enable/disable patterns)
+// - LockableTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
 // - CentsDisplay: Real-time voltage readout in cents relative to 0V = middle C
 //
 // PER-CHANNEL CONTROL GRID (8×2 LAYOUT):
@@ -2054,7 +1688,7 @@ static void appendScaleMenu(rack::ui::Menu* menu, PolyQuanta* m) {
 // - Comprehensive per-parameter menus with parameter-specific options
 // - Global vs per-channel control distinction
 // - Randomization scope and lock/allow system
-// - Batch operations for efficient multi-channel configuration
+// - Batch menus over All, Odd and Even channels
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
@@ -2138,274 +1772,13 @@ struct PolyQuantaWidget : ModuleWidget {
         // Custom Widget Classes - Enhanced UI Components
         // ───────────────────────────────────────────────────────────────────────────────────────
         
-        /**
-         * @brief Enhanced Trimpot with per-control randomization settings in context menu
-         * @note Extends standard Trimpot to add randomization lock/unlock and per-channel features
-         */
+        // A Trimpot whose menu adds the knob's own items after Rack's (appendKnobMenu)
         struct LockableTrimpot : Trimpot {
-            /**
-             * @brief Extends context menu with randomization and channel-specific controls
-             * @param menu Pointer to the context menu being built
-             */
             void appendContextMenu(Menu* menu) override {
-                Trimpot::appendContextMenu(menu);                               // Add standard menu items first
-                
-                // Validate parameter and module references
+                Trimpot::appendContextMenu(menu);                               // Rack's own knob items first
                 auto* pq = getParamQuantity();
-                if (!pq || !pq->module) return;                                 // No parameter or module
-                auto* m = dynamic_cast<PolyQuanta*>(pq->module);
-                if (!m) return;                                                 // Wrong module type
-                
-                int pid = pq->paramId;                                          // Get parameter ID for identification
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Parameter Classification and Context Menu State Variables
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                bool* lockPtr = nullptr;                                        // Pointer to randomization lock flag
-                bool* allowPtr = nullptr;                                       // Pointer to randomization allow flag
-                bool isSlew = false, isOffset = false, isRise = false, isFall = false; // Parameter type flags
-                int chIndex = -1;                                               // Channel index for per-channel features
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Global Slew Parameter Context Menu
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (pid == PolyQuanta::GLOBAL_SLEW_PARAM) {
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Controls"));
-                    
-                    // Bulk reset all per-channel slew values to zero
-                    menu->addChild(hi::ui::menu::createItem("Set all slews to 0", "", [m]{
-                        for (int i = 0; i < 16; ++i)
-                            m->params[PolyQuanta::SL_PARAM[i]].setValue(0.f);
-                    }));
-
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Dual-mode: Global Slew"));
-
-                    // Global slew behavior toggles
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Attenuverter always on", &m->settings.globals.attenuverterAlwaysOn));
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global slew always on", &m->settings.globals.slewAddAlwaysOn));
-
-                    // Batch operations for per-channel slew enable/disable
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Slew enable/disable", [m](rack::ui::Menu* sm){
-                        // Enable operations
-                        sm->addChild(hi::ui::menu::createItem("All ON", "",
-                            [m]{ for(int i = 0; i < 16; ++i) m->settings.channels[i].slew = true; }));
-                        sm->addChild(hi::ui::menu::createItem("Odd ON", "",
-                            [m]{ for(int i = 0; i < 16; i += 2) m->settings.channels[i].slew = true; }));
-                        sm->addChild(hi::ui::menu::createItem("Even ON", "",
-                            [m]{ for(int i = 1; i < 16; i += 2) m->settings.channels[i].slew = true; }));
-                        sm->addChild(new MenuSeparator);
-                        // Disable operations
-                        sm->addChild(hi::ui::menu::createItem("All OFF", "",
-                            [m]{ for(int i = 0; i < 16; ++i) m->settings.channels[i].slew = false; }));
-                        sm->addChild(hi::ui::menu::createItem("Odd OFF", "",
-                            [m]{ for(int i = 0; i < 16; i += 2) m->settings.channels[i].slew = false; }));
-                        sm->addChild(hi::ui::menu::createItem("Even OFF", "",
-                            [m]{ for(int i = 1; i < 16; i += 2) m->settings.channels[i].slew = false; }));
-                    }));
-                }
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Global Offset Parameter Context Menu
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (pid == PolyQuanta::GLOBAL_OFFSET_PARAM) {
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Controls"));
-                    
-                    // Batch apply offset quantization mode to all channels
-                    menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Offset knob snap mode", [m](rack::ui::Menu* sm){
-                        auto applyAll = [m](int mode){
-                            m->settings.globals.offsetSnap = mode;
-                            for(int i = 0; i < 16; ++i) m->settings.channels[i].offsetSnap = mode;
-                        };
-                        sm->addChild(hi::ui::menu::createCheckItem("Voltage (±10 V)", "",
-                            [m]{ return m->settings.globals.offsetSnap == 0; },
-                            [applyAll]{ applyAll(0); }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
-                            [m]{ return m->settings.globals.offsetSnap == 1; },
-                            [applyAll]{ applyAll(1); }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
-                            [m]{ return m->settings.globals.offsetSnap == 2; },
-                            [applyAll]{ applyAll(2); }));
-                    })->withValue([m]{
-                        static const char* const names[3] = {"Voltage", "Semitones", "Cents"};
-                        return std::string(m->settings.globals.offsetSnap >= 0 && m->settings.globals.offsetSnap < 3 ? names[m->settings.globals.offsetSnap] : "");
-                    }));
-
-                    // Bulk reset all per-channel offset values to zero
-                    menu->addChild(hi::ui::menu::createItem("Set all offsets to 0", "", [m]{
-                        for (int i = 0; i < 16; ++i)
-                            m->params[PolyQuanta::OFF_PARAM[i]].setValue(0.f);
-                    }));
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Quantization"));
-
-                    // Batch operations for per-channel quantization enable/disable
-                    menu->addChild(hi::ui::menu::createSubmenuItem("Batch: Quantize to scale", [m](rack::ui::Menu* sm){
-                        sm->addChild(hi::ui::menu::createItem("All ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].quantize = true; }));
-                        sm->addChild(hi::ui::menu::createItem("Even ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->settings.channels[i].quantize = true; }));
-                        sm->addChild(hi::ui::menu::createItem("Odd ON", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->settings.channels[i].quantize = true; }));
-                        sm->addChild(new MenuSeparator);
-                        sm->addChild(hi::ui::menu::createItem("All OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) m->settings.channels[i].quantize = false; }));
-                        sm->addChild(hi::ui::menu::createItem("Even OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 1) m->settings.channels[i].quantize = false; }));
-                        sm->addChild(hi::ui::menu::createItem("Odd OFF", "",
-                            [m]{ for (int i = 0; i < 16; ++i) if ((i % 2) == 0) m->settings.channels[i].quantize = false; }));
-                    }));
-
-                    // Bulk reset all per-channel period shifts (appendResetAllShiftsItem)
-                    appendResetAllShiftsItem(menu, m);
-
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Dual-mode: Global Offset"));
-
-                    // Global offset behavior toggles
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Global offset always on", &m->settings.globals.globalOffsetAlwaysOn));
-                    menu->addChild(hi::ui::menu::createBoolPtrItem("Range offset always on", &m->settings.globals.rangeOffsetAlwaysOn));
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Per-Channel Parameter Detection and Menu Setup
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Identify which per-channel parameter this is and set up appropriate menu options
-                for (int i = 0; i < 16; ++i) {
-                    if (pid == PolyQuanta::SL_PARAM[i]) { 
-                        lockPtr = &m->settings.randomize.lockSlew[i]; 
-                        allowPtr = &m->settings.randomize.allowSlew[i]; 
-                        isSlew = true; 
-                        chIndex = i; 
-                        break; 
-                    }
-                    if (pid == PolyQuanta::OFF_PARAM[i]) { 
-                        lockPtr = &m->settings.randomize.lockOffset[i]; 
-                        allowPtr = &m->settings.randomize.allowOffset[i]; 
-                        isOffset = true; 
-                        chIndex = i; 
-                        break; 
-                    }
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Per-Channel Slew Parameter Context Menu
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (isSlew && chIndex >= 0) {
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Slew Processing"));
-                    menu->addChild(hi::ui::menu::createCheckItem(
-                        "Slew processing enabled",
-                        "",
-                        [m, chIndex]{ return m->settings.channels[chIndex].slew; },
-                        [m, chIndex]{ m->settings.channels[chIndex].slew = !m->settings.channels[chIndex].slew; }
-                    ));
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Global Shape Parameter Detection
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (pid == PolyQuanta::RISE_SHAPE_PARAM) { 
-                    lockPtr = &m->settings.randomize.lockRiseShape; 
-                    allowPtr = &m->settings.randomize.allowRiseShape; 
-                    isRise = true; 
-                }
-                if (pid == PolyQuanta::FALL_SHAPE_PARAM) { 
-                    lockPtr = &m->settings.randomize.lockFallShape; 
-                    allowPtr = &m->settings.randomize.allowFallShape; 
-                    isFall = true; 
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Per-Channel Offset Parameter Context Menu
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (isOffset && chIndex >= 0) {
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Controls"));
-
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    // Per-Channel Range Controls - Direct Float Sliders in Context Menu
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    // These sliders bind directly to module float variables via FloatMenuQuantity
-                    {
-                        auto* q = new FloatMenuQuantity(&m->settings.channels[chIndex].preScale,
-                            -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2);
-                        auto* s = new rack::ui::Slider();
-                        s->quantity = q; 
-                        s->box.size.x = 220.f;                                   // Set slider width
-                        menu->addChild(s);
-                    }
-                    {
-                        auto* q = new FloatMenuQuantity(&m->settings.channels[chIndex].preOffset,
-                            -10.0f, 10.0f, 0.0f, "Offset (post-scale)", " V", 2);
-                        auto* s = new rack::ui::Slider();
-                        s->quantity = q; 
-                        s->box.size.x = 220.f;                                   // Set slider width
-                        menu->addChild(s);
-                    }
-
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    // Per-Channel Offset Knob Behavior Settings
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    menu->addChild(hi::ui::menu::createSubmenuItem("Offset knob snap mode", [m, chIndex](rack::ui::Menu* sm){
-                        sm->addChild(hi::ui::menu::createCheckItem("Voltages (±10 V)", "",
-                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 0; },
-                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 0; }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Semitones (EDO/non-octave accurate)", "",
-                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 1; },
-                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 1; }));
-                        sm->addChild(hi::ui::menu::createCheckItem("Cents (1/1200 V)", "",
-                            [m, chIndex]{ return m->settings.channels[chIndex].offsetSnap == 2; },
-                            [m, chIndex]{ m->settings.channels[chIndex].offsetSnap = 2; }));
-                    })->withValue([m, chIndex]{
-                        static const char* const names[3] = {"Voltages", "Semitones", "Cents"};
-                        const int mode = m->settings.channels[chIndex].offsetSnap;
-                        return std::string(mode >= 0 && mode < 3 ? names[mode] : "");
-                    }));
-                    
-                    menu->addChild(new MenuSeparator);
-                    menu->addChild(rack::createMenuLabel("Quantization"));
-                    
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    // Per-Channel Quantization Controls
-                    // ───────────────────────────────────────────────────────────────────────────────────────
-                    // Toggle quantization enable/disable for this specific channel
-                    menu->addChild(hi::ui::menu::createCheckItem(
-                        "Quantize to scale",
-                        "",
-                        [m, chIndex]{ return m->settings.channels[chIndex].quantize; },
-                        [m, chIndex]{ m->settings.channels[chIndex].quantize = !m->settings.channels[chIndex].quantize; }
-                    ));
-
-                    // This channel's period shift: its reset and its submenu (appendPeriodShiftItems)
-                    appendPeriodShiftItems(menu, m, chIndex);
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Randomization Control Menu Section
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                if (!lockPtr && !allowPtr) return;                             // No randomization controls for this parameter
-                
-                menu->addChild(new MenuSeparator);
-                menu->addChild(rack::createMenuLabel("Randomize"));
-                
-                // Determine randomization menu options based on global scope settings
-                bool scopeOn = false;
-                if (isSlew) scopeOn = m->settings.randomize.slews;                              // Check slew randomization scope
-                else if (isOffset) scopeOn = m->settings.randomize.offsets;                     // Check offset randomization scope
-                else if (isRise || isFall) scopeOn = m->settings.randomize.shapes;             // Check shape randomization scope
-                
-                if (scopeOn) {
-                    // Scope is ON: offer per-control lock (exclude from randomization)
-                    if (lockPtr)
-                        menu->addChild(hi::ui::menu::createBoolPtrItem("Don't randomize me :(", lockPtr));
-                } else {
-                    // Scope is OFF: offer per-control opt-in (include in randomization)
-                    if (allowPtr)
-                        menu->addChild(hi::ui::menu::createBoolPtrItem("Please randomize me :)", allowPtr));
-                }
+                auto* m = pq ? dynamic_cast<PolyQuanta*>(pq->module) : nullptr;
+                if (m) appendKnobMenu(menu, m, pq->paramId);                    // None in the module browser
             }
         };
 
@@ -2580,16 +1953,7 @@ struct PolyQuantaWidget : ModuleWidget {
     // - Panel layout SVG export utility, in a dev build
     // - Randomization scope controls (slews, offsets, shapes)
     //
-    // QUANTIZATION SECTION:
-    // - Signal chain order (Quantize→Slew vs Slew→Quantize)
-    // - The Tuning menu: EDO, with curated quick picks (5-120 EDO) plus the full range, the non-octave
-    //   presets, and the built-in just-intonation and historical tunings
-    // - Root note selection with intelligent 12-EDO pitch-class labeling
-    // - Scale selection including preset scales, MOS generators, 12-EDO seeding,
-    //   and comprehensive custom scale editor with individual degree toggles; its header names
-    //   the scale and its MOS
-    // - Quantization parameters: strength slider, rounding modes, stickiness presets
-    // - Strum effects with timing, behavior, direction, and spread controls
+    // QUANTIZATION SECTION: the core's menus, in src/core/ui/QuantizerMenus.hpp
     // ═════════════════════════════════════════════════════════════════════════════════════════
 
         /**
@@ -2616,7 +1980,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 sm->addChild(new MenuSeparator);
                 
                 // Fixed channel count options (1-16)
-                for (int n = 1; n <= 16; ++n) {
+                for (int n = 1; n <= hi::dsp::kChannelCount; ++n) {
                     sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%d", n), "", 
                         [m, n]{ return m->settings.output.forcedChannels == n; }, 
                         [m, n]{ m->settings.output.forcedChannels = n; }));
@@ -2645,7 +2009,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 }));
             })->withValue([m]{
                 if (m->settings.output.forcedChannels == 0) return std::string("Auto");
-                return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= 16) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
+                return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= hi::dsp::kChannelCount) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
             }));
             
             // ───────────────────────────────────────────────────────────────────────────────────────
@@ -2714,132 +2078,15 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             hi::ui::menu::addSection(menu, "Quantization");
             
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Signal Chain Order Configuration
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Controls whether quantization happens before or after slew processing
-            menu->addChild(hi::ui::menu::createSubmenuItem("Signal chain →", [m](rack::ui::Menu* sm){
-                // Pre-slew quantization: allows pitch-bend effects through slewing
-                sm->addChild(hi::ui::menu::createCheckItem("Pitch-bend: Quantize → Slew (Q→S)", "", 
-                    [m]{ return m->settings.quantizer.position == hi::dsp::QuantizerSettings::Pre; }, 
-                    [m]{ m->settings.quantizer.position = hi::dsp::QuantizerSettings::Pre; }));
-                // Post-slew quantization: ensures pitch-accurate final output
-                sm->addChild(hi::ui::menu::createCheckItem("Pitch-accurate: Slew → Quantize (S→Q)", "", 
-                    [m]{ return m->settings.quantizer.position == hi::dsp::QuantizerSettings::Post; }, 
-                    [m]{ m->settings.quantizer.position = hi::dsp::QuantizerSettings::Post; }));
-            })->withValue([m]{
-                return std::string(m->settings.quantizer.position == hi::dsp::QuantizerSettings::Pre ? "Quantize → Slew"
-                                 : m->settings.quantizer.position == hi::dsp::QuantizerSettings::Post ? "Slew → Quantize" : "");
-            }));
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Tuning: every tuning, grouped by kind (appendTuningMenu)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            appendTuningMenu(menu, m);
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Root: the root's step, or in an unequal tuning its 12-EDO note (appendRootMenu)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            appendRootMenu(menu, m);
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Scale: presets, MOS presets and the custom Degrees editor (appendScaleMenu)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            appendScaleMenu(menu, m);
-            
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // QUANTIZE STRENGTH SLIDER
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // Slider (0..100%) bound directly to m->settings.quantizer.strength (0..1)
-            {
-                // Display as percent so users see "Quantize strength: 75 %"
-                auto* q = new PercentMenuQuantity(&m->settings.quantizer.strength, "Quantize strength", /*default*/100.f, /*precision*/3); // precision=3 needed to show 0-100%
-                auto* s = new rack::ui::Slider();
-                s->quantity = q;
-                s->box.size.x = 220.f;                                          // Match other sliders' width for consistent look
-                menu->addChild(s);
-            }
-            
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // QUANTIZE ROUNDING MODE
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // The round modes by QuantizerSettings::roundMode, the first the default
-            struct RoundMode { const char* name; const char* desc; };
-            static const RoundMode kRoundModes[] = {
-                {"Directional Snap", "Ceil when rising, floor when falling"},
-                {"Nearest", "Standard nearest note"},
-                {"Up", "Always ceil to next note"},
-                {"Down", "Always floor to previous note"}
-            };
-            static const int kRoundModeCount = (int)(sizeof(kRoundModes) / sizeof(kRoundModes[0]));
-            menu->addChild(hi::ui::menu::createSubmenuItem("Round", [m](rack::ui::Menu* sm){
-                for (int mode = 0; mode < kRoundModeCount; ++mode) {
-                    sm->addChild(hi::ui::menu::createCheckItem(
-                        rack::string::f("%s%s", kRoundModes[mode].name, mode == 0 ? " (default)" : ""), kRoundModes[mode].desc,
-                        [m, mode]{ return m->settings.quantizer.roundMode == mode; },
-                        [m, mode]{ m->settings.quantizer.roundMode = mode; }));
-                }
-            })->withValue([m]{
-                return std::string(m->settings.quantizer.roundMode >= 0 && m->settings.quantizer.roundMode < kRoundModeCount ? kRoundModes[m->settings.quantizer.roundMode].name : "");
-            }));
-            
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // STICKINESS (CENTS) HYSTERESIS
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            appendStickinessMenu(menu, m);
-            
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            // STRUM SETTINGS
-            // ═══════════════════════════════════════════════════════════════════════════════════════
-            menu->addChild(hi::ui::menu::createSubmenuItem("Strum", [m](rack::ui::Menu* sm){
-                // Enabled toggle (default OFF). When enabling, auto-set spread to 100ms if unset
-                sm->addChild(hi::ui::menu::createCheckItem("Enabled (default off)", "", 
-                    [m]{ return m->settings.strum.enabled; }, 
-                    [m]{
-                        m->settings.strum.enabled = !m->settings.strum.enabled;
-                        if (m->settings.strum.enabled) {
-                            if (m->settings.strum.spreadMs <= 0.f) m->settings.strum.spreadMs = 100.f;           // Sensible default so enabling has audible effect
-                        } else {
-                            m->settings.strum.spreadMs = 0.f;
-                        }
-                    }));
-                    
-                sm->addChild(new MenuSeparator);
-                
-                // Strum behavior selection, by StrumSettings::behavior
-                static const char* const kBehaviors[] = {"Time-stretch", "Start-delay"};
-                sm->addChild(hi::ui::menu::createSubmenuItem("Behavior", [m](rack::ui::Menu* sm2){
-                    for (int type = 0; type < 2; ++type) {
-                        sm2->addChild(hi::ui::menu::createCheckItem(kBehaviors[type], "",
-                            [m, type]{ return m->settings.strum.behavior == type; },
-                            [m, type]{ m->settings.strum.behavior = type; }));
-                    }
-                })->withValue([m]{ return std::string(m->settings.strum.behavior >= 0 && m->settings.strum.behavior < 2 ? kBehaviors[m->settings.strum.behavior] : ""); }));
-                
-                // Strum direction selection, by StrumSettings::direction
-                static const char* const kDirections[] = {"Up", "Down", "Random"};
-                sm->addChild(hi::ui::menu::createSubmenuItem("Direction", [m](rack::ui::Menu* sm2){
-                    for (int mode = 0; mode < 3; ++mode) {
-                        sm2->addChild(hi::ui::menu::createCheckItem(kDirections[mode], "",
-                            [m, mode]{ return m->settings.strum.direction == mode; },
-                            [m, mode]{ m->settings.strum.direction = mode; }));
-                    }
-                })->withValue([m]{ return std::string(m->settings.strum.direction >= 0 && m->settings.strum.direction < 3 ? kDirections[m->settings.strum.direction] : ""); }));
-                
-                // Strum spread timing presets
-                static const float kSpreadMs[] = {5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
-                auto isSpread = [m](float v){ return m->settings.strum.enabled && std::fabs(m->settings.strum.spreadMs - v) < 1e-3f; };
-                sm->addChild(hi::ui::menu::createSubmenuItem("Spread (ms)", [m, isSpread](rack::ui::Menu* sm2){
-                    for (float v : kSpreadMs) {
-                        sm2->addChild(hi::ui::menu::createCheckItem(rack::string::f("%.0f", v), "",
-                            [isSpread, v]{ return isSpread(v); },
-                            [m, v]{ m->settings.strum.enabled = true; m->settings.strum.spreadMs = v; }));
-                    }
-                })->withValue([isSpread]{
-                    for (float v : kSpreadMs) if (isSpread(v)) return rack::string::f("%.0f", v);
-                    return std::string();
-                }));
-            }));
+            // The quantizer's and strum's menus, from the core (QuantizerMenus.hpp)
+            hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
+            hi::ui::appendTuningMenu(menu, m->tuning, [m]{ importScalaFromDialog(m); });
+            hi::ui::appendRootMenu(menu, m->tuning);
+            hi::ui::appendScaleMenu(menu, m->tuning);
+            hi::ui::appendStrengthSlider(menu, m->settings.quantizer);
+            hi::ui::appendRoundMenu(menu, m->settings.quantizer);
+            hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
+            hi::ui::appendStrumMenu(menu, m->settings.strum);
     }
 };
 

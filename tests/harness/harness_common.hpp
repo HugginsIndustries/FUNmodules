@@ -23,7 +23,7 @@ struct H {
         // Rack 2 ignores setChannels() on a disconnected port; mark both ports patched the way the engine does.
         m->inputs[PolyQuanta::IN_INPUT].channels = ch;
         m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-        for (int c = 0; c < 16; ++c) m->settings.channels[c].quantize = true;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].quantize = true;
         step();
     }
     ~H() { delete m; }
@@ -31,7 +31,7 @@ struct H {
     // Configure tuning + scale. mask is root-relative (index 0 = root), as stored by the module.
     void cfgEDO(int edo, int root, const std::vector<uint8_t>& mask);
     // Every channel's "Slew processing enabled" menu option off, so no knob setting glides.
-    void noSlew() { for (int c = 0; c < 16; ++c) m->settings.channels[c].slew = false; }
+    void noSlew() { for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].slew = false; }
     void mode(int pos, int round, float stick) {
         hi::dsp::QuantizerSettings& q = m->settings.quantizer;
         q.position = pos; q.roundMode = round; q.stickinessCents = stick;

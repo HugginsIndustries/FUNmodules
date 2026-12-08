@@ -1,0 +1,36 @@
+#pragma once
+/*
+ * QuantizerMenus.hpp — the module menu's Quantization section, the menus of a module's quantizer and strum, as free
+ * functions taking the settings and the tuning model they show and set, so any module with them can show them and
+ * the module harness can build them and drive their items without a window. Every item is a stay-open item
+ * (MenuHelpers.hpp), but the Scala import, which reads a file from outside the module.
+ */
+#include "MenuHelpers.hpp"
+#include "../QuantaSettings.hpp"
+#include "../TuningModel.hpp"
+#include <functional>
+
+namespace hi { namespace ui {
+    using Menu = rack::ui::Menu;
+
+    // The Signal chain menu: Quantize → Slew or Slew → Quantize.
+    void appendSignalChainMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
+    // The Tuning menu (One Tuning menu in docs/design.md): every tuning, grouped by kind in submenus, each group's
+    // item showing its pick while that group plays, then "Import Scala scale (.scl)…", Rack's own item, which closes
+    // the menu and calls `importScala`, the module's file dialog. Picking a tuning carries the root and the scale over.
+    void appendTuningMenu(Menu* menu, hi::dsp::TuningModel& tuning, std::function<void()> importScala);
+    // The Root menu: each step, naming its nearest 12-EDO note, or in an unequal tuning the 12 note names.
+    void appendRootMenu(Menu* menu, hi::dsp::TuningModel& tuning);
+    // The Scale menu: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the scale's
+    // editors, the Degrees rows among them. Its header names the scale and its MOS.
+    void appendScaleMenu(Menu* menu, hi::dsp::TuningModel& tuning);
+    // The Quantize strength slider, in percent.
+    void appendStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
+    // The Round menu: the round modes, each with what it does.
+    void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
+    // The Stickiness menu: its presets, and a header with the setting and the tuning's limit (Stickiness limit in
+    // docs/design.md).
+    void appendStickinessMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer, const hi::dsp::TuningModel& tuning);
+    // The Strum menu: on or off, behavior, direction and spread.
+    void appendStrumMenu(Menu* menu, hi::dsp::StrumSettings& strum);
+}} // namespace hi::ui

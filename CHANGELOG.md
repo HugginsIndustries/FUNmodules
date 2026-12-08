@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Batch menus read alike**: PolyQuanta's batch menus on the Global slew and Global offset knobs now list All, Odd and Even in that order, as "All on" or "Odd off", where the quantize batch listed Even before Odd. The slew batch is now "Batch: Slew processing", named to match each channel's "Slew processing enabled", and each channel's offset snap mode now reads "Voltage", as the batch menu does, instead of "Voltages".
+
 ### Deprecated
 
 ### Removed

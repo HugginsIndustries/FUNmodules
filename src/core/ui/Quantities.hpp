@@ -8,6 +8,7 @@
  * hi::dsp::glide::knobToSec in core (Slew.hpp).
  */
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
+#include "../KnobMaps.hpp" // the attenuverter gain and the Range offset's volts
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
 #include "../TuningModel.hpp" // the playing table, whose steps the Semitones display counts
 #include <string>
@@ -38,5 +39,30 @@ namespace hi { namespace ui {
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;
+    };
+
+    // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, and in
+    // Attenuverter mode the gain, -10 × to 10 ×, as a channel's Scale (attenuverter) slider shows its gain. Its label
+    // is its mode's name (Knobs read like Rack's), and each mode has its own default: no added time, or unity gain.
+    struct GlobalSlewDualQuantity : SlewTimeQuantity {
+        const bool* attenuverterMode = nullptr; // the knob's DualBank::mode, true in Attenuverter mode
+        bool attenuverter() const { return attenuverterMode && *attenuverterMode; }
+        std::string getLabel() override;
+        std::string getUnit() override;
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
+        float getDefaultValue() override;
+    };
+
+    // The Global offset knob: in Global offset mode an offset in the offsets' unit, as a channel's offset knob, and in
+    // Range offset mode the range's offset in volts, limited to the ±5 V process() plays, which the knob shows past
+    // it, as the offsets show the step or cent they snap to. Its label is its mode's name (Knobs read like Rack's).
+    struct GlobalOffsetDualQuantity : SemitoneVoltQuantity {
+        const bool* rangeOffsetMode = nullptr;  // the knob's DualBank::mode, true in Range offset mode
+        bool rangeOffset() const { return rangeOffsetMode && *rangeOffsetMode; }
+        std::string getLabel() override;
+        std::string getUnit() override;
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
     };
 }} // namespace hi::ui

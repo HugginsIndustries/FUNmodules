@@ -27,6 +27,7 @@ SRCS := main.cpp \
 	ScalaParserTests.cpp \
 	TuningModelTests.cpp \
 	PatchJsonTests.cpp \
+	ChannelSetsTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/CentsText.cpp \

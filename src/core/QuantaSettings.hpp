@@ -8,6 +8,9 @@
 
 namespace hi { namespace dsp {
 
+// The channels a module has, each with its ChannelSettings.
+const int kChannelCount = 16;
+
 // One channel's settings.
 struct ChannelSettings {
     bool  quantize = false;    // "qzEnabled1" to "qzEnabled16"
@@ -78,10 +81,10 @@ struct RandomizeSettings {
     bool slews = true;                // "randSlew"
     bool offsets = true;              // "randOffset"
     bool shapes = true;               // "randShapes"
-    bool lockSlew[16] = {};           // "lockSlew1" to "lockSlew16"
-    bool lockOffset[16] = {};         // "lockOffset1" to "lockOffset16"
-    bool allowSlew[16] = {};          // "allowSlew1" to "allowSlew16"
-    bool allowOffset[16] = {};        // "allowOffset1" to "allowOffset16"
+    bool lockSlew[kChannelCount] = {};           // "lockSlew1" to "lockSlew16"
+    bool lockOffset[kChannelCount] = {};         // "lockOffset1" to "lockOffset16"
+    bool allowSlew[kChannelCount] = {};          // "allowSlew1" to "allowSlew16"
+    bool allowOffset[kChannelCount] = {};        // "allowOffset1" to "allowOffset16"
     bool lockRiseShape = false;       // "lockRiseShape"
     bool lockFallShape = false;       // "lockFallShape"
     bool allowRiseShape = false;      // "allowRiseShape"
@@ -100,7 +103,7 @@ struct QuantaSettings {
     OutputSettings output;
     GlobalKnobSettings globals;
     RandomizeSettings randomize;
-    ChannelSettings channels[16];
+    ChannelSettings channels[kChannelCount];
 };
 
 }} // namespace hi::dsp

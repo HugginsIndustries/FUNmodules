@@ -55,7 +55,7 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     r.lockRiseShape = on(21); r.lockFallShape = on(22); r.allowRiseShape = on(23); r.allowFallShape = on(24);
     out.fadeSec = 0.1875f;
     q.position = on(25) ? 1 : 0;
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         const int c = 26 + 8 * i;     // the channel's eight codes
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
         ch.offsetSnap = on(c) ? 2 : 1;

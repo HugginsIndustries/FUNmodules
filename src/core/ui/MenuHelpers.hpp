@@ -1,12 +1,14 @@
 #pragma once
 /*
  * MenuHelpers.hpp — the menu pieces every module's context menus share: the stay-open menu item
- * with its factories, long lists split into submenus, section headers, and slider quantities bound
- * to a float.
+ * with its factories, long lists split into submenus, section headers, the batch menus' channel-set
+ * rows and "Apply to ▸", and slider quantities bound to a float.
  */
 #include "../../plugin.hpp"
+#include "../ChannelSets.hpp"
 #include <functional>
 #include <string>
+#include <vector>
 namespace hi { namespace ui { namespace menu {
     using Menu = rack::ui::Menu;
 
@@ -57,6 +59,30 @@ namespace hi { namespace ui { namespace menu {
 
     // A separator, then a label naming the section that follows.
     void addSection(Menu* m, const char* label);
+
+    // A slider for `quantity`, such as a FloatMenuQuantity bound to a setting, at the width every menu slider shares.
+    // The slider owns the quantity.
+    void addSlider(Menu* menu, rack::Quantity* quantity);
+
+    // A set of channels a batch menu or "Apply to ▸" offers, by the name its row shows.
+    struct ChannelSet {
+        std::string name;
+        hi::dsp::ChannelMask channels;
+    };
+    // All, Odd and Even of `count` channels, in the one order every batch menu and "Apply to ▸" lists them (Batch
+    // menus in docs/design.md).
+    std::vector<ChannelSet> channelSets(int count);
+    // A row for each set, its name followed by `suffix`, such as "Odd on", that calls apply(c) for each channel c
+    // of the set below `count`, through hi::dsp::forEachChannel.
+    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count, const std::string& suffix,
+                           const std::function<void(int)>& apply);
+    // "Apply to ▸": a submenu of the sets, each row applying a channel's value to every channel of its set through
+    // apply(c), so a setting set on one channel can be given to others.
+    StayOpenItem* createApplyToItem(std::vector<ChannelSet> sets, int count, std::function<void(int)> apply);
+    // A batch menu for an on/off setting: a submenu titled `text` with the sets' rows turning it on, then, after a
+    // separator, their rows turning it off, each calling set(c, on) for each channel of its set.
+    StayOpenItem* createOnOffBatchItem(std::string text, std::vector<ChannelSet> sets, int count,
+                                       std::function<void(int, bool)> set);
 }}} // namespace hi::ui::menu
 //───────────────────────────────────────────────────────────────────────────────
 // Helper Quantity for menu sliders bound directly to a float*

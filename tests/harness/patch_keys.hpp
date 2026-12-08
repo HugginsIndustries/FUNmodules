@@ -22,7 +22,7 @@ struct PatchKey {
 template <typename Value>
 json_t* perChannel(const PolyQuanta& m, Value (*value)(const hi::dsp::ChannelSettings&)) {
     json_t* a = json_array();
-    for (int i = 0; i < 16; ++i) json_array_append_new(a, value(m.settings.channels[i]));
+    for (int i = 0; i < hi::dsp::kChannelCount; ++i) json_array_append_new(a, value(m.settings.channels[i]));
     return a;
 }
 
@@ -74,7 +74,7 @@ inline std::vector<PatchKey> patchKeys() {
     add("randSlew", [](M m) { return json_boolean(m.settings.randomize.slews); });
     add("randOffset", [](M m) { return json_boolean(m.settings.randomize.offsets); });
     add("randShapes", [](M m) { return json_boolean(m.settings.randomize.shapes); });
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         add(channel("lockSlew", i), [i](M m) { return json_boolean(m.settings.randomize.lockSlew[i]); });
         add(channel("lockOffset", i), [i](M m) { return json_boolean(m.settings.randomize.lockOffset[i]); });
         add(channel("allowSlew", i), [i](M m) { return json_boolean(m.settings.randomize.allowSlew[i]); });
@@ -92,7 +92,7 @@ inline std::vector<PatchKey> patchKeys() {
 
     // Each channel: its quantize switch and period shift under their own keys, its offset unit, scale and offset as
     // arrays, and its slew as a mask with the channel's bit set when it's off
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         add(channel("qzEnabled", i), [i](M m) { return json_boolean(m.settings.channels[i].quantize); });
         add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
     }
@@ -101,7 +101,7 @@ inline std::vector<PatchKey> patchKeys() {
     add("preOffset", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preOffset); }); });
     add("slewDisabledMask", [](M m) -> json_t* {
         int mask = 0;
-        for (int i = 0; i < 16; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
+        for (int i = 0; i < hi::dsp::kChannelCount; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
         return json_integer(mask);
     });
 

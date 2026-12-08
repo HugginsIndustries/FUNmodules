@@ -25,13 +25,12 @@
 #include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
 #include "core/Slew.hpp" // Per-channel slew stage and the slew-time knob taper
 #include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
-#include "core/ScaleDefs.hpp" // Centralized musical scale definitions
-#include "core/ScaleMask.hpp" // Scale mask degrees and the notes they name
-#include "core/TuningPresets.hpp" // The built-in non-octave, just-intonation and historical tunings
 #include "core/CentsText.hpp" // Cents shown to two decimals
 #include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
+#include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
+#include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the batch menus
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 
  using namespace rack;

@@ -16,9 +16,9 @@
 // (tests/LatchComparisonTests.cpp), slew stage tests (tests/SlewTests.cpp), the knob maps' tests (tests/KnobMapsTests.cpp), tuning table tests
 // (tests/TuningTableTests.cpp), the built-in tunings' tests (tests/TuningPresetsTests.cpp), the tables' differential tests against the linear searches
 // (tests/TableDifferentialTests.cpp), the Scala parser's tests (tests/ScalaParserTests.cpp), the tuning model's
-// writers (tests/TuningModelTests.cpp) and the patch JSON round trips (tests/PatchJsonTests.cpp); each returns 0 on
-// success.
-namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_latch_comparison_tests(); int run_slew_tests(); int run_knob_maps_tests(); int run_tuning_table_tests(); int run_tuning_presets_tests(); int run_table_differential_tests(); int run_scala_parser_tests(); int run_tuning_model_tests(); int run_patch_json_tests(); }
+// writers (tests/TuningModelTests.cpp), the patch JSON round trips (tests/PatchJsonTests.cpp) and the batch menus' channel
+// sets (tests/ChannelSetsTests.cpp); each returns 0 on success.
+namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_latch_comparison_tests(); int run_slew_tests(); int run_knob_maps_tests(); int run_tuning_table_tests(); int run_tuning_presets_tests(); int run_table_differential_tests(); int run_scala_parser_tests(); int run_tuning_model_tests(); int run_patch_json_tests(); int run_channel_sets_tests(); }
 
 int main() {
     // Delegate to the core test harness; returns 0 on success.
@@ -36,6 +36,7 @@ int main() {
     if (rc == 0) rc = pqtests::run_scala_parser_tests();
     if (rc == 0) rc = pqtests::run_tuning_model_tests();
     if (rc == 0) rc = pqtests::run_patch_json_tests();
+    if (rc == 0) rc = pqtests::run_channel_sets_tests();
     // Emit a single success line (kept minimal for CI/log parsing).
     if (rc == 0) {
         std::cout << "All core tests passed.\n";
