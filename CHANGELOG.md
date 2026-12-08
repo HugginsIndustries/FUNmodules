@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+---
+
+## [2.1.0] — Beyond Twelve (2026-12-07)
+
+### Added
+
 - **Just intonation and historical temperaments**: PolyQuanta's Tuning menu has built-in Pythagorean, 5-limit just, Otonal 8–16, Utonal 16–8 and Odd harmonics tunings, and quarter-comma meantone, Werckmeister III and Vallotti temperaments. Root moves the whole tuning, so 5-limit just with Major and Root D plays just major on D, and the 12-note ones work with the 12-EDO scales, so Pythagorean with Major plays Pythagorean major.
 - **Scala scale files**: PolyQuanta's Tuning menu can import a Scala (.scl) scale file, which then plays like the built-in just tunings: Root moves it, the scale carries over, and the patch keeps the tuning, so it loads without the file. The Tuning menu shows the file's description, or its name when it has none. A file that can't be used shows why, and the tuning stays as it was.
 - **More non-octave tunings**: Bohlen-Pierce, Golden Ratio, and 5- and 8-tone Fibonacci tunings join the Carlos tunings.
@@ -29,8 +45,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Knobs take plain numbers**: A number typed into a PolyQuanta knob is read in the unit its menu line shows, such as volts, semitones or cents on an offset knob, or milliseconds or seconds on a slew or Randomize time knob, and math such as "1/3" works. As on Rack's own knobs, a unit typed after the number, such as "5 ms", is no longer read. Before, the slew and Randomize time fields read a plain number as seconds.
 - **Wider panel**: PolyQuanta's panel is 14 HP, up from 12 HP, with its controls rearranged.
 - **Patches from earlier versions**: Patches saved by earlier versions load with some of PolyQuanta's settings changed: in 12- and 24-EDO the scale loads as every note, in other EDOs the ticked degrees play even if "Use custom scale" was off, a non-octave tuning loads as Carlos Alpha, and every channel's octave shift loads at 0.
-
-### Deprecated
 
 ### Removed
 
@@ -59,8 +73,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Module browser preview**: PolyQuanta's preview in Rack's module browser now shows the Randomize time and amount knobs and the Auto and Sync switches, so it looks like the module on the panel.
 - **Strum keeps its timing**: Strum's start delays now play at the spread set, evenly spaced, instead of much faster than set and bunched at the start. A voice waiting for its strum now holds its note instead of drifting and re-triggering, which with Directional Snap made notes come late or keep changing.
 - **Randomizing keeps time**: Randomizing on the clock or on a timer now keeps time however long Rack runs. Before, its timing drifted within minutes of loading a patch, and after about 8 minutes, or 4 at 96 kHz, multiplied clock pulses stopped.
-
-### Security
 
 ---
 
@@ -167,7 +179,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Docs
 - Introduced this CHANGELOG following Keep a Changelog format. 
 
-[Unreleased]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.0.2...v2.1.0
 [v2.0.2]:     https://github.com/HugginsIndustries/FUNmodules/releases/tag/v2.0.2
 [v2.0.2-diff]:https://github.com/HugginsIndustries/FUNmodules/compare/v2.0.1...v2.0.2
 [v2.0.1]:     https://github.com/HugginsIndustries/FUNmodules/releases/tag/v2.0.1

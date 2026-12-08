@@ -49,7 +49,9 @@ PolyQuanta isn't limited to equal steps anymore: load a Scala file or pick a jus
 
 ### Verification
 
-<!-- TODO: manual validation -->
+Played on Linux, in VCV Rack Pro 2.6.6 on a CachyOS desktop, with a test build that has the same code as this release. Sequences quantized to the chosen tuning, root and scale in both signal chain orders, saved patches reopened with their settings, and stickiness, slew, the Up and Down modes, the note names in the Root and Degrees menus, the just and historical tunings, Scala import and the module browser's preview all worked as described. Nothing failed and nothing was skipped.
+
+Behind that, automated tests drive the real module through its menus, knobs and patch saving, and check its notes and glides step by step against recorded results. The Windows and macOS packages are built from the same code, but weren't played by hand.
 
 ### Notes
 

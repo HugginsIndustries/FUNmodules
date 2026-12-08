@@ -39,8 +39,7 @@ An agent runs these and ticks them.
 
 An agent verifies these from the repo, its docs, or the release workflow's runs during the pass, and ticks them.
 
-- [ ] The export item is shown only for a version with a `-dev` suffix, and the release version has none.
-  - Pending: the menu shows the item only when the plugin's version contains `-dev`, which the core tests check, but the version stays v2.1.0-dev.12 until finishing the release sets v2.1.0.
+- [x] The export item is shown only for a version with a `-dev` suffix, and the release version has none.
 
 ### Manual checks
 
@@ -58,14 +57,14 @@ These need a person, real devices, or a VM.
 
 ## Release Flow
 
-- [ ] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
+- [x] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
 
 When finishing the release, an agent ticks these:
 
-- [ ] The final version is set.
-- [ ] The changelog is cut, with fresh empty headings under `[Unreleased]`.
-- [ ] The changelog's footer compare links are updated.
-- [ ] The release notes entry is complete, with its Verification section.
+- [x] The final version is set.
+- [x] The changelog is cut, with fresh empty headings under `[Unreleased]`.
+- [x] The changelog's footer compare links are updated.
+- [x] The release notes entry is complete, with its Verification section.
 
 After the merge:
 
@@ -73,12 +72,13 @@ After the merge:
 
 After publishing:
 
-- The GitHub release has the Linux, Windows, and macOS `.vcvplugin` packages, and the Linux one, installed over the dev build, shows the release's version in PolyQuanta's right-click menu.
+- `build.yml`'s run on the release's tag passes and attaches the Linux, Windows, and macOS `.vcvplugin` packages to the release.
+- The Linux package, installed over the dev build, shows the release's version in PolyQuanta's right-click menu.
 
 ## Sign-Off
 
 - Overall result:
-  - [ ] PASS
+  - [x] PASS
   - [ ] FAIL
-- [ ] All failures and skipped checks documented.
-- [ ] Ready to publish.
+- [x] All failures and skipped checks documented.
+- [x] Ready to publish.

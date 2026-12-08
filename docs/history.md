@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Chore: Finish v2.1.0 — Beyond Twelve
+
+- The version is v2.1.0, the changelog's `[Unreleased]` is cut into its 2.1.0 section, v2.1.0's section leaves `MILESTONES.md`, and the release notes' Verification is written; the developer signed off the pass (the developer's: "Sign off and land").
+- A GitHub release now gets its packages from CI: creating the release in GitHub's UI pushes its tag, and `build.yml`'s tag job checks the tag against `.version`, waits for the release, and attaches the three `.vcvplugin` packages, as the developer's ReelRoulette project does (the developer's: "i never tag manually with a commit. i tag when creating the release on GitHub which triggers the whole thing. the packages are automatically attached to that release when the build finishes."). The release skill now holds this flow for every project whose CI builds packages (the developer's: "this should be added to the standard workflow so all projects use this same release flow whenever it's packages are built in CI.").
+- The tag job's scripts were tried against fake artifacts; its wait, download and upload first run on v2.1.0's own tag.
+
 ### Docs: Prepare v2.1.0 — Beyond Twelve for release
 
 - v2.1.0's release pass begins: its changelog section is rewritten for Rack users and checked against v2.0.2's code, dropping entries for work that never shipped and recording removals that had none, and its release notes are drafted.
