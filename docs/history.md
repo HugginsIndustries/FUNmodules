@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Describe the goldens in CLAUDE.md without listing them
+
+- `CLAUDE.md`'s harness commands, its check for `golden-check` and its worktree rule describe the goldens generically, as every golden in `tests/golden/` and the code they record, so adding a golden no longer means editing `CLAUDE.md`; `docs/dev-setup.md` keeps the list (the developer's: "it seems a bit silly to have to update CLAUDE.md every time for that. is that really necessary?", then "Yes, apply and push").
+
 ### M2b: Pin PolyQuanta's whole output through process() in output goldens, before its per-sample chain moves into core
 
 - Before `process()`'s per-sample chain moves into the core, `tests/golden/output_goldens.txt` pins PolyQuanta's whole output through `process()` in 45 scenarios: the output port's channel count and every voltage after the fade and the sum, then the lights, the start-delay hold and the knob copies `process()` writes, with Rack's random numbers seeded so random strum is pinned too. `golden-check` compares it beside the latch, slew and patch goldens.
