@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Publish by the release skill's flow
+
+- `CLAUDE.md`'s Publishing line now cites the release skill's flow and names what's FUNmodules' own: `build.yml`'s tag job and the three `.vcvplugin` packages it attaches (the developer's: "Apply all three").
+
 ### Chore: Finish v2.1.0 — Beyond Twelve
 
 - The version is v2.1.0, the changelog's `[Unreleased]` is cut into its 2.1.0 section, v2.1.0's section leaves `MILESTONES.md`, and the release notes' Verification is written; the developer signed off the pass (the developer's: "Sign off and land").

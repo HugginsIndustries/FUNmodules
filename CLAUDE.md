@@ -77,10 +77,7 @@ Checks for a change:
 
 - Version: `.version`, and `plugin.json`'s `version` without the `v`, both set with `scripts/set-version.sh v{VERSION}`, or `v{VERSION}-dev.N` for a dev build. The major version matches Rack's, 2. Then run `make quick`.
 - Standard test environment: the CachyOS desktop with VCV Rack Pro 2.6.6.
-- Publishing: no workflow publishes; the developer publishes by hand once `build.yml` passes on the merge commit that finishes the release.
-  - Tag that commit `v{VERSION}` and push the tag.
-  - Download that run's three artifacts, which hold `FUNmodules-{VERSION}-lin-x64.vcvplugin`, `-win-x64.vcvplugin` and `-mac-arm64.vcvplugin`, as `docs/dev-setup.md`'s CI bullet says.
-  - Create the GitHub release from the tag, titled with its `RELEASE-NOTES.md` heading, `v{VERSION} — {Release Name}`, with that entry as its notes and the three `.vcvplugin` files attached.
+- Publishing: by the release skill's flow. `build.yml` builds the Linux, Windows and macOS packages on every push, and its tag job attaches `FUNmodules-{VERSION}-lin-x64.vcvplugin`, `-win-x64.vcvplugin` and `-mac-arm64.vcvplugin` to the release.
 
 ## For the advisor
 
