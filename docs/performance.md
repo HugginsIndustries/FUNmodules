@@ -4,11 +4,11 @@ PolyQuanta's current CPU use with 16 channels. Each figure gives the date and ma
 
 ## How it's measured
 
-- `make -C tests/harness run` runs the benchmark pinned to core 4, and the call counter. The harness compiles the real `src/PolyQuanta.cpp` with the plugin's flags and links the SDK's `libRack`.
+- `make -C tests/harness run` runs the benchmark pinned to core 4, and the call counter, in the harness that `docs/dev-setup.md` describes.
 - The sample rate is 48 kHz, so the budget is 20,833 ns per sample.
 - Each figure is the median of 3 invocations of the benchmark. Each invocation reports the best of 3 runs of 192,000 samples, minus its measured harness overhead of 2–3 ns.
-- Settings: Post, Directional, stickiness 5¢, slew on with each channel's knob at a 0.2 ms glide, and 16 channels, unless a row says otherwise. 0.2 ms is the glide every knob at 0 gave before a knob at 0 meant no glide, so older measurements compare.
-- Inputs: "LFO" is a different slow sine per channel, about ±1.2 V; "held" is exact scale notes; "seq" is a new random scale note every 250 ms.
+- Settings: Post, Directional, stickiness 5¢, slew on with each channel's knob at a 0.2 ms glide, and 16 channels, unless a row says otherwise. A 0.2 ms glide keeps every channel's slew stage working, which a knob at 0 skips.
+- Inputs: "LFO" is a different slow sine per channel, 1.2 V in amplitude around a centre from -0.8 to +0.7 V, so together they span about -2.0 to +1.9 V; "held" is exact scale notes; "seq" is a new random scale note every 250 ms.
 - "7-note" is 12-EDO major, or in other EDOs a 7-note MOS scale from `findBestGenerator(N, 7)`.
 
 ## Time per sample
@@ -35,12 +35,12 @@ Measured 2026-12-07 on an AMD Ryzen 9 7950X while other apps ran on the desktop,
 | 120-EDO chromatic, LFO | 346 | 1.7% |
 
 - The latch compares its input in cents with the tuning table's midpoints, clamping the stickiness to each boundary's limit, and calls nothing out of line on most samples, so a quantized channel costs the same at any EDO and in any scale: every quantized row takes about 300–350 ns.
-- Pre/Directional costs the same as Post/Directional: its round modes play the latched note's neighbour instead of re-snapping a nudge.
+- Pre/Directional costs the same as Post/Directional: its round modes play the latched note's neighbour, with no second lookup.
 - `nearestAllowedNote` runs only when a latch seeds or crosses a threshold, most often in 120-EDO chromatic with an LFO, and `boundNote` only for a Pre neighbour past the range window.
 
 ## Calls per `process()`
 
-Measured 2026-12-07 while other apps ran on the desktop, with each channel's shift still moving it 1 V rather than one period of the tuning.
+Measured 2026-12-07 on an AMD Ryzen 9 7950X while other apps ran on the desktop, with each channel's shift still moving it 1 V rather than one period of the tuning.
 
 | Scenario | `nearestAllowedNote` | `boundNote` |
 |---|---:|---:|

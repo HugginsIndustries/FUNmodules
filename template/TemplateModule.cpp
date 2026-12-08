@@ -26,7 +26,7 @@
  * 4. Modify parameters, inputs, outputs, and lights as needed
  * 5. Implement your DSP logic in the process() method
  * 6. Update the widget layout in the constructor
- * 7. Add your module to plugin.cpp and plugin.hpp
+ * 7. Register your module in plugin.hpp, plugin.cpp and plugin.json
  *
  * ## Signal Flow
  * `Input → [Your DSP Processing] → Output`

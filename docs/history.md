@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Prepare v2.1.0 — Beyond Twelve for release
+
+- v2.1.0's release pass begins: its changelog section is rewritten for Rack users and checked against v2.0.2's code, dropping entries for work that never shipped and recording removals that had none, and its release notes are drafted.
+- The release is named "Beyond Twelve", as the release notes' rule asks for a creative name over a feature list (the developer's: "1-4 agreed for now").
+- The release's docs review found 22 places where the README, the architecture, setup and performance docs, and the helper and template docs no longer matched the code, all corrected before release; the README's Features list now covers what PolyQuanta does.
+- "Select 12-EDO scale", removed in an earlier scales overhaul, ships as a recorded removal, and `docs/design.md` holds its replacement as an open question (the developer's: "being able to use 12-EDO scales across all 12 multiples and other compatible tunings would be nice. then you could just change the root to get say a pentatonic minor scale based off a root note not available in 12-EDO.").
+- No release checks were added for menus staying open, typed numbers or strum spacing, which automated tests and normal use cover; the smoke and release-specific manual checks passed in normal use on v2.1.0-dev.12 (the developer's: "pretty sure all of them have passed in normal use").
+
 ### Docs: Show the current panel in the README
 
 - `res/images/PolyQuanta.png`, the README's image, is the developer's screenshot of the current panel, cropped to the panel alone, in place of an older layout, and its `TODO.md` line is done.

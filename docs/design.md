@@ -143,6 +143,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Open questions
 
+- **12-EDO scales in compatible tunings.** How 12-EDO's chords and scales are offered in every EDO that's a multiple of 12 and in other tunings that hold 12-EDO's notes, with Root able to move them to roots 12-EDO lacks, such as a minor pentatonic on a quarter-tone root in 24-EDO. Today only 12-note unequal tunings list them, as **Scale presets in unequal tunings** says, and **Aligned notes follow the root** ticks only the aligned notes, not a scale.
 - **PolyQuantaXL's routing.** How PolyQuantaXL mixes its two inputs to its four outputs, which the developer picks after trying each on its layout module:
   - channel groups: IN B added to IN A channel by channel, or appended after its channels, and the channels split across OUT 1–4;
   - a mix matrix, each output a weighted mix of the inputs;

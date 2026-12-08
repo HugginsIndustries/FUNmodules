@@ -34,8 +34,8 @@ Or run with a specific file:
 # Using the launcher script
 ./web_launcher.sh
 
-# Or manually open in browser
-open scale_converter_web.html
+# Or open it in a browser by hand (macOS uses open instead)
+xdg-open scale_converter_web.html
 ```
 
 ### Startup Menu
@@ -101,14 +101,14 @@ End your input with an empty line.
 The program outputs C++ array definitions to a text file, ready to paste into ScaleDefs.cpp, where each pasted array replaces that EDO's array. Each EDO's scale count comes from its array's size, so there is no count to update:
 
 ```cpp
-// Single EDO mode:
-{"Scale: Major", {1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,1,0,1}},
+// Single EDO mode, 19-EDO:
+{"Scale: Major", {1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0,0,1,0}},
 
 // Range mode:
 // 13-EDO scales
 static const Scale SCALES_13EDO[] = {
-    {"Chord: Sus4 Triad", {1,0,0,0,0,1,0,1,0,0,0,0,0}},
-    {"Scale: Major", {1,0,1,0,1,1,0,1,0,1,0,1,0}},
+    {"Chord: Sus4 Triad", {1,0,0,0,0,1,0,0,1,0,0,0,0}},
+    {"Scale: Major", {1,0,1,0,1,1,0,0,1,0,1,0,1}},
     {"Scale: Chromatic", {1,1,1,1,1,1,1,1,1,1,1,1,1}}
 };
 ```
@@ -144,7 +144,7 @@ Result: `{1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0,0,1,0}`
 - Use range mode to quickly generate scales for many EDOs at once
 - Output is saved to a text file for easy copy-paste into ScaleDefs.cpp
 - Check the generated log files if you encounter any issues - they contain detailed debugging information
-- The program now handles errors gracefully and won't crash unexpectedly
+- The program handles bad input and errors without crashing
 
 ## Cleanup
 

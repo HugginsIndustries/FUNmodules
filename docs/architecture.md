@@ -10,18 +10,18 @@ A map of how the code works now: its layers, conventions, systems, and data layo
   - Menu actions run on Rack's UI thread; `process()` runs on the audio thread.
 - `src/core/`: the module's logic that `core_tests` builds and tests without Rack.
   - `PolyQuantaCore`: MOS helpers, poly width, range and clip helpers, `hi::util::isDevVersion`, which tells a dev build's version by its `-dev` suffix, and the core unit tests under `UNIT_TESTS`.
-  - `CoreState`: the quantizer's settings as patches save them, with their JSON helpers. It's the only core header that includes Jansson.
+  - `CoreState`: the quantizer's settings as patches save them, with their JSON helpers.
   - `QuantLatch`: each channel's quantizer latch, with Pre and Post paths and the config-change detector shared by all 16 channels.
   - `ScaleDefs`: the built-in scale tables for each EDO, each table's count taken from its array.
   - `TuningPresets`: the non-octave presets and the built-in just-intonation and historical tunings, in the Tuning menu's order, each built from its published definition, such as ratios or a chain of tempered fifths, with its source cited beside it, which implements **Built-in tunings follow their sources** in `docs/design.md`. It also lists every built-in unequal tuning (`unequalPresets`), finds the preset a non-octave or unequal tuning is, which the menu ticks and names, an unequal one within a millionth of a cent so a patch saved on another system still names it, and names Carlos Alpha the default non-octave preset, which `CoreState` and the module start from.
-  - `ScaleMask`: the scale mask's writers, which the Scale and Tuning menus call, and whether an edit keeps a note; the scale carried across a tuning change; the 12-EDO notes its degrees and the Root's steps name, and `noteLabel`, the one label every Root and Degrees row shows, which implements **Notes named in 12-EDO** in `docs/design.md`; and the preset a mask is named after.
+  - `ScaleMask`: the scale mask's writers, which the Scale and Tuning menus call, and whether an edit keeps a note; the scale carried across a tuning change; the 12-EDO notes its degrees and the Root's steps name, and `noteLabel`, the label every Degrees row shows, and every Root row in EDO and non-octave tunings, which implements **Notes named in 12-EDO** in `docs/design.md`; and the preset a mask is named after.
     - A note halfway between two 12-EDO notes takes the upper one's name within 1e-9 semitones, so the plugin's `-funsafe-math-optimizations` can't flip one.
   - `CentsText`: `centsText`, every cents value the menus and readings show, to two decimals, and `floorToHundredth`, which rounds the Stickiness limit down, which implements **Cents to two decimals** in `docs/design.md`. `ScaleMask`, the menus and the per-channel readings use it.
   - `Slew`: each channel's slew stage, the slew-time knob taper, and the shape knobs' rate multiplier.
   - `KnobMaps`: the Global slew knob's attenuverter gain (`hi::dsp::attenuverter`), the Range offset the Global offset knob plays, limited to ±5 V (`hi::dsp::rangeOffsetVolts`), and the Randomize time knob's free-mode taper and sync-mode clock ratios (`hi::dsp::rndtime`). They're inline, so `process()` compiles them in place, and the knobs' quantities read the knobs through them too.
   - `TuningTable`: a tuning's notes in cents with its period, and its scale as per-note arrays: which notes are allowed, at least one, how far the next allowed note is either way, the midpoints to those notes, which the latch's thresholds start from, and the most stickiness each of those boundaries holds.
     - `makeEqualTable` builds EDO and non-octave tunings, `unequalTable` an unequal tuning's listed notes and period, and `checkTable` checks a table's invariants.
-    - `originCents` is the pitch of note 0, which every note and midpoint counts from: 0 in EDO and non-octave tunings, and Root's 12-EDO pitch in an unequal tuning, which implements **Root moves unequal tunings** in `docs/design.md`. Adding an origin of 0 changes no bit, so EDO and non-octave lookups are as before.
+    - `originCents` is the pitch of note 0, which every note and midpoint counts from: 0 in EDO and non-octave tunings, and Root's 12-EDO pitch in an unequal tuning, which implements **Root moves unequal tunings** in `docs/design.md`. An origin of 0 changes no bit of an EDO or non-octave lookup.
     - A note is a `TableNote`, an entry and its period, ordered by pitch. `noteNumber` and `noteOfNumber` convert it to and from its number across periods, which is its step in an equal tuning.
     - `noteCents` and `noteVolts` give a note's pitch, `nextAllowedNote` its allowed neighbour, and `nearestAllowedNote` the allowed note nearest an input, in cents, in O(log n).
     - `noteBounds` finds the notes within a range window, a limit around a center, and `boundNote` keeps a note between them, for Pre's round modes.
@@ -29,7 +29,7 @@ A map of how the code works now: its layers, conventions, systems, and data layo
   - `ScalaParser`: `parseScala` reads a Scala `.scl` file's text into a `TuningTable` of its notes and period, named after its description, with every note allowed, or rejects it with a `ScalaError`, the file's line and a reason in words. The module's `importScala` calls it.
     - It reads the format as its description, https://www.huygens-fokker.org/scala/scl_format.html, gives it: `!` comment lines, the description, the note count, then one value per line, cents when it has a `.`, otherwise a ratio `n/d` with one slash, or `n`, with anything after a value ignored.
     - Text that isn't valid UTF-8 is read as Latin-1 and converted, so the name, and the reasons that quote the file, are always UTF-8, which Jansson's `json_string` needs to save the name, and which implements **Scala files in Latin-1** in `docs/design.md`.
-    - Where that description says nothing, it drops a UTF-8 BOM, reads LF or CRLF, skips blank lines, and ignores text after the count and lines past it. It rejects a count of 0, which the description allows, since a tuning needs a period.
+    - Where that description says nothing, it drops a UTF-8 BOM, reads LF or CRLF, skips blank lines after the description, which may itself be blank, and ignores text after the count and lines past it. It rejects a count of 0, which the description allows, since a tuning needs a period.
     - Numbers are read digit by digit into doubles, so long numerators don't overflow and the process's locale doesn't change them.
     - The last value is the period, after the implicit 1/1. A period whose octaves overflow a float is too large, as `checkTable` also holds. The notes are checked in file order, as **Descending Scala files are rejected** in `docs/design.md` says, never sorted, and `checkTable` checks the result.
   - `Strum`: strum timing.
@@ -112,7 +112,7 @@ A map of how the code works now: its layers, conventions, systems, and data layo
 - The round mode acts after the latch, in Pre and Post alike. Up and Down play the allowed note above or below the latched one when the input is past it, and Directional follows **Directional Snap** in `docs/design.md`.
   - Each channel's direction tracker, `trackDirection`, sets the direction once the input moves 1e-5 V from where it last moved, and keeps it until the input moves that far back or stays put for 10 ms.
   - A change in one sample of more than half the tuning's average step (its period over its note count, a step in an equal tuning) or 50 cents, whichever is smaller, is a jump, not travel, and clears the direction, so a step onto a note settles at once.
-  - Post counts the input as past the note beyond 1e-5 semitones. Pre counts it past beyond 0.1% of the tuning's average step, at least 1e-5 V, and keeps the neighbour within the range window, the Range stage's limit around the Range offset, moved by the channel's period shift: it checks the window inline and calls `boundNote` only for a neighbour past it, which isn't played, except that from beyond the window a move back plays the allowed note within it nearest its edge.
+  - Post counts the input as past the note beyond 1e-5 semitones in every round mode. Pre's Up and Down count it past beyond 0.1% of the tuning's average step, at least 1e-5 V, and Pre's Directional once it's past at all. Pre keeps the neighbour within the range window, the Range stage's limit around the Range offset, moved by the channel's period shift: it checks the window inline and calls `boundNote` only for a neighbour past it, which isn't played, except that from beyond the window a move back plays the allowed note within it nearest its edge.
 - The quantizer reads only its tuning table, never the module's tuning settings or mask:
   - `scaleChanged()` builds a table from the tuning, root and scale and publishes it. Every writer of the tuning, scale or mask calls it, `dataFromJson` included, and the constructor builds the first table.
   - `process()` acquires the newest table once per call, before anything else, and reads it until its next call, so a menu action that replaces the mask vector can't free memory `process()` is reading. The latch and the offsets' Semitone snapping both read it.
@@ -123,12 +123,12 @@ A map of how the code works now: its layers, conventions, systems, and data layo
 
 ## Persistence
 
-- `dataToJson()` and `dataFromJson()` save the module's state in the patch. The tuning, scale and root, the quantizer's settings, and each channel's quantize enable and period shift go through `CoreState` and its JSON helpers, `coreToJson` and `coreFromJson`, and nowhere else.
+- `dataToJson()` and `dataFromJson()` save the module's state in the patch. The tuning, scale and root, the quantizer's settings, and each channel's quantize enable and period shift go through `CoreState` and its JSON helpers, `coreToJson` and `coreFromJson`, except the signal chain, `quantizerPos`, which the module saves itself.
 - EDO and non-octave tunings save their settings (`edo`, `nonOctaveSteps`, `nonOctavePeriodOct`) and are rebuilt on load; an unequal tuning also saves its notes (`unequalNotes`, in cents from its first note), its period (`unequalPeriodCents`) and its name (`unequalName`), which implements **Patches hold their tunings** in `docs/design.md`.
   - A loaded built-in keeps its notes bit for bit, so the Tuning menu names it again.
   - Rack writes patches with Jansson's default of 17 significant digits, so reals, the notes' cents included, load bit for bit.
 - A key a patch lacks keeps its default, and no code reads keys that only earlier versions wrote, which implements **Old patches** in `docs/design.md`.
-- `CoreState.hpp` includes Jansson directly: the Rack SDK's in the plugin, and the system's in the core tests, which link it.
+- `CoreState.hpp` is the only core header that includes Jansson: the Rack SDK's in the plugin, and the system's in the core tests, which link it.
 
 ## Tests
 
@@ -151,7 +151,7 @@ A map of how the code works now: its layers, conventions, systems, and data layo
   - the table's midpoints must put every float within 2 ulps of each on the side the linear steps' midpoints do;
   - `boundNote` must keep every allowed note near each bound where the linear `snapEDO`'s bound kept it;
   - `nearestAllowedNote` plays allowed notes, never falls as its input rises, snaps a snapped value to itself, and moves one period with its input.
-- The latch comparison tests run the step latch and `QuantLatch` side by side over whole input sequences, in 12-, 13-, 31- and 120-EDO and Carlos Alpha, with several scales, two roots, 0, 5 and 20 cents, Pre and Post, every round mode and a 2 V range limit:
+- The latch comparison tests run the step latch and `QuantLatch` side by side over whole input sequences, in 12-, 13-, 31- and 120-EDO and a non-octave tuning of 9 steps per just fifth, with several scales, two roots, 0, 5 and 20 cents, Pre and Post, every round mode and a 2 V range limit:
   - the sequences are slow ramps over several periods, ramps reversing just inside and outside each threshold, a seeded random walk, steps larger than a period, the input parked on each threshold and dithered by one float ulp, the tuning's whole and half steps as floats, scrambled and then a half step either side of each note, and a walk whose root changes halfway;
   - the latched notes must match, except a threshold decision on an input within 2e-6 cents of the step latch's threshold, which it placed with the stickiness rounded to float steps, and a decision on an input at a midpoint between two scale notes, where the step latch's float steps decided: there a cents latch already on either note must hold it, and one that seeded or arrived from elsewhere must be on its own lookup's note; after either, the step latch follows the cents latch;
   - while the notes match, the outputs must be identical in periods that are a power of 2 octaves and within one float ulp in others;
@@ -160,11 +160,10 @@ A map of how the code works now: its layers, conventions, systems, and data layo
   - The scenarios are in `tests/golden/latch_scenarios.hpp`.
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.
 - The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.
-  - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `make -C tests/harness golden-check` records both golden files again and fails on any difference.
+  - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `docs/dev-setup.md` gives the targets that record and check both golden files.
 - The Scala parser's tests parse the hand-written `.scl` files in `tests/scala/`, six tunings, one with a Latin-1 description and one with none, and four malformed files, against each one's expected table or error and line, and each edge case of the format from strings. `module_check` imports some of the same files.
-- `tests/harness/` compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives `process()` headlessly. Linux x64 only.
+- `tests/harness/` drives the real module and its `process()` headlessly, built as `docs/dev-setup.md`'s harness bullet says.
   - It holds the golden recorders, the CPU benchmark, and `module_check`.
-  - `module_check` checks the real module's tuning switches, its Scala import through `importScala`, its Scale menu's presets, its offset knobs' Semitones in each kind of tuning, the Range offset and the period shift through `process()`, the period shift's menu, every knob's label, number and unit in each of its modes and how it reads typed text, the switches' choices, and its patch save and load into a new module.
-  - It also checks the Tuning, Root, Scale and Stickiness menus, built by their `append…Menu` functions and read through their items' text, value, tick and action, since a menu item's `step()` needs a window. The import's file dialog can't run headless.
+  - `module_check` drives the real module's settings, menus, knobs and patch save and load, as `docs/dev-setup.md`'s `module-check` bullet lists, importing Scala files through `importScala`.
+  - It drives the Tuning, Root, Scale and Stickiness menus, built by their `append…Menu` functions and read through their items' text, value, tick and action, since a menu item's `step()` needs a window. The import's file dialog can't run headless.
   - The harness links a Rack context with an engine, which a ParamQuantity's `setValue` goes through, and an event state, which deleting a menu needs.
-- CI (`.github/workflows/build.yml`) runs `make core_tests`, then builds the plugin for Windows, Linux, and macOS.

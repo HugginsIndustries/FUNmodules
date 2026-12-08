@@ -5,14 +5,14 @@ This template provides a complete starting point for creating new VCV Rack 2 mod
 ## Files Included
 
 - `TemplateModule.cpp` - Main module implementation with DSP processing
-- `TemplateModule.hpp` - Header file with forward declarations
-- `plugin_template.cpp` - Plugin registration template (copy to `plugin.cpp`)
-- `plugin_template.hpp` - Plugin header template (copy to `plugin.hpp`)
+- `TemplateModule.hpp` - Header file with forward declarations and the model's `extern`
+- `TemplateModule.svg` - A blank panel to start from
 - `README.md` - This documentation file
+- `TEMPLATE_OVERVIEW.md` - A summary of the template
 
 ## Quick Start
 
-1. **Copy the template files** to your new module directory
+1. **Copy the template's `.cpp` and `.hpp`** to `src/`, and its `.svg` to `res/`
 2. **Rename the files** to match your module name:
    - `TemplateModule.cpp` → `YourModule.cpp`
    - `TemplateModule.hpp` → `YourModule.hpp`
@@ -20,13 +20,10 @@ This template provides a complete starting point for creating new VCV Rack 2 mod
    - `TemplateModule` → `YourModule`
    - `TemplateModuleWidget` → `YourModuleWidget`
 4. **Update the file headers** with your information
-5. **Copy and rename plugin files**:
-   - `plugin_template.cpp` → `plugin.cpp`
-   - `plugin_template.hpp` → `plugin.hpp`
-6. **Update the plugin files** to include your module
-7. **Create your panel SVG** and place it in `res/YourModule.svg`
-8. **Implement your DSP logic** in the `process()` method
-9. **Update the widget layout** in the widget constructor
+5. **Register your module**: declare `extern Model* modelYourModule;` in `src/plugin.hpp`, add `p->addModel(modelYourModule);` in `src/plugin.cpp`, and add the module to `plugin.json`'s `modules`
+6. **Rename the panel** to `res/YourModule.svg` and draw your panel on it
+7. **Implement your DSP logic** in the `process()` method
+8. **Update the widget layout** in the widget constructor
 
 ## Template Structure
 
@@ -194,7 +191,7 @@ void appendContextMenu(Menu* menu) override {
 
 ## Building Your Module
 
-1. **Add to Makefile** - Add your module to the build system
+1. **Register it** - The `Makefile` builds every `.cpp` in `src/`, so a new module needs only its registration, as Quick Start's step 5 says
 2. **Create Panel SVG** - Design your module panel in SVG format
 3. **Test in Rack** - Load and test your module in VCV Rack
 4. **Debug** - Use the debug console and logging for troubleshooting
@@ -211,7 +208,7 @@ void appendContextMenu(Menu* menu) override {
 ## Resources
 
 - [VCV Rack 2 Developer Documentation](https://vcvrack.com/manual/PluginDevelopmentTutorial)
-- [FUNmodules Repository](https://github.com/your-repo/FUNmodules) - Reference implementation
+- [FUNmodules Repository](https://github.com/HugginsIndustries/FUNmodules) - Reference implementation
 - [VCV Community Forum](https://community.vcvrack.com/) - Developer support
 
 ## License

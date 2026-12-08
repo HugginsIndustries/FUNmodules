@@ -19,15 +19,15 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 ### Windows (MSYS2)
 
 - Install MSYS2, open a MINGW64 shell, and run `pacman -S --needed base-devel make zip unzip jq mingw-w64-x86_64-toolchain mingw-w64-x86_64-jansson`.
-- Set the environment once, in PowerShell: `setx RACK_SDK "C:\dev\Rack-SDK"`, `setx RACK_USER_DIR "C:\Users\YOURNAME\AppData\Local\Rack2"`, and `setx RACK_EXE "C:\Program Files\VCV\Rack2Free\Rack.exe"`.
-- In a MINGW64 shell, build with `make -j"$(nproc)"` and install with `make install RACK_USER_DIR="$RACK_USER_DIR"`.
+- Set the environment once, in PowerShell: `setx RACK_SDK "C:\dev\Rack-SDK"` and `setx RACK_USER_DIR "C:\Users\YOURNAME\AppData\Local\Rack2"`.
+- In a MINGW64 shell, run `source scripts/msys2_env.sh` from the repo, which sets `RACK_DIR`, the SDK path the `Makefile` reads, from `RACK_SDK` or from a `.env`. Then build with `make -j"$(nproc)"` and install with `make install RACK_USER_DIR="$RACK_USER_DIR"`.
 - `uname -s` shows `MINGW64_NT-...` in the right shell.
 - The MSYS2 helpers are in `scripts/`: `msys2_env.sh`, `win_msys_build.cmd`, and `win_msys_core_tests.cmd`.
 
 ### Editors
 
 - VS Code, Cursor, and Windsurf get the tasks in `.vscode/tasks.json`; on Windows they run in MSYS2's MINGW64 bash.
-- `.vscode/extensions.json` suggests clangd, Makefile Tools, GitLens, and DotENV.
+- `.vscode/extensions.json` suggests clangd, CodeLLDB, DotENV, GitLens, TODO Tree, GitHub Pull Requests, and GitHub Actions.
 - clangd reads `compile_commands.json`, which `make compiledb` generates. It's machine-specific and git-ignored.
 
 ## Scripts and commands
@@ -46,12 +46,12 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
   - `make -C tests/harness run`: runs the CPU benchmark pinned to core 4 and the call counter, writing `build/harness/*.out`. It takes a few minutes.
   - `make -C tests/harness clean`: removes `build/harness/`.
 - `scripts/set-version.sh v2.<minor>.<patch>[-dev.<N>]`, such as `scripts/set-version.sh v2.1.0-dev.1`: sets the plugin's version, and is the only thing that writes it. Runs on Linux and in MSYS2.
-  - It writes the version as given to `.version`, which the release pass's scripts read, and without the `v` to `plugin.json`'s `version`, which Rack and `make dist` read. Only that line of `plugin.json` changes.
+  - It writes the version as given to `.version`, which `~/.claude/skills/tracker/scripts/reset-checklist.ps1` reads when a release pass resets the testing checklist, and without the `v` to `plugin.json`'s `version`, which Rack and `make dist` read. Only that line of `plugin.json` changes.
   - It accepts only major version 2, since Rack refuses to load a plugin whose major version isn't its own, and dev numbers start at 1.
 - `helpers/`: the scale converter, built with its own `Makefile`; see `helpers/README.md`.
 - Doc checks, from the tracker skill in `~/.claude`, outside the repo. Both only read.
   - `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef HEAD`: checks `MILESTONES.md` and `docs/history.md` against the tracker's format, and that the history only grew at the top. On a branch, `-BaseRef $(git merge-base main HEAD)`.
   - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`: checks that no line of a tracked current-state doc is over 800 characters, outside code blocks and tables, and that `docs/architecture.md` is within 50,000 characters. The planning and history docs are left out.
 - Editor tasks: Build, Install, Clean, Build & Install, Clean → Build & Install (the default build task), Build (make quick), Core tests (make), Generate module.cpp from SVG (runs the SDK's `helper.py`), Generate → Build & Install, and two Git commit-and-push tasks.
-- CI: `.github/workflows/build.yml` runs the core tests, then builds and packages the plugin on every push, against the Rack SDK its `SDK_VER` names.
+- CI: `.github/workflows/build.yml` runs the core tests, then builds and packages the plugin on every push and pull request, and when started by hand, against the Rack SDK its `SDK_VER` names.
   - Each run keeps one artifact per platform, `dist-{Linux,windows,macOS}-FUNmodules-v{version}`, holding `dist/` with its `.vcvplugin`: `lin-x64`, `win-x64`, and `mac-arm64`, since the macOS runner is arm64.
