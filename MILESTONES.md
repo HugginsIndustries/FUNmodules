@@ -8,7 +8,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 ### M2b - Engine in the Core
 
-- **Status**: ⏳ Planned
+- **Status**: 🚧 In Progress
 - **Goal**: PolyQuanta's per-sample chain runs in one core type another module can share, with every output unchanged.
 - **Design**: **Features shared through the core** in `docs/design.md`.
 
@@ -16,22 +16,43 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Goldens | ⏳ Planned | Goldens, from today's `process()`, for what no golden pins yet |
+| Goldens | ✅ Complete | Goldens, from today's `process()`, for what no golden pins yet |
 | Engine | ⏳ Planned | The per-sample chain in `hi::dsp::QuantaEngine` |
 
 #### Goldens slice
 
 **Scope**
 
-- New goldens, recorded from today's `process()` before anything moves, pin sum to mono and average, time-stretch strum, the Range Clip and Scale modes, the Range offset, the dual-mode banks, and each channel's scale and post-scale offset, in `tests/harness/` and `tests/golden/`.
+- `tests/harness/output_golden.cpp` records `tests/golden/output_goldens.txt` from today's `process()`, before anything moves: the output port's channel count and every channel's voltage, after the poly-width ramp and the sum, at each sample where any of them changes.
+- At each scenario's end it records the lights, each channel's last output, and the settings `process()` copies from the knobs.
+- Its scenarios pin what no golden pinned:
+  - sum to mono and average, turning it on and off, the width fades on the output, a narrower input and a channel coming back, forced channels, and a mono and an unplugged input;
+  - the output's clip and soft clip, the Range Clip and Scale modes, the Range stage's soft clip, the Range offset, and the chain's arithmetic unquantized and at 30% strength;
+  - the dual-mode banks and their always-on switches, and Randomize's copies of its knobs;
+  - each channel's offset snap, its period shift in a non-octave tuning, and its scale and post-scale offset;
+  - Quantize → Slew's strength, the quantize switch, the glide shapes, time-stretch strum, strum Down and Random, and Initialize.
+- `make -C tests/harness golden` and `golden-check` take the new file, and `docs/architecture.md` and `docs/dev-setup.md` describe it.
 
 **Traps**
 
-- The latch trajectories pin channel 0 in 120 scenarios, and the slew goldens one channel through slew settings and width changes, with one start-delay strum scenario.
+- The latch trajectories pin channel 0 in 136 scenarios (measured).
+- The slew goldens pin one channel's last output, before the poly-width ramp, through slew settings and width changes, with seven start-delay strum scenarios, all Up (measured).
+- Rack's generator starts unseeded in the harness, where `random::uniform()` returns 0 (the SDK's `random.hpp`), so the recorder seeds it before each scenario's first call.
+- Stickiness is capped at 20 cents per boundary, so a scenario that tells a stale latch from a re-seeded one keeps its input within 20 cents past the midpoint (measured).
 
 **Acceptance**
 
 - `make -C tests/harness golden-check` records and compares the new goldens, and passes on today's code.
+- Breaking each pinned path in `src/PolyQuanta.cpp`, one at a time, changes only `output_goldens.txt`, in that path's scenarios.
+
+**Evidence**
+
+- `make -C tests/harness golden-check` passes with all four goldens. `output_goldens.txt` holds 45 scenarios in 216 KB, and three recordings were byte-identical (measured 2026-12-08, CachyOS desktop).
+- 37 one-path breaks of `src/PolyQuanta.cpp` each changed `output_goldens.txt` in the scenarios for that path, and none changed the latch trajectory or patch goldens. Only a 1-ulp nudge of the period shift's product also changed the slew goldens. The script and its results are in `artifacts/scratch/engine-core-goldens/mutations/`.
+- Five of those breaks passed against the slice's first goldens (measured): Initialize's latch reset, the output written past the port's channels, the inactive channels' lights and latch release, and the pre-scale's arithmetic reordered. A 1-ulp nudge of the Range offset changes only the unquantized arithmetic scenario.
+- Reassociating the sum that adds the Range offset and the period shift compiles to identical assembly under the plugin's flags, and summing it in double changed no golden (measured), so the 1-ulp nudges stand in for a drift there.
+- `make quick`, `make core_tests`, `make -C tests/harness module-check` and `check-docs.ps1` pass.
+- Recording them found **Sum to mono's fade-out jumps and holds voltages**, now in `ISSUES.md`. The `sumOn/Post` and `sumOff/Post` goldens pin it as it is.
 
 #### Engine slice
 
@@ -47,11 +68,13 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - When the latch moved into core, GCC under `-O3 -funsafe-math-optimizations` changed Slew → Quantize's outputs by 1 ulp in 13 trajectories once a helper went out of line. Making it inline restored them, and forcing the latch calls inline broke them again (measured). Keep each sample's loop in one function.
 - The latch's out-of-line calls cost 3.3–5.1% on 4 of 18 benchmark rows, 47–69 ns per sample (measured).
-- About 420 of `process()`'s 606 lines move (inferred).
+- About 420 of `process()`'s 600 lines move (inferred).
+- The output goldens seed Rack's generator, so Random strum's delays pin its draws from `rack::random::local()`. `assignDelayFor(c)` calls `strum::assign` once for each channel whose target changed, and each call draws one value for every playing channel and keeps only its own, so 4 changed channels draw 16 values. The engine must draw as many, in the same order.
+- Code outside `process()` reads state the engine will own: `lastOut` is read by the widget's per-channel cents display, `tests/harness/slew_golden.cpp` and `tests/harness/output_golden.cpp`; the same display reads `polyTrans.curProcN`; and `tests/harness/golden.cpp` reads `quantLatch.ch[0].latched`. `onReset()` clears the latches, strum's state and `lastOut`. After the move `lastOut` lives in the engine with the rest of its per-channel state, and each of these reads it, and the others, through the engine.
 
 **Acceptance**
 
-- `make -C tests/harness golden-check` passes byte-identical, the new goldens included.
+- `make -C tests/harness golden-check` passes byte-identical, the output goldens included.
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
 - `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
 

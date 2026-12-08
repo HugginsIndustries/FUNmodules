@@ -2,6 +2,15 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-08
+
+### M2b: Pin PolyQuanta's whole output through process() in output goldens, before its per-sample chain moves into core
+
+- Before `process()`'s per-sample chain moves into the core, `tests/golden/output_goldens.txt` pins PolyQuanta's whole output through `process()` in 45 scenarios: the output port's channel count and every voltage after the fade and the sum, then the lights, the start-delay hold and the knob copies `process()` writes, with Rack's random numbers seeded so random strum is pinned too. `golden-check` compares it beside the latch, slew and patch goldens.
+- It covers what no golden pinned: poly width changes and fades, mono and unplugged inputs, sum and average, the output and Range clips, every stage of the chain, the period shift, strength, strum Down and Random, Initialize, dropped channels' lights and latches, and the Range offset, period shift and pre-scale arithmetic unquantized.
+- 37 one-path breaks of `process()` were each caught, in their own scenarios. A review found four paths still unpinned, each added and then shown failing.
+- The recording found a bug present since v2.0.0, now in `ISSUES.md` as **Sum to mono's fade-out jumps and holds voltages**: switching Sum to mono while playing jumps the first channel and freezes the others for the fade. The golden pins it as it is.
+
 ## 2026-12-07
 
 ### M2a - Settings in the Core

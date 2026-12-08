@@ -2,14 +2,15 @@
 # compiler flags, links the Rack SDK's libRack and drives PolyQuanta::process() directly.
 # Not part of `make core_tests`. Linux x64 only (libRack.so via rpath).
 #
-#   make -C tests/harness         build bench, bench_count, golden, slew_golden, patch_golden and
-#                                 module_check
+#   make -C tests/harness         build bench, bench_count, golden, slew_golden, output_golden,
+#                                 patch_golden and module_check
 #   make -C tests/harness run     build, run bench and bench_count, write build/harness/*.out
 #   make -C tests/harness golden  write build/harness/latch_trajectories.txt (latch trajectory
-#                                 goldens), build/harness/slew_goldens.txt (slew goldens) and
+#                                 goldens), build/harness/slew_goldens.txt (slew goldens),
+#                                 build/harness/output_goldens.txt (output goldens) and
 #                                 build/harness/patch_goldens.txt (the patches module_check saves);
 #                                 the committed copies are in tests/golden/
-#   make -C tests/harness golden-check  record all three again and fail if any differs from
+#   make -C tests/harness golden-check  record all four again and fail if any differs from
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
 #                                 its Quantization section's menus, each knob's menu and the batch
@@ -49,7 +50,8 @@ WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
         -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
 
 .PHONY: all run golden golden-check module-check clean
-all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/patch_golden $(OUT)/module_check
+all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/output_golden $(OUT)/patch_golden \
+     $(OUT)/module_check
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -59,13 +61,13 @@ $(addprefix $(OUT)/,$(PROGS)): $(OUT)/%: $(HERE)/%.cpp $(OBJS)
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) -o $@ $(LDLIBS)
 
-# The slew goldens type into slew-time fields, and module_check into every knob's field, whose ParamQuantity needs a
-# Rack context with an engine.
+# The slew goldens type into slew-time fields, the output goldens reset every knob as Initialize does, and module_check
+# types into every knob's field, all through a ParamQuantity, which needs a Rack context with an engine.
 $(OUT)/obj/harness/rack_context.o: $(HERE)/rack_context.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -c $< -o $@
 
-$(OUT)/slew_golden: $(HERE)/slew_golden.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+$(OUT)/slew_golden $(OUT)/output_golden: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
@@ -88,17 +90,19 @@ run: all
 	cd $(OUT) && taskset -c 4 ./bench 192000 > bench.out && ./bench_count 96000 > bench_count.out
 	@echo "Outputs in $(OUT)/*.out"
 
-# Latch trajectory, slew and patch goldens from the real module; compare with the copies in tests/golden/.
-golden: $(OUT)/golden $(OUT)/slew_golden $(OUT)/patch_golden
-	cd $(OUT) && ./golden > latch_trajectories.txt && ./slew_golden > slew_goldens.txt && ./patch_golden > patch_goldens.txt
-	@echo "Goldens in $(OUT)/latch_trajectories.txt, $(OUT)/slew_goldens.txt and $(OUT)/patch_goldens.txt"
+# Latch trajectory, slew, output and patch goldens from the real module; compare with the copies in tests/golden/.
+golden: $(OUT)/golden $(OUT)/slew_golden $(OUT)/output_golden $(OUT)/patch_golden
+	cd $(OUT) && ./golden > latch_trajectories.txt && ./slew_golden > slew_goldens.txt && ./output_golden > output_goldens.txt \
+	    && ./patch_golden > patch_goldens.txt
+	@echo "Goldens in $(OUT)/latch_trajectories.txt, $(OUT)/slew_goldens.txt, $(OUT)/output_goldens.txt and $(OUT)/patch_goldens.txt"
 
 # Fails, naming the file, when any golden recorded from the current code differs from tests/golden/.
 golden-check: golden
 	diff -q $(REPO)/tests/golden/latch_trajectories.txt $(OUT)/latch_trajectories.txt
 	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
+	diff -q $(REPO)/tests/golden/output_goldens.txt $(OUT)/output_goldens.txt
 	diff -q $(REPO)/tests/golden/patch_goldens.txt $(OUT)/patch_goldens.txt
-	@echo "All three goldens match tests/golden/."
+	@echo "All four goldens match tests/golden/."
 
 # The real module's tuning switches, Scala import, Quantization section's menus, each knob's menu and the batch
 # menus, offset knobs' Semitones and Cents, the Range offset and the period shift through process(), and patch save
