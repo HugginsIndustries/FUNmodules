@@ -196,7 +196,7 @@ void runScenario(const Scenario& sc) {
     for (int i = 0; i < sc.samples; ++i) {
         sc.atSample(*m, i);
         m->process(args); args.frame++;
-        const float out = m->lastOut[sc.recorded];
+        const float out = m->engine.lastOut(sc.recorded);
         // Bitwise change test so the golden records every distinct output value.
         if (i == 0 || std::memcmp(&out, &last, sizeof out) != 0) std::printf("%d %.9g\n", i, out);
         last = out;

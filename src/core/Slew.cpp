@@ -12,7 +12,7 @@ float knobToSec(float knob) {
 }
 
 float secToKnob(float sec) {
-    sec = std::fmax(std::fmin(sec, consts::MAX_SEC), consts::MIN_SEC);
+    sec = clamp(sec, consts::MIN_SEC, consts::MAX_SEC);
     const float lmin = std::log10(consts::MIN_SEC);
     const float lmax = std::log10(consts::MAX_SEC);
     return (std::log10(sec) - lmin) / (lmax - lmin);

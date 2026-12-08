@@ -34,7 +34,7 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **How to make it happen**: Play 3 channels, C4, E4 and G4, and turn on Sum to mono with a 5 ms fade. The first channel jumped from 0 V to 0.917 V, the sum, and channels 2 and 3 held 0.333 V and 0.583 V for the 240 samples of the fade-out, before the output dropped to 1 channel and faded in (measured, the `sumOn/Post` scenario in `tests/golden/output_goldens.txt`). Turning it off with E4, G4 and C5 jumped the first channel from the sum, 1.917 V, to its own 0.333 V, and when the fade-out ended channels 2 and 3 appeared with the values written past the port's 1 channel (measured, the `sumOff/Post` scenario).
 - **How much it matters**: Only when Sum to mono is switched while playing, for the fade time, 100 ms by default: whatever the poly cable feeds hears the first voice jump and the others freeze.
 - **Since**: v2.0.0.
-- **Where**: the output stage at the end of `process()` in `src/PolyQuanta.cpp`, which writes only the first channel while summing, though the port keeps the old channel count through the fade-out.
+- **Where**: the output stage at the end of `QuantaEngine::process` in `src/core/QuantaEngine.cpp`, which writes only the first channel while summing, though the output keeps the old channel count through the fade-out.
 
 ## Randomize
 

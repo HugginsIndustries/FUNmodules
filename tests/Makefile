@@ -33,6 +33,7 @@ SRCS := main.cpp \
 	../src/core/CentsText.cpp \
 	../src/core/SettingsJson.cpp \
 	../src/core/QuantLatch.cpp \
+	../src/core/QuantaEngine.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/ScaleMask.cpp \
 	../src/core/Slew.cpp \

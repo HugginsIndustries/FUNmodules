@@ -22,6 +22,13 @@ static constexpr float MAX_SEC        = 10.f;   // 10 s max
 static constexpr float EPS_ERR        = 1e-4f;  // tiny error epsilon for early-out and guards
 }} // namespace hi::consts
 
+namespace hi { namespace dsp {
+// `x` limited to [lo, hi] as rack::clamp limits it, so core code reads values as it did with Rack's: a float through
+// fmax of fmin, an int through max of min
+inline float clamp(float x, float lo, float hi) { return std::fmax(std::fmin(x, hi), lo); }
+inline int clamp(int x, int lo, int hi) { return std::max(std::min(x, hi), lo); }
+}} // namespace hi::dsp
+
 namespace hi { namespace dsp { namespace clip {
 // Hard clamp to ±maxV
 float hard(float v, float maxV);

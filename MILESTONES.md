@@ -6,83 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2b - Engine in the Core
-
-- **Status**: 🚧 In Progress
-- **Goal**: PolyQuanta's per-sample chain runs in one core type another module can share, with every output unchanged.
-- **Design**: **Features shared through the core** in `docs/design.md`.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Goldens | ✅ Complete | Goldens, from today's `process()`, for what no golden pins yet |
-| Engine | ⏳ Planned | The per-sample chain in `hi::dsp::QuantaEngine` |
-
-#### Goldens slice
-
-**Scope**
-
-- `tests/harness/output_golden.cpp` records `tests/golden/output_goldens.txt` from today's `process()`, before anything moves: the output port's channel count and every channel's voltage, after the poly-width ramp and the sum, at each sample where any of them changes.
-- At each scenario's end it records the lights, each channel's last output, and the settings `process()` copies from the knobs.
-- Its scenarios pin what no golden pinned:
-  - sum to mono and average, turning it on and off, the width fades on the output, a narrower input and a channel coming back, forced channels, and a mono and an unplugged input;
-  - the output's clip and soft clip, the Range Clip and Scale modes, the Range stage's soft clip, the Range offset, and the chain's arithmetic unquantized and at 30% strength;
-  - the dual-mode banks and their always-on switches, and Randomize's copies of its knobs;
-  - each channel's offset snap, its period shift in a non-octave tuning, and its scale and post-scale offset;
-  - Quantize → Slew's strength, the quantize switch, the glide shapes, time-stretch strum, strum Down and Random, and Initialize.
-- `make -C tests/harness golden` and `golden-check` take the new file, and `docs/architecture.md` and `docs/dev-setup.md` describe it.
-
-**Traps**
-
-- The latch trajectories pin channel 0 in 136 scenarios (measured).
-- The slew goldens pin one channel's last output, before the poly-width ramp, through slew settings and width changes, with seven start-delay strum scenarios, all Up (measured).
-- Rack's generator starts unseeded in the harness, where `random::uniform()` returns 0 (the SDK's `random.hpp`), so the recorder seeds it before each scenario's first call.
-- Stickiness is capped at 20 cents per boundary, so a scenario that tells a stale latch from a re-seeded one keeps its input within 20 cents past the midpoint (measured).
-
-**Acceptance**
-
-- `make -C tests/harness golden-check` records and compares the new goldens, and passes on today's code.
-- Breaking each pinned path in `src/PolyQuanta.cpp`, one at a time, changes only `output_goldens.txt`, in that path's scenarios.
-
-**Evidence**
-
-- `make -C tests/harness golden-check` passes with all four goldens. `output_goldens.txt` holds 45 scenarios in 216 KB, and three recordings were byte-identical (measured 2026-12-08, CachyOS desktop).
-- 37 one-path breaks of `src/PolyQuanta.cpp` each changed `output_goldens.txt` in the scenarios for that path, and none changed the latch trajectory or patch goldens. Only a 1-ulp nudge of the period shift's product also changed the slew goldens. The script and its results are in `artifacts/scratch/engine-core-goldens/mutations/`.
-- Five of those breaks passed against the slice's first goldens (measured): Initialize's latch reset, the output written past the port's channels, the inactive channels' lights and latch release, and the pre-scale's arithmetic reordered. A 1-ulp nudge of the Range offset changes only the unquantized arithmetic scenario.
-- Reassociating the sum that adds the Range offset and the period shift compiles to identical assembly under the plugin's flags, and summing it in double changed no golden (measured), so the 1-ulp nudges stand in for a drift there.
-- `make quick`, `make core_tests`, `make -C tests/harness module-check` and `check-docs.ps1` pass.
-- Recording them found **Sum to mono's fade-out jumps and holds voltages**, now in `ISSUES.md`. The `sumOn/Post` and `sumOff/Post` goldens pin it as it is.
-
-#### Engine slice
-
-**Scope**
-
-- One core type, `hi::dsp::QuantaEngine`, runs both passes, strum, the poly width fades and seeding, and the sum to mono with its ramp, from a per-call struct the module fills with each channel's input volts, the knob values and the sample time. It writes 16 values and the widths, and owns the slews, the latch, strum's state, the `KnobTime`s and `seedFromTarget`.
-- PolyQuanta's `process()` reads its ports and knobs, restores a dual-mode knob, runs the randomize timing, calls the engine, and writes its ports and lights.
-- Before calling the engine, the module copies its knobs and switches into the settings' copies of them, kept for their patch keys: the Global knobs' banks and modes, and Randomize's amount, Auto, Sync and Time values. The engine takes the settings as const.
-- A per-sample value a module adds later, such as a CV input's, goes in the per-call struct and never writes settings, so menus and patches keep showing the base values.
-- Strum's delay comments, which say ms where the values are seconds, and `Strum.hpp`'s narration of its move from the module file, say what the code does.
-
-**Traps**
-
-- When the latch moved into core, GCC under `-O3 -funsafe-math-optimizations` changed Slew → Quantize's outputs by 1 ulp in 13 trajectories once a helper went out of line. Making it inline restored them, and forcing the latch calls inline broke them again (measured). Keep each sample's loop in one function.
-- The latch's out-of-line calls cost 3.3–5.1% on 4 of 18 benchmark rows, 47–69 ns per sample (measured).
-- About 420 of `process()`'s 600 lines move (inferred).
-- The output goldens seed Rack's generator, so Random strum's delays pin its draws from `rack::random::local()`. `assignDelayFor(c)` calls `strum::assign` once for each channel whose target changed, and each call draws one value for every playing channel and keeps only its own, so 4 changed channels draw 16 values. The engine must draw as many, in the same order.
-- Code outside `process()` reads state the engine will own: `lastOut` is read by the widget's per-channel cents display, `tests/harness/slew_golden.cpp` and `tests/harness/output_golden.cpp`; the same display reads `polyTrans.curProcN`; and `tests/harness/golden.cpp` reads `quantLatch.ch[0].latched`. `onReset()` clears the latches, strum's state and `lastOut`. After the move `lastOut` lives in the engine with the rest of its per-channel state, and each of these reads it, and the others, through the engine.
-
-**Acceptance**
-
-- `make -C tests/harness golden-check` passes byte-identical, the output goldens included.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
-- `make quick`, `make core_tests` and `make -C tests/harness module-check` pass.
-
 ### M2c1 - Offsets in Steps
 
 - **Status**: ⏳ Planned
 - **Goal**: Every offset moves PolyQuanta's input by the tuning's steps, and a per-channel detune moves its output by cents.
-- **Depends on**: Engine in the Core, whose engine this changes.
 - **Design**: **Offsets in steps** and **Detune** in `docs/design.md`.
 
 #### Slices
@@ -135,7 +62,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - **Status**: ⏳ Planned
 - **Goal**: The Rise and Fall shape knobs curve each glide instead of changing its time.
-- **Depends on**: Engine in the Core, whose slew stage this changes.
 - **Design**: **Shape curves** in `docs/design.md`.
 
 #### Open questions
@@ -170,7 +96,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - **Status**: ⏳ Planned
 - **Goal**: Every channel can play a vibrato after the quantizer, with a set rate, depth and onset delay.
-- **Depends on**: Engine in the Core, whose engine this extends.
 - **Design**: **Vibrato**, **Strum holds the note** and **Readouts show the output** in `docs/design.md`.
 
 #### Scope
@@ -201,7 +126,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel has its own quantize strength under the global one, and a channel at 0% replaces the switch that took it out of the quantizer.
-- **Depends on**: Engine in the Core, whose engine this uses.
 - **Design**: **Quantize strength** and **Raw voices at 0%** in `docs/design.md`.
 
 #### Scope
@@ -231,7 +155,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - **Status**: ⏳ Planned
 - **Goal**: A melody into PolyQuanta comes out as chords in its scale, one voice per channel.
-- **Depends on**: Engine in the Core, whose engine this extends.
 - **Design**: **Chord mode** and **Chord tones** in `docs/design.md`.
 
 #### Scope
@@ -600,7 +523,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL plays as PolyQuanta does, through the core's settings, menus and engine, and its trigger out fires on each channel's note change.
-- **Depends on**: PolyQuantaXL Layout Module, which registers XL and places its controls, and Engine in the Core, whose `hi::dsp::QuantaEngine` XL runs.
+- **Depends on**: PolyQuantaXL Layout Module, which registers XL and places its controls.
 - **Design**: **PolyQuantaXL** and **Features shared through the core** in `docs/design.md`.
 
 #### Open questions
@@ -628,14 +551,15 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 **Traps**
 
-- When the latch moved into the core, GCC with `-O3 -funsafe-math-optimizations` changed Slew → Quantize's outputs by 1 ulp in 13 trajectories once a helper went out of line (measured), so XL and PolyQuanta can differ by an ulp where the compiler inlines the engine differently in each module file (inferred).
+- The engine's per-sample function, `QuantaEngine::process`, is compiled once, in `src/core/QuantaEngine.cpp`, and both modules call it out of line, so XL and PolyQuanta can't differ by an ulp through inlining.
+- `syncDualKnob` in `src/PolyQuanta.cpp` mixes param access with the Global knobs' bank logic, so its bank part moves into a core `DualBank` method both modules call, rather than being copied into XL.
 - PolyQuanta's latch goldens pin channel 0 and its slew goldens one channel, so only the comparison checks the other channels.
 - The Scala import's file dialog, `importScalaFromDialog`, with its last folder and its warning, is in `src/PolyQuanta.cpp`, so XL calling its own copy would keep a last folder of its own, against **Imports start in the last folder**: it moves into `src/core/ui/`, with one last folder for the plugin.
 - `CLAUDE.md` describes `docs/performance.md` and the harness for PolyQuanta alone; the advisor changes it.
 
 **Acceptance**
 
-- XL's outputs match PolyQuanta's within a small tolerance on every golden scenario and channel: the harness comparison.
+- XL's outputs match PolyQuanta's exactly on every golden scenario and channel, since both run the one out-of-line `QuantaEngine::process`: the harness comparison.
 - XL restores every setting it saves: XL's module check.
 - The plugin, the core tests and PolyQuanta's goldens pass: `make quick`, `make core_tests` and `golden-check`.
 - XL's CPU use is measured: the benchmark, recorded in `docs/performance.md`.
@@ -719,8 +643,9 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 #### Traps
 
 - `Port::getPolyVoltage` gives a mono cable's voltage for every channel and 0 V for a channel a poly cable lacks, since `Port::setChannels` clears the channels above the count (read in the Rack SDK's `engine/Port.hpp`), as Rack's polyphony standard asks (https://vcvrack.com/manual/VoltageStandards).
-- Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a 3.4 ns `powf` (measured), only when a knob moves: up to about 55 ns per sample with 16 channels, about 17% over `docs/performance.md`'s 330 ns and well under 1% of the 20,833 ns budget (inferred).
-- Menus write settings on the UI thread while `process()` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
+- The Global knobs reach the engine through their banks in `settings.globals`, which the module copies the knobs into, while every other knob comes through the engine's per-call struct, so a CV target on a Global knob would split one knob across both paths.
+- Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a `powf`, only when a knob moves, so modulating all 16 channels adds 16 calls a sample: 16 times `docs/performance.md`'s `knobToSec` cost, against its 16-channel time per sample, and well under 1% of the budget (inferred).
+- Menus write settings on the UI thread while `QuantaEngine::process` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
 - A channel at 0% strength skips and releases its latch, and starts again from its input when raised, so a CV sweeping a channel's strength through 0% re-seeds its latch each time (inferred).
 - The vibrato's rate and depth are module-wide settings, so a poly cable gives each channel its own rate and depth only inside the engine, where each channel keeps its own phase (inferred).
 - Rack's knobs don't show modulation by themselves (inferred), so the MOD lights are what shows it.
@@ -756,7 +681,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 #### Traps
 
 - Rack's cables carry at most 16 channels (https://vcvrack.com/manual/Polyphony), so appending IN B's channels after IN A's drops any past the 16th.
-- A mix matrix needs an engine for each output: about 1.3 µs per sample for four, 6% of the budget, from `docs/performance.md`'s 330 ns for 16 channels (inferred).
+- A mix matrix needs an engine for each output, so four outputs cost about four times `docs/performance.md`'s 16-channel time per sample, under 10% of the budget (inferred).
 
 #### Acceptance
 

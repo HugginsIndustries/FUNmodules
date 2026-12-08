@@ -1,5 +1,4 @@
 #include "PolyQuantaCore.hpp"
-#include "Strum.hpp" // the strum helpers the unit tests check
 #include <cmath>
 #include <limits>
 #include <climits> // INT_MAX, in findBestGenerator
@@ -139,7 +138,7 @@ bool isDevVersion(const std::string& version) { return version.find("-dev") != s
 #include <algorithm> // std::sort, std::unique, std::min and std::max in the tests
 #include <vector>
 #include <iostream> // (Only used in optional diagnostic branches; no output on success.)
-#include "Strum.hpp" // ensure strum namespace visible in test build
+#include "Strum.hpp" // the strum helpers these tests check
 
 namespace pqtests {
     // Runs deterministic assertions on snapping (boundary mapping, scale masks, bounds, generic
@@ -154,6 +153,13 @@ static inline void _assertClose(float a, float b, float eps, const char* ctx) {
         std::cerr << "_assertClose failed: " << ctx << " a=" << a << " b=" << b << " eps=" << eps << "\n";
         assert(false && "_assertClose failed");
     }
+}
+
+// Random strum's generator in these tests: 0.25, 0.5, 0.75 and 0 in turn, counting its draws
+static int strumDraws = 0;
+static float strumUniform() {
+    static const float draws[4] = {0.25f, 0.5f, 0.75f, 0.f};
+    return draws[strumDraws++ % 4];
 }
 
 int pqtests::run_core_tests() {
@@ -173,25 +179,24 @@ int pqtests::run_core_tests() {
     auto spanCheck=[&](float* arr,int N,float expectSpan){ float mn=1e9f,mx=-1e9f; for(int i=0;i<N;++i){ mn=std::min(mn,arr[i]); mx=std::max(mx,arr[i]); } _assertClose(mx-mn, expectSpan, 1e-4f, "strum span"); };
         // B1: spreadMs=0 -> all zeros
         // Strum assign() should produce monotonic spans matching the requested spread.
-        for(int voices : {4,8,16}) { float d[16]={}; assign(0.f, voices, Mode::Up, d); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); assign(0.f, voices, Mode::Down, d); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); assign(0.f, voices, Mode::Random, d); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); }
+        for(int voices : {4,8,16}) { float d[16]={}; assign(0.f, voices, Mode::Up, d, strumUniform); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); assign(0.f, voices, Mode::Down, d, strumUniform); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); assign(0.f, voices, Mode::Random, d, strumUniform); for(int i=0;i<voices;++i) _assertClose(d[i],0.f,1e-9f,"assign zero spread"); }
         // B2: Up mode monotonic non-decreasing, span ~= 0.1s for spreadMs=100, N=4
         {
-            float d[16]={}; assign(100.f,4,Mode::Up,d); for(int i=1;i<4;++i) assert(d[i]>=d[i-1]-1e-9f); spanCheck(d,4,0.3f);
+            float d[16]={}; assign(100.f,4,Mode::Up,d,strumUniform); for(int i=1;i<4;++i) assert(d[i]>=d[i-1]-1e-9f); spanCheck(d,4,0.3f);
         }
         // B3: Down mode monotonic non-increasing, same span
         {
-            float d[16]={}; assign(100.f,4,Mode::Down,d); for(int i=1;i<4;++i) assert(d[i]<=d[i-1]+1e-9f); // reverse order
+            float d[16]={}; assign(100.f,4,Mode::Down,d,strumUniform); for(int i=1;i<4;++i) assert(d[i]<=d[i-1]+1e-9f); // reverse order
             float mn=1e9f,mx=-1e9f; for(int i=0;i<4;++i){ mn=std::min(mn,d[i]); mx=std::max(mx,d[i]); } _assertClose(mx-mn,0.3f,1e-4f,"down span");
         }
-        // B4: Random mode span only (non-deterministic ordering); ensure span within epsilon of 0.1
+        // B4: Random gives each channel one draw from the generator, in channel order, times the spread, as the
+        // output goldens' seeded Random strum pins through the plugin
     {
-        float d[16]={}; assign(100.f,4,Mode::Random,d);
-#ifdef UNIT_TESTS
-        // Deterministic fallback assigns identical delays (span 0)
-        float mn=1e9f,mx=-1e9f; for(int i=0;i<4;++i){ mn=std::min(mn,d[i]); mx=std::max(mx,d[i]); } _assertClose(mx-mn,0.f,1e-9f,"random span test fallback");
-#else
-        float mn=1e9f,mx=-1e9f; for(int i=0;i<4;++i){ mn=std::min(mn,d[i]); mx=std::max(mx,d[i]); } _assertClose(mx-mn,0.3f,5e-2f,"random span approx");
-#endif
+        strumDraws = 0;
+        float d[16]={}; assign(100.f,4,Mode::Random,d,strumUniform);
+        assert(strumDraws == 4 && "one draw per channel");
+        const float spread = 100.f * 0.001f, draws[4] = {0.25f, 0.5f, 0.75f, 0.f};
+        for(int i=0;i<4;++i) _assertClose(d[i], spread * draws[i], 1e-7f, "random draws in channel order");
     }
         // B5: tickStartDelays progression
         {

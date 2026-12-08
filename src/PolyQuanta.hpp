@@ -22,11 +22,9 @@
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
 #include "core/SettingsJson.hpp" // Every setting's patch key
-#include "core/QuantLatch.hpp" // Per-channel quantizer latch (moved out of process())
-#include "core/Slew.hpp" // Per-channel slew stage and the slew-time knob taper
+#include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
 #include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
 #include "core/CentsText.hpp" // Cents shown to two decimals
-#include "core/Strum.hpp" // Strum timing functionality for creating delays between polyphonic channels
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus

@@ -11,7 +11,7 @@ float knobToSec(float knob);
 // The knob position for a glide time; times at or below consts::MIN_SEC give 0.
 float secToKnob(float sec);
 
-// knobToSec() for one knob, recomputed only when the knob moves, since process() reads every slew knob
+// knobToSec() for one knob, recomputed only when the knob moves, since the engine reads every slew knob
 // on every sample and each conversion is a powf.
 struct KnobTime {
     float knob = -1.f;                     // the knob the cached time is for; knobToSec(-1) is 0, as cached

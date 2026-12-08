@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### M2b - Engine in the Core
+
+- PolyQuanta's per-sample chain runs in the core's `hi::dsp::QuantaEngine`. One function, compiled once, takes the settings and the tuning table as const, so v2.2.0's features and PolyQuantaXL run on the same engine. PolyQuanta's `process()` keeps only the randomize timing, syncing its knobs, filling the engine's inputs, and writing its ports and lights.
+- All four goldens matched byte for byte, the output goldens' 45 scenarios included, and deliberate breaks of the moved code were each caught. Two reviews found no behavior change.
+- Random strum now draws from a generator the module passes in, so the core needs no Rack, and a core test checks its draws.
+- Back-to-back benchmark pairs put the shared engine 0.7–4.4% slower per row than the module's own loop, 3 to 13 ns a sample. This was accepted as the cost of sharing the engine, since chasing it would mean shaping code around one compiler's layout.
+- Nothing a user notices changed, so the milestone completed on review, without a developer test.
+
 ### Docs: Describe the goldens in CLAUDE.md without listing them
 
 - `CLAUDE.md`'s harness commands, its check for `golden-check` and its worktree rule describe the goldens generically, as every golden in `tests/golden/` and the code they record, so adding a golden no longer means editing `CLAUDE.md`; `docs/dev-setup.md` keeps the list (the developer's: "it seems a bit silly to have to update CLAUDE.md every time for that. is that really necessary?", then "Yes, apply and push").

@@ -27,9 +27,7 @@
  * - Patch state saved as JSON; a missing key keeps its default (Old patches in docs/design.md).
  *
  * # Signal Flow (per channel)
- * `In → Global attenuverter → channel and Global offsets (with their snap) → the channel's scale and
- *  post-scale offset → Slew (Slew → Quantize only) → Range (Clip or Scale around 0 V) → Range offset and
- *  period shift → latch and round mode → strength blend → Slew (Quantize → Slew only) → output limit → Out`
+ * docs/architecture.md's signal path section gives each channel's order, which hi::dsp::QuantaEngine runs.
  *
  * Polyphony: up to 16 channels; forced or auto width; width changes are crossfaded.
  *
@@ -58,6 +56,8 @@
  * - 16 × bipolar channel indicators (activity/polarity).
  *
  * # DSP Core
+ * The per-sample chain runs in core, in `hi::dsp::QuantaEngine` (src/core/QuantaEngine.hpp), which another module
+ * can share.
  * - **Slew/glide** with independent rise/fall shaping.
  * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped).
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
@@ -84,8 +84,9 @@
  *
  * # Timing & Threading
  * **Audio thread**
- * - Snapshot params, read inputs; compute targets; apply strum delays; perform range conditioning,
- *   slew, quantization, and output limiting/summing; manage fade ramps for poly width changes.
+ * - process() reads the ports and knobs, runs the randomize timing, and copies the Global knobs into their banks;
+ *   the engine computes targets, applies strum delays, performs range conditioning, slew, quantization, and output
+ *   limiting and summing, and manages the fade ramps for poly width changes; process() writes the output and lights.
  *
  * **UI/Menu thread**
  * - Context menus for batch operations, snap modes, dual-mode globals, quantization, range/safety,
@@ -126,7 +127,7 @@
  * - ParamId enum
  * - InputId / OutputId / LightId enums
  * - Constructor
- * - process(const ProcessArgs&)
+ * - process(const ProcessArgs&), and syncDualKnob(), which copies a Global knob into its bank
  * - onReset()
  * - dataToJson() / dataFromJson()
  * - The Scala import (`importScalaFromDialog`), and each knob's menu items (`appendKnobMenu`), which the module
@@ -205,31 +206,9 @@ static inline void randSpanClamp(float& v, float lo, float hi, float maxPct) {
 }
 }}} // namespace hi::util::rnd
 
-// Polyphony transition utilities for smooth channel count changes
-namespace hi { namespace dsp { namespace polytrans {
-// Enumeration for polyphony transition phases
-enum Phase { 
-    TRANS_STABLE = 0,   // Normal operation, no transition in progress
-    TRANS_FADE_OUT,     // Fading out before changing channel count
-    TRANS_FADE_IN       // Fading in after changing channel count
-};
-
-// State structure for managing polyphony transitions
-struct State { 
-    int curProcN = 0;           // Current number of processing channels
-    int curOutN = 0;            // Current number of output channels
-    int pendingProcN = 0;       // Target number of processing channels
-    int pendingOutN = 0;        // Target number of output channels
-    float polyRamp = 1.f;       // Fade multiplier (0.0 = silent, 1.0 = full volume)
-    Phase transPhase = TRANS_STABLE;  // Current transition phase
-};
-}}} // namespace hi::dsp::polytrans
 // Import VCV Rack namespaces for convenience
 using namespace rack;                    // Core VCV Rack types and functions
 using namespace rack::componentlibrary;  // Standard UI components (knobs, ports, etc.)
-namespace hconst = hi::consts;           // Alias for audio/math constants
-// Import transition phase enum values for brevity in this file
-using namespace hi::dsp::polytrans;
 
 /*
 -----------------------------------------------------------------------
@@ -265,10 +244,12 @@ for all DSP processing, user interface, and persistence operations.
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ DSP STATE VARIABLES ───────────────────────────────────────────────────────┐
-│ • Per-channel slew stages: 16 independent smooth transition processors      │
-│ • Strum state: each channel's last target and remaining delay               │
-│ • Last outputs: each channel's previous output voltage                      │
+│ • engine (QuantaEngine, in core): the per-sample chain, with its slews,     │
+│   latches and their config-change detector, strum's delays (Up, Down or     │
+│   Random, time-stretch or start-delay), the width and its fade-out, switch  │
+│   and fade-in, and each channel's last output                               │
 │ • Trigger detection: randomization button and external gate processing      │
+│ • Randomize timing: the free timer and the clock measurement                │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ SETTINGS (src/core) ───────────────────────────────────────────────────────┐
@@ -287,21 +268,6 @@ for all DSP processing, user interface, and persistence operations.
 │ • Global offset: Mode A (global offset) ↔ Mode B (range offset)             │
 └─────────────────────────────────────────────────────────────────────────────┘
 
-┌─ STRUM TIMING SYSTEM ────────────────────────────────────────────────────────┐
-│ • Sequential channel triggering: up/down/random patterns for chord effects   │
-│ • Dual timing modes: time-stretch (extends glide) vs start-delay (holds)     │
-│ • Runtime state tracking: per-channel delay assignment and countdown         │
-│ • Musical articulation: configurable inter-channel delays in milliseconds    │
-└──────────────────────────────────────────────────────────────────────────────┘
-
-┌─ SOPHISTICATED QUANTIZATION ENGINE ──────────────────────────────────────────┐
-│ • Multi-tuning support: EDO, non-octave and unequal tunings                  │
-│ • Scale flexibility: preset scales, custom masks, and MOS pattern detection  │
-│ • Advanced quantizer behavior: directional snap, hysteresis, rounding modes  │
-│ • Per-channel controls: individual enable/disable and period shifting        │
-│ • Configuration tracking: change detection for smooth state transitions      │
-└──────────────────────────────────────────────────────────────────────────────┘
-
 ┌─ COMPREHENSIVE RANDOMIZATION SYSTEM ─────────────────────────────────────────┐
 │ • Flexible scope control: per-parameter-type inclusion/exclusion             │
 │ • Advanced timing: free-running logarithmic scale and clock synchronization  │
@@ -310,23 +276,16 @@ for all DSP processing, user interface, and persistence operations.
 │ • Auto-randomization: sophisticated engine with external clock integration   │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-┌─ POLYPHONY TRANSITION SYSTEM ────────────────────────────────────────────────┐
-│ • Pop-free channel switching: fade-out → switch → fade-in state machine      │
-│ • Configurable fade times: smooth transitions prevent audio artifacts        │
-│ • Intelligent target reinitialization: prevents output jumps during fades    │
-│ • Centralized state management: robust handling of complex transition logic  │
-└──────────────────────────────────────────────────────────────────────────────┘
-
 ┌─ UTILITY METHODS & HELPERS ──────────────────────────────────────────────────┐
-│ • currentClipLimit(): Voltage range mapper for consistent limiting           │
 │ • importScala(): reads a Scala file for the tuning model to play             │
+│ • syncDualKnob(): copies a Global knob into its mode's bank                  │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-┌─ CORE METHODS (see detailed documentation below) ────────────────────────────┐
+┌─ CORE METHODS ───────────────────────────────────────────────────────────────┐
 │ • Constructor: Comprehensive parameter setup, custom quantities, I/O ports,  │
 │   dual-mode banking, randomization system, and runtime state initialization  │
-│ • process(): Main DSP loop with two-pass architecture, polyphony management, │
-│   randomization engine, slew processing, quantization, and output handling   │
+│ • process(): reads the ports and knobs, runs the randomize timing, calls the │
+│   engine, and writes the output and lights                                   │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 The PolyQuanta class represents a sophisticated balance between powerful features
@@ -399,25 +358,22 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════
     // DSP STATE VARIABLES - Runtime processing state for audio computation
     // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Per-channel slew stages (src/core/Slew.hpp)
-    hi::dsp::glide::Slew slews[16];
-    
-    
+
+    // The per-sample chain: slews, latches, strum, the width and its fade, and each channel's last output, in core
+    // (src/core/QuantaEngine.hpp)
+    hi::dsp::QuantaEngine engine{rack::random::uniform};
+    // The engine's per-call structs, kept here so their defaults are set once, not on every sample, which costs a few
+    // percent of process() (measured)
+    hi::dsp::QuantaEngine::Inputs engineIn;
+    hi::dsp::QuantaEngine::Outputs engineOut;
+
     // Trigger detection for randomization controls
     dsp::BooleanTrigger rndBtnTrig;  // Detects front-panel randomize button presses
     dsp::SchmittTrigger rndGateTrig; // Detects external randomization trigger/clock signals
 
-    float lastOut[16]      = {0};  // Last output voltage per channel for continuity
-    // Each slew knob's glide time and the global Slew add's, recomputed only when the knob moves
-    hi::dsp::glide::KnobTime slewKnobTime[16];
-    hi::dsp::glide::KnobTime slewAddKnobTime;
     // The channel lights update every kLightDivision samples
     static constexpr int kLightDivision = 16;
     dsp::ClockDivider lightDivider;
-    // Set by seedChannelsFromTargets() after a width change: the channel's next pass starts its last
-    // output, strum change detector and slew from its target instead of from stale values
-    bool seedFromTarget[16] = {false};
 
     // ═══════════════════════════════════════════════════════════════════════════
     // SETTINGS - Every setting a patch saves, in core (src/core/QuantaSettings.hpp and TuningModel.hpp)
@@ -446,17 +402,6 @@ struct PolyQuanta : Module {
         const std::string reason = tuning.playScala(text, rack::system::getStem(path));
         return reason.empty() ? "" : "Couldn't import " + fileName + ": " + reason;
     }
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // STRUM DELAY STATE - Runtime tracking for per-channel timing offsets
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Per-channel strum delay state (runtime only, not saved to patches)
-    float strumDelayAssigned[16] = {0};  // Initial delay assigned to each channel (ms)
-    float strumDelayLeft[16] = {0};      // Remaining delay countdown for each channel (ms)
-    float strumPrevTarget[16] = {0.f};   // Last processed target per channel for strum change detection
-    bool  strumPrevInit[16] = {false};   // Tracks whether strumPrevTarget has been primed
-    static constexpr float STRUM_TARGET_TOL = 1e-4f; // Strum target change hysteresis (volts)
 
     // ═══════════════════════════════════════════════════════════════════════════
     // RANDOMIZATION TIMING STATE - Auto-randomize's timer and clock measurement
@@ -488,51 +433,6 @@ struct PolyQuanta : Module {
     // Map channel index (0-15) to interleaved parameter enum IDs
 	static const int SL_PARAM[16];           // Slew time parameter indices
 	static const int OFF_PARAM[16];          // Offset voltage parameter indices
-
-    // Each channel's quantizer latch and the config-change detector they share, in core so
-    // headless tests can drive them (src/core/QuantLatch.hpp)
-    hi::dsp::QuantLatch quantLatch;
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // POLYPHONY TRANSITION SYSTEM - Pop-free channel count changes
-    // ═══════════════════════════════════════════════════════════════════════════
-    
-    // Channel switching fade behavior:
-    // 1. When desired channel count changes: fade OUT current channels
-    // 2. Switch to new channel count while silent
-    // 3. Fade IN new channels to prevent audio pops
-    // Fade time is user-configurable via context menu (default: 100ms)
-    
-    // Centralized polyphony transition state manager
-    hi::dsp::polytrans::State polyTrans;    // Handles fade phases and channel count management
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // UTILITY METHODS - Musical quantization and voltage range mapping
-    // ═══════════════════════════════════════════════════════════════════════════
-
-    // A width change switched the channel count: channels from..to-1 start from their targets on
-    // their next pass
-    void seedChannelsFromTargets(int from, int to) {
-        for (int c = std::max(from, 0); c < std::min(to, 16); ++c) seedFromTarget[c] = true;
-    }
-
-    // Settings the core latch reads on each call (hi::dsp::QuantLatch): the table process() acquired;
-    // the range window, the Range stage's limit and the Range offset process() computes per call, which
-    // bounds Pre's neighbours; and sampleRate, which times the Directional Snap direction tracker.
-    hi::dsp::LatchSettings latchSettings(const hi::dsp::TuningTable& table, float clipLimit, float rangeOffset, float sampleRate) const {
-        hi::dsp::LatchSettings s;
-        s.table = &table;
-        s.quantRoundMode = settings.quantizer.roundMode; s.stickinessCents = settings.quantizer.stickinessCents;
-        s.clipLimit = clipLimit;
-        s.rangeOffset = rangeOffset;
-        s.sampleRate = sampleRate;
-        return s;
-    }
-
-    // The Range stage's limit, half its Vpp, for clipping or scaling around 0 V
-    float currentClipLimit() const { 
-        return hi::dsp::range::clipLimitFromIndex(settings.output.rangeVppIndex); 
-    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODULE CONSTRUCTOR - Parameter configuration and initialization
@@ -769,18 +669,13 @@ struct PolyQuanta : Module {
     // and resets each channel's pre-range scale and offset. Every other setting a patch holds stays.
     void onReset() override {
         const hi::dsp::ChannelSettings defaults;
+        engine.initialize();                                            // Last outputs, strum's state and the latches
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel State Reset
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         for (int i = 0; i < 16; ++i) {
-            lastOut[i] = 0.f;                                           // Clear last output value
             lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
-            strumDelayAssigned[i] = 0.f;                                // Clear assigned strum delay
-            strumDelayLeft[i] = 0.f;                                    // Clear remaining strum delay
-            strumPrevTarget[i] = 0.f;                                   // Reset last processed target snapshot
-            strumPrevInit[i] = false;                                   // Mark strum target history as uninitialized
-            quantLatch.ch[i] = hi::dsp::QuantChannel();                 // Fresh latch and direction tracker
             settings.channels[i].preScale = defaults.preScale;          // Reset pre-range scaling to unity
             settings.channels[i].preOffset = defaults.preOffset;        // Reset pre-range offset to zero
         }
@@ -858,147 +753,27 @@ struct PolyQuanta : Module {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Audio/DSP: process() - Main Processing Loop
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // 
-    // This is the core DSP processing function that handles all real-time audio processing for the 
-    // PolyQuanta module. It implements a sophisticated polyphonic slew processor with musical 
-    // quantization, strum timing, and advanced fade management for seamless polyphony transitions.
-    //
-    // ┌─ POLYPHONY MANAGEMENT ─────────────────────────────────────────────────────────────────────────┐
-    // │ • Auto-detects or uses forced channel counts (1-16 channels)                                   │
-    // │ • Implements pop-free polyphony transitions with configurable fade times                       │
-    // │ • Supports mono summing output with optional averaging                                         │
-    // │ • Manages fade-out → channel switch → fade-in state machine for smooth transitions             │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ RANDOMIZATION SYSTEM ─────────────────────────────────────────────────────────────────────────┐
-    // │ • Manual trigger: immediate randomization via button or external trigger                       │
-    // │ • Auto-randomization: free-running timer mode (1ms-10000s logarithmic scale)                   │
-    // │ • Clock sync mode: division (÷64..÷2), 1×, or multiplication (×2..×64) ratios                  │
-    // │ • Clock measurement with EMA smoothing and subdivision timing for multiplication               │
-    // │ • Configurable randomization scope with per-control lock states                                │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────────────────────────────────┐
-    // │ • Slew control: Mode A (slew-add seconds) ↔ Mode B (attenuverter -10V to +10V)                 │
-    // │ • Offset control: Mode A (global offset ±10V) ↔ Mode B (range offset ±5V)                      │
-    // │ • Bank switching with value persistence and "always on" override options                       │
-    // │ • Range offset applied AFTER range processing, BEFORE quantizer                                │
-    // │ • Global offset combined with per-channel offsets                                              │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ TWO-PASS PROCESSING ARCHITECTURE ─────────────────────────────────────────────────────────────┐
-    // │ Pass 1: Target Calculation & Step Detection                                                    │
-    // │ • Input processing with polyphonic handling and global attenuverter                            │
-    // │ • Per-channel and global offset combination with optional quantization                         │
-    // │ • Per-channel pre-range scaling and offset transforms                                          │
-    // │ • Target change detection for strum timing                                                     │
-    // │ • Strum delay assignment: up/down/random patterns with time-stretch or start-delay modes       │
-    // │                                                                                                │
-    // │ Pass 2: Slew, Range, and Quantization Processing                                               │
-    // │ • Slew stage per channel, its rate scaled by the rise and fall shape knobs                     │
-    // │ • Strum timing: time-stretch (extends slew) or start-delay (holds previous output)             │
-    // │ • Pre-quantization range limiting (clip/scale around 0V) and range offset application          │
-    // │ • Per-channel period shifting before quantizer                                                 │
-    // │ • Dual quantizer positioning: Pre (Q→S legacy) or Post (S→Q pitch-stable) modes                │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ ADVANCED QUANTIZATION ENGINE ─────────────────────────────────────────────────────────────────┐
-    // │ • Multi-tuning support: EDOs 1-120, non-octave tunings, just intonation and temperaments       │
-    // │ • Scale systems: built-in scales, custom masks (12/24/generic-EDO), MOS pattern detection      │
-    // │ • Directional snap with hysteresis: maintains quantization stability during slow changes       │
-    // │ • Schmitt latch logic: center-anchored hysteresis prevents oscillation near step boundaries    │
-    // │ • Advanced rounding modes: nearest, directional (slope-aware), ceiling, floor                  │
-    // │ • Blendable quantization strength (0%=raw, 100%=quantized) with smooth crossfading             │
-    // │ • Per-channel quantizer enable/disable and configuration change detection                      │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ SLEW PROCESSING & CURVE SHAPING ──────────────────────────────────────────────────────────────┐
-    // │ • Rise and fall shape knobs scale the slew rate in their direction, changing the glide time    │
-    // │ • Dynamic rate calculation based on remaining distance and target time                         │
-    // │ • Per-channel slew time controls with global slew-add contribution                             │
-    // │ • Slew value in double, so long glides land exactly on their target                            │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ OUTPUT PROCESSING & SAFETY ───────────────────────────────────────────────────────────────────┐
-    // │ • Final voltage limiting: soft clipping (smooth saturation) or hard limiting                   │
-    // │ • Polyphonic output with per-channel fade ramp application                                     │
-    // │ • Mono summing mode with optional averaging for multiple channels                              │
-    // │ • Per-channel LED management with bipolar voltage indication                                   │
-    // │ • Inactive channel cleanup to prevent visual artifacts                                         │
-    // └────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // The processing order varies by quantizer position:
-    // • Pre Mode (Q→S): Input → Offset → PreRange → [Quantize → Blend] → Slew → Output
-    // • Post Mode (S→Q): Input → Offset → PreRange → Slew → [Quantize → Blend] → Output
-    //
-    // This architecture ensures musical accuracy, smooth transitions, and pop-free polyphony changes
-    // while maintaining real-time performance for up to 16 simultaneous channels.
+    // Copies a dual-mode knob into its mode's bank, and on a change of its mode switch sets the knob to the new mode's
+    // bank and switches the bank's mode, so afterwards the knob holds its mode's bank exactly.
+    void syncDualKnob(int knobId, int modeId, hi::dsp::DualBank& bank) {
+        const bool modeNow = params[modeId].getValue() > 0.5f;
+        if (bank.mode) bank.b = params[knobId].getValue(); else bank.a = params[knobId].getValue();
+        if (modeNow != bank.mode) {
+            params[knobId].setValue(modeNow ? bank.b : bank.a);
+            bank.mode = modeNow;
+        }
+    }
 
-        void process(const ProcessArgs& args) override {
-        // The newest tuning table, the only tuning state process() reads; it stays valid until the next call
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+    // Audio/DSP: process()
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+    // Reads the ports and knobs, runs the randomize timing, copies the Global knobs into their banks, runs the
+    // per-sample chain in core (hi::dsp::QuantaEngine, which src/core/QuantaEngine.hpp describes), and writes the
+    // output and the channel lights. It allocates nothing and takes no locks.
+    void process(const ProcessArgs& args) override {
+        // The newest tuning table, the only tuning state the engine reads; it stays valid until the next call
         const hi::dsp::TuningTable& table = tuning.acquire();
-        const hi::dsp::OutputSettings& out = settings.output;
-        const hi::dsp::StrumSettings& strum = settings.strum;
-        const hi::dsp::QuantizerSettings& quantizer = settings.quantizer;
-        hi::dsp::GlobalKnobSettings& globals = settings.globals;     // process() keeps the knobs' banks
         hi::dsp::RandomizeSettings& rnd = settings.randomize;       // process() copies the Randomize controls here
-
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Polyphony Management: Determine Input/Output Channel Counts with Fading
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Detect input connection and determine channel count for processing
-        const bool inConn = inputs[IN_INPUT].isConnected();                 // Check if input is connected
-        const int inCh = inConn ? inputs[IN_INPUT].getChannels() : 0;       // Get input channel count
-            // Calculate desired processing and output channel counts
-            int desiredProcN = 0;
-            if (out.forcedChannels > 0)
-            desiredProcN = rack::math::clamp(out.forcedChannels, 1, 16);    // User-forced channel count
-            else
-            desiredProcN = hi::dsp::poly::processWidth(inConn, inCh, 16); // Auto-detect from input
-        int desiredOutN = out.sumToMono ? 1 : desiredProcN;             // Mono sum or match processing width
-
-    // Note: We intentionally use polyTrans.* directly below (no local aliases)
-    // to make it obvious these are fields of the shared transition state.
-
-        // Initialize current counts on first process() call
-        if (polyTrans.curProcN <= 0 && polyTrans.curOutN <= 0) {
-            // As at a width change, the channels this adds start from their targets, so a patch loads
-            // without gliding up from 0 V
-            seedChannelsFromTargets(0, desiredProcN);
-            polyTrans.curProcN = desiredProcN;                          // Set initial processing channel count
-            polyTrans.curOutN = desiredOutN;                            // Set initial output channel count
-            outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);         // Configure output port channels
-            polyTrans.transPhase = TRANS_STABLE;                        // Mark as stable (no transition)
-            polyTrans.polyRamp = 1.f;                                   // Full volume (no fade)
-        }
-
-        // Detect a change in desired channel counts and initiate transition
-        bool widthChange = (desiredProcN != polyTrans.curProcN) || (desiredOutN != polyTrans.curOutN);
-        if (widthChange && polyTrans.transPhase == TRANS_STABLE) {
-            polyTrans.pendingProcN = desiredProcN;                      // Store pending processing count
-            polyTrans.pendingOutN = desiredOutN;                        // Store pending output count
-            
-            // Start fade out if time > 0, otherwise immediate switch
-            if (out.fadeSec > 0.f) {
-                polyTrans.transPhase = TRANS_FADE_OUT;                  // Begin fade-out transition
-            } else {
-                // Immediate switch (no fade time configured)
-                // Only the channels it adds start from their targets: the playing ones carry on, since
-                // no fade hides a jump
-                seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN);
-                polyTrans.curProcN = polyTrans.pendingProcN;           // Apply new processing count immediately
-                polyTrans.curOutN = polyTrans.pendingOutN;             // Apply new output count immediately
-                outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);    // Update output port channels
-                polyTrans.transPhase = TRANS_STABLE;                   // Return to stable state
-                polyTrans.polyRamp = 1.f;                              // Full volume (no fade needed)
-            }
-        }
-
-        // Set the output channel count for this block (use current, not desired during transitions)
-        outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Randomization System: Handle Manual Triggers and Auto-Randomization Timing
@@ -1147,395 +922,55 @@ struct PolyQuanta : Module {
             if (rndTimerSec > 60.0) rndTimerSec = std::fmod(rndTimerSec, 60.0); // Wrap timer safely using double constants
         }
 
-            // ═══════════════════════════════════════════════════════════════════════════
-            // GLOBAL PARAMETER PREPARATION - Extract and precompute shared values
-            // ═══════════════════════════════════════════════════════════════════════════
-            
-            // Rise and fall shape knobs: each scales the glide's rate in its direction, so it changes
-            // the glide time
-            const float riseMul = hi::dsp::glide::shapeRateMul(params[RISE_SHAPE_PARAM].getValue());
-            const float fallMul = hi::dsp::glide::shapeRateMul(params[FALL_SHAPE_PARAM].getValue());
+        // ───────────────────────────────────────────────────────────────────────────────────────────────
+        // The Global knobs: each knob goes to its mode's bank, and a mode switch's change brings back the new mode's
+        // value, so the engine reads both modes from the banks
+        // ───────────────────────────────────────────────────────────────────────────────────────────────
+        syncDualKnob(GLOBAL_SLEW_PARAM, GLOBAL_SLEW_MODE_PARAM, settings.globals.slew);
+        syncDualKnob(GLOBAL_OFFSET_PARAM, GLOBAL_OFFSET_MODE_PARAM, settings.globals.offset);
 
-            // Calculate voltage range limit for pre-quantization clipping/scaling
-            float clipLimit = currentClipLimit();                       // Get current range limit setting
-            
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Dual-Mode Global Control Management: Handle Bank Switching and Value Persistence
+        // The engine, on this sample's input and knobs
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        bool modeSlewNow = params[GLOBAL_SLEW_MODE_PARAM].getValue() > 0.5f;  // Current slew mode toggle
-        bool modeOffNow = params[GLOBAL_OFFSET_MODE_PARAM].getValue() > 0.5f; // Current offset mode toggle
-        
-        // Persist active bank values from current raw knob positions
-        hi::dsp::DualBank& gSlew = globals.slew;
-        hi::dsp::DualBank& gOffset = globals.offset;
-        if (gSlew.mode) gSlew.b = params[GLOBAL_SLEW_PARAM].getValue(); else gSlew.a = params[GLOBAL_SLEW_PARAM].getValue();
-        if (gOffset.mode) gOffset.b = params[GLOBAL_OFFSET_PARAM].getValue(); else gOffset.a = params[GLOBAL_OFFSET_PARAM].getValue();
-        
-        // Handle mode changes: snap knob to saved value of the new bank
-        if (modeSlewNow != gSlew.mode) {
-            params[GLOBAL_SLEW_PARAM].setValue(modeSlewNow ? gSlew.b : gSlew.a); // Restore bank value
-            gSlew.mode = modeSlewNow;                               // Update mode state
-        }
-        if (modeOffNow != gOffset.mode) {
-            params[GLOBAL_OFFSET_PARAM].setValue(modeOffNow ? gOffset.b : gOffset.a); // Restore bank value
-            gOffset.mode = modeOffNow;                          // Update mode state
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Derive Active Control Values from Dual-Mode Banks and "Always On" Overrides
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        float gsecAdd = 0.f;                                    // Additional slew time in seconds
-        float gGain = 1.f;                                      // Attenuverter gain multiplier
-        
-        // Determine which modes are active (considering "always on" overrides)
-        bool useSlewAdd = (!gSlew.mode) || globals.slewAddAlwaysOn;     // Use slew-add mode
-        bool useAttv = (gSlew.mode) || globals.attenuverterAlwaysOn;    // Use attenuverter mode
-        
-        if (useSlewAdd) {
-            // Use the banked value for slew-add when knob is currently set to attenuverter
-            float rawSlew = gSlew.mode ? gSlew.a : params[GLOBAL_SLEW_PARAM].getValue();
-            gsecAdd = slewAddKnobTime.get(rawSlew);               // Convert to seconds
-        }
-        if (useAttv) {
-            float rawAttv = gSlew.mode ? params[GLOBAL_SLEW_PARAM].getValue() : gSlew.b;
-            gGain = hi::dsp::attenuverter::rawToGain(rawAttv); // Map to [-10,+10] gain range
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Offset Control Processing: Global and Range Offsets from Dual-Mode Banks
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        float rangeOffset = 0.f;                               // Moves the range window, after the Range stage and before the quantizer
-        float globalOffset = 0.f;                              // Applied with per-channel offsets
-        bool useRangeOff = gOffset.mode || globals.rangeOffsetAlwaysOn; // Use range offset mode
-        bool useGlobOff = (!gOffset.mode) || globals.globalOffsetAlwaysOn; // Use global offset mode
-        
-        if (useRangeOff) {
-            float v = gOffset.mode ? params[GLOBAL_OFFSET_PARAM].getValue() : gOffset.b;
-            rangeOffset = hi::dsp::rangeOffsetVolts(v);       // Range offset: ±5V limit
-        }
-        if (useGlobOff) {
-            float v = gOffset.mode ? gOffset.a : params[GLOBAL_OFFSET_PARAM].getValue();
-            globalOffset = clamp(v, -10.f, 10.f);              // Global offset: ±10V limit
-        }
-        
-        // The Range stage limits or scales around 0 V; the Range offset then moves its window
-        auto preRange = [&](float v) -> float {
-            return hi::dsp::range::apply(v, out.rangeMode == 0 ? hi::dsp::range::Mode::Clip : hi::dsp::range::Mode::Scale, clipLimit, out.softClip);
-        };
-
-        // ═══════════════════════════════════════════════════════════════════════════
-        // MAIN DSP PROCESSING - Two-Pass Algorithm for Slew and Quantization
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        float outVals[16] = {0};                                       // Final output values per channel
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Pass 1: Compute Target Values and Detect Target Changes for Strum Timing
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        float targetArr[16] = {0};                                     // Target values after processing
-        bool targetChangedArr[16] = {false};                           // Tracks raw target changes for strum detection
-        
-        // Track whether start-delay is active so we tick once per block
-        bool strumTickNeeded = false;
-
-        for (int c = 0; c < polyTrans.curProcN; ++c) {
-            if (strum.enabled && strum.behavior == 1 && strumDelayLeft[c] > 0.f) {
-                strumTickNeeded = true;
+        hi::dsp::QuantaEngine::Inputs& in = engineIn;
+        rack::engine::Input& inPort = inputs[IN_INPUT];
+        in.inputConnected = inPort.isConnected();
+        in.inputChannels = in.inputConnected ? inPort.getChannels() : 0;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            float v = 0.f;                                              // 0 V past a narrower input's channels
+            if (in.inputConnected) {
+                if (in.inputChannels <= 1) v = inPort.getVoltage(0);    // a mono input on every channel
+                else if (c < in.inputChannels) v = inPort.getVoltage(c);
             }
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Input Processing: Polyphonic Input Handling and Global Attenuverter
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float in = 0.f;
-            if (inConn) {
-                if (inCh <= 1) 
-                    in = inputs[IN_INPUT].getVoltage(0);               // Mono input to all channels
-                else if (c < inCh) 
-                    in = inputs[IN_INPUT].getVoltage(c);               // Polyphonic input per channel
-                // Note: channels beyond input count remain at 0V
-            }
-            
-            // Apply global attenuverter (if enabled) to input before offset/slew processing
-            if (useAttv) in *= gGain;                                  // Scale input by attenuverter gain
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Offset Processing: Per-Channel and Global Offset Combination
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float offCh = params[OFF_PARAM[c]].getValue();             // Per-channel offset knob
-            float offTot = offCh + globalOffset;                       // Combine with global offset
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Offset Quantization: Snap Offsets to Musical Grid (Optional Per-Channel)
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            int qm = settings.channels[c].offsetSnap;                              // Get offset quantization mode for this channel
-            if (qm == 1) {                                             // Semitone (EDO or non-octave) quantization
-                // The playing tuning's steps per octave, which the offset knob's Semitones display counts too
-                float stepsPerOct = hi::dsp::stepsPerOctave(table);       // Steps per volt
-                offTot = std::round(offTot * stepsPerOct) / stepsPerOct; // Quantize to nearest semitone
-            } else if (qm == 2) {                                      // Cents (1/1200 V) quantization
-                offTot = std::round(offTot * 1200.f) / 1200.f;         // Quantize to nearest cent
-            }
-            // qm == 0: No offset quantization (free voltage)
-            
-            float target = in + offTot;                                // Calculate initial target value
-            targetArr[c] = target;                                     // Store for later processing
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Per-Channel Pre-Range Transform: Apply Scaling and Offset Before Global Range Processing
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            targetArr[c] = targetArr[c] * settings.channels[c].preScale + settings.channels[c].preOffset;  // Apply per-channel transform
-            float targetProcessed = targetArr[c];                      // Cache processed target for reuse
-
-            // A channel that starts playing isn't a target change: start the strum change detector here
-            if (seedFromTarget[c]) {
-                strumPrevTarget[c] = targetProcessed;
-                strumPrevInit[c] = true;
-            }
-
-            // Detect actual target changes for strum handling (skip noise-level moves)
-            bool targetChanged = false;
-            if (strumPrevInit[c]) {
-                targetChanged = std::fabs(targetProcessed - strumPrevTarget[c]) > STRUM_TARGET_TOL;
-            }
-            strumPrevTarget[c] = targetProcessed;                      // Update history for next block
-            strumPrevInit[c] = true;                                   // Mark history initialized
-            targetChangedArr[c] = targetChanged;                       // Remember change flag for assignment
+            in.in[c] = v;
+            in.offsetKnob[c] = params[OFF_PARAM[c]].getValue();
+            in.slewKnob[c] = params[SL_PARAM[c]].getValue();
         }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Strum Delay Assignment: Calculate Per-Channel Timing Offsets for Chord Articulation
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        auto assignDelayFor = [&](int ch) {
-            if (!(strum.enabled && strum.spreadMs > 0.f && polyTrans.curProcN > 1)) { 
-                strumDelayAssigned[ch] = 0.f; 
-                strumDelayLeft[ch] = 0.f; 
-                return; 
-            }
-            // Convert strum mode to DSP enum
-            hi::dsp::strum::Mode mode = (strum.direction == 0 ? hi::dsp::strum::Mode::Up : 
-                                        (strum.direction == 1 ? hi::dsp::strum::Mode::Down : 
-                                         hi::dsp::strum::Mode::Random));
-            float tmp[16] = {0};                                       // Temporary delay array
-            hi::dsp::strum::assign(strum.spreadMs, polyTrans.curProcN, mode, tmp); // Calculate strum delays
-            strumDelayAssigned[ch] = tmp[ch];                          // Store assigned delay
-            strumDelayLeft[ch] = tmp[ch];                              // Initialize remaining delay
-        };
-        
-        // Trigger strum delay assignment on real target changes only, so a held output that falls
-        // behind a moving input doesn't restart its own delay
-        if (strum.enabled && strum.spreadMs > 0.f && polyTrans.curProcN > 1) {
-            for (int c = 0; c < polyTrans.curProcN; ++c) {
-                if (targetChangedArr[c])
-                    assignDelayFor(c);
+        in.riseShape = params[RISE_SHAPE_PARAM].getValue();
+        in.fallShape = params[FALL_SHAPE_PARAM].getValue();
+        in.sampleTime = args.sampleTime;
+        in.sampleRate = args.sampleRate;
+        hi::dsp::QuantaEngine::Outputs& out = engineOut;
+        engine.process(settings, table, in, out);
+
+        // The output: its channel count while this sample's voltages are written, then after the sample, which a
+        // finished fade-out switches, zeroing the voltages above the new count (Rack's Port::setChannels)
+        rack::engine::Output& outPort = outputs[OUT_OUTPUT];
+        outPort.setChannels(out.width);
+        for (int c = 0; c < out.written; ++c) outPort.setVoltage(out.volts[c], c);
+        outPort.setChannels(out.widthAfter);
+
+        // The channel lights, every kLightDivision samples, smoothing over that time: each processed channel's output,
+        // and the other channels dark
+        if (lightDivider.process()) {
+            const float lightDt = args.sampleTime * (float)kLightDivision;
+            for (int c = 0; c < out.processed; ++c)
+                hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], engine.lastOut(c), lightDt);
+            for (int c = out.processed; c < hi::dsp::kChannelCount; ++c) {
+                lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);
+                lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);
             }
         }
-
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Pass 2: Apply Slew, Range Processing, and Quantization with Strum Timing
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Settings for the core quantizer latch, gathered once per call (none change inside process())
-        const hi::dsp::LatchSettings latchCfg = latchSettings(table, clipLimit, rangeOffset, args.sampleRate);
-        quantLatch.beginCall(latchCfg);                                // Reset every latch once when the table changed
-        // The channel lights update every kLightDivision samples, smoothing over that time
-        const bool updateLights = lightDivider.process();
-        const float lightDt = args.sampleTime * (float)kLightDivision;
-    for (int c = 0; c < polyTrans.curProcN; ++c) {
-            const hi::dsp::ChannelSettings& ch = settings.channels[c];
-            float target = targetArr[c];                               // Get pre-computed target value
-            
-            float yPrev = lastOut[c];                                  // Previous output, held during a strum start delay
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Slew Time: Combine Per-Channel, Global, and Strum Timing
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float sec = slewKnobTime[c].get(params[SL_PARAM[c]].getValue()); // Per-channel slew time
-            float gsec = gsecAdd;                                      // Global slew addition from dual-mode
-            float assignedDelay = (strum.enabled && polyTrans.curProcN > 1) ? strumDelayAssigned[c] : 0.f;
-            
-            if (strum.enabled && strum.behavior == 0) {
-                // Time-stretch mode: add assigned delay to effective glide time
-                sec += gsec + assignedDelay;
-            } else {
-                // Start-delay mode: no time-stretch addition; delay handled separately below
-                sec += gsec;
-            }
-            
-            // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
-            const float slewSec = ch.slew ? sec : 0.f;
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Start Delay Processing: Handle Strum Timing in Start-Delay Mode
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yRaw = target;                                       // Initialize with target value
-            bool inStartDelay = (strum.enabled && strum.behavior == 1 && strumDelayLeft[c] > 0.f);
-            if (quantizer.position == hi::dsp::QuantizerSettings::Post) {
-                if (seedFromTarget[c]) slews[c].reset(target);         // After a width change, start at the target
-                // Slew BEFORE the quantizer only when the voice is not being held by start-delay
-                if (!inStartDelay) yRaw = slews[c].process(target, slewSec, riseMul, fallMul, args.sampleTime);
-            }
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Pre-Quantization Processing: the Range Stage, the Range Offset and the Period Shift
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yPre = preRange(yRaw);                               // Limit or scale to the range window around 0 V
-            // The Range offset moves the window and the period shift moves the channel by whole periods of the
-            // tuning, both before the quantizer, so every note played is quantized within the range (Range in
-            // volts and Period shift in docs/design.md)
-            const float yIn = yPre + rangeOffset + (float)ch.periodShift * table.periodOct;
-
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            // Quantizer Position Logic: Pre (Q→S) vs Post (S→Q) Processing Order
-            // ───────────────────────────────────────────────────────────────────────────────────────────
-            float yFinal = 0.f;
-            if (quantizer.position == hi::dsp::QuantizerSettings::Pre) {
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Pre-Quantization Mode: Legacy Q→S Order (Quantize → Mix Strength → Slew)
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                float yQ = yIn;                                        // The note, or the input when not quantized
-                
-                if (ch.quantize) {
-                    // Per-channel latch and round-mode nudges, within the range window moved by the period shift
-                    // (src/core/QuantLatch.cpp, QuantLatch::processPre)
-                    yQ = quantLatch.processPre(c, yIn, ch.periodShift);
-                } else { 
-                    quantLatch.release(c);                                     // Re-seed from the input when quantized again
-                }
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Quantization Strength Blending: Mix Raw and Quantized Signals
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                float t = clamp(quantizer.strength, 0.f, 1.f);             // Quantization strength (0=raw, 1=quantized)
-                float yMix = yIn + (yQ - yIn) * t;                         // Blend the input and its note
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Post-Quantization Slew Processing (Pre Mode): Apply Slew AFTER Quantization
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                float yPost = yMix;                                        // Initialize with blended value
-                if (seedFromTarget[c]) slews[c].reset(yMix);               // After a width change, start at the blend
-                if (!inStartDelay) {
-                    yPost = slews[c].process(yMix, slewSec, riseMul, fallMul, args.sampleTime); // Slew the blend
-                }
-                yFinal = yPost;                                            // Set final output for Pre mode
-            } else {
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Post-Quantization Mode: S→Q Order (Slew → Quantize for Pitch Stability)
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                float yOutQuant = yIn;                                     // Will hold final blended result
-                
-                if (ch.quantize) {
-                    // Per-channel latch and scale-aware rounding (src/core/QuantLatch.cpp, QuantLatch::processPost)
-                    float yq = quantLatch.processPost(c, yIn);
-                    // Quantization strength blending (Post mode)
-                    float t = clamp(quantizer.strength, 0.f, 1.f);         // Clamp blend factor to valid range
-                    yOutQuant = yIn + (yq - yIn) * t;                      // Blend: the slewed input + (its note - it) * strength
-                } else {
-                    quantLatch.release(c);                                     // Re-seed from the input when quantized again
-                }
-                float yPost = yOutQuant;                               // Final quantized output (already slewed)
-                yFinal = yPost;                                        // Set as final channel output
-            }
-
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Final Output Processing and Channel State Updates
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Note: the strength blend's raw signal is the quantizer's input, yIn, which Post has already slewed
-            
-            // Apply output voltage limiting with soft or hard clipping
-            // Hold the previously latched output while start-delay counts down so the quantizer
-            // can still track the incoming gesture (prevents Directional Snap from chasing late).
-            // A channel seeded on this pass has no output of its own yet, so it plays its chain's value.
-            float yOut = (inStartDelay && !seedFromTarget[c]) ? yPrev : yFinal;
-
-            if (out.softClip)
-                yOut = hi::dsp::clip::soft(yOut, hconst::MAX_VOLT_CLAMP);  // Smooth saturation curve
-            else
-                yOut = clamp(yOut, -hconst::MAX_VOLT_CLAMP, hconst::MAX_VOLT_CLAMP); // Hard limiting
-
-            outVals[c] = yOut;                                         // Store final output for this channel
-            lastOut[c] = yOut;                                         // Update last output for next frame
-            seedFromTarget[c] = false;                                 // Seeded on this pass, if it was due
-            if (updateLights)
-                hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], yOut, lightDt);
-        }
-
-        // Advance strum countdowns after processing when any voice is still delaying
-        if (strumTickNeeded) {
-            hi::dsp::strum::tickStartDelays((float)args.sampleTime, polyTrans.curProcN, strumDelayLeft);
-        }
-
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Polyphonic Output Processing with Fade Management
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Apply polyphony transition ramp for pop-free fade during channel count changes
-    float ramp = clamp(polyTrans.polyRamp, 0.f, 1.f);                 // Get current fade ramp (0=silent, 1=full)
-    
-    if (out.sumToMono) {
-        // Sum all active channels to single mono output
-        float sum = 0.f;
-        for (int c = 0; c < polyTrans.curProcN; ++c) 
-            sum += outVals[c];                                         // Accumulate all channel outputs
-        if (out.average && polyTrans.curProcN > 0) 
-            sum /= (float)polyTrans.curProcN;                         // Average instead of sum if enabled
-        outputs[OUT_OUTPUT].setVoltage(clamp(sum * ramp, -hconst::MAX_VOLT_CLAMP, hconst::MAX_VOLT_CLAMP), 0);
-    } else {
-        // Standard polyphonic output - each channel gets its own output
-        for (int c = 0; c < polyTrans.curProcN; ++c) 
-            outputs[OUT_OUTPUT].setVoltage(outVals[c] * ramp, c);     // Apply fade ramp to each channel
-    }
-
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // LED Management and Cleanup
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Clear LEDs for inactive channels to prevent visual artifacts, and release their latches so
-    // a channel that comes back after a width change re-seeds from its input
-    for (int c = polyTrans.curProcN; c < 16; ++c) {
-        if (updateLights) {
-            lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);           // Clear positive LED
-            lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);           // Clear negative LED
-        }
-        quantLatch.release(c);                                         // Re-seed from the input when processed again
-    }
-
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Polyphony Transition State Machine
-    // ───────────────────────────────────────────────────────────────────────────────────────
-    // Handle fade phase progression at the end of processing block
-    if (polyTrans.transPhase == TRANS_FADE_OUT) {
-        if (out.fadeSec <= 0.f) {                                     // Instant fade (no time specified)
-            polyTrans.polyRamp = 0.f;                                 // Set ramp to silent immediately
-        } else {
-            // Gradual fade-out over specified time period
-            polyTrans.polyRamp = std::max(0.f, polyTrans.polyRamp - (float)args.sampleTime / out.fadeSec);
-        }
-        if (polyTrans.polyRamp <= 0.f + 1e-6f) {
-            // Fade-out complete - switch to new channel configuration while silent
-            polyTrans.curProcN = polyTrans.pendingProcN;              // Update processing channel count
-            polyTrans.curOutN  = polyTrans.pendingOutN;               // Update output channel count
-            outputs[OUT_OUTPUT].setChannels(polyTrans.curOutN);       // Set VCV Rack output channels
-            seedChannelsFromTargets(0, 16);                           // Every channel is silent: all start from their targets
-            polyTrans.polyRamp = 0.f;                                 // Fade in from silence
-            polyTrans.transPhase = TRANS_FADE_IN;                     // Begin fade-in phase
-        }
-    } else if (polyTrans.transPhase == TRANS_FADE_IN) {
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Fade-In Progression
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        if (out.fadeSec <= 0.f) {                                        // Instant fade-in
-            polyTrans.polyRamp = 1.f;                                    // Set ramp to full volume
-        } else {
-            // Gradual fade-in over specified time period
-            polyTrans.polyRamp = std::min(1.f, polyTrans.polyRamp + (float)args.sampleTime / out.fadeSec);
-        }
-        if (polyTrans.polyRamp >= 1.f - 1e-6f) {
-            polyTrans.polyRamp = 1.f;                                     // Ensure exact 1.0 when complete
-            polyTrans.transPhase = TRANS_STABLE;                          // Transition to stable state
-        }
-    } else {
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Stable State - No Polyphony Transition Active
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        polyTrans.polyRamp = 1.f;                                        // Keep ramp at full volume
-    }
     }
 };
 
@@ -1856,9 +1291,9 @@ struct PolyQuantaWidget : ModuleWidget {
                 std::string txt = "—";                                   // Default inactive display
                 if (mod) {
                     // Only show cents value when channel is active
-                    int activeN = std::max(0, mod->polyTrans.curProcN);
+                    int activeN = std::max(0, mod->engine.processedChannels());
                     if (ch < activeN) {
-                        float v = mod->lastOut[ch];                      // Get channel output voltage
+                        float v = mod->engine.lastOut(ch);               // Get channel output voltage
                         float cents = v * 1200.f;                       // Convert to cents (1V = 1200 cents)
                         
                         // Clamp to practical bounds, then show it to 2 decimals with its sign

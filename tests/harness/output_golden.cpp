@@ -394,7 +394,7 @@ void runScenario(const Scenario& sc) {
     std::printf("L");
     for (int l = 0; l < PolyQuanta::LIGHTS_LEN; ++l) std::printf(" %.9g", m->lights[l].getBrightness());
     std::printf("\nV");
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) std::printf(" %.9g", m->lastOut[c]);
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) std::printf(" %.9g", m->engine.lastOut(c));
     const hi::dsp::GlobalKnobSettings& g = m->settings.globals;
     const hi::dsp::RandomizeSettings& r = m->settings.randomize;
     std::printf("\nK %.9g %.9g %.9g %d %.9g %.9g %.9g %d %.9g %d %d %.9g %.9g %.9g\n",

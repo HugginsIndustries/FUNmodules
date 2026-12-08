@@ -39,7 +39,7 @@ int main() {
         for (size_t i = 0; i < s.in.size(); ++i) {
             m->inputs[PolyQuanta::IN_INPUT].setVoltage(s.in[i], 0);
             m->process(args); args.frame++;
-            const int note = hi::dsp::noteNumber(m->quantLatch.ch[0].latched, m->tuning.latest());
+            const int note = hi::dsp::noteNumber(m->engine.latch().ch[0].latched, m->tuning.latest());
             const float out = m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
             // Bitwise change test so the golden records every distinct output value.
             if (i == 0 || note != lastNote || std::memcmp(&out, &lastOut, sizeof out) != 0)

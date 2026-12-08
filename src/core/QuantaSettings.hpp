@@ -1,10 +1,10 @@
 #pragma once
-// QuantaSettings: a module's settings other than its tuning, as plain data the module, its menus and process() read
-// and write directly. Each field names the patch key SettingsJson saves it under. Jansson-free, so headers that only
-// use the settings don't bring in Jansson.
-// Menus write them on the UI thread while process() reads them. process() writes only the copies of knobs and
-// switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and offset), and
-// RandomizeSettings' amount, autoOn, sync, timeFree and timeSync.
+// QuantaSettings: a module's settings other than its tuning, as plain data the module and its menus read and write
+// directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
+// Jansson-free, so headers that only use the settings don't bring in Jansson.
+// Menus write them on the UI thread while the engine reads them. The module's process() writes only the copies of
+// knobs and switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and
+// offset), and RandomizeSettings' amount, autoOn, sync, timeFree and timeSync.
 
 namespace hi { namespace dsp {
 
@@ -52,7 +52,8 @@ struct OutputSettings {
 };
 
 // A dual-mode knob's value in each of its modes, and which mode it's in, so switching modes brings back the other
-// mode's value. process() copies the knob into its mode's bank, and the mode from the knob's switch.
+// mode's value. The module's process() copies the knob into its mode's bank, and the mode from the knob's switch, and
+// the engine reads both modes' values from the banks.
 struct DualBank {
     float a;                          // the value in mode A
     float b;                          // the value in mode B
