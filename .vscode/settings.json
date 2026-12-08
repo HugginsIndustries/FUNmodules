@@ -45,11 +45,12 @@
   // "editor.formatOnSave": true,
 
   // ── Terminal env for MSYS2 shells (Windows-only keys; ignored on Linux) ─────
+  // RACK_SDK and RACK_USER_DIR come from the Windows environment, as docs/dev-setup.md says;
+  // RACK_DIR, the SDK path the Makefile reads, follows RACK_SDK, as in tasks.json.
   "terminal.integrated.env.windows": {
     "MSYSTEM": "MINGW64",
     "CHERE_INVOKING": "1",
-    "RACK_SDK": "C:/dev/Rack-SDK",
-    "RACK_DIR":  "C:/dev/Rack-SDK"
+    "RACK_DIR": "${env:RACK_SDK}"
   },
   "terminal.integrated.profiles.windows": {
   "MSYS2 MINGW64": {

@@ -4,16 +4,15 @@
 	"options": {
 	  "cwd": "${workspaceFolder}"
 	},
-	// Windows only: run tasks in MSYS2 MINGW64 bash with the SDK env vars.
+	// Windows only: run tasks in MSYS2 MINGW64 bash. RACK_SDK and RACK_USER_DIR come from the Windows
+	// environment, as docs/dev-setup.md says; RACK_DIR, the SDK path the Makefile reads, follows RACK_SDK.
 	"windows": {
 	  "options": {
 		"cwd": "${workspaceFolder}",
 		"env": {
 		  "MSYSTEM": "MINGW64",
 		  "CHERE_INVOKING": "1",
-		  "RACK_DIR": "${env:RACK_SDK}",
-		  "RACK_SDK": "${env:RACK_SDK}",
-		  "RACK_USER_DIR": "${env:RACK_USER_DIR}"
+		  "RACK_DIR": "${env:RACK_SDK}"
 		},
 		"shell": {
 		  "executable": "C:\\msys64\\usr\\bin\\bash.exe",

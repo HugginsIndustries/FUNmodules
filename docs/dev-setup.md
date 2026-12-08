@@ -19,14 +19,16 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 ### Windows (MSYS2)
 
 - Install MSYS2, open a MINGW64 shell, and run `pacman -S --needed base-devel make zip unzip jq mingw-w64-x86_64-toolchain mingw-w64-x86_64-jansson`.
-- Set the environment once, in PowerShell: `setx RACK_SDK "C:\dev\Rack-SDK"` and `setx RACK_USER_DIR "C:\Users\YOURNAME\AppData\Local\Rack2"`.
-- In a MINGW64 shell, run `source scripts/msys2_env.sh` from the repo, which sets `RACK_DIR`, the SDK path the `Makefile` reads, from `RACK_SDK` or from a `.env`. Then build with `make -j"$(nproc)"` and install with `make install RACK_USER_DIR="$RACK_USER_DIR"`.
+- Set the SDK's folder once, in PowerShell, then open a new shell: `setx RACK_SDK "C:\dev\Rack-SDK"`. A `.env` with `RACK_DIR`, as on Linux, takes precedence over it.
+  - `RACK_USER_DIR` is optional; `make install` defaults to `%LOCALAPPDATA%/Rack2`. Set it with `setx` too to install elsewhere.
+- In a MINGW64 shell, run `source scripts/msys2_env.sh` from the repo, which sets `RACK_DIR`, the SDK path the `Makefile` reads, from `.env` or else `RACK_SDK`. Then build with `make -j"$(nproc)"` and install with `make install`.
+  - If neither names a folder holding the SDK's `plugin.mk`, it prints what to set and returns an error.
 - `uname -s` shows `MINGW64_NT-...` in the right shell.
-- The MSYS2 helpers are in `scripts/`: `msys2_env.sh`, `win_msys_build.cmd`, and `win_msys_core_tests.cmd`.
+- The MSYS2 helpers are in `scripts/`: `msys2_env.sh`; `win_msys_build.cmd`, which builds from a Command Prompt in the repo through `msys2_env.sh`; and `win_msys_core_tests.cmd`, which runs `make core_tests` from a Command Prompt and needs no SDK.
 
 ### Editors
 
-- VS Code, Cursor, and Windsurf get the tasks in `.vscode/tasks.json`; on Windows they run in MSYS2's MINGW64 bash.
+- VS Code, Cursor, and Windsurf get the tasks in `.vscode/tasks.json`. On Windows, the tasks and the integrated terminal run MSYS2's MINGW64 bash, with `RACK_DIR` set from `RACK_SDK`.
 - `.vscode/extensions.json` suggests clangd, CodeLLDB, DotENV, GitLens, TODO Tree, GitHub Pull Requests, and GitHub Actions.
 - clangd reads `compile_commands.json`, which `make compiledb` generates. It's machine-specific and git-ignored.
 

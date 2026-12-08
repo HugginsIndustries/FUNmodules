@@ -45,10 +45,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # MSYS2 deprecates MINGW64 (https://www.msys2.org/news/#2026-03-15-deprecating-the-mingw64-environment),
+      # but it is the environment whose C runtime, msvcrt, matches Rack's. Rack 2.6.6's Windows build ships
+      # MINGW64's runtime DLLs (https://github.com/VCVRack/Rack/blob/v2.6.6/Makefile#L230-L232), and VCV's
+      # plugin toolchain uses msvcrt (https://github.com/VCVRack/rack-plugin-toolchain/blob/11597815877b01427962c62792d9cf522f6c208e/windows.defconfig#L22-L23).
+      # UCRT64 and CLANG64 use the Universal CRT, which a plugin shouldn't mix with its host's msvcrt
+      # (https://www.msys2.org/docs/environments/). TODO.md's CI section says when to move.
       - name: Set up MSYS2 (MINGW64 + toolchain + jq)
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
+          suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
             make

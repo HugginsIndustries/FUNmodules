@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Bugfix: Build on Windows with the documented Rack SDK setting, and keep CI on MINGW64 to match Rack's C runtime
+
+- CI's Windows build stays on MSYS2's MINGW64 despite its deprecation, since Rack 2.6.6's Windows build and VCV's plugin toolchain use its C runtime, msvcrt; UCRT64 would mix C runtimes with Rack, where the Scala import frees memory Rack's file dialog allocated, and CLANG64 doesn't build against the SDK. `build.yml` acknowledges the warning with that reason, and `TODO.md` says when to move (the developer's: "1 - 1 2 - 1 3 - 2").
+- The Windows build script, VS Code's terminal and its tasks no longer hard-code one machine's SDK and Rack folders, so the `RACK_SDK` setting `docs/dev-setup.md` describes applies, and `scripts/msys2_env.sh` stops with a plain error when no SDK is set; `RACK_USER_DIR` is optional on Windows, as on Linux.
+- No Windows check in Rack joins v2.1.0's checklist.
+- The scripts can't run here, so `msys2_env.sh`'s logic was tested in Linux bash with fake SDK folders, and the rest was checked by reading.
+
 ### Docs: Name the four release packages in CLAUDE.md
 
 - `CLAUDE.md`'s Publishing line names the Intel Mac package beside the Linux, Windows and Apple Silicon Mac ones, now that CI builds it.
