@@ -3,6 +3,7 @@
 // saves its settings and an unequal tuning its notes, period and name, and each loads back exactly.
 #include "../src/core/CoreState.hpp"
 #include "../src/core/TuningPresets.hpp"
+#include "TableCompare.hpp"
 #include "TuningLookups.hpp"
 #include "../src/core/TuningTable.hpp"
 #include <cmath>
@@ -50,10 +51,7 @@ hi::dsp::TuningTable tableOf(const hi::dsp::CoreState& s) {
     return hi::dsp::tableForSettings(s.tuningMode, s.edo, s.nonOctaveSteps, s.nonOctavePeriodOct, s.unequal, s.rootNote, s.customMaskGeneric);
 }
 
-bool sameTable(const hi::dsp::TuningTable& a, const hi::dsp::TuningTable& b) {
-    return a.offsets == b.offsets && a.periodCents == b.periodCents && a.originCents == b.originCents && a.allowed == b.allowed &&
-           a.midUp == b.midUp && a.midDn == b.midDn && a.name == b.name;
-}
+using pqtests::sameTable;
 
 // Settings away from every default, so a key that isn't saved or loaded shows: Carlos Beta, not the default
 // Carlos Alpha.
@@ -84,9 +82,7 @@ void testRoundTrips() {
     pythagorean.customMaskGeneric = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
     hi::dsp::CoreState tritave = unusual();
     tritave.tuningMode = hi::dsp::kTuningUnequal; tritave.rootNote = 2;
-    for (double ratio : {1.0, 25.0 / 21.0, 9.0 / 7.0, 7.0 / 5.0, 5.0 / 3.0, 9.0 / 5.0, 15.0 / 7.0, 7.0 / 3.0, 25.0 / 9.0})
-        tritave.unequal.offsets.push_back(1200.0 * std::log2(ratio));
-    tritave.unequal.periodCents = 1200.0 * std::log2(3.0);
+    tritave.unequal = pqtests::justTritave();
     tritave.unequal.name = "Just tritave, \"Bohlen-Pierce\" – ü";
     tritave.customMaskGeneric = {1, 0, 1, 1, 0, 1, 0, 1, 1};
 

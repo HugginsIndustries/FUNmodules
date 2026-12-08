@@ -8,7 +8,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 ### M2a - Settings in the Core
 
-- **Status**: ⏳ Planned
+- **Status**: 🚧 In Progress
 - **Goal**: PolyQuanta's settings, tuning model, patch JSON and quantizer menus live in `src/core`, where another module can share them, with nothing a user notices beyond the batch menus' wording.
 - **Design**: **Features shared through the core** in `docs/design.md`.
 
@@ -23,7 +23,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Round trips | ⏳ Planned | Patch round-trip tests for every key the module writes, against today's code |
+| Round trips | ✅ Complete | Patch round-trip tests for every key the module writes, against today's code |
 | Settings | ⏳ Planned | The tuning model, per-channel and module-wide settings, and their JSON in core |
 | Menus | ⏳ Planned | The quantizer menus in `src/core/ui/`, and every batch menu on one helper |
 
@@ -31,15 +31,36 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 **Scope**
 
-- `module-check` round-trips every key `dataToJson` writes, written against today's code before anything moves: besides `CoreState`'s keys, strum, randomize scope, the 68 lock and allow keys, `preScale` and `preOffset`, `slewDisabledMask`, the snap modes, the dual-mode banks, the output settings and `quantizerPos`.
-
-**Traps**
-
-- `module_check`'s save and load compares only `CoreState`'s settings and `quantizerPos`, and `tests/PatchJsonTests.cpp` only `CoreState`'s, so about 100 of the module's keys have no round trip.
+- `tests/harness/patch_keys.hpp` lists every key `dataToJson` writes, by name, with the value it writes there read from the module's fields, in today's JSON type: besides `CoreState`'s keys, strum, randomize scope, the 68 lock and allow keys, `preScale` and `preOffset`, `slewDisabledMask`, the snap modes, the dual-mode banks, the output settings and `quantizerPos`.
+- `tests/harness/patch_saves.hpp` saves six tuning setups, one of each kind of tuning and an EDO without a scale, each in eight runs. Every switch, and every setting of two or three values, takes both its values by a code of its own, and every other number a value of its own, so every setting is away from its default in some run and any two keys of one JSON type differ in some run of each setup.
+- Each code is fixed to its setting, so removing `pitchSafeGlide`'s setter, or regrouping the settings, leaves every other value in the golden as it was.
+- `module_check` checks that each saved patch holds exactly the table's keys, each with its setting's value, so a key renamed or swapped in both saving and loading fails. The patch loads into a new module, as opening a patch does, and into another setup's module, as a preset, undo and redo do, and each must then hold every setting, the unequal tuning, the table, the Tuning header, and the knobs and switches `dataFromJson` sets, as saved.
+- `module_check` checks that Initialize (`onReset`) resets each channel's `preScale` and `preOffset` to a new module's, and no other setting a patch holds.
+- `tests/golden/patch_goldens.txt`, recorded by `tests/harness/patch_golden.cpp`, pins every saved patch, so a change to saving that the table follows still fails `golden-check`, and a new module's patch, before any setting changes, so a changed default fails it too.
+- The core tests and the harness share one `sameTable`, in `tests/TableCompare.hpp`, which compares every field of the table.
 
 **Acceptance**
 
-- `module-check` saves a patch with every key set away from its default and loads it into a new module with every value equal, on today's code.
+- `module-check` saves patches that between them set every key away from its default and tell any two keys of one JSON type apart, finds each key under its name with its setting's value and no other key, and loads each into a new module and into another setup's module with every value equal, on today's code.
+- `module-check` finds each saved module's patch after Initialize unchanged but for `preScale` and `preOffset`, on today's code.
+- `make -C tests/harness golden-check` compares a new module's patch and every saved patch with `tests/golden/patch_goldens.txt`, and passes on today's code.
+
+**Evidence**
+
+- `make -C tests/harness module-check` passes on today's code, over 48 saved patches, with 149 keys in the table: 45 written through `CoreState` and 104 by the module itself (measured).
+- `make -C tests/harness golden-check` passes with `tests/golden/patch_goldens.txt`, a new module's patch and the 48 saved ones in 7,266 lines (measured).
+- Read against a new module's patch, the golden has every key away from its default in some patch, and every two keys of one JSON type differing in some run of every setup. Two numbers share a value in one patch only where a setting has two or three values or is a period shift, within its ±5 (measured).
+- Shown failing first, with faults in `src/PolyQuanta.cpp`, `src/core/CoreState.cpp` and the table, restored from copies after each build (measured):
+  - a dropped read, a key renamed in both saving and loading, two per-channel lock keys swapped in both, a channel off by one on loading, a key's type changed from integer to real, a dropped knob restore, and the `CoreState` glue dropping the preset index failed 720 checks, each naming its key, in all 48 patches;
+  - `sumToMonoOut` and `pitchSafeGlide`, `strumType` and `quantizerPos`, and `quantRoundMode` and `scaleIndex`, each swapped in both saving and loading, and an empty scale saved as `[]`, each failed in every setup;
+  - `polyFadeSec` renamed in saving, loading and the table together passed `module-check` and failed `golden-check` on `tests/golden/patch_goldens.txt`;
+  - `strumType`'s default changed from 1 to 0 passed `module-check` and failed `golden-check`, on the new module's `strumType` line alone;
+  - a load that reads in place, keeping the module's unequal tuning and scale when the patch lacks them, failed for the Bohlen-Pierce patch loaded into Vallotti's module and the scale-less patch loaded into 19-EDO's, in every run;
+  - Initialize also resetting each channel's quantize switch and period shift failed in every setup and run, naming each key;
+  - the Latin-1 setup reading a missing file, a repeated code, and a code of 255 each stopped the check, saying why.
+- The renamed and the swapped keys failed only the check of the patch's keys, since a round trip alone passes them (measured).
+- The golden stayed byte-identical when the codes became fixed, and deleting `pitchSafeGlide`'s setter then changed its 12 lines that were on and nothing else (measured).
+- `make quick` and `make core_tests` pass, and `docs/dev-setup.md` and `docs/architecture.md` describe the checks and the golden.
 
 #### Settings slice
 
@@ -57,12 +78,15 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 - About 460 member and method lines regroup, and about 330 JSON lines move with a type change (inferred).
 - The harness programs read members such as `qzEnabled`, `slewEnabled` and `quantizerPos` directly.
+- `tests/harness/patch_keys.hpp` reads every saved setting from the module's members, and `tests/harness/patch_saves.hpp` writes them.
+- `onReset` resets each channel's `preScale` and `preOffset` and no other saved setting, which `module_check` checks, so resetting the whole per-channel struct fails it.
 - The module saves `quantizerPos` itself, outside `CoreState`.
 - The Global offset knob's unit comes from `snapOffsetMode`, while `process()` snaps by each channel's own mode, so the two can differ. Offsets in Steps removes both modes, so this slice moves them as they are.
 
 **Acceptance**
 
-- The Round trips slice's cases pass unchanged against the moved code.
+- The Round trips slice's keys and values pass against the moved code, read from the core settings instead of the module's members, with only `pitchSafeGlide`'s key gone.
+- `tests/golden/patch_goldens.txt` changes only by losing `pitchSafeGlide`'s key.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
 
 #### Menus slice
@@ -74,7 +98,6 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - One batch helper applies a per-channel setting to a channel set: All, Odd, Even, or a chosen set. It replaces the hand-written loops in `LockableTrimpot` and `appendContextMenu`.
 - The helper's "Apply to ▸" item is a submenu of All, Odd and Even that applies a value to those channels, made so that a channel's slider settings and each knob's randomize settings can both use it.
 - Every batch menu uses the helper, with one wording and one order.
-- `PanelExport` moves to `src/core/ui/`, since it uses Rack and `core_tests` doesn't build it.
 
 **Traps**
 

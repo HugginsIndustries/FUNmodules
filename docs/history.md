@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### M2a: Check every key a PolyQuanta patch saves, by name and value, and pin the saved patches before its settings move into core
+
+- Before PolyQuanta's settings and patch JSON move into the core, `module-check` checks all 149 keys a patch saves, by name, JSON type and value, where only `CoreState`'s 45 and `quantizerPos` were checked; each setting takes a fixed code over eight runs in six tunings, so any two settings differ in some run and a swap or rename in both saving and loading fails.
+- `tests/golden/patch_goldens.txt` pins a new module's patch and all 48 saved patches, so the move can be shown to change only the planned removal of `pitchSafeGlide`'s key, whatever the rewritten checks say; `golden-check` compares it with the latch and slew goldens.
+- Each patch also loads into a module of another setup, as Rack's preset loads and undo do, and Initialize is checked to reset only each channel's pre-range scale and offset, since the move regroups exactly that code.
+- Two reviews shaped it: the first found swaps that could pass and asked for the golden, and the second found the golden depended on the order the settings were set in, which the move would have changed. Each new check was shown failing with a matching fault before it passed.
+
 ### Docs: Group the milestones that can be built together
 
 - Milestones that need only the same earlier work, and change separate parts of the code, are grouped to be built at the same time, tested together and landed together (the developer's: "let's go through the milestones doc and get any milestones that can run together grouped before continuing.", then "Yes, group them").

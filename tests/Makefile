@@ -40,7 +40,7 @@ SRCS := main.cpp \
 	../src/core/ScalaParser.cpp \
 	../src/core/TuningPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
-HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TuningLookups.hpp
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
 OUT := ../build/core_tests
 
 .PHONY: all run clean

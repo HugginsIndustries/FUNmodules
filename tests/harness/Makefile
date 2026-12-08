@@ -2,12 +2,14 @@
 # compiler flags, links the Rack SDK's libRack and drives PolyQuanta::process() directly.
 # Not part of `make core_tests`. Linux x64 only (libRack.so via rpath).
 #
-#   make -C tests/harness         build bench, bench_count, golden, slew_golden and module_check
+#   make -C tests/harness         build bench, bench_count, golden, slew_golden, patch_golden and
+#                                 module_check
 #   make -C tests/harness run     build, run bench and bench_count, write build/harness/*.out
 #   make -C tests/harness golden  write build/harness/latch_trajectories.txt (latch trajectory
-#                                 goldens) and build/harness/slew_goldens.txt (slew goldens);
+#                                 goldens), build/harness/slew_goldens.txt (slew goldens) and
+#                                 build/harness/patch_goldens.txt (the patches module_check saves);
 #                                 the committed copies are in tests/golden/
-#   make -C tests/harness golden-check  record both again and fail if either differs from
+#   make -C tests/harness golden-check  record all three again and fail if any differs from
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
 #                                 its Tuning, Root, Scale and Stickiness menus, its offset knobs'
@@ -47,7 +49,7 @@ WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
         -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
 
 .PHONY: all run golden golden-check module-check clean
-all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/module_check
+all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/patch_golden $(OUT)/module_check
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -67,11 +69,15 @@ $(OUT)/slew_golden: $(HERE)/slew_golden.cpp $(OBJS) $(OUT)/obj/harness/rack_cont
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
-# module_check imports the Scala parser's .scl files in tests/scala/, named by absolute path so it runs from any
-# directory.
+# module_check and patch_golden import the Scala parser's .scl files in tests/scala/, named by absolute path so they
+# run from any directory.
 $(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
+
+$(OUT)/patch_golden: $(HERE)/patch_golden.cpp $(OBJS)
+	@mkdir -p $(OUT)
+	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' $< $(OBJS) -o $@ $(LDLIBS)
 
 $(OUT)/bench_count: $(HERE)/bench.cpp $(OBJS)
 	@mkdir -p $(OUT)
@@ -82,16 +88,17 @@ run: all
 	cd $(OUT) && taskset -c 4 ./bench 192000 > bench.out && ./bench_count 96000 > bench_count.out
 	@echo "Outputs in $(OUT)/*.out"
 
-# Latch trajectory and slew goldens from the real module; compare with the copies in tests/golden/.
-golden: $(OUT)/golden $(OUT)/slew_golden
-	cd $(OUT) && ./golden > latch_trajectories.txt && ./slew_golden > slew_goldens.txt
-	@echo "Goldens in $(OUT)/latch_trajectories.txt and $(OUT)/slew_goldens.txt"
+# Latch trajectory, slew and patch goldens from the real module; compare with the copies in tests/golden/.
+golden: $(OUT)/golden $(OUT)/slew_golden $(OUT)/patch_golden
+	cd $(OUT) && ./golden > latch_trajectories.txt && ./slew_golden > slew_goldens.txt && ./patch_golden > patch_goldens.txt
+	@echo "Goldens in $(OUT)/latch_trajectories.txt, $(OUT)/slew_goldens.txt and $(OUT)/patch_goldens.txt"
 
-# Fails, naming the file, when either golden recorded from the current code differs from tests/golden/.
+# Fails, naming the file, when any golden recorded from the current code differs from tests/golden/.
 golden-check: golden
 	diff -q $(REPO)/tests/golden/latch_trajectories.txt $(OUT)/latch_trajectories.txt
 	diff -q $(REPO)/tests/golden/slew_goldens.txt $(OUT)/slew_goldens.txt
-	@echo "Both goldens match tests/golden/."
+	diff -q $(REPO)/tests/golden/patch_goldens.txt $(OUT)/patch_goldens.txt
+	@echo "All three goldens match tests/golden/."
 
 # The real module's tuning switches, Scala import, Tuning, Root, Scale and Stickiness menus, offset knobs'
 # Semitones and Cents, the Range offset and the period shift through process() and its menu, and patch save and load, which the

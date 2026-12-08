@@ -160,10 +160,15 @@ A map of how the code works now: its layers, conventions, systems, and data layo
   - The scenarios are in `tests/golden/latch_scenarios.hpp`.
   - The goldens are recorded from the real `process()` by `tests/harness/golden.cpp`.
 - The slew goldens, `tests/golden/slew_goldens.txt`, pin how `process()` wires the slew stage: one channel's output in scenarios such as every knob at 0, slew turned off and on, and width changes, plus what typing into the slew-time fields sets.
-  - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `docs/dev-setup.md` gives the targets that record and check both golden files.
+  - They are recorded from the real module by `tests/harness/slew_golden.cpp`. `docs/dev-setup.md` gives the targets that record and check the golden files.
+- The patch goldens, `tests/golden/patch_goldens.txt`, pin a new module's patch, before any setting changes, and every patch `module_check` saves, each tuning setup in each run, one key per line in key order with its value as compact JSON.
+  - They are recorded by `tests/harness/patch_golden.cpp`, so a change to what patches hold shows there even when `tests/harness/patch_keys.hpp` changes with it.
 - The Scala parser's tests parse the hand-written `.scl` files in `tests/scala/`, six tunings, one with a Latin-1 description and one with none, and four malformed files, against each one's expected table or error and line, and each edge case of the format from strings. `module_check` imports some of the same files.
 - `tests/harness/` drives the real module and its `process()` headlessly, built as `docs/dev-setup.md`'s harness bullet says.
   - It holds the golden recorders, the CPU benchmark, and `module_check`.
   - `module_check` drives the real module's settings, menus, knobs and patch save and load, as `docs/dev-setup.md`'s `module-check` bullet lists, importing Scala files through `importScala`.
   - It drives the Tuning, Root, Scale and Stickiness menus, built by their `append…Menu` functions and read through their items' text, value, tick and action, since a menu item's `step()` needs a window. The import's file dialog can't run headless.
+  - `tests/harness/patch_keys.hpp` lists every key a patch holds, by name, with the value `dataToJson` writes for it from the module's fields. `module_check` saves and loads the patches of `tests/harness/patch_saves.hpp` against it, so a key that changes its name, type or setting fails even when saving and loading change together.
+  - `tests/harness/patch_saves.hpp` saves each tuning setup in eight runs. Every switch, and every setting of two or three values, takes both its values by a code of its own, so every setting is away from its default in some run, and any two keys of one JSON type differ in some run of each setup.
+  - Each code is fixed to its setting, not counted in order, so removing or moving a setting leaves every other's values, and the patch goldens, as they were.
   - The harness links a Rack context with an engine, which a ParamQuantity's `setValue` goes through, and an event state, which deleting a menu needs.

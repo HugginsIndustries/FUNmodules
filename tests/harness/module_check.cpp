@@ -2,14 +2,15 @@
 // changeToUnequal, importing Scala files through importScala, the Tuning, Root, Scale and Stickiness menus driven
 // through their own items, the Scale menu's presets in each kind of tuning, the offset knobs' Semitones, the Range
 // offset and the period shift through process(), the period shift's menu, every knob's label, number and unit and how it reads typed text,
-// the switches' choices, and a patch saved by dataToJson and loaded by dataFromJson into a new module. `make -C tests/harness module-check` builds and runs it, and it prints
-// "Module checks passed." or each failed check.
+// the switches' choices, the patches of patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new
+// module and into one already set up, with every key in patch_keys.hpp by name and value, and the settings onReset
+// resets. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
+// failed check.
 #include "harness_common.hpp"
+#include "patch_keys.hpp"
+#include "patch_saves.hpp"
+#include "../TableCompare.hpp"
 #include "../TuningLookups.hpp"
-
-#ifndef PQ_SCALA_FILES
-#error "PQ_SCALA_FILES must name the folder of the .scl files in tests/scala"
-#endif
 
 namespace {
 
@@ -19,25 +20,15 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  Module check failed: %s\n", what.c_str()); ++failures; }
 }
 
-std::vector<uint8_t> degrees(int n, std::initializer_list<int> on) {
-    std::vector<uint8_t> m((size_t)n, 0);
-    for (int d : on) m[(size_t)d] = 1;
-    return m;
-}
-
 std::vector<int> stepsOf(const std::vector<uint8_t>& mask) {
     std::vector<int> out;
     for (size_t i = 0; i < mask.size(); ++i) if (mask[i]) out.push_back((int)i);
     return out;
 }
 
-bool sameTable(const hi::dsp::TuningTable& a, const hi::dsp::TuningTable& b) {
-    return a.offsets == b.offsets && a.periodCents == b.periodCents && a.originCents == b.originCents && a.allowed == b.allowed &&
-           a.midUp == b.midUp && a.midDn == b.midDn && a.maxStickUp == b.maxStickUp && a.name == b.name;
-}
-
 using pqtests::builtIn;
 using pqtests::nonOctavePreset;
+using pqtests::sameTable;
 
 // Switching a non-octave tuning to an EDO, as an EDO row does, carries the root and the scale from the
 // non-octave tuning's step count, not from the EDO setting left from before, and publishes the table that
@@ -46,7 +37,7 @@ void checkNonOctaveToEdo() {
     PolyQuanta* m = new PolyQuanta();
     m->tuningMode = hi::dsp::kTuningNonOctave; m->nonOctaveSteps = 9; m->nonOctavePeriodOct = std::log2(1.5f);
     m->edo = 31;                                   // the EDO the module last had
-    m->rootNote = 2; m->customMaskGeneric = degrees(9, {0, 2, 3, 4, 5, 7, 8});
+    m->rootNote = 2; m->customMaskGeneric = maskFrom(9, {0, 2, 3, 4, 5, 7, 8});
     m->scaleChanged();
     const std::vector<uint8_t> mask = m->customMaskGeneric;
     m->changeTuning(hi::dsp::kTuningEdo, m->edo, 1.f);
@@ -65,7 +56,7 @@ void checkNonOctaveToEdo() {
 // D major again, and Pythagorean major into 53-EDO plays 53-EDO's Pythagorean Major, each publishing its table.
 void checkUnequalTuningsCarryTheScale() {
     PolyQuanta* m = new PolyQuanta();
-    const std::vector<uint8_t> major = degrees(12, {0, 2, 4, 5, 7, 9, 11});
+    const std::vector<uint8_t> major = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     m->tuningMode = hi::dsp::kTuningEdo; m->edo = 12; m->rootNote = 2; m->customMaskGeneric = major;
     m->scaleChanged();
     const hi::dsp::UnequalTuning& pythagorean = builtIn("Pythagorean");
@@ -160,7 +151,7 @@ void checkOffsetSemitones() {
 // and 0 cents of stickiness, with `in` at the input and `set` setting the rest.
 float playsInCMajor(int pos, int round, float in, const std::function<void(PolyQuanta&)>& set) {
     H h(1);
-    h.cfgEDO(12, 0, degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     h.noSlew(); h.mode(pos, round, 0.f);
     set(*h.m);
     h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
@@ -237,7 +228,7 @@ std::vector<std::string> textsOf(rack::ui::Menu* menu) {
 // the header names it, and only the playing group shows a pick.
 void checkTuningMenu() {
     PolyQuanta* m = new PolyQuanta();
-    const std::vector<uint8_t> major = degrees(12, {0, 2, 4, 5, 7, 9, 11});
+    const std::vector<uint8_t> major = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     rack::ui::Menu* menu = new rack::ui::Menu;
     appendTuningMenu(menu, m);
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
@@ -299,7 +290,7 @@ void checkTuningMenu() {
     // Picking a tuning through its row plays it, ticks it, and names it in the header and its group only. The
     // first pick starts from 24-EDO D major, step 4, so carrying it changes both the root's number and the scale.
     m->changeTuning(hi::dsp::kTuningEdo, 24, 1.f);
-    m->rootNote = 4; m->setScaleMask(degrees(24, {0, 4, 8, 10, 14, 18, 22}));
+    m->rootNote = 4; m->setScaleMask(maskFrom(24, {0, 4, 8, 10, 14, 18, 22}));
     struct Pick { rack::ui::Menu* group; const char* row; const char* header; std::vector<std::string> values; };
     const Pick picks[] = {
         {justMenu, "Pythagorean", "Pythagorean", {"", "", "Pythagorean", ""}},
@@ -334,7 +325,7 @@ void checkTuningMenu() {
     // The Scale menu's Degrees rows in 5-limit just with Root C: row 4, the 5/4, names E, 13.69 cents flat
     hi::ui::menu::StayOpenItem* fiveLimit = itemStarting(justMenu, "5-limit just");
     if (fiveLimit) fiveLimit->action();
-    m->rootNote = 0; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    m->rootNote = 0; m->setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     rack::ui::Menu* scaleMenu = new rack::ui::Menu;
     appendScaleMenu(scaleMenu, m);
     hi::ui::menu::StayOpenItem* scaleItem = itemStarting(scaleMenu, "Scale");
@@ -400,7 +391,7 @@ NoteRows noteRowsOf(PolyQuanta* m) {
 void checkNoteRows() {
     PolyQuanta* m = new PolyQuanta();
     m->changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
-    m->rootNote = 0; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    m->rootNote = 0; m->setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     NoteRows rows = noteRowsOf(m);
     check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C)" && rows.degrees[4] == "4 (E)" && rows.degrees[7] == "7 (G)",
           "12-EDO's Degrees rows on C count from 0 and name C, E and G without offsets");
@@ -721,7 +712,7 @@ void checkImport() {
     const std::string folder = PQ_SCALA_FILES;
     PolyQuanta* m = new PolyQuanta();
     m->changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
-    m->rootNote = 2; m->setScaleMask(degrees(12, {0, 2, 4, 5, 7, 9, 11}));
+    m->rootNote = 2; m->setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     check(m->importScala(folder + "/just-major.scl").empty(), "just-major.scl imports");
     std::vector<double> just = {0};
     for (double r : {9.0 / 8.0, 5.0 / 4.0, 4.0 / 3.0, 3.0 / 2.0, 5.0 / 3.0, 15.0 / 8.0}) just.push_back(1200.0 * std::log2(r));
@@ -748,47 +739,118 @@ void checkImport() {
     }
     check(m->importScala(folder + "/descending.scl").find("Line 7") != std::string::npos, "a malformed file's failure names its line");
 
-    // An empty description names the tuning after the file
+    // An empty description names the tuning after the file, and one that isn't UTF-8 is read as Latin-1
     check(m->importScala(folder + "/no-description.scl").empty() && tuningValueText(m) == "no-description",
           "a file without a description is named after the file");
+    check(m->importScala(folder + "/latin1-description.scl").empty() && m->unequalTuning.name == "Gr\xC3\xA9try's major third, in Latin-1",
+          "the Latin-1 description is named in UTF-8");
     delete m;
 }
 
-// A module's patch, written as Rack writes it, loaded into a new module: the same table and settings.
-void checkSaveAndLoad(const char* name, void (*setUp)(PolyQuanta&)) {
-    PolyQuanta* saved = new PolyQuanta();
-    setUp(*saved);
-    saved->quantizerPos = PolyQuanta::QuantizerPos::Pre;
-    saved->quantStrength = 0.73f; saved->quantRoundMode = 2; saved->stickinessCents = 7.5f;
-    saved->scaleIndex = 3;
-    for (int i = 0; i < 16; ++i) { saved->qzEnabled[i] = (i % 3) == 0; saved->periodShift[i] = (i % 11) - 5; }
-    saved->scaleChanged();
-    json_t* patch = saved->dataToJson();
-    char* text = json_dumps(patch, JSON_INDENT(2));      // as rack::patch::Manager::saveAutosave writes it
-    json_decref(patch);
-    json_error_t error;
-    json_t* reread = json_loads(text, 0, &error);
-    std::free(text);
-    PolyQuanta* loaded = new PolyQuanta();
-    loaded->dataFromJson(reread);
-    json_decref(reread);
-    const std::string where = std::string(name) + ": ";
-    check(sameTable(saved->tables.latest(), loaded->tables.latest()), where + "the loaded module plays the same table");
-    check(loaded->tuningMode == saved->tuningMode && loaded->edo == saved->edo && loaded->nonOctaveSteps == saved->nonOctaveSteps &&
-          loaded->nonOctavePeriodOct == saved->nonOctavePeriodOct && loaded->rootNote == saved->rootNote &&
-          loaded->customMaskGeneric == saved->customMaskGeneric && loaded->scaleIndex == saved->scaleIndex,
-          where + "the tuning, root, scale and picked preset load as saved");
+// That `got` is `want`, both JSON values of one type or both nothing, naming `what` and both if not. Releases both.
+void checkSameJson(json_t* got, json_t* want, const std::string& what) {
+    if (want ? !(got && json_equal(got, want)) : got != nullptr)
+        check(false, what + " " + patchsaves::jsonText(got) + ", not " + patchsaves::jsonText(want));
+    if (got) json_decref(got);
+    if (want) json_decref(want);
+}
+
+// That `loaded`, after loading `saved`'s patch, holds every setting as `saved` does, its unequal tuning too, reset
+// when the patch holds none, plays the same table, names the same tuning, and sets the Global slew and offset knobs
+// and the Randomize controls from the patch.
+void checkLoadedAsSaved(PolyQuanta* saved, PolyQuanta* loaded, const std::vector<patchkeys::PatchKey>& keys, const std::string& where) {
+    for (const patchkeys::PatchKey& k : keys) checkSameJson(k.value(*loaded), k.value(*saved), where + k.name + " loads as");
     check(loaded->unequalTuning.offsets == saved->unequalTuning.offsets && loaded->unequalTuning.periodCents == saved->unequalTuning.periodCents &&
-          loaded->unequalTuning.name == saved->unequalTuning.name, where + "the unequal tuning loads as saved");
+          loaded->unequalTuning.name == saved->unequalTuning.name, where + "the unequal tuning loads as saved, or reset when the patch has none");
+    check(sameTable(saved->tables.latest(), loaded->tables.latest()), where + "the loaded module plays the same table");
     check(tuningValueText(loaded) == tuningValueText(saved), where + "the Tuning menu's header names the same tuning");
-    bool channels = true;
-    for (int i = 0; i < 16; ++i) channels = channels && loaded->qzEnabled[i] == saved->qzEnabled[i] && loaded->periodShift[i] == saved->periodShift[i];
-    check(channels, where + "each channel's quantize enable and period shift load as saved");
-    check(loaded->quantizerPos == saved->quantizerPos && loaded->quantStrength == saved->quantStrength &&
-          loaded->quantRoundMode == saved->quantRoundMode && loaded->stickinessCents == saved->stickinessCents,
-          where + "the quantizer's settings load as saved");
-    delete saved;
-    delete loaded;
+    auto& p = loaded->params;
+    check(p[PolyQuanta::GLOBAL_SLEW_PARAM].getValue() == (saved->gSlew.mode ? saved->gSlew.b : saved->gSlew.a) &&
+          p[PolyQuanta::GLOBAL_SLEW_MODE_PARAM].getValue() == (saved->gSlew.mode ? 1.f : 0.f),
+          where + "the Global slew knob shows its mode's bank, and its switch the mode");
+    check(p[PolyQuanta::GLOBAL_OFFSET_PARAM].getValue() == (saved->gOffset.mode ? saved->gOffset.b : saved->gOffset.a) &&
+          p[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].getValue() == (saved->gOffset.mode ? 1.f : 0.f),
+          where + "the Global offset knob shows its mode's bank, and its switch the mode");
+    check(p[PolyQuanta::RND_TIME_PARAM].getValue() == (saved->rndSyncMode ? saved->rndTimeRawSync : saved->rndTimeRawFree) &&
+          p[PolyQuanta::RND_AMT_PARAM].getValue() == saved->randMaxPct &&
+          p[PolyQuanta::RND_AUTO_PARAM].getValue() == (saved->rndAutoEnabled ? 1.f : 0.f) &&
+          p[PolyQuanta::RND_SYNC_PARAM].getValue() == (saved->rndSyncMode ? 1.f : 0.f),
+          where + "the Randomize time knob shows its mode's value, and the amount, Auto and Sync are as saved");
+}
+
+// Each patch of patch_saves.hpp, each tuning setup in each run, written as Rack writes it. The patch holds every key
+// of patch_keys.hpp under its name with its setting's value, and no other key. It loads as saved into a new module,
+// as opening a patch does, and into a module of the next setup in the next run, as loading a preset, undo and redo do.
+void checkSaveAndLoad() {
+    const std::vector<patchkeys::PatchKey> keys = patchkeys::patchKeys();
+    const std::vector<patchsaves::Setup> setups = patchsaves::tuningSetups();
+    for (size_t s = 0; s < setups.size(); ++s) {
+        for (int run = 0; run < patchsaves::kRuns; ++run) {
+            const std::string where = std::string(setups[s].name) + ", run " + std::to_string(run + 1) + ": ";
+            PolyQuanta* saved = patchsaves::savedModule(setups[s], run);
+            json_t* patch = patchsaves::savedPatch(*saved);
+            for (const patchkeys::PatchKey& k : keys) {
+                json_t* got = json_object_get(patch, k.name.c_str());
+                checkSameJson(got ? json_incref(got) : nullptr, k.value(*saved), where + "the patch's " + k.name + " holds");
+            }
+            const char* key;
+            json_t* value;
+            json_object_foreach(patch, key, value) {
+                bool known = false;
+                for (const patchkeys::PatchKey& k : keys) known = known || k.name == key;
+                check(known, where + "the patch holds " + key + ", which patch_keys.hpp lacks");
+            }
+
+            PolyQuanta* fresh = new PolyQuanta();
+            fresh->dataFromJson(patch);
+            checkLoadedAsSaved(saved, fresh, keys, where + "in a new module, ");
+            const patchsaves::Setup& other = setups[(s + 1) % setups.size()];
+            const int otherRun = (run + 1) % patchsaves::kRuns;
+            PolyQuanta* existing = patchsaves::savedModule(other, otherRun);
+            existing->dataFromJson(patch);
+            checkLoadedAsSaved(saved, existing, keys, where + "in " + other.name + " run " + std::to_string(otherRun + 1) + "'s module, ");
+            json_decref(patch);
+            delete saved;
+            delete fresh;
+            delete existing;
+        }
+    }
+}
+
+// That patch `got` holds exactly `want`'s keys, each with `want`'s value, naming `what` and each key that differs.
+void checkSamePatch(json_t* got, json_t* want, const std::string& what) {
+    const char* key;
+    json_t* value;
+    json_object_foreach(want, key, value) {
+        json_t* g = json_object_get(got, key);
+        checkSameJson(g ? json_incref(g) : nullptr, json_incref(value), what + key + " holds");
+    }
+    json_object_foreach(got, key, value)
+        if (!json_object_get(want, key)) checkSameJson(json_incref(value), nullptr, what + key + " holds");
+}
+
+// Initialize (onReset) resets each channel's pre-range scale and offset to a new module's, and no other setting a
+// patch holds: each saved module's patch after onReset() is its patch before, with preScale and preOffset as a new
+// module's.
+void checkResetKeepsSettings() {
+    PolyQuanta* fresh = new PolyQuanta();
+    json_t* defaults = patchsaves::savedPatch(*fresh);
+    delete fresh;
+    for (const patchsaves::Setup& setup : patchsaves::tuningSetups()) {
+        for (int run = 0; run < patchsaves::kRuns; ++run) {
+            PolyQuanta* m = patchsaves::savedModule(setup, run);
+            json_t* expected = patchsaves::savedPatch(*m);
+            json_object_set(expected, "preScale", json_object_get(defaults, "preScale"));
+            json_object_set(expected, "preOffset", json_object_get(defaults, "preOffset"));
+            m->onReset();
+            json_t* after = patchsaves::savedPatch(*m);
+            checkSamePatch(after, expected, std::string(setup.name) + ", run " + std::to_string(run + 1) + ": after Initialize, the patch's ");
+            json_decref(after);
+            json_decref(expected);
+            delete m;
+        }
+    }
+    json_decref(defaults);
 }
 
 } // namespace
@@ -800,34 +862,8 @@ int main() {
     checkNonOctaveToEdo();
     checkUnequalTuningsCarryTheScale();
     checkScalePresetsFollowTheTuning();
-    checkSaveAndLoad("19-EDO", [](PolyQuanta& m) {
-        m.tuningMode = hi::dsp::kTuningEdo; m.edo = 19; m.rootNote = 5;
-        m.customMaskGeneric = degrees(19, {0, 3, 6, 8, 11, 14, 17});
-    });
-    checkSaveAndLoad("Bohlen-Pierce", [](PolyQuanta& m) {     // a period other than the default preset's
-        m.tuningMode = hi::dsp::kTuningNonOctave; m.nonOctaveSteps = 13; m.nonOctavePeriodOct = nonOctavePreset("Bohlen-Pierce").periodOct;
-        m.rootNote = 2;
-        m.customMaskGeneric = degrees(13, {0, 2, 3, 5, 6, 8, 9, 11, 12});
-    });
-    checkSaveAndLoad("Vallotti", [](PolyQuanta& m) {
-        m.changeToUnequal(builtIn("Vallotti"));
-        m.rootNote = 9;
-        m.customMaskGeneric = degrees(12, {0, 2, 3, 5, 7, 8, 10});
-    });
-    checkSaveAndLoad("unequal just tritave", [](PolyQuanta& m) {
-        m.tuningMode = hi::dsp::kTuningUnequal; m.rootNote = 2;
-        for (double ratio : {1.0, 25.0 / 21.0, 9.0 / 7.0, 7.0 / 5.0, 5.0 / 3.0, 9.0 / 5.0, 15.0 / 7.0, 7.0 / 3.0, 25.0 / 9.0})
-            m.unequalTuning.offsets.push_back(1200.0 * std::log2(ratio));
-        m.unequalTuning.periodCents = 1200.0 * std::log2(3.0);
-        m.unequalTuning.name = "Just tritave";
-        m.customMaskGeneric = degrees(9, {0, 2, 3, 5, 7, 8});
-    });
-    checkSaveAndLoad("Latin-1 import", [](PolyQuanta& m) {     // a description that isn't UTF-8 in the file
-        check(m.importScala(std::string(PQ_SCALA_FILES) + "/latin1-description.scl").empty() &&
-              m.unequalTuning.name == "Gr\xC3\xA9try's major third, in Latin-1", "the Latin-1 description is named in UTF-8");
-        m.rootNote = 4;
-        m.customMaskGeneric = degrees(2, {0, 1});
-    });
+    checkSaveAndLoad();
+    checkResetKeepsSettings();
     checkTuningMenu();
     checkNoteRows();
     checkStickinessMenu();
