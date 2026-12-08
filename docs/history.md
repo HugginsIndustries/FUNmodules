@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Plan offsets in each tuning's own steps, after the channel's scale
+
+- Offsets in Steps moves the input through an unequal tuning's own notes, so an offset of k steps plays the note k away, rather than adding the period over the note count, which a model of the built-in tables showed landing a note off in about 1 offset in 10 in Otonal 8–16 and Utonal 16–8 (the developer's: "could we not make the steps use the tunings actual steps?").
+- The offsets stay before the quantizer, so quantize strength keeps them at full size and every voice stays in the scale. Moving them inside the quantizer would let strength blend them away, and moving them after it would let notes leave the scale and still need the move for pitches between notes (the developer's: "would it make sense for the offset to move to post quantize or even just part of the quantize?", then "ok, fair enough").
+- Each channel's Scale moves before the offsets, scaling the input alone, so every offset is whole steps, and the post-scale offset goes, since one offset after the scale does all the two did (the developer's: "having two offsets per-channel is a bit confusing. your suggested order makes much more sense. then the offsets would actually be in actual steps which is what i'd want.").
+- **Offsets in steps** and the new **Channel scale before the offsets** in `docs/design.md` record it, and Offsets in Steps' Steps slice and a trap in Randomize Settings per Knob follow.
+
 ### Docs: Name the core engine in CLAUDE.md's audio-thread rule and risky areas
 
 - `CLAUDE.md`'s audio-thread rule covers `QuantaEngine::process` beside every module's `process()`, and its risky areas name the per-sample path in the engine and the patch JSON in `src/core/SettingsJson.*`, now that the per-sample chain and the JSON live in the core (the developer's: "Apply and push").

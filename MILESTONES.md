@@ -16,30 +16,39 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Steps | ⏳ Planned | The offset knobs, the post-scale offset and the Global offset in steps only |
+| Steps | ⏳ Planned | The offset knobs and the Global offset in the tuning's own steps, after the channel's scale, with the post-scale offset gone |
 | Detune | ⏳ Planned | A detune in cents for each channel, after the quantizer |
 
 #### Steps slice
 
 **Scope**
 
-- The channel offset knobs, each channel's post-scale offset and the Global offset play only in the playing tuning's steps, as **Offsets in steps** says. Each keeps its value in volts and plays the step nearest it, as the Semitones snap mode does now, so their keys stay.
+- The channel offset knobs and the Global offset play only in the playing tuning's steps, as **Offsets in steps** says. Each keeps its value in volts and plays the whole step its reading shows, counted by `hi::dsp::stepsPerOctave` as the Semitones snap mode does now, so their keys stay, and the channel's and the Global offset's steps add.
+- The offsets move the input through the tuning's notes: its place among them, as a note number and its fraction of the way to the next note counted from the table's `originCents`, plus the steps, back to volts. In EDO and non-octave tunings that equals adding the steps' volts, and 0 steps leaves the input untouched. The move sits in `TuningTable`, next to `noteNumber`.
+- Each channel's Scale moves before the offsets, scaling the input alone after the Global attenuverter, as **Channel scale before the offsets** says. Its key, `preScale`, stays.
+- The post-scale offset goes: its "Offset (post-scale)" slider, `ChannelSettings::preOffset`, its key `preOffset`, and its reset in `src/PolyQuanta.cpp`.
 - The snap modes go: each channel's "Offset knob snap mode" submenu, the Global offset knob's batch snap submenu, and their settings and keys.
-- The post-scale offset's slider shows steps, as the knobs do.
 - `SemitoneVoltQuantity` becomes `StepOffsetQuantity` through its uses and tests.
 - The Range offset keeps its volts, as **Range in volts** says.
 
 **Traps**
 
-- In an unequal tuning a step is the period over its number of notes (`hi::dsp::stepsPerOctave`), so a step offset can land between the tuning's notes, and the quantizer picks the note.
-- The channel's scale multiplies the offsets before the post-scale offset is added, so a scaled offset isn't whole steps.
+- With a step of the period over its number of notes, an input on a note landed a note off in 25 of 256 offsets in Otonal 8–16 and 27 of 256 in Utonal 16–8, such as the root +4 steps playing 11/8 instead of 3/2, and in none in the 12-note tunings or Odd harmonics (measured, 2026-12-08, a Python model of the built-in tables with every note allowed and no stickiness).
+- Moving through the notes, the quantized note landed exactly the offset's steps from the note it played without it, for every input across a period in every built-in unequal tuning, with offsets up to two periods each way (measured, the same model).
+- Stickiness is in cents, so it holds a little more or less of the input where the moved step is wider or narrower than the one it came from (inferred).
+- Today the channel's scale multiplies the offset knob and the Global offset with the input, so a patch with a scale other than 1× and an offset plays different notes from now on, and one with a post-scale offset loses it.
 - The default snap mode is Voltage, so a patch with an offset between steps plays a step from now on.
+- The output goldens' `preScaleOffset` and `chainArithmetic` scenarios set `preOffset`, `module_check`'s channel-menu check expects its slider and its Initialize check resets it, and `patch_saves.hpp` saves it.
 - `module_check`'s offset cases drive each unit (`channelOffsetIn` and `globalOffsetIn`), and **Knob fields keep their value** is tested in each of the knob's modes.
+- Finding an input's place among an unequal tuning's notes is a search through one period's notes for each channel with an offset, every sample, and nothing in an equal tuning or at 0 steps (inferred).
 
 **Acceptance**
 
-- `module-check` shows each offset playing whole steps in 12-EDO, 19-EDO and Bohlen-Pierce, its knob reading steps, and an offset keeping its pitch, as near as the new steps allow, across a tuning change.
-- `make -C tests/harness golden-check`, `make quick` and `make core_tests` pass.
+- `core_tests` show the move through the notes: in Otonal 8–16 and 5-limit just, with Root moving the tuning too, +1, +4 and −3 steps from every note land on the note that many away, and an input between two notes keeps its fraction between the two it moves to; in 12-EDO and Bohlen-Pierce the move equals adding the steps' volts; and 0 steps returns the input unchanged.
+- `module-check` shows each offset playing whole steps in 12-EDO, 19-EDO, Bohlen-Pierce and Otonal 8–16, its knob reading steps, the channel's and the Global offset's steps adding, the channel's Scale scaling the input and not the offsets, and an offset keeping its pitch, as near as the new steps allow, across a tuning change.
+- `make -C tests/harness golden-check` passes against re-recorded goldens, with each changed value explained by the offsets playing whole steps, the Scale's new place or the post-scale offset's removal.
+- The benchmark, run alternately against main, gains a row with every channel's offset set in 5-limit just, and its other rows are within run-to-run noise.
+- `make quick` and `make core_tests` pass.
 
 #### Detune slice
 
@@ -261,7 +270,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Bouncing a step of up to ± the range's width spreads values evenly at every Amount: 1.0% of values within 0.5% of an end at both 100% and 10% Amount, against 50.4% and 8.2% for clamping, with median steps of 0.29 and 0.047 of the range (measured on the formulas, 200,000 events per row).
 - A step is never wider than its range, so one bounce always lands inside it (inferred).
 - Rounding an even pick to whole steps gives the two end steps half the chance of the others; bouncing within half a step past each end before rounding keeps every step equally likely (inferred).
-- An offset knob keeps its value in volts and plays the step nearest it, and in an unequal tuning a step is the period over its number of notes, so a step can land between the tuning's notes, as Offsets in Steps says.
+- An offset knob keeps its value in volts and plays the whole step nearest it, counting an unequal tuning's steps by their average, the period over its number of notes, as Offsets in Steps says.
 - Core code compiles as C++11 without Rack, and `core_tests` builds as C++17 without the plugin's `-funsafe-math-optimizations`.
 - Rack's `Xoroshiro128Plus::seed` runs the generator once after seeding, since a bad seed gives a bad first result (read in the Rack SDK's `random.hpp`).
 
