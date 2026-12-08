@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Name the core settings code that module-check covers
+
+- `CLAUDE.md`'s check for `module-check` names the code it now covers, the patch JSON in `src/core/SettingsJson.*`, the tuning model and its switches, and `dataFromJson`'s knob and switch restores, in place of the deleted `CoreState` copying code (the developer's: "Apply and push").
+
 ### M2a: Move PolyQuanta's settings, tuning and patch JSON into core as the module's live state
 
 - PolyQuanta's settings now live in the core as the module's live state, in groups for the quantizer, strum, output and range, the Global knobs, randomize and each channel. The tuning, root and scale live in a tuning model whose every writer publishes the new table, and the patch JSON has a save and load pair per group, so a second module saves only the groups it has. `CoreState` and its glue are deleted.

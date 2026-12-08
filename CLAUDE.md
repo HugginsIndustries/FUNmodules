@@ -44,7 +44,7 @@ Checks for a change:
 
 - `make quick` and `make core_tests`, for any code change.
 - `make -C tests/harness golden-check`, for any change to the latch, `process()`, or patch JSON.
-- `make -C tests/harness module-check`, for any change to patch JSON, tuning switches, or the code that copies settings between the module and `CoreState`.
+- `make -C tests/harness module-check`, for any change to patch JSON (`src/core/SettingsJson.*`), the tuning model and its switches, or the code in `dataFromJson` that sets the knobs and switches from a loaded patch.
 - The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
 - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`, for any docs change.
 
