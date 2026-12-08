@@ -77,7 +77,7 @@ Checks for a change:
 
 - Version: `.version`, and `plugin.json`'s `version` without the `v`, both set with `scripts/set-version.sh v{VERSION}`, or `v{VERSION}-dev.N` for a dev build. The major version matches Rack's, 2. Then run `make quick`.
 - Standard test environment: the CachyOS desktop with VCV Rack Pro 2.6.6.
-- Publishing: by the release skill's flow. `build.yml` builds the Linux, Windows and macOS packages on every push, and its tag job attaches `FUNmodules-{VERSION}-lin-x64.vcvplugin`, `-win-x64.vcvplugin` and `-mac-arm64.vcvplugin` to the release.
+- Publishing: by the release skill's flow. `build.yml` builds the Linux, Windows, Intel Mac and Apple Silicon Mac packages on every push, and its tag job attaches `FUNmodules-{VERSION}-lin-x64.vcvplugin`, `-win-x64.vcvplugin`, `-mac-x64.vcvplugin` and `-mac-arm64.vcvplugin` to the release.
 
 ## For the advisor
 

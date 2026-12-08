@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-07
 
+### Docs: Name the four release packages in CLAUDE.md
+
+- `CLAUDE.md`'s Publishing line names the Intel Mac package beside the Linux, Windows and Apple Silicon Mac ones, now that CI builds it.
+
 ### Bugfix: Package the plugin for Intel Macs, and build the Apple Silicon package against its own SDK
 
 - CI builds an Intel Mac package on `macos-26-intel` with Rack's `mac-x64` SDK, and the Apple Silicon package on `macos-latest` with the `mac-arm64` SDK, so a release attaches four packages; before, the job meant for Intel Macs ran on Apple Silicon with the x64 SDK, so no Intel Mac package was ever built, v2.0.2's included. The developer wanted it fixed before v2.1.0 is published (the developer's: "fix both first so the first proper release is good.").
