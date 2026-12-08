@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Scala scale files**: PolyQuanta's Tuning menu can import a Scala (.scl) scale file, which then plays like the built-in just tunings: Root moves it, the scale carries over, and the patch keeps the tuning, so it loads without the file. The Tuning menu shows the file's description, or its name when it has none. A file that can't be used shows why, and the tuning stays as it was.
 - **More non-octave tunings**: Bohlen-Pierce, Golden Ratio, and 5- and 8-tone Fibonacci tunings join the Carlos tunings.
 - **More scales and chords**: Every EDO's Scale menu has a Chords & Scales submenu, with at least its chromatic scale. 12-EDO gains many more scales and a set of chords, and 7-, 24-, 31-, 53- and 72-EDO gain scales of their own, such as maqāms in 24- and 53-EDO.
+- **Intel Macs**: The release now includes a package for Intel Macs, alongside Apple Silicon Macs, Linux and Windows.
 
 ### Changed
 

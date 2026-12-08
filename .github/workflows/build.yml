@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/Rack-SDK
-          key: rack-sdk-${{ runner.os }}-${{ env.SDK_VER }}
+          key: rack-sdk-win-x64-${{ env.SDK_VER }}
 
       - name: Prepare Rack SDK
         shell: msys2 {0}
@@ -85,8 +85,7 @@ jobs:
           test -f plugin.json || { echo "plugin.json missing in repo root"; exit 1; }
           make clean || true
           make -j2
-          # Try to package (Rack v2 has 'make dist'); tolerate if not present
-          make dist || true
+          make dist
 
       - name: Read plugin meta
         id: meta
@@ -99,12 +98,16 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: dist-windows-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
+          name: dist-win-x64-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
           path: |
             dist/**
             build/**/plugin.*  # fallback if 'dist' not produced
 
   # ---- 3) Linux + macOS builds (matrix) ----
+  # Each entry downloads the Rack SDK built for its runner's CPU, and `make dist` names the package
+  # after the compiler's target, so sdk_suffix is also the package's platform.
+  # Runner labels and their CPUs: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+  # SDK downloads, one per platform: https://vcvrack.com/downloads
   build-unix:
     runs-on: ${{ matrix.os }}
     needs: core-tests
@@ -115,19 +118,22 @@ jobs:
           - os: ubuntu-latest
             sdk_suffix: lin-x64
             pkgs: "build-essential jq zip unzip"
-          - os: macos-latest
+          - os: macos-26-intel    # Intel (x64)
             sdk_suffix: mac-x64
+            pkgs: "jq zip unzip"   # clang is preinstalled
+          - os: macos-latest      # Apple Silicon (arm64)
+            sdk_suffix: mac-arm64
             pkgs: "jq zip unzip"   # clang is preinstalled
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Install deps
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.pkgs }}
 
       - name: Install deps (macOS)
-        if: matrix.os == 'macos-latest'
+        if: runner.os == 'macOS'
         run: |
           brew update
           brew install ${{ matrix.pkgs }} || true
@@ -136,7 +142,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/Rack-SDK
-          key: rack-sdk-${{ runner.os }}-${{ env.SDK_VER }}
+          key: rack-sdk-${{ matrix.sdk_suffix }}-${{ env.SDK_VER }}
 
       - name: Prepare Rack SDK
         shell: bash
@@ -158,7 +164,7 @@ jobs:
           test -f "$RACK_DIR/plugin.mk" || { echo "plugin.mk not found at $RACK_DIR"; exit 1; }
           make clean || true
           make -j2
-          make dist || true
+          make dist
 
       - name: Read plugin meta
         id: meta
@@ -171,12 +177,12 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: dist-${{ runner.os }}-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
+          name: dist-${{ matrix.sdk_suffix }}-${{ steps.meta.outputs.slug }}-v${{ steps.meta.outputs.ver }}
           path: |
             dist/**
             build/**/plugin.*
 
-  # ---- 4) On a version tag, attach the three packages to its GitHub release ----
+  # ---- 4) On a version tag, attach the four packages to its GitHub release ----
   # The release is created in GitHub's UI on the commit that finishes it, which pushes the tag and
   # starts this run. It alone gets write access to the repository's contents, which the upload needs.
   release-packages:
@@ -228,7 +234,7 @@ jobs:
           pattern: dist-*
           path: ${{ runner.temp }}/artifacts
 
-      - name: Check for exactly the three packages
+      - name: Check for exactly the four packages
         env:
           SLUG: ${{ steps.version.outputs.slug }}
           BARE: ${{ steps.version.outputs.bare }}
@@ -239,7 +245,7 @@ jobs:
           echo "Found ${#found[@]} package(s):"
           printf '  %s\n' "${found[@]}"
           # The platforms build-windows and build-unix package, in the names `make dist` gives them.
-          platforms=(lin-x64 win-x64 mac-arm64)
+          platforms=(lin-x64 win-x64 mac-x64 mac-arm64)
           if [[ ${#found[@]} -ne ${#platforms[@]} ]]; then
             echo "::error::Expected ${#platforms[@]} .vcvplugin packages, found ${#found[@]}."
             exit 1

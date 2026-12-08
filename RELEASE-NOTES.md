@@ -36,6 +36,7 @@ PolyQuanta isn't limited to equal steps anymore: load a Scala file or pick a jus
 - Changing the tuning or scale while playing no longer risks a crash.
 - A slew knob at 0 means no glide at all, and turning slew back on carries on from the note playing.
 - The panel is now 14 HP, up from 12, and the module browser's preview shows every control.
+- There's a package for Intel Macs now, alongside Apple Silicon Macs, Linux and Windows.
 - Gone: the "Export layout SVG" developer tool, the "Select 12-EDO scale" menu in multiples of 12, and 24-EDO's Chromatic Blues and Quarter-tone Whole-tone presets. "Select aligned 12-EDO notes" is still there.
 
 ### What's Coming

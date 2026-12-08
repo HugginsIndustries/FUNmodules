@@ -68,11 +68,11 @@ When finishing the release, an agent ticks these:
 
 After the merge:
 
-- `build.yml` passes on the merge commit.
+- `build.yml` passes on the merge commit, building the Linux, Windows, Intel Mac and Apple Silicon Mac packages.
 
 After publishing:
 
-- `build.yml`'s run on the release's tag passes and attaches the Linux, Windows, and macOS `.vcvplugin` packages to the release.
+- `build.yml`'s run on the release's tag passes and attaches the Linux, Windows, Intel Mac and Apple Silicon Mac `.vcvplugin` packages to the release.
 - The Linux package, installed over the dev build, shows the release's version in PolyQuanta's right-click menu.
 
 ## Sign-Off
