@@ -4,7 +4,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.2.0 — Quantizer Modes
 
-PolyQuanta's quantizer gains glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
+PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
 ### M2d - Quantize Strength per Channel
 
@@ -36,15 +36,18 @@ PolyQuanta's quantizer gains glissando, vibrato and per-channel strength, on set
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
 - `make quick` and `make core_tests` pass.
 
-### M2e - Glissando
+### M2e - Slew Options
 
 - **Status**: ⏳ Planned
-- **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, timed by the slew knobs.
-- **Design**: **Glissando** in `docs/design.md`.
+- **Goal**: The slew gains options that complete PolyQuanta's glissando, in Slew → Quantize, and its portamento, in Quantize → Slew: a glide through every note of the tuning, and a constant time for each note change whatever its distance.
+- **Design**: **Glissando and portamento** in `docs/design.md`.
 
 #### Open questions
 
-- How the slew knobs time the steps, as **Glissando timing** in `docs/design.md` asks, since the slew is a follower. A constant-time curve, built and dropped before the slew became a follower, is a starting point for steps over a set time, its patch saved in `artifacts/scratch/shape-knob-curves/curve-version/`:
+- Whether each option is set per channel or once for the module, where it sits in the menus, and its name, as **Slew options** in `docs/design.md` asks.
+- Which signal chains each option works in.
+- How Every note decides when a glide lands on the scale's note.
+- How Constant time follows an input that moves during a glide, and what the slew knobs read while it's on. A constant-time curve, built and dropped before the slew became a follower, is a starting point, its patch saved in `artifacts/scratch/shape-knob-curves/curve-version/`:
   - each glide follows `expm1(k·p) / expm1(k)` of its progress p, with k = 4 × the shape, a straight line at 0;
   - progress advances one multiply-add a sample, and only a new time or shape costs an `expm1`;
   - a glide lands on the sample nearest its time;
@@ -53,29 +56,23 @@ PolyQuanta's quantizer gains glissando, vibrato and per-channel strength, on set
 
 #### Scope
 
-- The Signal chain submenu gets "Quantize → Glissando", saved as `quantizerPos` 2.
-- The latch picks the note from the unslewed input, as in Quantize → Slew, followed by the round mode, and hands it back as a `TableNote` before turning it into volts, so the stepper starts from it. A core `Glissando`, a per-channel stepper over the table's notes like `Slew`, then moves the output one note at a time to that note.
-- A "Glissando notes" submenu beside the Signal chain submenu picks Scale or Every note, every note of the tuning, saved as `glissNotes`. In the other chains it's greyed with the reason "Needs Quantize → Glissando" as its right-hand text.
-- The slew knobs, with Slew add, time the steps, as the open question settles.
-- A new note during a glissando starts a new one from the note playing. A knob at 0, or a channel with its slew off, jumps to the note, as **Zero slew** says.
-- In that chain the slew knobs read "Glissando", as **Knobs read like Rack's** says.
-- After a width or table change the stepper starts on the latched note, as the slew starts on its target.
-- New slew golden scenarios pin the glissando.
+- Two slew options, as **Glissando and portamento** says: Every note, under which a glide in Slew → Quantize steps through every note of the tuning, not only the scale's, and Constant time, under which each note change takes the slew knob's time whatever its distance, curved by the shapes. Their settings, menus and keys follow from the open questions.
+- Slew → Quantize and Quantize → Slew stay the two signal chains, with no separate glissando chain.
 
 #### Traps
 
-- Slew → Quantize with a slew already steps through the scale, with the slew's timing: a C4 to C5 step in C major, Nearest, with a 100 ms/oct slew changes note at 8.8, 25.4, 37.9, 50.4, 67.1, 83.8 and 96.3 ms at a shape of 0, evenly in pitch, from 0.9 to 28.0 ms fully left and from 16.8 to 99.9 ms fully right (measured, 2026-12-08).
+- Slew → Quantize already steps through the scale, with the slew's timing: a C4 to C5 step in C major, Nearest, with a 100 ms/oct slew changes note at 8.8, 25.4, 37.9, 50.4, 67.1, 83.8 and 96.3 ms at a shape of 0, evenly in pitch, from 0.9 to 28.0 ms fully left and from 16.8 to 99.9 ms fully right (measured, 2026-12-08).
 - With Directional, a wobble across a boundary flips the note, as **Directional and wobble** says, so it becomes a one-step glissando.
 - Every note in 120-EDO is 120 steps an octave, close to a slide, and an unequal tuning steps through its own notes.
-- A start-delay strum holds the note and then starts the glissando, so **Strum on note changes** holds.
-- Its cost follows **Glissando timing**: a countdown over a set time replaces the slew's arithmetic, about 0 ns net, and steps timed by the follower's law cost what the slew does (inferred).
+- A start-delay strum holds the note and then starts the glide, so **Strum on note changes** holds.
+- Constant time needs a glide's start, which the follower keeps no record of. The dropped constant-time version kept one and restarted the glide on every step of a stepped input, so at a shape of +1 with a 1 s slew and a step every 800 samples each step covered about 0.13% of the gap (inferred).
 
 #### Acceptance
 
-- `core_tests` show a glissando playing each scale note, or every note, between the two notes, timed as the open question settles, and a new note mid-glissando starting from the note playing.
-- `module-check` drives the Signal chain and Glissando notes submenus, shows the greyed item's reason and the slew knobs' "Glissando" label, and round-trips the keys.
-- `make -C tests/harness golden-check` passes with the new scenarios, and the others unchanged.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a glissando row.
+- `core_tests` show a glide under Every note passing every note of the tuning between two scale notes and landing on the scale's note, and a Constant time move taking the slew knob's time for an octave and a semitone alike at shapes -1, 0 and 1.
+- `module-check` drives the options' menus and round-trips their keys.
+- `make -C tests/harness golden-check` passes with new scenarios for each option, and the others unchanged.
+- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a row for each option.
 - `make quick` and `make core_tests` pass.
 
 ## v2.3.0 — Chance
@@ -394,7 +391,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 #### Open questions
 
-- Whether a channel's trigger fires when its note changes or when its output starts toward the new note after its strum delay, and whether each glissando note fires one.
+- Whether a channel's trigger fires when its note changes or when its output starts toward the new note after its strum delay, and whether each note a glide passes through in Slew → Quantize fires one.
 
 #### Slices
 
@@ -454,7 +451,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: Each of PolyQuantaXL's channels has its own signal chain and strum switch, and XL's "Apply to ▸" submenus also reach channels 1–8, 9–16 and ticked channels.
-- **Depends on**: Glissando, whose Quantize → Glissando a channel can pick, and PolyQuantaXL on the Shared Engine, which XL's channels run on.
+- **Depends on**: PolyQuantaXL on the Shared Engine, which XL's channels run on.
 - **Design**: **Per-channel signal chains** and **Channel sets** in `docs/design.md`.
 
 #### Open questions
@@ -463,7 +460,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 #### Scope
 
-- Each channel's menu picks its signal chain, Slew → Quantize, Quantize → Slew or Quantize → Glissando, and turns its strum on or off, beside the slew switch every channel has.
+- Each channel's menu picks its signal chain, Slew → Quantize or Quantize → Slew, and turns its strum on or off, beside the slew switch every channel has.
 - XL's "Apply to ▸" submenus, from the core's batch helper, offer 1–8, 9–16 and Ticked channels besides All, Odd and Even, and a Channels submenu in XL's main menu ticks the channels, as **Channel sets** says. PolyQuanta's keep All, Odd and Even.
 - The engine branches per channel where it now branches once, and PolyQuanta passes its one chain to every channel.
 - XL's patches save each channel's chain and strum switch, and the ticked channels.

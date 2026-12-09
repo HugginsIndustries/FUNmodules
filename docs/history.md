@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Plan Slew Options for glissando and portamento in place of a glissando chain
+
+- Glissando stops being a third signal chain, since Slew → Quantize already plays a glissando and Quantize → Slew a portamento, as synthesizers name them (the developer's: "glissando i think will get another design pass because it's really just tweaking the way slew works.").
+- It becomes M2e Slew Options, two slew options for what's missing, gliding through every note of the tuning and a constant time for each note change whatever its distance, with open questions for its design pass (the developer's: "playing every note in the selected tuning" and "playing it at a constant time for each note change that doesn't depend on the distance between notes", then "i'd probably rename the milestone to \"Slew Options\" naming glissando and portamento as the desired outcomes.").
+- PolyQuantaXL's per-channel signal chains no longer offer or wait on a glissando chain.
+
 ### Docs: Move chord mode to PolyQuantaXL as chord progressions
 
 - PolyQuanta gets no chord mode. Chords become PolyQuantaXL's chord progressions, stepped by a trigger with every output following the chord playing (the developer's: "i feel like chord mode might be a better feature for the XL module. the useful version would be selecting a chord progression and being able to trigger moving through the chord progression with every output following. like switching between the current chord options in the scale menu. but it would require a lot more panel space than this module has.", then "Yes, move it").

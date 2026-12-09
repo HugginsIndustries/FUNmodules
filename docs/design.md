@@ -24,14 +24,14 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Slew
 
 - **Zero slew.** A slew knob at 0 adds no glide time, so with every slew knob at 0 notes change at once, in every signal chain.
-- **Shape curves.** Each channel's slew is a real slew, a follower: every sample it moves its output toward its input by the law of Bogaudio's shaped slew, with a reference of 1 V, an octave, so the slew knob sets the time an octave's move takes. A glide from note to note over a set time, portamento, would be a feature of its own.
+- **Shape curves.** Each channel's slew is a real slew, a follower: every sample it moves its output toward its input by the law of Bogaudio's shaped slew, with a reference of 1 V, an octave, so the slew knob sets the time an octave's move takes. A set time for every note change, whatever its distance, is the Constant time option's, as **Glissando and portamento** says.
   - A move takes the slew's time times its distance in octaves raised to the shape's power, so an octave takes exactly the knob's time at every shape, and a smaller move less.
   - The power is 1 at a shape of 0, an even rate; 0.1 fully left, which starts fast and finishes slow; and 2 fully right, which starts slow and finishes fast, as the panel's LOG and EXP labels say. Rise sets it while the input is above the output, and Fall while it's below.
   - The slew keeps no record of where a move started, so it chases a moving input every sample, and a new note or a knob moved mid-move changes the rest of the move without a jump. How it follows a moving input depends on the shape:
     - at 0 it's a rate limit: an input slower than an octave per slew time passes exactly, and a faster one moves at that rate;
     - left of 0 the slow finish trails a moving input by a steady gap, which can change a note in Slew → Quantize: fully left at 100 ms an octave, 43¢ behind a ramp at half the slew's rate and up to 55¢ behind a 1 Hz LFO of ±1 V;
     - right of 0 a smooth input passes almost untouched, so mostly jumps are slewed: a 1 Hz LFO of ±1 V at 1 s an octave passes exactly at +0.5 and +1, where at 0 it lags 12.6 semitones. An input faster than the slew's slow start falls behind and crawls.
-- **Glissando.** Quantize → Glissando is a third signal chain: the quantizer picks the note from the input, and the output steps to it one note at a time, through the scale's notes or through every note of the tuning, as Glissando notes sets. How the slew knobs time its steps is **Glissando timing**, in the open questions. A new note during a glissando starts a new one from the note playing. The option is "Every note", since "chromatic" doesn't fit 19-EDO or Bohlen-Pierce.
+- **Glissando and portamento.** Slew → Quantize plays a glissando, stepping through the scale's notes as the slew moves, and Quantize → Slew a portamento, gliding smoothly to each note, as synthesizers name them, so PolyQuanta has no separate glissando chain. Two slew options complete them: Every note, a glide through every note of the tuning rather than only the scale's, and Constant time, each note change taking the slew knob's time whatever its distance. The option is "Every note", since "chromatic" doesn't fit 19-EDO or Bohlen-Pierce. How they're set is **Slew options**, in the open questions.
 
 ## Strum
 
@@ -106,7 +106,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Knobs
 
 - **Knobs read like Rack's.** Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and its tooltip read "label: number unit", such as "Global offset: 3 st", and its field shows only the number.
-  - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter", and the slew knobs read "Glissando" in Quantize → Glissando.
+  - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter".
   - Numbers show Rack's default precision, 5 significant digits, steps included, so an offset knob reads "5 st".
   - Times show milliseconds below 1 s and seconds from 1 s. The slew knobs and Slew add show theirs per octave, " ms/oct" and " s/oct", such as "250 ms/oct", since each sets an octave's move (**Shape curves**).
   - The rise and fall shape knobs show their plain value, from -1 to 1, since the panel's markings say which way is which.
@@ -117,7 +117,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 
 ## Panel
 
-- **Quantizer features take no CV.** On PolyQuanta, quantize strength, detune, glissando and vibrato are set from its menus and slew knobs, with no CV input, since their CV belongs to **PolyQuantaXL**.
+- **Quantizer features take no CV.** On PolyQuanta, quantize strength, detune, the slew options and vibrato are set from its menus and slew knobs, with no CV input, since their CV belongs to **PolyQuantaXL**.
 - **Channels grouped on the panel.** Each channel's slew knob, offset knob, cents readout and light sit together on the panel, so a channel is set and read in one place.
 - **The panel keeps its art.** The panel keeps its background, the HI logo and the hand-drawn smiley, whatever else on it changes.
 - **The randomize panel.** The panel's randomize section has PUSH ME, the TRIG input, the Amount knob as the master amount, the Chance knob as the first gate, and the Amount and Chance CV inputs.
@@ -156,7 +156,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Open questions
 
 - **Chord progressions.** How PolyQuantaXL's chord progressions work (**Chords on PolyQuantaXL**): how a progression is chosen, such as presets built from the scale's degrees, like I–IV–V–I, or chords picked one by one from the Scale menu's chord presets; which jacks and controls it needs on XL's panel, such as advance and reset triggers, and what shows the chord playing; and how it relates to **Scale morph**, since both change which notes the quantizer allows.
-- **Glissando timing.** How Quantize → Glissando times its steps, since the slew is a follower whose knob sets an octave's time (**Shape curves**): from the slew knobs' time per octave, as the slew moves, or over a set time for the whole glissando, as portamento would, and how the shape knobs bend it.
+- **Slew options.** How the two slew options of **Glissando and portamento** are set: per channel or once for the module, where they sit in the menus, and their names; which signal chains each works in; how Every note decides when a glide lands on the scale's note; and how Constant time follows an input that moves during a glide, and what the slew knobs read while it's on.
 - **12-EDO scales in compatible tunings.** How 12-EDO's chords and scales are offered in every EDO that's a multiple of 12 and in other tunings that hold 12-EDO's notes, with Root able to move them to roots 12-EDO lacks, such as a minor pentatonic on a quarter-tone root in 24-EDO. Today only 12-note unequal tunings list them, as **Scale presets in unequal tunings** says, and **Aligned notes follow the root** ticks only the aligned notes, not a scale.
 - **PolyQuantaXL's routing.** How PolyQuantaXL mixes its two inputs to its four outputs, which the developer picks after trying each on its layout module:
   - channel groups: IN B added to IN A channel by channel, or appended after its channels, and the channels split across OUT 1–4;
