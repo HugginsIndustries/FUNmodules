@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Plan Undo for Menu Settings in v2.2.0
+
+- v2.2.0 gains M2f Undo for Menu Settings, before Slew Options, now M2g: every setting changed from the menus becomes one step in Rack's undo history, through the shared menu items, so "Apply all settings to ▸" ships without undo until then (the developer's: "i'd prefer if we could make all or most of the menu options work with undo if possible. probably as it's own milestone, though.", then "v2.2.0").
+- `docs/design.md` records **Menu changes undo**, with the open question **Menu undo exceptions** on which items, if any, stay out.
+
 ### Docs: Plan Copy Channel Settings, with every channel in "Apply to ▸" and "Apply all settings to ▸"
 
 - v2.2.0 gains M2e Copy Channel Settings, before Slew Options, now M2f: every "Apply to ▸" lists each channel, and each channel's offset-knob menu gets "Apply all settings to ▸", so a voice can be copied and then tweaked (the developer's: "all the \"apply to\" menus should list out all the channels (besides the current one i guess). and then each channel offset knob should get an \"Apply all settings to\" menu that applies all the channels settings at once the same way.").
