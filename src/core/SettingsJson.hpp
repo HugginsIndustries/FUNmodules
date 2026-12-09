@@ -27,8 +27,8 @@ void globalsFromJson(const json_t* root, GlobalKnobSettings& g) noexcept;
 void randomizeToJson(json_t* root, const RandomizeSettings& r) noexcept;
 void randomizeFromJson(const json_t* root, RandomizeSettings& r) noexcept;
 
-// The 16 channels' settings: each quantize strength, period shift, detune and vibrato setting under its own key, each
-// scale in an array of 16, and the slews as one mask with a channel's bit set when its slew is off.
+// The 16 channels' settings: each quantize strength, period shift, detune, vibrato setting and slew option under its own
+// key, each scale in an array of 16, and the slews as one mask with a channel's bit set when its slew is off.
 void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCount]) noexcept;
 void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept;
 

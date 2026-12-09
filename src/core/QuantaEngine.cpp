@@ -1,6 +1,8 @@
 // A quantizer module's per-sample chain (QuantaEngine.hpp). Each sample's loop stays in the one function, process():
 // under the plugin's -O3 -funsafe-math-optimizations, moving part of it into a helper of its own, or inlining the
-// latch's calls into it, can change outputs by an ulp, which the goldens in tests/golden/ catch.
+// latch's calls into it, can change outputs by an ulp, which the goldens in tests/golden/ catch. The slew options'
+// branches are hinted cold with __builtin_expect, which GCC and Clang, the plugin's compilers, both have, so their
+// code sits outside the loop's hot path, where its layout slowed channels with both options off (docs/performance.md).
 #include "QuantaEngine.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,13 +12,14 @@ namespace hi { namespace dsp {
 
 using namespace polytrans;
 
-// What the latch reads on each call (QuantLatch): the quantizer's settings, the table the module acquired, the
+// What the latch reads on each call (QuantLatch): the quantizer's settings, the tables the module acquired, the
 // range window, its limit around the Range offset, which bounds Pre's neighbours, and the sample rate, which times
 // the Directional Snap direction tracker.
-static inline LatchSettings latchSettings(const QuantizerSettings& quantizer, const TuningTable& table, float clipLimit,
+static inline LatchSettings latchSettings(const QuantizerSettings& quantizer, const QuantizerTables& tables, float clipLimit,
                                           float rangeOffset, float sampleRate) {
     LatchSettings s;
-    s.table = &table;
+    s.table = &tables.scale;
+    s.everyNoteTable = &tables.everyNote;
     s.quantRoundMode = quantizer.roundMode; s.stickinessCents = quantizer.stickinessCents;
     s.clipLimit = clipLimit;
     s.rangeOffset = rangeOffset;
@@ -36,7 +39,8 @@ void QuantaEngine::initialize() {
     vibrato.restartAll();
 }
 
-void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& table, const Inputs& inputs, Outputs& outputs) {
+void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables& tables, const Inputs& inputs, Outputs& outputs) {
+    const TuningTable& table = tables.scale;
     const OutputSettings& out = settings.output;
     const StrumSettings& strum = settings.strum;
     const QuantizerSettings& quantizer = settings.quantizer;
@@ -181,7 +185,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // Pass 2: slew, the Range stage and the quantizer, with strum's timing
     // ───────────────────────────────────────────────────────────────────────────────────────────────
-    const LatchSettings latchCfg = latchSettings(quantizer, table, clipLimit, rangeOffset, inputs.sampleRate);
+    const LatchSettings latchCfg = latchSettings(quantizer, tables, clipLimit, rangeOffset, inputs.sampleRate);
     quantLatch.beginCall(latchCfg);                                // resets every latch once when the table changed
     // The global strength, limited once a sample: clamp is a call to fminf and fmaxf under the plugin's flags
     const float globalStrength = clamp(quantizer.strength, 0.f, 1.f);
@@ -195,12 +199,21 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
         // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
         const float slewSec = ch.slew ? sec : 0.f;
 
+        // The slew follows its target, or with Constant time on glides over the whole time along the shape knobs'
+        // curves for upward and downward glides, which only it reads (Slew options in docs/design.md)
+        auto slew = [&](float to) {
+            if (__builtin_expect(!ch.constantTime, 1))
+                return slews[c].process(to, slewSec, risePower, fallPower, inputs.sampleTime);
+            return slews[c].processConstant(to, slewSec, riseShapeCurve.get(inputs.riseShape),
+                                            fallShapeCurve.get(inputs.fallShape), inputs.sampleTime);
+        };
+
         // Slew → Quantize slews before the quantizer, except while a start delay holds the channel
         float yRaw = target;
         bool inStartDelay = (strum.enabled && strumDelayLeft[c] > 0.f);
         if (quantizer.position == QuantizerSettings::Post) {
             if (seedFromTarget[c]) slews[c].reset(target);         // after a width change, start at the target
-            if (!inStartDelay) yRaw = slews[c].process(target, slewSec, risePower, fallPower, inputs.sampleTime);
+            if (!inStartDelay) yRaw = slew(target);
         }
 
         // The Range stage, then the Range offset, which moves the window, and the period shift, which moves the
@@ -230,11 +243,21 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
             yFinal = yMix;
             if (seedFromTarget[c]) slews[c].reset(yMix);           // after a width change, start at the blend
             if (!inStartDelay) {
-                yFinal = slews[c].process(yMix, slewSec, risePower, fallPower, inputs.sampleTime);
+                yFinal = slew(yMix);
             }
         } else if (quantized) {
-            // Slew → Quantize: the input is already slewed, so the latch and the strength blend
-            playedNote = quantLatch.processPost(c, yIn);
+            // Slew → Quantize: the input is already slewed, so the latch and the strength blend. With Every note on,
+            // while the slew is behind its target the glide plays every note of the tuning on its way to the scale
+            // note the target quantizes to, which the latch works out from the target after the same stages. A start
+            // delay, which holds the note, plays the scale's, and holds Every note's glide where it is, so the glide
+            // after the delay starts from the note held (Slew options in docs/design.md)
+            if (__builtin_expect(ch.everyNote && !inStartDelay, 0)) {
+                const float landingIn = preRange(target) + rangeOffset + (float)ch.periodShift * table.periodOct;
+                playedNote = quantLatch.processPostEveryNote(c, yIn, landingIn, yRaw != target);
+            } else {
+                if (__builtin_expect(ch.everyNote, 0)) quantLatch.holdEveryNote(c);
+                playedNote = quantLatch.processPost(c, yIn);
+            }
             yFinal = strengthBlend(playedNote, yIn, strength);
         }
 

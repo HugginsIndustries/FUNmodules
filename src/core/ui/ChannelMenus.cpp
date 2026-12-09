@@ -54,12 +54,29 @@ void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, in
     menu->addChild(resetAll);
 }
 
-void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel) {
-    hi::dsp::ChannelSettings* ch = &channel;
+// Channel `c`'s "Apply to ▸" of `count` channels, titled `text`: All, Odd, Even and each other channel, each row
+// calling give(other) for each channel of its set (Batch menus in docs/design.md).
+static hi::ui::menu::StayOpenItem* applyToItem(const char* text, int count, int c, std::function<void(int)> give) {
+    return hi::ui::menu::createApplyToItem(text, hi::ui::menu::channelSets(count), count, c, std::move(give));
+}
+
+void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c,
+                            const hi::dsp::QuantizerSettings& quantizer) {
+    hi::dsp::ChannelSettings* ch = &channels[c];
+    const hi::dsp::QuantizerSettings* q = &quantizer;
     hi::ui::menu::addSection(menu, "Slew Processing");
     menu->addChild(hi::ui::menu::createCheckItem("Slew processing enabled", "",
         [ch]{ return ch->slew; },
         [ch]{ ch->slew = !ch->slew; }));
+    // Every note glides through the quantizer, so it needs the slew before it
+    menu->addChild(hi::ui::menu::createBoolPtrItem("Every note", &ch->everyNote)->enabledWhen(
+        [q]{ return q->position == hi::dsp::QuantizerSettings::Post; }, "Needs Slew → Quantize"));
+    menu->addChild(hi::ui::menu::createBoolPtrItem("Constant time", &ch->constantTime));
+    menu->addChild(applyToItem("Apply to", count, c, [channels, c](int other){
+        channels[other].slew = channels[c].slew;
+        channels[other].everyNote = channels[c].everyNote;
+        channels[other].constantTime = channels[c].constantTime;
+    })->withStepName("Apply slew processing to"));
 }
 
 void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning) {
@@ -67,12 +84,6 @@ void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, con
     // The input's scale before the offsets, bound directly to the channel's settings
     hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&channel.preScale, -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2));
     appendPeriodShiftItems(menu, channel, tuning);
-}
-
-// Channel `c`'s "Apply to ▸" of `count` channels, titled `text`: All, Odd, Even and each other channel, each row
-// calling give(other) for each channel of its set (Batch menus in docs/design.md).
-static hi::ui::menu::StayOpenItem* applyToItem(const char* text, int count, int c, std::function<void(int)> give) {
-    return hi::ui::menu::createApplyToItem(text, hi::ui::menu::channelSets(count), count, c, std::move(give));
 }
 
 void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {

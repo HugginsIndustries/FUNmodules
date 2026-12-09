@@ -21,8 +21,11 @@ namespace hi { namespace ui {
 
     // Slew-time quantity: the knob's hi::dsp::glide::knobToSec time, 0 at the knob's minimum and exponential from
     // hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says, per octave, since it's the time an
-    // octave's move takes (glide::Slew).
+    // octave's move takes (glide::Slew), or with its channel's Constant time on its plain time, the time every move
+    // takes (Slew options in docs/design.md).
     struct SlewTimeQuantity : rack::engine::ParamQuantity {
+        const bool* constantTime = nullptr; // its channel's ChannelSettings::constantTime, which the module sets; read
+                                            // on the UI thread
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;

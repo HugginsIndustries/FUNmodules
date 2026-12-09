@@ -9,7 +9,9 @@ namespace hi { namespace ui {
     void SlewTimeQuantity::setDisplayValue(float shown) {
         setValue(hi::dsp::glide::secToKnob(typedTime(shown, hi::dsp::glide::knobToSec(getValue()))));
     }
-    std::string SlewTimeQuantity::getUnit() { return timeUnit(hi::dsp::glide::knobToSec(getValue())) + "/oct"; }
+    std::string SlewTimeQuantity::getUnit() {
+        return timeUnit(hi::dsp::glide::knobToSec(getValue())) + (constantTime && *constantTime ? "" : "/oct");
+    }
 
     float StepOffsetQuantity::getDisplayValue() { return (float)hi::dsp::offsetSteps(getValue(), stepsPerOctave()); }
     void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / stepsPerOctave()); }

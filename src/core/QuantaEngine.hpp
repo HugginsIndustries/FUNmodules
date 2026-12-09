@@ -44,7 +44,7 @@ struct QuantaEngine {
                                             // past a narrower input's channels
         float offsetKnob[kChannelCount] = {};  // each channel's offset knob, in volts, which plays its steps (offsetSteps)
         float slewKnob[kChannelCount] = {};    // each channel's slew knob, 0 to 1 (glide::knobToSec)
-        float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapePower)
+        float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapePower and glide::Curve)
         float fallShape = 0.f;
         float sampleTime = 1.f / 48000.f;   // seconds
         float sampleRate = 48000.f;         // Hz
@@ -63,9 +63,9 @@ struct QuantaEngine {
     // Rack's rack::random::uniform.
     explicit QuantaEngine(strum::Uniform uniform) : uniform(uniform) {}
 
-    // Runs one sample of the chain on the settings and the tuning table the module acquired for this call, which
+    // Runs one sample of the chain on the settings and the tuning tables the module acquired for this call, which
     // stay as they are: the engine never writes them.
-    void process(const QuantaSettings& settings, const TuningTable& table, const Inputs& inputs, Outputs& outputs);
+    void process(const QuantaSettings& settings, const QuantizerTables& tables, const Inputs& inputs, Outputs& outputs);
 
     // Rack's Initialize: clears each channel's last output and chain value, strum's delays and change detector, and
     // the latches, and restarts each channel's vibrato. The width and its fade, the slews and the knob times carry on.
@@ -85,6 +85,9 @@ private:
     // Each slew knob's slew time and the Global slew add's, recomputed only when the knob moves
     glide::KnobTime slewKnobTime[kChannelCount];
     glide::KnobTime slewAddKnobTime;
+    // The rise and fall shape knobs' Constant time curves, recomputed only when the knob moves
+    glide::ShapeCurve riseShapeCurve;
+    glide::ShapeCurve fallShapeCurve;
     QuantLatch quantLatch;                      // each channel's latch and the config-change detector they share
     float lastOuts[kChannelCount] = {0};        // each channel's last output
     // Each channel's value from its chain on its last pass, before its detune, its vibrato and the output limit, which

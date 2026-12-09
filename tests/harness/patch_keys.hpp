@@ -85,8 +85,8 @@ inline std::vector<PatchKey> patchKeys() {
     add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomize.timeFree); });
     add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomize.timeSync); });
 
-    // Each channel: its quantize strength, period shift, detune and vibrato under their own keys, its scale in an array,
-    // and its slew as a mask with the channel's bit set when it's off
+    // Each channel: its quantize strength, period shift, detune, vibrato and slew options under their own keys, its scale
+    // in an array, and its slew as a mask with the channel's bit set when it's off
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         add(channel("quantStrength", i), [i](M m) { return json_real(m.settings.channels[i].quantizeStrength); });
         add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
@@ -95,6 +95,8 @@ inline std::vector<PatchKey> patchKeys() {
         add(channel("vibratoRateHz", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.rateHz); });
         add(channel("vibratoDepthCents", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.depthCents); });
         add(channel("vibratoDelaySec", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.delaySec); });
+        add(channel("everyNote", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote); });
+        add(channel("constantTime", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime); });
     }
     add("preScale", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preScale); }); });
     add("slewDisabledMask", [](M m) -> json_t* {

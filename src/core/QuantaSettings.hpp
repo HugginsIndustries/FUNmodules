@@ -27,6 +27,10 @@ struct ChannelSettings {
                                // (Quantize strength in docs/design.md); at 0 the channel plays its input (Raw voices
                                // at 0%)
     bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
+    // The slew options (Slew options in docs/design.md): Every note, a glide through every note of the tuning in
+    // Slew → Quantize, off by default, and Constant time, each move taking the slew's time whatever its distance, on
+    bool  everyNote = false;   // "everyNote1" to "everyNote16"
+    bool  constantTime = true; // "constantTime1" to "constantTime16"
     int   periodShift = 0;     // "periodShift1" to "periodShift16": whole periods of the tuning, -5 to +5, before the
                                // quantizer (Period shift in docs/design.md)
     float preScale = 1.f;      // "preScale": the input's scale before the offsets, -10 to 10 (Channel scale before

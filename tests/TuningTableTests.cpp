@@ -338,15 +338,15 @@ void testMoveBySteps() {
 // The publisher hands process() the newest table and frees the older ones once process() moved past them.
 void testPublisher() {
     hi::dsp::TablePublisher pub(edo(12, kMajor));
-    check(pub.acquire().size() == 12, "acquire returns the first table");
+    check(pub.acquire().scale.size() == 12, "acquire returns the first table");
     pub.publish(edo(19, std::vector<uint8_t>(19, 1)));
     check(pub.held() == 2, "the table process() is reading stays held");
     pub.publish(edo(31, std::vector<uint8_t>(31, 1)));
     check(pub.held() == 3, "tables published since process() last acquired stay held");
-    check(pub.acquire().size() == 31, "acquire returns the newest table");
+    check(pub.acquire().scale.size() == 31, "acquire returns the newest table");
     pub.publish(edo(53, std::vector<uint8_t>(53, 1)));
     check(pub.held() == 2, "tables older than the one process() acquired are freed");
-    check(pub.acquire().size() == 53, "acquire returns the newest table again");
+    check(pub.acquire().scale.size() == 53, "acquire returns the newest table again");
 }
 
 // A UI thread publishing while an audio thread acquires and reads: every acquired table is whole.
@@ -357,7 +357,7 @@ void testPublisherAcrossThreads() {
     std::thread audio([&] {
         started.store(true, std::memory_order_release);
         while (!done.load(std::memory_order_acquire)) {
-            const TuningTable& t = pub.acquire();
+            const TuningTable& t = pub.acquire().scale;
             const int n = t.size();
             if (n < 1 || (int)t.allowed.size() != n || t.offsets[(size_t)(n - 1)] >= t.periodCents) ++bad;
             ++reads;

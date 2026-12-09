@@ -7,8 +7,8 @@
 // process() copies from the knobs. `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
 // committed copy is tests/golden/output_goldens.txt.
 //
-// Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, every channel quantized,
-// configured before its first process() call, unless its setup says otherwise. Rack's random generator is seeded
+// Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, every channel quantized, with
+// Constant time off, configured before its first process() call, unless its setup says otherwise. Rack's random generator is seeded
 // before the first call, so Random strum draws the same delays on every run.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
@@ -372,6 +372,8 @@ void runScenario(const Scenario& sc) {
     });
     hi::dsp::QuantizerSettings& q = m->settings.quantizer;
     q.position = sc.pos; q.roundMode = 1; q.stickinessCents = 5.f;
+    // The follower, which the scenarios record; a scenario of the slew options turns Constant time on itself
+    for (hi::dsp::ChannelSettings& c : m->settings.channels) c.constantTime = false;
     sc.setup(*m);
     rack::random::local().seed(1, 2);
     std::printf("S %s %d %s\n", sc.name.c_str(), sc.samples, sc.behavior.c_str());

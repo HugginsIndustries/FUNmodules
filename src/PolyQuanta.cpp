@@ -58,7 +58,8 @@
  * # DSP Core
  * The per-sample chain runs in core, in `hi::dsp::QuantaEngine` (src/core/QuantaEngine.hpp), which another module
  * can share.
- * - **Slew/glide** with independent rise/fall shaping.
+ * - **Slew/glide** with independent rise/fall shaping, and each channel's slew options: Every note, a glide
+ *   through every note of the tuning, and Constant time, the same time for every move.
  * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped), each channel's
  *   strength times the global one.
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
@@ -115,9 +116,9 @@
  *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file
  *   dialog here.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
- * - **Per-knob menus**: each channel's slew on or off, its scale before the offsets, period shift, quantize
- *   strength, detune and vibrato; the Global knobs' always-on overrides and the slew's batch menu over All, Odd and
- *   Even channels.
+ * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
+ *   before the offsets, period shift, quantize strength, detune and vibrato; the Global knobs' always-on overrides and
+ *   the slew's batch menu over All, Odd and Even channels.
  *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
  *
  * # Failure Modes / Notes
@@ -505,7 +506,8 @@ struct PolyQuanta : Module {
     // │ • Each knob gives Rack its label, number and unit, and Rack formats the number and reads        │
     // │   typed text, so the knobs read as Rack's own do (Knobs read like Rack's in docs/design.md)     │
     // │ • StepOffsetQuantity: the tuning's whole steps an offset plays                                  │
-    // │ • SlewTimeQuantity: an octave's slew time (0, then exponential 0.1ms-10s), in ms/oct or s/oct   │
+    // │ • SlewTimeQuantity: an octave's slew time (0, then exponential 0.1ms-10s), in ms/oct or s/oct,  │
+    // │   or with its channel's Constant time on the time every move takes, in ms or s                  │
     // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name, in core │
     // │ • RandomTimeQuantity: a free time, or a clock ratio shown as ÷8, 1× or ×8                       │
     // │ • The mode, Auto and Sync switches are Rack's switches, whose menus list both choices           │
@@ -526,8 +528,10 @@ struct PolyQuanta : Module {
             pq->tuning = &tuning;                          // The playing table's steps, which the knob counts
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
-            // Range: 0.0 to 1.0 (0 is no glide, then an octave's time, exponential from 0.1 ms to 10 s), default: 0.0 (instant)
-            configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
+            // Range: 0.0 to 1.0 (0 is no glide, then every move's time with Constant time on, as it is by default, or an
+            // octave's with it off, exponential from 0.1 ms to 10 s), default: 0.0 (instant)
+            auto* sq = configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
+            sq->constantTime = &settings.channels[i].constantTime;   // its time reads plainly with Constant time on
             
             // Each channel's quantize strength is in its offset knob's menu (ChannelSettings::quantizeStrength), not
             // on the panel
@@ -780,8 +784,8 @@ struct PolyQuanta : Module {
     // per-sample chain in core (hi::dsp::QuantaEngine, which src/core/QuantaEngine.hpp describes), and writes the
     // output and the channel lights. It allocates nothing and takes no locks.
     void process(const ProcessArgs& args) override {
-        // The newest tuning table, the only tuning state the engine reads; it stays valid until the next call
-        const hi::dsp::TuningTable& table = tuning.acquire();
+        // The newest tuning tables, the only tuning state the engine reads; they stay valid until the next call
+        const hi::dsp::QuantizerTables& tables = tuning.acquire();
         hi::dsp::RandomizeSettings& rnd = settings.randomize;       // process() copies the Randomize controls here
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -960,7 +964,7 @@ struct PolyQuanta : Module {
         in.sampleTime = args.sampleTime;
         in.sampleRate = args.sampleRate;
         hi::dsp::QuantaEngine::Outputs& out = engineOut;
-        engine.process(settings, table, in, out);
+        engine.process(settings, tables, in, out);
 
         // The output: its channel count while this sample's voltages are written, then after the sample, which a
         // finished fade-out switches, zeroing the voltages above the new count (Rack's Port::setChannels)
@@ -1071,7 +1075,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     int offsetChannel = -1;                                            // The channel of an offset knob's menu
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
-            hi::ui::appendChannelSlewItems(menu, s.channels[i]);
+            hi::ui::appendChannelSlewItems(menu, s.channels, hi::dsp::kChannelCount, i, s.quantizer);
             lockPtr = &s.randomize.lockSlew[i];
             allowPtr = &s.randomize.allowSlew[i];
             scopeOn = s.randomize.slews;

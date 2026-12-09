@@ -59,8 +59,8 @@ public:
 
     // The newest table, as the menus and quantities read it.
     const TuningTable& latest() const { return tables.latest(); }
-    // process(), once per call: the newest table, valid until its next call.
-    const TuningTable& acquire() { return tables.acquire(); }
+    // process(), once per call: the newest tables, the scale's and every note's, valid until its next call.
+    const QuantizerTables& acquire() { return tables.acquire(); }
 
 private:
     // Carries the root and each note of the scale over from the tuning to one of shape `to`, by position in the

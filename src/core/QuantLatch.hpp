@@ -13,6 +13,9 @@ namespace hi { namespace dsp {
 // Module settings the latch reads on every call (filled from PolyQuanta members).
 struct LatchSettings {
     const TuningTable* table = nullptr;    // the tuning and scale process() acquired; must be set
+    // The same tuning with every note allowed (QuantizerTables), which processPostEveryNote's glides play; must be set
+    // for it
+    const TuningTable* everyNoteTable = nullptr;
     int quantRoundMode = 0;                // 0 Directional, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;           // hysteresis in cents
     // The range window: the Range stage's limit, +-clipLimit volts, moved by the Range offset in volts. Pre's
@@ -61,9 +64,24 @@ struct QuantChannel {
     int    direction = 0;                  // direction of travel: +1 rising, -1 falling, 0 still
     int    stillSamples = 0;               // calls since the input last moved, while it has a direction
     bool   directionInit = false;          // false = anchor the direction tracker on the next call
+    // Every note's glide (QuantLatch::processPostEveryNote)
+    TableNote everyLatched;                // the every-note latch, on the every-note table, while gliding
+    TableNote played;                      // the note played on the last call, which a glide moves on from
+    bool   playedInit = false;             // false = start from the scale's note on the next call
+    // The call Every note last ran on, or a start delay held it (QuantLatch::calls): a call it missed, as when Every
+    // note was off, or the chain was Quantize → Slew, starts it from the note playing, not from one long gone
+    uint32_t everyNoteCall = 0;
+    bool   gliding = false;                // whether the last call glided
+    // The glide's landing, worked out again only when the scale latch's note or the target's latch input it was worked
+    // out from changes, or the stickiness or the round mode (QuantLatch::beginCall), since working it out searches the
+    // tuning's notes on most of a glide's samples
+    TableNote landing;
+    TableNote landingFrom;                 // the scale latch's note it was worked out from
+    float  landingVolts = 0.f;             // the target's latch input it was worked out from
+    bool   landingInit = false;            // false = work it out on the next call
 
-    // Re-seed the latch and the direction tracker from the input on the next call.
-    void reseed() { latchedInit = false; directionInit = false; }
+    // Re-seed the latch and the direction tracker from the input on the next call, and start Every note's glide over.
+    void reseed() { latchedInit = false; directionInit = false; playedInit = false; gliding = false; landingInit = false; }
 };
 
 // What every channel shares in one process() call, computed once by QuantLatch::beginCall().
@@ -82,6 +100,7 @@ struct LatchCall {
 // The 16 channel latches, the config-change detector they share, and what they share in one call.
 struct QuantLatch {
     QuantChannel ch[16];
+    uint32_t calls = 0;                    // beginCall's calls, wrapping, which tell when Every note last ran
 
     // The table at the detector's last run, and the range window call.bounds was found for
     const TuningTable* prevTable = nullptr;
@@ -99,6 +118,10 @@ struct QuantLatch {
     // is quantized again.
     void release(int c) { ch[c].reseed(); }
 
+    // Channel c's Every note is on through a start delay, which holds the note: its glide carries on after the delay
+    // from the note held, as though processPostEveryNote had run.
+    void holdEveryNote(int c) { ch[c].everyNoteCall = calls; }
+
     // Updates channel c's direction of travel from its input, in cents, and returns it: +1 rising,
     // -1 falling, 0 still. The direction is set once the input has moved more than sizes.moveCents from
     // where the tracker last saw it move, and kept until the input moves that far the other way or stays
@@ -113,6 +136,15 @@ struct QuantLatch {
     // Post position (slew, then quantize): returns the note channel c plays for an input of `volts`. The
     // latch picks the note, then Up, Down and Directional may play its allowed neighbour.
     float processPost(int c, float volts);
+    // Post with Every note on (Slew options in docs/design.md), for an input of `volts`, the slewed target, that is
+    // `behind` the target, whose own latch input is `landingVolts`. The scale's latch runs as in processPost and plays
+    // whenever the slew has caught up, so a caught-up channel plays exactly what it plays with Every note off. A call
+    // after one it missed, unless a start delay held it (holdEveryNote), starts from the note playing. While
+    // the slew is behind, an every-note latch, the same latch on the every-note table started on the note playing,
+    // plays every note of the tuning the slewed input passes, never stepping back from the note playing and never
+    // passing the landing: the scale note the target quantizes to, the scale latch's step onto it with Up's or Down's
+    // neighbour.
+    float processPostEveryNote(int c, float volts, float landingVolts, bool behind);
 
 
 private:

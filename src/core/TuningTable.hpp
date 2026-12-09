@@ -95,6 +95,17 @@ TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float 
 // nextUp, nextDn, midUp, midDn, maxStickUp, maxStickDn and maxStickiness from it.
 void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root);
 
+// The tables the quantizer plays from: the tuning with its scale, and the same tuning with every note allowed, which a
+// glide with Every note on plays while its slew is behind (Slew options in docs/design.md). Both hold the same notes,
+// so a TableNote names the same note in each.
+struct QuantizerTables {
+    TuningTable scale;
+    TuningTable everyNote;
+};
+
+// The quantizer's tables for the table `scale`: it, and a copy of it with every note allowed.
+QuantizerTables quantizerTables(TuningTable scale);
+
 // The first invariant of TuningTable that `t` breaks, in a few words, or nullptr when it holds them all.
 const char* checkTable(const TuningTable& t);
 

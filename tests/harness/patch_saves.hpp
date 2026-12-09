@@ -73,6 +73,9 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         ch.vibrato.rateHz = 6.125f + 0.5f * (float)i;
         ch.vibrato.depthCents = 37.5f + 1.25f * (float)i;
         ch.vibrato.delaySec = 0.03125f + 0.125f * (float)i;
+        // The slew options: each channel's two have their own codes after the vibrato's
+        ch.everyNote = on(170 + i);
+        ch.constantTime = on(186 + i);
     }
 }
 

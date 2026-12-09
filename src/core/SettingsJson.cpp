@@ -158,6 +158,8 @@ void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCoun
         setReal(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
         setReal(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
         setReal(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
+        setBool(root, channelKey("everyNote", i), c.everyNote);
+        setBool(root, channelKey("constantTime", i), c.constantTime);
         json_array_append_new(scales, json_real(c.preScale));
         if (!c.slew) slewDisabledMask |= 1 << i;
     }
@@ -178,6 +180,8 @@ void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCo
         getFloat(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
         getFloat(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
         getFloat(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
+        getBool(root, channelKey("everyNote", i), c.everyNote);
+        getBool(root, channelKey("constantTime", i), c.constantTime);
         if (scales && json_is_array(scales) && (size_t)i < json_array_size(scales)) {
             const json_t* v = json_array_get(scales, (size_t)i);
             if (json_is_number(v)) c.preScale = (float)json_number_value(v);

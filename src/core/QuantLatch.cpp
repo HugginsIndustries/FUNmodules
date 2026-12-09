@@ -23,6 +23,10 @@ TableNote schmittStep(TableNote latched, float volts, double stickinessCents, co
 }
 
 void QuantLatch::beginCall(const LatchSettings& s) {
+    ++calls;
+    // Every note's landings depend on the stickiness and the round mode, so a change of either works them out again
+    if (s.stickinessCents != call.settings.stickinessCents || s.quantRoundMode != call.settings.quantRoundMode)
+        for (int k = 0; k < 16; ++k) ch[k].landingInit = false;
     call.settings = s;
     const TuningTable& t = *s.table;
     const int N = t.size();
@@ -104,30 +108,85 @@ float QuantLatch::processPre(int c, float volts, int periodShift) {
     return out;
 }
 
-// Post position (Slew -> Quantize): latch, then the round mode's choice of neighbour.
+namespace {
+
+// Post's round mode `mode` for an input of `volts` moving `moving` and a latched note at `latchedVolts`: +1 or -1 for
+// the neighbour above or below, or 0 for the latched note. Up and Down play the next allowed note above or below when
+// the input is past the latched note; Directional does the same only while the input travels that way, and holds
+// otherwise. Internal, so the plugin's -fPIC build inlines it into processPost, which runs on every sample.
+int postNeighbour(int mode, float volts, float latchedVolts, int moving) {
+    if (mode == 1) return 0;
+    const float diff = volts * 12.f - latchedVolts * 12.f;         // input minus output, in semitones
+    if (mode == 0) {
+        if (moving > 0 && diff > 1e-5f) return +1;
+        if (moving < 0 && diff < -1e-5f) return -1;
+    } else if (mode == 2) {
+        if (diff > 1e-5f) return +1;
+    } else if (mode == 3) {
+        if (diff < -1e-5f) return -1;
+    }
+    return 0;
+}
+
+// The note Post plays for latched note `latched` of table t, by postNeighbour.
+TableNote postNote(int mode, TableNote latched, float volts, int moving, const TuningTable& t) {
+    const int dir = postNeighbour(mode, volts, noteVolts(latched, t), moving);
+    return dir != 0 ? nextAllowedNote(latched, dir, t) : latched;
+}
+
+} // namespace
+
+// Post position (Slew -> Quantize): latch, then the round mode's choice of neighbour. The latched note's volts are
+// worked out once, for the round mode and to play.
 float QuantLatch::processPost(int c, float volts) {
-    const LatchSettings& s = call.settings;
-    const TuningTable& t = *s.table;
+    const TuningTable& t = *call.settings.table;
     const int moving = trackDirection(c, (double)volts * 1200.0, call.direction);
     const TableNote latched = updateLatch(c, volts);
-    float out = noteVolts(latched, t);
+    const float out = noteVolts(latched, t);
+    const int dir = postNeighbour(call.settings.quantRoundMode, volts, out, moving);
+    return dir != 0 ? noteVolts(nextAllowedNote(latched, dir, t), t) : out;
+}
 
-    // Up and Down play the next allowed note above or below when the input is past the latched
-    // note; Directional does the same only while the input travels that way, and holds otherwise.
-    if (s.quantRoundMode != 1) {
-        const float diff = volts * 12.f - out * 12.f;              // input minus output, in semitones
-        int dir = 0;                                               // neighbour to play: +1 up, -1 down
-        if (s.quantRoundMode == 0) {
-            if (moving > 0 && diff > 1e-5f) dir = +1;
-            else if (moving < 0 && diff < -1e-5f) dir = -1;
-        } else if (s.quantRoundMode == 2) {
-            if (diff > 1e-5f) dir = +1;
-        } else if (s.quantRoundMode == 3) {
-            if (diff < -1e-5f) dir = -1;
-        }
-        if (dir != 0) out = noteVolts(nextAllowedNote(latched, dir, t), t);
+// Post with Every note on: the scale's latch, which plays once caught up, and while behind the every-note latch's note,
+// between the note playing and the landing.
+float QuantLatch::processPostEveryNote(int c, float volts, float landingVolts, bool behind) {
+    const TuningTable& t = *call.settings.table;
+    const TuningTable& every = *call.settings.everyNoteTable;
+    QuantChannel& k = ch[c];
+    const int moving = trackDirection(c, (double)volts * 1200.0, call.direction);
+    const TableNote latched = updateLatch(c, volts);
+    const int mode = call.settings.quantRoundMode;
+    const TableNote scaleNote = postNote(mode, latched, volts, moving, t);
+    // A call after one Every note missed starts from the note playing
+    if (k.everyNoteCall + 1 != calls) { k.playedInit = false; k.gliding = false; }
+    k.everyNoteCall = calls;
+    if (!k.playedInit) { k.played = scaleNote; k.playedInit = true; }
+    if (!behind) {                                         // caught up: the scale's note, as with Every note off
+        k.gliding = false;
+        k.played = scaleNote;
+        return noteVolts(scaleNote, t);
     }
-    return out;
+    if (!k.gliding) {                                      // a glide starts on the note playing
+        k.gliding = true;
+        k.everyLatched = k.played;
+    }
+    k.everyLatched = schmittStep(k.everyLatched, volts, call.stickinessCents, every);
+    TableNote note = postNote(mode, k.everyLatched, volts, moving, every);
+    // The landing, which the glide never passes: Directional's neighbour lapses once the input stops, so only Up's and
+    // Down's count
+    if (!k.landingInit || latched != k.landingFrom || landingVolts != k.landingVolts) {
+        k.landing = postNote(mode, schmittStep(latched, landingVolts, call.stickinessCents, t), landingVolts, 0, t);
+        k.landingFrom = latched;
+        k.landingVolts = landingVolts;
+        k.landingInit = true;
+    }
+    const TableNote landing = k.landing;
+    // Never back from the note playing, and never past the landing
+    if (k.played < landing) note = std::min(std::max(note, k.played), landing);
+    else if (landing < k.played) note = std::max(std::min(note, k.played), landing);
+    else note = landing;
+    k.played = note;
+    return noteVolts(note, every);
 }
 
 }} // namespace hi::dsp

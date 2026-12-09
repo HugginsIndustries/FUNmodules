@@ -20,6 +20,9 @@ struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; 
 // A setting a scenario changes before its warm-up, beyond what Scn sets, or nullptr.
 typedef void (*Setup)(PolyQuanta&);
 static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].vibrato.on = true; }
+static void everyNoteOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].everyNote = true; }
+static void constantTimeOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].constantTime = true; }
+static void bothSlewOptionsOn(PolyQuanta& m) { everyNoteOn(m); constantTimeOn(m); }
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
 // strength: every channel's quantize strength, 0 skipping the quantizer
@@ -54,6 +57,8 @@ static std::vector<float> makeInputs(int kind, int nS, int N, const std::vector<
 
 static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr) {
     H h; std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
+    // Constant time off, so a row's slew is the follower unless its setup turns Constant time on
+    for (hi::dsp::ChannelSettings& c : h.m->settings.channels) c.constantTime = false;
     if (k.unequal) setTuning(*h.m, [&](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningUnequal; t.unequal = pqtests::builtIn(k.unequal); t.rootNote = 0; t.mask = mk;
     });
@@ -151,6 +156,13 @@ int main(int argc, char** argv) {
     std::vector<SetScn> setSc = {
         {{"Post Dir 12 major LFO vibrato",   1, 0, 12, 1, 0, 1.f, true}, vibratoOn},
         {{"Pre Dir 12 major LFO vibrato",    0, 0, 12, 1, 0, 1.f, true}, vibratoOn},
+        // A new module's slew, Constant time on, with the LFOs, which move slower than its jump and pass straight through
+        {{"Post Dir 12 major LFO constant",      1, 0, 12, 1, 0, 1.f, true}, constantTimeOn},
+        // The slew options, every channel gliding most of the time as in the shaped rows above
+        {{"Post Dir 12 major seq +-0.5 every note", 1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, everyNoteOn},
+        {{"Post Dir 12 major seq +-0.5 constant",   1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, constantTimeOn},
+        {{"Pre Dir 12 major seq +-0.5 constant",    0, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, constantTimeOn},
+        {{"Post Dir 12 major seq +-0.5 both",       1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, bothSlewOptionsOn},
     };
 #ifdef COUNT
     std::printf("%-34s %10s %10s   (calls per process())\n", "scenario", "nearest", "bound");

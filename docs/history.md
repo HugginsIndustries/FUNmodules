@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### M2g - Slew Options
+
+- Each channel's slew knob menu has "Every note" and "Constant time", with a section "Apply to ▸" that also gives "Slew processing enabled", and "Apply all settings to ▸" copies them.
+- Every note, in Slew → Quantize, steps a glide through every note of the tuning while the slew is behind its input, bounded so it never steps back from the note playing or past the scale note it lands on (the developer's: "Yes, bound it"). Once caught up it plays exactly what Every note off plays, Directional's 10 ms neighbour included.
+- Constant time, in both chains, makes each move take the knob's time along the shape curve. A target jump faster than 40 V/s starts a new glide and slower movement passes straight through, and the knob reads plain ms.
+- Constant time is on by default and Every note off, so a new module and a patch saved before this load with Constant time on (the developer's: "i think i might make constant time the default actually. generally it sounds much better musically. gives a much more consistent result, especially for generative patches. but leave every note off by default so it doesn't play out of scale unless you enable it.").
+- With both options off, rows ran within 7 ns of main except the shaped follower's at 9–12 ns, taken as code layout and waived (the developer's: "accept it for now."). Every note costs 662 ns a sample with all 16 channels gliding, and Constant time 324 against the follower's 542 (2026-12-09, Ryzen 9 7950X).
+- The developer tested v2.2.0-dev.8 and v2.2.0-dev.9 in VCV Rack (the developer's: "it's good", then "test passed, land it"). This completes v2.2.0's milestones.
+
 ### Docs: Settle Slew Options' design
 
 - Every note and Constant time become on/off items for each channel in its slew knob's menu, with "Apply to ▸", and "Apply all settings to ▸" copies them.

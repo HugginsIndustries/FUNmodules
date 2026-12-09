@@ -13,7 +13,7 @@ TablePublisher::~TablePublisher() {
 }
 
 void TablePublisher::publish(TuningTable table) {
-    Published* p = new Published{++lastSeq, std::move(table)};
+    Published* p = new Published{++lastSeq, quantizerTables(std::move(table))};
     live.push_back(p);
     newest.store(p, std::memory_order_release);
     // process() last acquired table `inUse` and will only acquire it or newer ones from now on, so the
@@ -27,10 +27,10 @@ void TablePublisher::publish(TuningTable table) {
     live.resize(kept);
 }
 
-const TuningTable& TablePublisher::acquire() {
+const QuantizerTables& TablePublisher::acquire() {
     const Published* p = newest.load(std::memory_order_acquire);
     acquiredSeq.store(p->seq, std::memory_order_release);
-    return p->table;
+    return p->tables;
 }
 
 }} // namespace hi::dsp

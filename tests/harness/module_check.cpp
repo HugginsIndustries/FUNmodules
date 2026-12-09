@@ -1307,8 +1307,9 @@ void checkDetuneAndVibrato() {
 
 // Whether two channels hold the same settings, every field of ChannelSettings.
 bool sameChannel(const hi::dsp::ChannelSettings& a, const hi::dsp::ChannelSettings& b) {
-    return a.quantizeStrength == b.quantizeStrength && a.slew == b.slew && a.periodShift == b.periodShift &&
-           a.preScale == b.preScale && a.detuneCents == b.detuneCents && sameVibrato(a.vibrato, b.vibrato);
+    return a.quantizeStrength == b.quantizeStrength && a.slew == b.slew && a.everyNote == b.everyNote &&
+           a.constantTime == b.constantTime && a.periodShift == b.periodShift && a.preScale == b.preScale &&
+           a.detuneCents == b.detuneCents && sameVibrato(a.vibrato, b.vibrato);
 }
 
 // A channel's slew and offset knobs' Randomize ticks: each knob's lock and allow.
@@ -1332,7 +1333,8 @@ void setTicks(PolyQuanta* m, int c, const KnobTicks& ticks) {
 // offset knob 2 steps of 12-EDO up and its slew knob to 0.3.
 void setChannelOffDefaults(PolyQuanta* m, int c) {
     hi::dsp::ChannelSettings& s = m->settings.channels[c];
-    s.quantizeStrength = 0.8f; s.slew = false; s.periodShift = 1; s.preScale = 0.5f; s.detuneCents = 12.5f;
+    s.quantizeStrength = 0.8f; s.slew = false; s.everyNote = true; s.constantTime = false; s.periodShift = 1;
+    s.preScale = 0.5f; s.detuneCents = 12.5f;
     s.vibrato.on = true; s.vibrato.rateHz = 7.5f; s.vibrato.depthCents = 35.25f; s.vibrato.delaySec = 0.01f;
     setTicks(m, c, {true, true, true, true});
     m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(2.f / 12.f);
@@ -1432,6 +1434,7 @@ void checkSliderOwnsItsQuantity() {
 namespace knobs {
 void none(PolyQuanta&) {}
 void slewAdd(PolyQuanta& m) { m.settings.globals.slew.mode = false; }
+void constantTimeOff(PolyQuanta& m) { m.settings.channels[0].constantTime = false; }
 void attenuverter(PolyQuanta& m) { m.settings.globals.slew.mode = true; }
 void freeTime(PolyQuanta& m) { m.settings.randomize.sync = false; }
 void syncTime(PolyQuanta& m) { m.settings.randomize.sync = true; }
@@ -1460,9 +1463,13 @@ void checkKnobDisplays() {
         {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 3.f / 12.f, "Global offset", "3", " st"},
         {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, -1.5f, "Range offset", "-1.5", " V"},
         {"Range offset past its 5 V, which plays 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 8.f, "Range offset", "5", " V"},
-        {"a channel's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms/oct"},
-        {"a channel's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms/oct"},
-        {"a channel's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s/oct"},
+        {"a new module's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms"},
+        {"a new module's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms"},
+        {"a new module's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s"},
+        {"a channel's slew at 0 with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, 0.f, "Ch 1 slew (rise & fall)", "0", " ms/oct"},
+        {"a channel's slew below 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms/oct"},
+        {"a channel's slew from 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s/oct"},
+        {"another channel's slew with channel 1's Constant time off", PolyQuanta::SL_PARAM[1], constantTimeOff, secToKnob(0.005f), "Ch 2 slew (rise & fall)", "5", " ms"},
         {"Slew add below 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "Slew add", "250", " ms/oct"},
         {"Slew add from 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(1.5f), "Slew add", "1.5", " s/oct"},
         {"Attenuverter at 1×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "Attenuverter", "1", " ×"},
@@ -1523,6 +1530,7 @@ void checkKnobTyping() {
         {"Range offset, past its 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 0.f, "7", 5.f},
         {"a channel's slew showing ms", PolyQuanta::SL_PARAM[0], none, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"a channel's slew showing s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "2", secToKnob(2.f)},
+        {"a channel's slew showing ms per octave with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"Slew add showing ms", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"Slew add showing s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(2.5f), "2", secToKnob(2.f)},
         {"Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "2", 0.6f},
@@ -1724,7 +1732,7 @@ void checkMissingKeysLoadDefaults() {
     // some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "quantStrength", "strumMs", "globalSlewBank1",
                                               "rndTimeRawSync", "preScale", "periodShift3", "detuneCents5", "quantStrength7",
-                                              "softClipOut"};
+                                              "softClipOut", "everyNote2", "constantTime4"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -2072,6 +2080,79 @@ void checkUndoStepNames() {
     delete shiftSub; delete menu; removeModule(m);
 }
 
+// Channel 6's slew options (Slew options): a new module has every channel's Constant time on and Every note off, which
+// their items' ticks show, and each item flips only channel 6's setting and its tick, as one undo step named after the
+// item. "Every note" is greyed with its reason, "Needs Slew → Quantize", while the signal chain is Quantize → Slew,
+// following a change of chain while the menu is open.
+void checkSlewOptionItems() {
+    const int ch = 5;
+    struct Option { const char* text; bool hi::dsp::ChannelSettings::* field; bool byDefault; };
+    for (const Option& o : {Option{"Every note", &hi::dsp::ChannelSettings::everyNote, false},
+                            Option{"Constant time", &hi::dsp::ChannelSettings::constantTime, true}}) {
+        PolyQuanta* m = addedModule();
+        const std::string what = std::string("channel 6's \"") + o.text + "\"";
+        bool defaults = true;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) defaults = defaults && m->settings.channels[c].*o.field == o.byDefault;
+        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::SL_PARAM[ch]);
+        hi::ui::menu::StayOpenItem* item = itemInSection(menu, "Slew Processing", o.text);
+        if (item) item->refresh();
+        check(defaults && item && item->isChecked() == o.byDefault,
+              std::string("a new module has every channel's ") + o.text + (o.byDefault ? " on" : " off") + ", and its item shows it");
+        if (item) checkOneStep(m, o.text, [item]{ click(item); }, std::string("flipping channel 6's ") + o.text);
+        bool only = true;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) only = only && m->settings.channels[c].*o.field == (c == ch ? !o.byDefault : o.byDefault);
+        if (item) item->refresh();
+        check(item && only && item->isChecked() == !o.byDefault, what + " flips only channel 6's, and its tick");
+        if (item) click(item);
+        check(item && m->settings.channels[ch].*o.field == o.byDefault, what + " flips it back");
+        delete menu; removeModule(m);
+    }
+    PolyQuanta* m = addedModule();
+    m->settings.quantizer.position = hi::dsp::QuantizerSettings::Pre;
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::SL_PARAM[ch]);
+    hi::ui::menu::StayOpenItem* every = itemInSection(menu, "Slew Processing", "Every note");
+    hi::ui::menu::StayOpenItem* constant = itemInSection(menu, "Slew Processing", "Constant time");
+    if (every && constant) {
+        every->refresh(); constant->refresh();
+        check(every->disabled && every->rightText == "Needs Slew → Quantize", "in Quantize → Slew, Every note is greyed with its reason");
+        check(!constant->disabled, "in Quantize → Slew, Constant time is not greyed");
+        m->settings.quantizer.position = hi::dsp::QuantizerSettings::Post;
+        every->refresh();
+        check(!every->disabled && every->rightText.empty(), "switched to Slew → Quantize while the menu is open, Every note is no longer greyed");
+    }
+    check(every && constant, "channel 6's slew knob menu has Every note and Constant time in its Slew Processing section");
+    delete menu; removeModule(m);
+}
+
+// The Slew Processing section's "Apply to ▸" in channel 4's slew knob menu offers the rows of every "Apply to ▸", and
+// each row gives channel 4's slew on or off and both its options to exactly its set's channels, leaving each other
+// channel's as they were; it's one undo step named after the section, such as "Apply slew processing to Odd".
+void checkSlewSectionApplyTo() {
+    const int from = 3;
+    for (const PanelSet& row : applyToRows(from)) {
+        PolyQuanta* m = addedModule();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            m->settings.channels[c].slew = c != from;          // channel 4 the other way round from the rest, so a
+            m->settings.channels[c].everyNote = c == from;     // swapped or missing setting shows
+            m->settings.channels[c].constantTime = c != from;
+        }
+        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::SL_PARAM[from]);
+        hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Slew Processing", "Apply to");
+        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+        check(sub && textsOf(sub) == namesOf(applyToRows(from)), "the slew section's Apply to offers All, Odd and Even, then each other channel");
+        hi::ui::menu::StayOpenItem* item = sub ? itemNamed(sub, row.name) : nullptr;
+        if (item) checkOneStep(m, "Apply slew processing to " + row.name, [item]{ click(item); }, "giving channel 4's slew settings to " + row.name);
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            const bool given = inSet(row, c) || c == from;
+            const hi::dsp::ChannelSettings& s = m->settings.channels[c];
+            check(item && s.slew == !given && s.everyNote == given && s.constantTime == !given,
+                  "the slew section's Apply to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") +
+                      " channel 4's slew settings to channel " + std::to_string(c + 1));
+        }
+        delete sub; delete menu; removeModule(m);
+    }
+}
+
 // Once the engine no longer has the module, as after Undo takes back its add while its menu is open, its menus' items
 // neither read nor change it: an item stays disabled with what it last showed, whatever the module's memory now holds,
 // and a click changes nothing and records no step; a submenu no longer opens; a slider lets go of its quantity, so a
@@ -2253,6 +2334,8 @@ int main() {
     checkBatchMenus();
     checkApplyTo();
     checkChannelItems();
+    checkSlewOptionItems();
+    checkSlewSectionApplyTo();
     checkDetune();
     checkQuantizeStrength();
     checkGlobalStrengthReseeds();

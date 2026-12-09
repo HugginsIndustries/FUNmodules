@@ -15,8 +15,11 @@
 namespace hi { namespace ui {
     using Menu = rack::ui::Menu;
 
-    // A channel's slew knob: its "Slew processing enabled" item.
-    void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel);
+    // Channel `c`'s slew knob of `count` channels: its "Slew processing enabled" item, and its slew options, "Every
+    // note", greyed with its reason outside Slew → Quantize, which `quantizer` sets, and "Constant time", with "Apply
+    // to ▸", which gives all three to the channels of the set or the channel picked (Slew options in docs/design.md).
+    void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c,
+                                const hi::dsp::QuantizerSettings& quantizer);
     // A channel's offset knob: its Scale slider and its period shift items.
     void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
     // Channel `c`'s quantize strength of `count` channels: its slider, 0 to 100%, and "Apply to ▸", which gives the

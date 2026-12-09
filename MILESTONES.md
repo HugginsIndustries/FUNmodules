@@ -6,43 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2g - Slew Options
-
-- **Status**: ⏳ Planned
-- **Goal**: The slew gains options that complete PolyQuanta's glissando, in Slew → Quantize, and its portamento, in Quantize → Slew: a glide through every note of the tuning, and a constant time for each note change whatever its distance.
-- **Design**: **Glissando and portamento** and **Slew options** in `docs/design.md`.
-
-#### Scope
-
-- Each channel's slew knob menu gains two on/off items, "Every note" and "Constant time", beside "Slew processing enabled", and an "Apply to ▸" that gives both to other channels, as **Slew options** says. "Apply all settings to ▸" copies them with the channel's other settings, as **Copy a channel** says.
-- Every note works in Slew → Quantize: while a channel's slew is behind its input, the quantizer allows every note of the tuning, and once it has caught up only the scale's, so a glide passes every note and lands on the scale note the input quantizes to. In Quantize → Slew the item is greyed with the reason "Needs Slew → Quantize" as its right-hand text.
-- Constant time works in both chains: each move takes the slew knob's time whatever its distance, curved by the shapes in the directions **Shape curves** gives them. A change of the slew's target faster than 40 V/s starts a new glide from the output over the whole time, and slower movement passes straight through while the gap left at the jump closes along the curve. The constant-time version built and dropped before the slew became a follower is a starting point, its patch saved in `artifacts/scratch/shape-knob-curves/curve-version/`:
-  - each glide follows `expm1(k·p) / expm1(k)` of its progress p, with k = 4 × the shape, a straight line at 0;
-  - progress advances one multiply-add a sample, and only a new time or shape costs an `expm1`;
-  - a glide lands on the sample nearest its time;
-  - it took a jump as more than a cent in one sample, which this milestone sets as 40 V/s so it holds at any engine rate;
-  - a glide should keep the curve it started with, the fix that version's review asked for: the saved patch switches to a moved shape knob's curve mid-glide.
-- With Constant time on, the channel's slew knob reads its time in " ms" or " s", the time every move takes, rather than " ms/oct".
-- Slew → Quantize and Quantize → Slew stay the two signal chains, with no separate glissando chain.
-- The new settings save under per-channel keys and load their off default when missing.
-
-#### Traps
-
-- Slew → Quantize already steps through the scale, with the slew's timing: a C4 to C5 step in C major, Nearest, with a 100 ms/oct slew changes note at 8.8, 25.4, 37.9, 50.4, 67.1, 83.8 and 96.3 ms at a shape of 0, evenly in pitch, from 0.9 to 28.0 ms fully left and from 16.8 to 99.9 ms fully right (measured, 2026-12-08).
-- With Directional, a wobble across a boundary flips the note, as **Directional and wobble** says, so it becomes a one-step glissando.
-- Every note in 120-EDO is 120 steps an octave, close to a slide, and an unequal tuning steps through its own notes.
-- A start-delay strum holds the note and then starts the glide, so **Strum on note changes** holds.
-- 40 V/s is 1¢ a sample at 48 kHz, set in volts a second so it holds at any engine rate: a note change jumps at about 4,000 V/s even for a semitone, while a vibrato or an LFO in normal use moves under 10 V/s.
-- Constant time needs a glide's start, which the follower keeps no record of. The dropped constant-time version kept one and restarted the glide on every step of a stepped input, so at a shape of +1 with a 1 s slew and a step every 800 samples each step covered about 0.13% of the gap (inferred).
-
-#### Acceptance
-
-- `core_tests` show a glide under Every note passing every note of the tuning between two scale notes and landing on the scale's note, a Constant time move taking the slew knob's time for an octave and a semitone alike at shapes -1, 0 and 1, a jump mid-glide starting a new glide, and a ramp slower than 40 V/s passing straight through.
-- `module-check` drives both items and their "Apply to ▸", shows Every note's greyed reason in Quantize → Slew and the slew knob reading " ms" with Constant time on, and round-trips the keys.
-- `make -C tests/harness golden-check` passes with new scenarios for each option, and the others unchanged.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a row for each option.
-- `make quick` and `make core_tests` pass.
-
 ## v2.3.0 — Chance
 
 Randomizing that stays musical: each knob's own range, amount and chance, driven per channel by poly triggers and CV.

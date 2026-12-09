@@ -88,6 +88,14 @@ TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float 
     return makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), (int)mask.size(), rootNote);
 }
 
+QuantizerTables quantizerTables(TuningTable scale) {
+    QuantizerTables t;
+    t.everyNote = scale;
+    setScale(t.everyNote, nullptr, 0, 0);                  // no mask plays every note
+    t.scale = std::move(scale);
+    return t;
+}
+
 void setScale(TuningTable& t, const uint8_t* mask, int maskLen, int root) {
     const int n = t.size();
     t.allowed.assign((size_t)n, 1);

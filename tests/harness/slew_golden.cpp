@@ -3,15 +3,18 @@
 // sets. `make -C tests/harness golden` writes build/harness/slew_goldens.txt; the committed copy is
 // tests/golden/slew_goldens.txt.
 //
-// Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, configured
-// before its first process() call.
+// Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, with Constant time off unless
+// it turns it on, configured before its first process() call. The typed entries run on a new module, as it reads.
 #include "harness_common.hpp"
+#include <algorithm>
 #include <cstring>
 #include <functional>
 
 namespace {
 
 const float C3 = -1.f, C4 = 0.f, D4 = 2.f / 12.f, F4 = 5.f / 12.f, E4 = 4.f / 12.f, G4 = 7.f / 12.f, A4 = 9.f / 12.f, C5 = 1.f, A3 = -0.25f;
+const float Cs4 = 1.f / 12.f, B4 = 11.f / 12.f;
+const float C4Plus110c = 1.1f / 12.f;         // nearest C#4, and in C major D4's
 const float C5Plus30c = 1.f + 30.f / 1200.f;  // off the scale
 const float kKnob1ms = 0.2f;  // a slew-time knob at 0.2 is 1 ms an octave
 const float kKnob3ms = 0.3f;  // and at 0.3 3.16 ms an octave
@@ -174,6 +177,52 @@ std::vector<Scenario> scenarios() {
                      // C3 plays C4; G4 then glides from C4 to G5, through G4's own 0.583 V
                      in.setVoltage(C4, 0); in.setVoltage(i < 100 ? C3 : G4, 1);
                  }});
+
+    // The slew options (Slew options in docs/design.md), at 3.16 ms an octave, 152 samples
+    s.push_back({"everyNote/Post",
+                 "Every note: C4 to C5 plays every semitone; C#4 from C5 plays every semitone down to D4 and lands there; "
+                 "from 110 cents, which plays D4, G4 plays every semitone from D4 up",
+                 Post, 0, 1000,
+                 [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms); m.settings.channels[0].everyNote = true; },
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5, Cs4, C4Plus110c, G4}, 200, i), 0); }});
+    for (int pos : {Post, Pre}) {
+        s.push_back({pos == Post ? "constantTime/Post" : "constantTime/Pre",
+                     "Constant time, rise shape 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise "
+                     "and fall curves; E4 midway through the glide to A3 starts a new glide from the output, which takes 152 samples too",
+                     pos, 0, 1000,
+                     [](PolyQuanta& m) {
+                         m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms);
+                         m.params[PolyQuanta::RISE_SHAPE_PARAM].setValue(0.6f);
+                         m.params[PolyQuanta::FALL_SHAPE_PARAM].setValue(-0.6f);
+                         m.settings.channels[0].constantTime = true;
+                     },
+                     [](PolyQuanta& m, int i) {
+                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 50 ? C4 : i < 250 ? C5 : i < 450 ? B4 : i < 520 ? A3 : E4, 0);
+                     }});
+    }
+    s.push_back({"constantTimeRamps/Post",
+                 "Constant time at 0% strength: a ramp at 30 V/s passes straight through; one at 50 V/s glides behind it, "
+                 "and catches up once it stops",
+                 Post, 0, 900,
+                 [](PolyQuanta& m) {
+                     m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms);
+                     m.settings.channels[0].constantTime = true;
+                     m.settings.channels[0].quantizeStrength = 0.f;
+                 },
+                 [](PolyQuanta& m, int i) {
+                     const float slow = 30.f / 48000.f * (float)std::min(std::max(i - 50, 0), 300);
+                     const float fast = 50.f / 48000.f * (float)std::min(std::max(i - 400, 0), 300);
+                     m.inputs[PolyQuanta::IN_INPUT].setVoltage(slow + fast, 0);
+                 }});
+    s.push_back({"everyNoteConstantTime/Post",
+                 "Every note and Constant time: C4 to E4 and E4 to C5 each play every semitone over 152 samples",
+                 Post, 0, 600,
+                 [](PolyQuanta& m) {
+                     m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms);
+                     m.settings.channels[0].everyNote = true;
+                     m.settings.channels[0].constantTime = true;
+                 },
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, E4, C5}, 200, i), 0); }});
     return s;
 }
 
@@ -189,6 +238,8 @@ void runScenario(const Scenario& sc) {
     });
     hi::dsp::QuantizerSettings& q = m->settings.quantizer;
     q.position = sc.pos; q.roundMode = 1; q.stickinessCents = 5.f;
+    // The follower, which the scenarios record; a scenario of the slew options turns Constant time on itself
+    for (hi::dsp::ChannelSettings& c : m->settings.channels) c.constantTime = false;
     sc.setup(*m);
     std::printf("S %s %d %s\n", sc.name, sc.samples, sc.behavior);
     float last = 0.f;
