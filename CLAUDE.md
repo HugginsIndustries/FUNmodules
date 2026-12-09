@@ -33,7 +33,7 @@ Current-state docs to keep in sync in the same change: `README.md`, `docs/archit
 These run without approval:
 
 - `make quick`: the plugin build, in parallel, against the SDK that `.env` names.
-- `make core_tests`: builds and runs the headless core tests through `tests/Makefile`, without the SDK but linking the system's Jansson for the patch-saving tests. Success prints `All core tests passed.`
+- `make core_tests`: builds the headless core tests twice through `tests/Makefile`, with the compiler's defaults and at `-march=x86-64-v3` with fused multiply-adds, and runs both, without the SDK but linking the system's Jansson for the patch-saving tests. Success prints `All core tests passed.` once both pass; otherwise a line names each build that failed.
 - `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, `make -C tests/harness module-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives the module. `golden` writes every golden to `build/harness/`, `golden-check` records them all and fails on any difference from `tests/golden/`, as `docs/dev-setup.md` lists them, `module-check` drives the module's tuning switches, its menus and knobs, its Range offset and period shift through `process()`, and its patch save and load, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
 - `make dist`, which packages the plugin into `dist/`, and `make compiledb`, which regenerates `compile_commands.json` with `bear`.
 - `scripts/set-version.sh`, the version command in the Release section.
@@ -63,7 +63,7 @@ Checks for a change:
 ## Code and product rules
 
 - **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
-- **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them. Core code must compile as C++11, and a test comparing its output with the module's allows a small tolerance.
+- **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them, once with the compiler's defaults and once with fused multiply-adds, as CI's GCC and the Apple Silicon package compile. Core code must compile as C++11, a test comparing its output with the module's allows a small tolerance, and a value a test checks exactly must hold whether or not a product rounds before its sum.
 - **Audio thread:** every module's `process()` and `QuantaEngine::process` (`src/core/QuantaEngine.cpp`) allocate nothing, take no locks, and build no strings or logs.
 - **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. A one-off action that closes the menu, such as importing a file, uses the shared `createClosingItem`, so a change it makes to the module is an undo step, as **Menu changes undo** says. Only an action that changes nothing in the module, such as exporting the panel layout, uses Rack's own closing item.
 

@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Describe the fused-arithmetic core test build in CLAUDE.md
+
+- `CLAUDE.md`'s `make core_tests` line names both builds and its success line, and its Compilers rule says a value a test checks exactly must hold whether or not a product rounds before its sum, after the second build was added (the developer's: "Yes, add it").
+
 ### Bugfix: Keep the Global attenuverter's unity gain exactly 1 on builds that fuse multiply-adds
 
 - CI's core tests failed on M2g's landing: Ubuntu 26.04's GCC defaults to x86-64-v3 and fuses the attenuverter's -10 + 20 × 0.55 into one multiply-add, which gives 1 + 2^-22, so a channel at 0% strength never played its input exactly (inferred from the runner's packages; reproduced with GCC 16 and clang at x86-64-v3).
