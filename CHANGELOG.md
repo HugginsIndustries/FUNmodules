@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+---
+
+## [2.2.0] — Expressive Voices (2026-12-09)
+
+### Added
+
 - **Quantize strength per channel**: Each PolyQuanta channel's offset-knob menu has its own Quantize strength, from 0 to 100%, and the main menu's Quantize strength now sets how much of each channel's strength plays, so a bass voice can stay fully quantized while a lead at 70% keeps some of its bend. A channel at 0% plays its input untouched.
 - **Detune per channel**: Each channel's offset-knob menu has a Detune slider, up to 100 cents either way, which moves the channel's output between the tuning's notes after the quantizer. The channel's readout includes it.
 - **Vibrato per channel**: Each channel's offset-knob menu has a Vibrato section, which adds the channel's own vibrato after the quantizer, with its rate in Hz, its depth in cents each way and a delay before it starts. Each new note starts it again from its delay, a strummed note keeps its vibrato while it waits to change, and the channel's readout includes it.
@@ -26,8 +42,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Strum shows its settings**: PolyQuanta's Strum menu item shows whether strum is off, or its direction and spread, such as "Up, 100 ms", as the other menus show their values.
 - **Patches from v2.1.0**: Patches saved by v2.1.0 load with some of PolyQuanta's settings changed: every channel glides with Constant time on, an offset between steps plays the step it reads, a channel with both an offset and a Scale other than 1× plays different notes, post-scale offsets are gone, a channel with its quantizing off quantizes at 100%, a Time-stretch strum plays as start delays, and Sum to mono outputs every voice.
 
-### Deprecated
-
 ### Removed
 
 - **Quantize to scale**: Each channel's "Quantize to scale" item and the Global offset knob's "Batch: Quantize to scale" are gone, since a channel at 0% quantize strength plays its input.
@@ -39,8 +53,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Shape knobs curve each move**: PolyQuanta's Rise and Fall knobs now shape the slew's rising and falling moves, from fast then slow turned fully left, through an even rate in the middle, to slow then fast turned fully right. Before, they only changed how long a move took, and left of the middle they made moves far shorter than the slew knob showed.
 - **Menus of a removed PolyQuanta**: If Rack's Undo takes back adding a PolyQuanta while one of its menus is still open, that menu's items now grey out and do nothing. Before, they kept reading and changing the removed module, which could crash Rack.
-
-### Security
 
 ---
 
@@ -204,7 +216,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Docs
 - Introduced this CHANGELOG following Keep a Changelog format. 
 
-[Unreleased]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/HugginsIndustries/FUNmodules/compare/v2.0.2...v2.1.0
 [v2.0.2]:     https://github.com/HugginsIndustries/FUNmodules/releases/tag/v2.0.2
 [v2.0.2-diff]:https://github.com/HugginsIndustries/FUNmodules/compare/v2.0.1...v2.0.2

@@ -38,7 +38,9 @@ Every voice in PolyQuanta now gets a character of its own: how tightly it sticks
 
 ### Verification
 
-<!-- TODO: manual validation -->
+Played on Linux, in VCV Rack Pro 2.6.6 on a CachyOS desktop, with test builds of each feature as it was built. Sequences quantized to the chosen tuning, root and scale, saved patches reopened with their settings, and each voice's quantize strength, detune and vibrato, "Apply to" and "Apply all settings to", Constant time and Every note, offsets in steps in an EDO and a just tuning, and Undo and Redo of menu changes all worked as described. Nothing failed and nothing was skipped.
+
+Behind that, automated tests drive the real module through its menus, knobs, undo steps and patch saving, and check its notes and glides step by step against recorded results. The Windows and macOS packages are built from the same code, but weren't played by hand.
 
 ### Notes
 

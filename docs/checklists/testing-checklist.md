@@ -28,8 +28,8 @@ An agent runs these and ticks them.
 
 ## Smoke
 
-- [ ] In VCV Rack, PolyQuanta quantizes a polyphonic sequence to the chosen tuning, root, and scale.
-- [ ] A patch saved with PolyQuanta reopens with its settings.
+- [x] In VCV Rack, PolyQuanta quantizes a polyphonic sequence to the chosen tuning, root, and scale.
+- [x] A patch saved with PolyQuanta reopens with its settings.
 
 ## Release Specific
 
@@ -43,22 +43,22 @@ An agent verifies these from the repo, its docs, or the release workflow's runs 
 
 These need a person, real devices, or a VM.
 
-- [ ] Each channel's quantize strength, detune and vibrato play as set, and "Apply to" gives them to another channel.
-- [ ] With Constant time on, a sequence glides to each note at the slew knob's time, and Every note glides through every note in Slew → Quantize.
-- [ ] The offset knobs move by the tuning's steps and read in steps, in an EDO and in a just tuning.
-- [ ] "Apply all settings to" copies a channel to another, and both play the same.
-- [ ] Rack's Undo takes back a menu change, such as Detune, and Redo puts it back.
+- [x] Each channel's quantize strength, detune and vibrato play as set, and "Apply to" gives them to another channel.
+- [x] With Constant time on, a sequence glides to each note at the slew knob's time, and Every note glides through every note in Slew → Quantize.
+- [x] The offset knobs move by the tuning's steps and read in steps, in an EDO and in a just tuning.
+- [x] "Apply all settings to" copies a channel to another, and both play the same.
+- [x] Rack's Undo takes back a menu change, such as Detune, and Redo puts it back.
 
 ## Release Flow
 
-- [ ] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
+- [x] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
 
 When finishing the release, an agent ticks these:
 
-- [ ] The final version is set.
-- [ ] The changelog is cut, with fresh empty headings under `[Unreleased]`.
-- [ ] The changelog's footer compare links are updated.
-- [ ] The release notes entry is complete, with its Verification section.
+- [x] The final version is set.
+- [x] The changelog is cut, with fresh empty headings under `[Unreleased]`.
+- [x] The changelog's footer compare links are updated.
+- [x] The release notes entry is complete, with its Verification section.
 
 After the merge:
 
@@ -72,7 +72,7 @@ After publishing:
 ## Sign-Off
 
 - Overall result:
-  - [ ] PASS
+  - [x] PASS
   - [ ] FAIL
-- [ ] All failures and skipped checks documented.
-- [ ] Ready to publish.
+- [x] All failures and skipped checks documented.
+- [x] Ready to publish.

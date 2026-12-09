@@ -2,10 +2,6 @@
 
 Planned work, release by release, with each milestone's scope, acceptance criteria, and evidence. Its format and upkeep rules are in the tracker skill.
 
-## v2.2.0 — Expressive Voices
-
-PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
-
 ## v2.3.0 — Chance
 
 Randomizing that stays musical: each knob's own range, amount and chance, driven per channel by poly triggers and CV.

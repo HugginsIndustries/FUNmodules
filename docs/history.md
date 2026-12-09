@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Chore: Finish v2.2.0 — Expressive Voices: set the release version, cut the changelog, and complete the release notes
+
+- The version is v2.2.0, the changelog is cut as "2.2.0 — Expressive Voices", and v2.2.0's section leaves `MILESTONES.md`.
+- The manual checks are ticked on the developer's own words from Part 1, and the release notes' Verification says the features were played on each feature's test build, since the last fix, Slew add's label, went in without a dev build by the developer's choice.
+- The developer signed off the pass as passed and ready to publish (the developer's: "Yes, sign off").
+
 ### Docs: End Part 2's publishing steps with the command that installs the final version
 
 - `CLAUDE.md`'s Release section has Part 2's publishing steps end with `make -C /home/christian/dev/FUNmodules install` once Part 2 has merged, then a Rack restart showing the released version (the developer's: "as part of part 2 in this repo, i should get a command to install the final version when it's ready.").
