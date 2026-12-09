@@ -43,9 +43,11 @@ namespace hi { namespace ui {
         std::string getUnit() override;
     };
 
-    // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, and in
-    // Attenuverter mode the gain, -10 × to 10 ×, as a channel's Scale (attenuverter) slider shows its gain. Its label
-    // is its mode's name (Knobs read like Rack's), and each mode has its own default: no added time, or unity gain.
+    // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, in its plain
+    // unit, never per octave, since it adds to each channel's own time, every move's with its Constant time on and an
+    // octave's with it off, and in Attenuverter mode the gain, -10 × to 10 ×, as a channel's Scale (attenuverter)
+    // slider shows its gain. Its label is its mode's name, and each mode has its own default: no added time, or unity
+    // gain (Knobs read like Rack's in docs/design.md).
     struct GlobalSlewDualQuantity : SlewTimeQuantity {
         const bool* attenuverterMode = nullptr; // the knob's DualBank::mode, true in Attenuverter mode
         bool attenuverter() const { return attenuverterMode && *attenuverterMode; }

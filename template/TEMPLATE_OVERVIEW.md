@@ -23,7 +23,7 @@ Follow `README.md`'s Quick Start: copy the files into `src/` and `res/`, rename 
 ### Core Module Files
 - **Complete Module Class** - Full VCV Rack 2 module implementation
 - **Widget Class** - UI layout and interaction handling
-- **Parameter System** - Knobs, buttons, switches with proper configuration
+- **Parameter System** - A knob and a button with proper configuration
 - **Input/Output System** - Jacks with proper signal handling
 - **Light System** - LEDs and status indicators
 - **JSON Persistence** - Save/load module state in patches

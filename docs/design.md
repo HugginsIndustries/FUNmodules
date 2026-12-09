@@ -120,7 +120,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **Knobs read like Rack's.** Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and its tooltip read "label: number unit", such as "Global offset: 3 st", and its field shows only the number.
   - A knob with two modes takes its mode's name as its label: "Global offset" or "Range offset", "Slew add" or "Attenuverter".
   - Numbers show Rack's default precision, 5 significant digits, steps included, so an offset knob reads "5 st".
-  - Times show milliseconds below 1 s and seconds from 1 s. A slew knob shows its plain time by default, with its channel's Constant time on (**Slew options**), such as "250 ms", and per octave with it off, " ms/oct" and " s/oct", as Slew add always does, since then each sets an octave's move (**Shape curves**).
+  - Times show milliseconds below 1 s and seconds from 1 s. A channel's slew knob shows its plain time by default, with its Constant time on (**Slew options**), such as "250 ms", and per octave with it off, " ms/oct" and " s/oct", since then it sets an octave's move (**Shape curves**). Slew add always shows its plain time, since it adds to each channel's own time: every move's with Constant time on, and an octave's with it off.
   - The rise and fall shape knobs show their plain value, from -1 to 1, since the panel's markings say which way is which.
   - The Attenuverter's gain shows " ×", as each channel's Scale (attenuverter) slider does, such as "Attenuverter: 1 ×".
   - The switches are Rack's own switches, so a switch's menu lists its two choices, such as "Slew add" and "Attenuverter", with a tick on the one set.

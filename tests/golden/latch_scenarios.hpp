@@ -2,7 +2,8 @@
 //
 // Shared by two programs:
 //   - tests/harness/golden.cpp drives the real PolyQuanta::process() with these inputs and
-//     writes tests/golden/latch_trajectories.txt (the goldens);
+//     prints the trajectories, which `make -C tests/harness golden` writes to build/harness/ and
+//     tests/golden/latch_trajectories.txt keeps (the goldens);
 //   - tests/LatchTrajectoryTests.cpp (part of core_tests) feeds the same inputs to
 //     hi::dsp::QuantLatch and compares against that file.
 //

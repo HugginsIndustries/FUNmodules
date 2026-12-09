@@ -4,10 +4,10 @@ The release pass: automated checks, a short smoke test, checks for this release'
 
 ## Test Run Metadata
 
-- Test date/time: 2026-12-07 16:06:22
+- Test date/time: 2026-12-09 15:05:03
 - Tester: Christian Huggins
-- Release version: v2.1.0
-- Environment (OS + device(s) + browser(s)): CachyOS desktop with VCV Rack Pro 2.6.6, PolyQuanta v2.1.0-dev.12
+- Release version: v2.2.0
+- Environment (OS + device(s) + browser(s)): CachyOS desktop with VCV Rack Pro 2.6.6, PolyQuanta v2.2.0-dev.9
 
 ---
 
@@ -19,7 +19,7 @@ An agent runs these and ticks them.
 - [x] `make core_tests` passes.
 - [x] `make -C tests/harness golden-check` passes.
 - [x] `make -C tests/harness module-check` passes.
-- [x] `build.yml`'s latest run on main passes: the core tests and the Linux, Windows, and macOS packages.
+- [x] `build.yml`'s latest run on main passes: the core tests and the Linux, Windows, Intel Mac and Apple Silicon Mac packages.
 - [x] `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef v2.1.0 -Release` passes.
 - [x] `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1` passes.
 - [x] Docs review: the current-state docs match current behavior.
@@ -28,8 +28,8 @@ An agent runs these and ticks them.
 
 ## Smoke
 
-- [x] In VCV Rack, PolyQuanta quantizes a polyphonic sequence to the chosen tuning, root, and scale.
-- [x] A patch saved with PolyQuanta reopens with its settings.
+- [ ] In VCV Rack, PolyQuanta quantizes a polyphonic sequence to the chosen tuning, root, and scale.
+- [ ] A patch saved with PolyQuanta reopens with its settings.
 
 ## Release Specific
 
@@ -43,16 +43,22 @@ An agent verifies these from the repo, its docs, or the release workflow's runs 
 
 These need a person, real devices, or a VM.
 
+- [ ] Each channel's quantize strength, detune and vibrato play as set, and "Apply to" gives them to another channel.
+- [ ] With Constant time on, a sequence glides to each note at the slew knob's time, and Every note glides through every note in Slew → Quantize.
+- [ ] The offset knobs move by the tuning's steps and read in steps, in an EDO and in a just tuning.
+- [ ] "Apply all settings to" copies a channel to another, and both play the same.
+- [ ] Rack's Undo takes back a menu change, such as Detune, and Redo puts it back.
+
 ## Release Flow
 
-- [x] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
+- [ ] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.
 
 When finishing the release, an agent ticks these:
 
-- [x] The final version is set.
-- [x] The changelog is cut, with fresh empty headings under `[Unreleased]`.
-- [x] The changelog's footer compare links are updated.
-- [x] The release notes entry is complete, with its Verification section.
+- [ ] The final version is set.
+- [ ] The changelog is cut, with fresh empty headings under `[Unreleased]`.
+- [ ] The changelog's footer compare links are updated.
+- [ ] The release notes entry is complete, with its Verification section.
 
 After the merge:
 
@@ -66,7 +72,7 @@ After publishing:
 ## Sign-Off
 
 - Overall result:
-  - [x] PASS
+  - [ ] PASS
   - [ ] FAIL
-- [x] All failures and skipped checks documented.
-- [x] Ready to publish.
+- [ ] All failures and skipped checks documented.
+- [ ] Ready to publish.

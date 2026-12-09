@@ -40,7 +40,8 @@
  * - `OUT_OUTPUT` — Processed poly signal.
  *
  * **Params (groups)**
- * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — an octave's time (exp mapping).
+ * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — each move's time with the channel's Constant time on, or an
+ *   octave's with it off (exp mapping).
  * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts.
  * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
  *   later params' ids, so knobs saved in patches keep their places; each channel's quantize strength is in its menu.
@@ -65,6 +66,7 @@
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
  * - **Strum**: up/down/random start delays.
+ * - **Detune**: each channel's own, in cents, after the quantizer.
  * - **Vibrato**: each channel's own, after the quantizer, with a rate, a depth in cents and an onset delay.
  * - **Output safety**: soft-clip or hard clamp. **Range conditioning**: Clip/Scale around 0 V with selectable Vpp.
  *
@@ -117,8 +119,9 @@
  *   dialog here.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
  * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
- *   before the offsets, period shift, quantize strength, detune and vibrato; the Global knobs' always-on overrides and
- *   the slew's batch menu over All, Odd and Even channels.
+ *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", and
+ *   "Apply all settings to ▸", which copies the channel to others; the Global knobs' always-on overrides and the
+ *   slew's batch menu over All, Odd and Even channels.
  *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
  *
  * # Failure Modes / Notes

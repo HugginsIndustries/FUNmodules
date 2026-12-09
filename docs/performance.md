@@ -40,11 +40,11 @@ Measured 2026-12-09 on an AMD Ryzen 9 7950X while other apps ran on the desktop,
 | 12-EDO major, LFO, Pre/Directional, every channel's vibrato on | 332 | 1.6% |
 | 12-EDO major, LFO, every channel's Constant time on, as in a new module | 300 | 1.4% |
 | 12-EDO major, seq, 200 ms/oct slews, shapes ±0.5, every channel's Every note on | 662 | 3.2% |
-| 12-EDO major, seq, 200 ms/oct slews, shapes ±0.5, every channel's Constant time on | 324 | 1.6% |
-| 12-EDO major, seq, 200 ms/oct slews, shapes ±0.5, Pre/Directional, every channel's Constant time on | 311 | 1.5% |
-| 12-EDO major, seq, 200 ms/oct slews, shapes ±0.5, both slew options on | 436 | 2.1% |
+| 12-EDO major, seq, 200 ms slews, shapes ±0.5, every channel's Constant time on | 324 | 1.6% |
+| 12-EDO major, seq, 200 ms slews, shapes ±0.5, Pre/Directional, every channel's Constant time on | 311 | 1.5% |
+| 12-EDO major, seq, 200 ms slews, shapes ±0.5, both slew options on | 436 | 2.1% |
 
-- The latch compares its input in cents with the tuning table's midpoints, clamping the stickiness to each boundary's limit, and calls nothing out of line on most samples, so a quantized channel costs the same at any EDO and in any scale: every quantized row at a shape of 0 with the vibrato and the slew options off takes about 270–310 ns.
+- The latch compares its input in cents with the tuning table's midpoints, clamping the stickiness to each boundary's limit, and calls nothing out of line on most samples, so a quantized channel costs the same at any EDO and in any scale: every quantized row at a shape of 0 with the vibrato and the slew options off takes about 270–310 ns, but for offsets in an unequal tuning.
 - Pre and Post take about the same: 296 against 294 ns with Directional in 12-EDO, and 272 against 282 ns with Nearest in 120-EDO.
 - `hi::dsp::clamp` compiles to calls to `fminf` and `fmaxf` under the plugin's flags, so the engine limits the global quantize strength once a sample and reads each channel's strength as its slider limits it, within 0–1.
   - Limiting each channel's strength on every channel's pass cost 54–68 ns a sample on the quantized rows with the shapes at 0, against the same build without that limit, both blending as the engine does (measured 2026-12-08, 5 alternated invocations each).
@@ -56,11 +56,11 @@ Measured 2026-12-09 on an AMD Ryzen 9 7950X while other apps ran on the desktop,
   - A new module's slew, with Constant time on, costs about what the follower does when its input moves slower than a jump and passes straight through: 300 against 294 ns with the LFOs.
   - With every channel gliding most of the time at 200 ms, the shapes at ±0.5, Every note adds about 120 ns, 662 against 542 ns: a second latch while the slew is behind, on the every-note table. Each glide's landing is kept until the scale latch's note, the target, the stickiness or the round mode changes, since working it out on every sample called `nearestAllowedNote` 8.5 times a sample and cost about 190 ns (measured on a build that did, one invocation).
   - Constant time, gliding the same, takes no `pow`: 324 ns against the follower's 542, and 311 ns in Pre. With Every note too, 436 ns.
-- With both slew options off, every row is within 7 ns of the previous build, main 0cce0ef, or faster, but the shapes at ±0.5 and fully left, 9–12 ns slower, which is code layout rather than work (inferred). Variants of this branch, each in 10 invocations alternated with main, showed it:
-  - Without the Every note branch, Quantize → Slew, which never runs it, ran about 10 ns faster than with it, level with main.
+- With both slew options off, every row runs within 7 ns of a build without the options, or faster, but the shapes at ±0.5 and fully left, 9–12 ns slower, which is code layout rather than work (inferred). Builds that left out parts of the options, each in 10 invocations alternated with one without them, showed it:
+  - Without the Every note branch, Quantize → Slew, which never runs it, ran about 10 ns faster than with it, level with the build without the options.
   - The options' branches in the loop made the rows 2–16 ns slower. Hinting them cold with `__builtin_expect`, which moves their code out of the loop's hot path, brought most rows within 5 ns, leaving the rest as above.
   - The Post latch's round mode, shared with Every note's path, is a helper with internal linkage, since under the plugin's `-fPIC` a helper with external linkage isn't inlined, which cost about 13 ns.
-  - Telling when Every note last ran on a channel by the latch's count of calls, rather than by a flag the engine checks for every channel on every sample, kept the rows 2–9 ns nearer main.
+  - Telling when Every note last ran on a channel by the latch's count of calls, rather than by a flag the engine checks for every channel on every sample, kept the rows 2–9 ns nearer the build without the options.
 - `nearestAllowedNote` runs only when a latch seeds or crosses a threshold, most often in 120-EDO chromatic with an LFO, and `boundNote` only for a Pre neighbour past the range window.
 
 ## Calls per `process()`

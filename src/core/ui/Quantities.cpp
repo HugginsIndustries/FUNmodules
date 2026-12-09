@@ -18,7 +18,9 @@ namespace hi { namespace ui {
     std::string StepOffsetQuantity::getUnit() { return " st"; }
 
     std::string GlobalSlewDualQuantity::getLabel() { return attenuverter() ? "Attenuverter" : "Slew add"; }
-    std::string GlobalSlewDualQuantity::getUnit() { return attenuverter() ? " ×" : SlewTimeQuantity::getUnit(); }
+    std::string GlobalSlewDualQuantity::getUnit() {
+        return attenuverter() ? " ×" : timeUnit(hi::dsp::glide::knobToSec(getValue()));
+    }
     float GlobalSlewDualQuantity::getDisplayValue() {
         return attenuverter() ? hi::dsp::attenuverter::rawToGain(getValue()) : SlewTimeQuantity::getDisplayValue();
     }

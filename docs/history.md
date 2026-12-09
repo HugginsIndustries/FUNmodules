@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Prepare v2.2.0 — Expressive Voices for release: consolidate the changelog, draft the release notes, and start the testing pass
+
+- v2.2.0 is named "Expressive Voices" (the developer's: "Expressive Voices matches the style i use for my release titles now."). `[Unreleased]` says what it does compared with v2.1.0, checked against the code at both, and the release notes are drafted.
+- The testing checklist is reset for v2.2.0 with five manual checks on the release's new features. The developer had already done them, the two smoke checks and the dev-build check in normal use while testing each milestone, so the manual pass has nothing left (the developer's: "already done all of them in normal use.").
+- Slew add reads its plain time again, as in v2.1.0, since with Constant time on, the default, it adds to each whole move rather than an octave (the developer's: "option 2. for a small cosmetic fix like this, i don't need another dev build check.").
+- Every automated check passed, and CI built all four packages on main before it. The developer reviewed the branch before it landed (the developer's: "Yes, land Part 1").
+
 ### Docs: Describe the fused-arithmetic core test build in CLAUDE.md
 
 - `CLAUDE.md`'s `make core_tests` line names both builds and its success line, and its Compilers rule says a value a test checks exactly must hold whether or not a product rounds before its sum, after the second build was added (the developer's: "Yes, add it").

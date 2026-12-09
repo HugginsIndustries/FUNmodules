@@ -5,6 +5,47 @@ The notes published with each release, newest first. Their format and style are 
 
 ---
 
+## v2.2.0 — Expressive Voices
+
+Every voice in PolyQuanta now gets a character of its own: how tightly it sticks to the scale, how far off pitch it sits, and how it wobbles. Glides land right on time, and anything you change in the menus can be undone.
+
+### What's New
+
+**Each voice its own.** Every channel has its own quantize strength, detune and vibrato. Keep the bass locked to the scale while a lead at 70% keeps some of its bend, nudge one voice a few cents off for a thicker chord, and give each its own vibrato, with a rate, a depth and a delay before it starts. The main menu's Quantize strength is a master over them all, and each channel's readout shows what it really plays.
+
+**Glides that land on time.** Constant time, on by default, makes every note change take exactly the slew knob's time, whether it's a semitone or two octaves, so sequences and generative patches glide evenly. The Rise and Fall knobs now truly curve each glide, from fast-then-slow to slow-then-fast. In Slew → Quantize, turn on Every note for a glissando through every note of the tuning, chromatic in 12-EDO, that still lands on your scale. Turn Constant time off for a classic slew, where the knob sets an octave's time and small moves are quicker.
+
+**Offsets in your tuning's steps.** The offset knobs now count in the tuning's own steps, so in a just tuning +4 steps lands on a real note of it, like the 3/2 in Otonal 8–16. Each channel's Scale now comes before the offsets, so they stay whole steps.
+
+**Copy a voice, then tweak it.** "Apply all settings to" copies a channel's every setting and its knobs to another channel, or to all, the odd or the even ones. Each of a channel's slew, strength, detune and vibrato settings has its own "Apply to", which reaches any single channel too.
+
+**Undo for every menu change.** Change anything in PolyQuanta's menus and Rack's Undo takes it back, one step per change, even an "Apply to" that touched fifteen channels. The Edit menu names each step, such as "Undo Detune", and your patch shows as modified.
+
+### Also in This Release
+
+- A new PolyQuanta quantizes every channel from the start.
+- The Strum item shows its settings, such as "Up, 100 ms".
+- The octave shift items sit under Controls, beside the Scale slider.
+- "Batch: Slew processing" replaces "Batch: Slew enable/disable", with rows such as "All on".
+- Undoing the add of a PolyQuanta while one of its menus is open no longer risks crashing Rack.
+- Gone: each channel's "Quantize to scale", since a strength of 0% plays the input untouched; the offset snap modes and the post-scale offset; strum's Time-stretch; and Sum to mono and Average when summing, which a sum module such as VCV's Sum does better.
+
+### What's Coming
+
+- Randomizing that stays musical: each knob gets its own range, amount and chance, driven per channel by poly triggers and CV, on a redesigned panel.
+- PolyQuantaXL: a bigger PolyQuanta with a signal chain per channel, assignable CV inputs, input-to-output mixing, scale morph and chord progressions.
+- PolyFlux: a 16-channel clock, LFO and random sequencer with chance on every pulse, made to drive PolyQuanta.
+
+### Verification
+
+<!-- TODO: manual validation -->
+
+### Notes
+
+- **Patches from v2.1.0**: They load with some settings changed. Every channel glides with Constant time on, so glides take the slew knob's time per note rather than slowing as they go; an offset between steps plays the step it reads; a channel with both an offset and a Scale other than 1× plays different notes; post-scale offsets are gone; a channel with quantizing off now quantizes; a Time-stretch strum plays as start delays; and Sum to mono outputs every voice. Check a patch's slews and offsets after loading it.
+
+---
+
 ## v2.1.0 — Beyond Twelve
 
 PolyQuanta isn't limited to equal steps anymore: load a Scala file or pick a just or historical tuning, and your root and scale follow. Underneath, it now plays the note you meant, and it barely touches your CPU.
