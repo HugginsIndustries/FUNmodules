@@ -4,6 +4,14 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Settle Slew Options' design
+
+- Every note and Constant time become on/off items for each channel in its slew knob's menu, with "Apply to ▸", and "Apply all settings to ▸" copies them.
+- Every note works in Slew → Quantize: a glide passes every note of the tuning while the slew is behind its input and lands on the scale note, and it's greyed in Quantize → Slew, the smooth portamento.
+- Constant time works in both chains: a target jump faster than 40 V/s starts a glide over the knob's time, slower movement passes straight through, and the knob reads plain " ms" while it's on (the developer's: "ok, fair enough. most of the time the input would be a sequencer (or multiple) anyway so that's fine.").
+- "Slew processing enabled" stays for now, since its one remaining job is keeping a channel out of Slew add, and `TODO.md` holds the question (the developer's: "i think we'll leave it for now. i'll have to play around with it to see if it's actually useful.").
+- `docs/design.md`'s new **Slew options** replaces the open question of that name.
+
 ### Docs: Cover the menu helpers' README, closing items and menu checks in CLAUDE.md
 
 - `CLAUDE.md` lists `src/core/ui/README.md` among the docs, has a one-off menu action that changes the module use the shared `createClosingItem` so it records an undo step, leaving Rack's own closing item for an action that changes nothing in the module, and requires `module-check` for any change to the menus in `src/core/ui/` (the developer's: "Yes, make them").
