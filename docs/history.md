@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Drop the rule that a patch-format change is tested on a copy of a patch
+
+- `CLAUDE.md`'s Testing a branch no longer has the developer test a branch that changes what patches save on a copy of a patch, since they test on a patch kept for testing (the developer's: "stop with the \"test on a copy\" thing. i just have a patch i'm playing around with while testing. i know that the changes will affect the patch. it's fine.").
+
 ### Docs: Plan Slew Options for glissando and portamento in place of a glissando chain
 
 - Glissando stops being a third signal chain, since Slew → Quantize already plays a glissando and Quantize → Slew a portamento, as synthesizers name them (the developer's: "glissando i think will get another design pass because it's really just tweaking the way slew works.").
