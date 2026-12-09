@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Bugfix: Keep the Global attenuverter's unity gain exactly 1 on builds that fuse multiply-adds
+
+- CI's core tests failed on M2g's landing: Ubuntu 26.04's GCC defaults to x86-64-v3 and fuses the attenuverter's -10 + 20 × 0.55 into one multiply-add, which gives 1 + 2^-22, so a channel at 0% strength never played its input exactly (inferred from the runner's packages; reproduced with GCC 16 and clang at x86-64-v3).
+- The gain is now exactly 1 at the knob's unity position on every build. The Apple Silicon package, which also fused it, plays unity exactly, and the x64 packages and goldens are unchanged.
+- `make core_tests` also builds and runs the tests at x86-64-v3 with fused multiply-adds, so this kind of bug fails locally too, taking a cold run from 22 s to 30 s on a Ryzen 9 7950X (2026-12-09) (the developer's: "Yes, add it").
+- It changes nothing a user hears, so it landed after review without a developer test.
+
 ### M2g - Slew Options
 
 - Each channel's slew knob menu has "Every note" and "Constant time", with a section "Apply to ▸" that also gives "Slew processing enabled", and "Apply all settings to ▸" copies them.

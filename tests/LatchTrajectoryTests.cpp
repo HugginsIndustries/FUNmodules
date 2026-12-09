@@ -4,7 +4,7 @@
 // writes from the real PolyQuanta::process().
 //
 // Float flags: the goldens come from the plugin build (-O3 -funsafe-math-optimizations),
-// core_tests builds with -O2 and IEEE math, and the module output also passes through the
+// core_tests builds with -O2 without them, once with fused multiply-adds, and the module output also passes through the
 // strength blend in + (q - in) * 1. So the latched note must match exactly, and the output
 // volts must match within VOLT_TOL (about 0.01 cent, far below any step or nudge).
 #include "../src/core/QuantLatch.hpp"

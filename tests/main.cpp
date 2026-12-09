@@ -40,9 +40,9 @@ int main() {
     if (rc == 0) rc = pqtests::run_tuning_model_tests();
     if (rc == 0) rc = pqtests::run_patch_json_tests();
     if (rc == 0) rc = pqtests::run_channel_sets_tests();
-    // Emit a single success line (kept minimal for CI/log parsing).
+    // This build's success line. tests/Makefile runs two builds and prints "All core tests passed." once both pass.
     if (rc == 0) {
-        std::cout << "All core tests passed.\n";
+        std::cout << "Core tests passed.\n";
     }
     return rc; // Non-zero if any assertion failed (assert aborts earlier normally).
 }

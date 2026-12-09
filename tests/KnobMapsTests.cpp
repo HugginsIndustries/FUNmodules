@@ -14,11 +14,15 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  Knob map test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// The gain runs from -10 at 0 to 10 at 1, with unity at 0.55, and a knob or gain past its ends reads as the end.
+// The gain runs from -10 at 0 to 10 at 1, with unity exactly 1 at 0.55, and a knob or gain past its ends reads as the
+// end.
 void testAttenuverterGain() {
     using namespace hi::dsp::attenuverter;
+    // The knob read at run time, as the engine reads it, so a build that fuses the gain's multiply and add is checked on
+    // its own arithmetic rather than on a value the compiler worked out
+    volatile float unity = 0.55f;
     check(rawToGain(0.f) == -10.f && rawToGain(1.f) == 10.f, "the knob's ends are -10 and 10");
-    check(std::fabs(rawToGain(0.55f) - 1.f) < 1e-6f && std::fabs(gainToRaw(1.f) - 0.55f) < 1e-6f, "unity gain is at 0.55");
+    check(rawToGain(unity) == 1.f && gainToRaw(1.f) == 0.55f, "unity gain is exactly 1, at 0.55");
     check(gainToRaw(-10.f) == 0.f && gainToRaw(10.f) == 1.f, "-10 and 10 are the knob's ends");
     check(rawToGain(-0.5f) == -10.f && rawToGain(1.5f) == 10.f, "a knob past its ends reads as the end");
     check(gainToRaw(-20.f) == 0.f && gainToRaw(20.f) == 1.f, "a gain past -10 or 10 sets the knob's end");

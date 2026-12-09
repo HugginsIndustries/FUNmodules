@@ -52,8 +52,9 @@ quick:
 build/core_tests:
 	@$(MAKE) -C tests ../$@
 
+# Both core test builds at once, then both runs (tests/Makefile)
 core_tests:
-	@$(MAKE) -C tests run
+	@$(MAKE) -C tests -j2 run
 
 # Regenerate compile_commands.json for clangd (untracked; needs `bear`).
 # Bear only records compilers it sees run, so drop the objects first to capture every

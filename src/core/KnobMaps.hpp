@@ -11,8 +11,15 @@ namespace hi { namespace dsp {
 
 // The Global slew knob in Attenuverter mode: a gain from -10 at 0 to 10 at 1, so unity is at 0.55.
 namespace attenuverter {
+// The knob's unity position, which gainToRaw(1) gives.
+static constexpr float kUnityRaw = 0.55f;
+// Unity is exactly 1, so at its default the attenuverter passes the input unchanged on every build. 0.55 has no exact
+// float, so -10 + 20 × 0.55f is 1 only when the product rounds before the sum: a build that fuses them into one
+// multiply-add, as Apple Silicon's and GCC's at -march=x86-64-v3 do, gives 1 + 2^-22, and under
+// -funsafe-math-optimizations the compiler can rewrite another arrangement of the sum back into that one.
 inline float rawToGain(float raw) {
     raw = clamp(raw, 0.f, 1.f);
+    if (raw == kUnityRaw) return 1.f;
     return -10.f + 20.f * raw;
 }
 inline float gainToRaw(float g) {

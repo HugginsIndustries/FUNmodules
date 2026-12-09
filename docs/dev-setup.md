@@ -36,7 +36,9 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
 
 - `make` or `make -j"$(nproc)" all`: builds `plugin.so` (`plugin.dll` on Windows) in the repo root.
 - `make quick`: the same build, in parallel on every core.
-- `make core_tests`: builds and runs `build/core_tests` through `tests/Makefile`, without the Rack SDK, linking the system's Jansson for the patch JSON round trips. Success prints `All core tests passed.` `make -C tests run` does the same.
+- `make core_tests`: builds the core tests twice through `tests/Makefile`, both at once, without the Rack SDK, linking the system's Jansson for the patch JSON round trips, then runs both. `make -C tests run` does the same, building them one after the other.
+  - `build/core_tests` builds with the compiler's defaults, and `build/core_tests_fma` at `-march=x86-64-v3` with every multiply-add fused, as CI's GCC and the Apple Silicon package compile them, so a result that holds only when a product rounds before its sum fails locally too. The second needs an x86-64 CPU with AVX2 and FMA.
+  - Each build runs in full, then success prints `All core tests passed.` once both have passed, or a line names each build that failed.
 - `make dist`: packages the plugin into `dist/` as a `.vcvplugin`.
 - `make install`: packages, then copies the package into Rack's user plugins folder.
 - `make clean`: removes `build/`, the plugin library, and `dist/`. To force a rebuild without losing `dist/`, remove `build/` instead.

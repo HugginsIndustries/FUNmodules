@@ -47,18 +47,36 @@ SRCS := main.cpp \
 	../src/core/TuningPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
+# The tests build twice, each to its own binary: OUT with the compiler's defaults, and OUT_FMA at x86-64-v3 with every
+# multiply-add fused into one rounding, as CI's GCC (Ubuntu 26.04's, which defaults to x86-64-v3) and the Apple Silicon
+# package compile them, so a result that holds only when a product rounds before its sum fails here too. OUT_FMA needs
+# an x86-64 CPU with AVX2 and FMA.
 OUT := ../build/core_tests
+OUT_FMA := ../build/core_tests_fma
+FMA_FLAGS := -march=x86-64-v3 -ffp-contract=fast
 
 .PHONY: all run clean
 
-all: $(OUT)
+all: $(OUT) $(OUT_FMA)
 
-run: $(OUT)
-	@$(OUT)
+# Runs both builds in full, even when the first fails, then prints the success line once both have passed, or names
+# each build that failed.
+run: $(OUT) $(OUT_FMA)
+	@d=0; f=0; \
+	echo "Core tests built with the compiler's defaults, $(OUT:../%=%):"; $(OUT) || d=1; \
+	echo "Core tests built at x86-64-v3 with fused multiply-adds, $(OUT_FMA:../%=%):"; $(OUT_FMA) || f=1; \
+	[ $$d = 0 ] || echo "Core tests FAILED in the build with the compiler's defaults, $(OUT:../%=%)."; \
+	[ $$f = 0 ] || echo "Core tests FAILED in the x86-64-v3 build with fused multiply-adds, $(OUT_FMA:../%=%)."; \
+	[ $$d$$f = 00 ] || exit 1; \
+	echo "All core tests passed."
 
 $(OUT): $(SRCS) $(HDRS)
 	@mkdir -p ../build
-	@$(CXX) $(CXXFLAGS) $(SRCS) -o $(OUT) $(LDFLAGS) $(LDLIBS)
+	@$(CXX) $(CXXFLAGS) $(SRCS) -o $@ $(LDFLAGS) $(LDLIBS)
+
+$(OUT_FMA): $(SRCS) $(HDRS)
+	@mkdir -p ../build
+	@$(CXX) $(CXXFLAGS) $(FMA_FLAGS) $(SRCS) -o $@ $(LDFLAGS) $(LDLIBS)
 
 clean:
-	@rm -f $(OUT)
+	@rm -f $(OUT) $(OUT_FMA)
