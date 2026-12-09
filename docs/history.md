@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Cover the menu helpers' README, closing items and menu checks in CLAUDE.md
+
+- `CLAUDE.md` lists `src/core/ui/README.md` among the docs, has a one-off menu action that changes the module use the shared `createClosingItem` so it records an undo step, leaving Rack's own closing item for an action that changes nothing in the module, and requires `module-check` for any change to the menus in `src/core/ui/` (the developer's: "Yes, make them").
+
 ### M2f - Undo for Menu Settings
 
 - Every change made from PolyQuanta's menus is one step in Rack's undo history, holding the module's state before and after as Rack's Initialize does: each item, a whole slider drag with any mouse button, each "Apply to ▸" row, "Apply all settings to ▸" and a Scala import, while exporting the panel layout records none. A change also marks the patch as modified.

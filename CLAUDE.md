@@ -23,6 +23,7 @@ Each doc has one job. Move text found in the wrong doc.
 - `RELEASE-NOTES.md`: the notes published with each GitHub release, newest first, in the release skill's format.
 - `docs/checklists/testing-checklist.md`: the release pass's checks, in the tracker skill's format.
 - `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
+- `src/core/ui/README.md`: how the shared menu items in `MenuHelpers.*` work, their undo steps included, which `docs/architecture.md` links to.
 - `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
 
 Current-state docs to keep in sync in the same change: `README.md`, `docs/architecture.md`, `docs/dev-setup.md`, and `docs/performance.md`.
@@ -44,7 +45,7 @@ Checks for a change:
 
 - `make quick` and `make core_tests`, for any code change.
 - `make -C tests/harness golden-check`, for any change to code a golden records.
-- `make -C tests/harness module-check`, for any change to patch JSON (`src/core/SettingsJson.*`), the tuning model and its switches, or the code in `dataFromJson` that sets the knobs and switches from a loaded patch.
+- `make -C tests/harness module-check`, for any change to patch JSON (`src/core/SettingsJson.*`), the tuning model and its switches, the code in `dataFromJson` that sets the knobs and switches from a loaded patch, or the menus in `src/core/ui/`, which only it covers, their undo steps included.
 - The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
 - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`, for any docs change.
 
@@ -64,7 +65,7 @@ Checks for a change:
 - **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
 - **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them. Core code must compile as C++11, and a test comparing its output with the module's allows a small tolerance.
 - **Audio thread:** every module's `process()` and `QuantaEngine::process` (`src/core/QuantaEngine.cpp`) allocate nothing, take no locks, and build no strings or logs.
-- **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. Only a one-off action that does something outside the module uses Rack's closing item.
+- **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. A one-off action that closes the menu, such as importing a file, uses the shared `createClosingItem`, so a change it makes to the module is an undo step, as **Menu changes undo** says. Only an action that changes nothing in the module, such as exporting the panel layout, uses Rack's own closing item.
 
 ## Worktrees
 
