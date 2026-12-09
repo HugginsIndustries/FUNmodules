@@ -39,6 +39,7 @@ A **16-channel polyphonic Swiss-army quantizer**. Add controllable glides, scale
 * **Copy a channel**: "Apply all settings to" in a channel's offset knob menu gives all its settings and its offset and slew knobs to any one channel, or to all, the odd or the even channels, so a voice can be copied and then tweaked, such as detuned.
 * **Randomize**: PUSH ME, or a trigger at TRIG while Sync is off, nudges the slews, offsets and shapes by the Amount knob. With Auto on it also randomizes on a timer from 1 ms to 10,000 s, or, with Sync on, at a ratio of the clock at TRIG, from ÷64 to ×64. Each knob can be kept out from its menu.
 * **Menus that stay open**: settings apply as you click, so the tuning, root and scale can be changed one after another, and the knobs show and take their values as Rack's own do.
+* **Undo for menu settings**: Rack's Undo and Redo take back or redo each change made from the menus, one step each, named after its item, such as "Undo Detune".
 * Designed to be **CPU-light**, as [docs/performance.md](docs/performance.md) measures, and friendly for live tweaking.
 * **Fun secrets hidden away** 🙂
 

@@ -1,6 +1,91 @@
 #include "MenuHelpers.hpp"
 #include <utility>
 namespace hi { namespace ui { namespace menu {
+    MenuModule::MenuModule(rack::engine::Module* m) : module(m), id(m ? m->id : -1) {}
+
+    bool MenuModule::gone() const { return module && APP->engine->getModule(id) != module; }
+
+    // The innermost ModuleScope's module and path
+    static MenuModule scopeModule;
+    static StepPath scopePath;
+
+    ModuleScope::ModuleScope(rack::engine::Module* module) : ModuleScope(MenuModule(module), StepPath()) {}
+
+    ModuleScope::ModuleScope(const MenuModule& module, StepPath path) : outerModule(scopeModule), outerPath(scopePath) {
+        scopeModule = module;
+        scopePath = std::move(path);
+    }
+
+    ModuleScope::~ModuleScope() {
+        scopeModule = outerModule;
+        scopePath = std::move(outerPath);
+    }
+
+    const MenuModule& ModuleScope::module() { return scopeModule; }
+    const StepPath& ModuleScope::path() { return scopePath; }
+
+    ChangeRecord::~ChangeRecord() { drop(); }
+
+    void ChangeRecord::drop() {
+        if (before) json_decref(before);
+        before = nullptr;
+        module = MenuModule();
+    }
+
+    // The JSON is the engine's, as Rack's own Initialize takes it, under the engine's lock shared with the audio
+    // thread; Undo loads it under the lock held alone, so process() never runs during the load.
+    void ChangeRecord::start(const MenuModule& m) {
+        drop();
+        if (!m.module || m.gone()) return;
+        module = m;
+        before = APP->engine->moduleToJson(module.module);
+    }
+
+    void ChangeRecord::finish(const std::string& name) {
+        if (!before || module.gone()) {
+            drop();
+            return;
+        }
+        json_t* after = APP->engine->moduleToJson(module.module);
+        if (json_equal(before, after)) {
+            json_decref(after);
+            drop();
+            return;
+        }
+        rack::history::ModuleChange* step = new rack::history::ModuleChange;
+        step->name = name;
+        step->moduleId = module.id;
+        step->oldModuleJ = before;          // the history owns both now
+        step->newModuleJ = after;
+        before = nullptr;
+        drop();
+        APP->history->push(step);
+    }
+
+    void recordChange(const MenuModule& module, const std::string& name, const std::function<void()>& change) {
+        if (module.gone()) return;
+        ChangeRecord record;
+        record.start(module);
+        change();
+        record.finish(name);
+    }
+
+    // An item's text as its undo step names it: without a closing "…", which says only that a dialog comes, as Menu
+    // changes undo in docs/design.md says.
+    static std::string stepText(std::string text) {
+        static const std::string kEllipsis = "\xE2\x80\xA6";
+        if (text.size() >= kEllipsis.size() && text.compare(text.size() - kEllipsis.size(), kEllipsis.size(), kEllipsis) == 0)
+            text.erase(text.size() - kEllipsis.size());
+        return text;
+    }
+
+    // A step's name: what `path` reads, then the item's own text as stepText gives it.
+    static std::string stepName(const StepPath& path, const std::string& text) {
+        return (path ? path() : std::string()) + stepText(text);
+    }
+
+    StayOpenItem::StayOpenItem() : owner(ModuleScope::module()), undoPath(ModuleScope::path()) {}
+
     StayOpenItem* StayOpenItem::enabledWhen(std::function<bool()> enabled, std::string reason) {
         isEnabled = std::move(enabled);
         disabledReason = std::move(reason);
@@ -12,7 +97,31 @@ namespace hi { namespace ui { namespace menu {
         return this;
     }
 
+    StayOpenItem* StayOpenItem::withStepName(std::string text) {
+        ownStepText = std::move(text);
+        return this;
+    }
+
+    StayOpenItem* StayOpenItem::rebuildsWhen(std::function<std::string()> key) {
+        rowsKey = std::move(key);
+        return this;
+    }
+
+    std::string StayOpenItem::stepName() const {
+        return menu::stepName(undoPath, !ownStepText.empty() ? ownStepText : getText ? getText() : text);
+    }
+
+    // Rack builds a submenu as its item is hovered and keeps it until another item is, so a submenu whose rows an
+    // undo made stale is replaced the way Rack replaces it then.
+    void StayOpenItem::followRows() {
+        Menu* parentMenu = dynamic_cast<Menu*>(parent);
+        if (!rowsKey || owner.gone() || !parentMenu || parentMenu->activeEntry != this || !parentMenu->childMenu) return;
+        if (rowsKey() == builtRowsKey) return;
+        parentMenu->setChildMenu(createChildMenu());
+    }
+
     void StayOpenItem::step() {
+        followRows();
         // Rack places a submenu beside its parent item once, as it opens, so keep it there when a
         // change in the open menu, such as an item's new value, resizes or moves the parent menu.
         // Before MenuItem::step(), box still has the width the menu gave it, as when Rack placed it.
@@ -20,6 +129,15 @@ namespace hi { namespace ui { namespace menu {
             Menu* parentMenu = dynamic_cast<Menu*>(parent);
             if (parentMenu && parentMenu->activeEntry == this && parentMenu->childMenu)
                 parentMenu->childMenu->box.pos = parentMenu->box.pos.plus(box.getTopRight());
+        }
+        refresh();
+        rack::ui::MenuItem::step();
+    }
+
+    void StayOpenItem::refresh() {
+        if (owner.gone()) {
+            disabled = true;           // its text and right-hand text stay as they last were
+            return;
         }
         if (getText) text = getText();
         disabled = isEnabled && !isEnabled();
@@ -32,17 +150,29 @@ namespace hi { namespace ui { namespace menu {
         if (isChecked && isChecked()) append(CHECKMARK_STRING);
         if (buildSubmenu) append(RIGHT_ARROW);
         rightText = right;
-        rack::ui::MenuItem::step();
     }
 
     void StayOpenItem::onAction(const ActionEvent& e) {
-        if (action) action();
+        if (action) recordChange(owner, stepName(), action);
         e.unconsume();
     }
 
     Menu* StayOpenItem::createChildMenu() {
-        if (!buildSubmenu) return nullptr;
+        if (!buildSubmenu || owner.gone()) return nullptr;
         Menu* sub = new Menu;
+        // The rows' path reads this item's step name when they record, through copies of what it reads, so it
+        // follows a change to its text, and needs this item to outlive none of them
+        StepPath rowsPath = undoPath;
+        if (!partOfList) {
+            const StepPath path = undoPath;
+            const std::string own = ownStepText, fixed = text;
+            const std::function<std::string()> readText = getText;
+            rowsPath = [path, own, fixed, readText]{
+                return menu::stepName(path, !own.empty() ? own : readText ? readText() : fixed) + " ";
+            };
+        }
+        ModuleScope scope(owner, rowsPath);
+        builtRowsKey = rowsKey ? rowsKey() : std::string();
         buildSubmenu(sub);
         return sub;
     }
@@ -77,9 +207,27 @@ namespace hi { namespace ui { namespace menu {
         return item;
     }
 
+    StayOpenItem* createListPartItem(std::string text, std::function<void(Menu*)> build) {
+        StayOpenItem* item = createSubmenuItem(std::move(text), std::move(build));
+        item->partOfList = true;
+        return item;
+    }
+
+    rack::ui::MenuItem* createClosingItem(std::string text, std::string rightText,
+                                          std::function<void(const RecordStep&)> action) {
+        const MenuModule module = ModuleScope::module();
+        const StepPath path = ModuleScope::path();
+        const std::string own = text;
+        return rack::createMenuItem(std::move(text), std::move(rightText), [module, path, own, action]{
+            if (module.gone()) return;
+            const std::string name = stepName(path, own);
+            action([&module, &name](const std::function<void()>& change){ recordChange(module, name, change); });
+        });
+    }
+
     void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows) {
         auto addSubmenu = [&](int first, int last) {
-            menu->addChild(createSubmenuItem(rack::string::f("%d..%d", first, last),
+            menu->addChild(createListPartItem(rack::string::f("%d..%d", first, last),
                 [addRows, first, last](Menu* sub){ addRows(sub, first, last); }));
         };
         if (N > 72) {
@@ -105,17 +253,41 @@ namespace hi { namespace ui { namespace menu {
         m->addChild(rack::createMenuLabel(label));
     }
 
-    // A slider that deletes its quantity with itself, since Rack's Slider doesn't own its quantity, so each menu
-    // opened would leave its sliders' quantities behind.
-    struct OwningSlider : rack::ui::Slider {
-        ~OwningSlider() override { delete quantity; }
-    };
+    MenuSlider::MenuSlider(rack::Quantity* q, const std::string& name)
+        : owner(ModuleScope::module()), undoPath(ModuleScope::path()), ownStepText(name.empty() ? q->getLabel() : name) {
+        quantity = q;
+        box.size.x = 220.f;
+    }
 
-    void addSlider(Menu* menu, rack::Quantity* quantity) {
-        auto* s = new OwningSlider();
-        s->quantity = quantity;
-        s->box.size.x = 220.f;
-        menu->addChild(s);
+    MenuSlider::~MenuSlider() { delete quantity; }
+
+    void MenuSlider::step() {
+        if (quantity && owner.gone()) {
+            delete quantity;
+            quantity = nullptr;
+        }
+        rack::ui::Slider::step();
+    }
+
+    void MenuSlider::startDrag() { drag.start(owner); }
+    std::string MenuSlider::stepName() const { return menu::stepName(undoPath, ownStepText); }
+
+    void MenuSlider::endDrag() { drag.finish(stepName()); }
+
+    // Rack's Slider moves its value in a drag with any mouse button, though it locks the cursor only for the left one,
+    // so every drag is a step, whatever its button
+    void MenuSlider::onDragStart(const DragStartEvent& e) {
+        startDrag();
+        rack::ui::Slider::onDragStart(e);
+    }
+
+    void MenuSlider::onDragEnd(const DragEndEvent& e) {
+        rack::ui::Slider::onDragEnd(e);
+        endDrag();
+    }
+
+    void addSlider(Menu* menu, rack::Quantity* quantity, const std::string& name) {
+        menu->addChild(new MenuSlider(quantity, name));
     }
 
     std::vector<ChannelSet> channelSets(int count) {

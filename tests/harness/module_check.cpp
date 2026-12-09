@@ -7,10 +7,13 @@
 // the switches' choices, the vibrato through process() with strum holding its note and each of its restarts, the
 // menu sliders owning their quantities, the patches of patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new
 // module and into one already set up, with every key in patch_keys.hpp by name and value, a patch lacking keys
-// loading their defaults, and the settings onReset resets. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
+// loading their defaults, the settings onReset resets, each menu change as one step in Rack's undo history, named
+// after its item, which Undo and Redo load, with the Root and Scale submenus following the tuning an undo puts back,
+// and a menu's items doing nothing once the engine no longer has their module. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
 // failed check.
 #include "harness_common.hpp"
 #include <set>
+#include <type_traits>
 #include "../../src/core/ScaleDefs.hpp"
 #include "../../src/core/ScaleMask.hpp"
 #include "patch_keys.hpp"
@@ -297,10 +300,13 @@ std::vector<std::string> textsOf(rack::ui::Menu* menu) {
     return out;
 }
 
+// A Tuning menu's import that opens no file dialog and imports nothing.
+void noImport(const hi::ui::menu::RecordStep&) {}
+
 // The Tuning menu's header, the value its item shows.
 std::string tuningHeader(PolyQuanta* m) {
     rack::ui::Menu* menu = new rack::ui::Menu;
-    hi::ui::appendTuningMenu(menu, m->tuning, []{});
+    hi::ui::appendTuningMenu(menu, m->tuning, noImport);
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     const std::string header = tuning ? tuning->getRightText() : std::string("(no Tuning item)");
     delete menu;
@@ -314,7 +320,7 @@ void checkTuningMenu() {
     PolyQuanta* m = new PolyQuanta();
     const std::vector<uint8_t> major = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     rack::ui::Menu* menu = new rack::ui::Menu;
-    hi::ui::appendTuningMenu(menu, m->tuning, []{});
+    hi::ui::appendTuningMenu(menu, m->tuning, noImport);
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     if (!tuning) { check(false, "the menu has a Tuning item"); return; }
     check(tuning->getRightText() == "12-EDO (100.00¢)", "a new module's Tuning header names 12-EDO, with its step");
@@ -607,7 +613,20 @@ void checkPeriodShift() {
     }
 }
 
-// A knob's own menu items, as its menu shows them after Rack's (appendKnobMenu).
+// A PolyQuanta created from its model and added to the engine, as Rack adds one, so its JSON names its plugin and
+// model, which loading it checks, Undo finds it by its id, and its menus' items find it there.
+PolyQuanta* addedModule() {
+    PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+    APP->engine->addModule(m);
+    return m;
+}
+void removeModule(PolyQuanta* m) {
+    APP->engine->removeModule(m);
+    delete m;
+}
+
+// A knob's own menu items, as its menu shows them after Rack's (appendKnobMenu), for a module in the engine, as every
+// module whose menu Rack shows is, since its items do nothing once the engine no longer has it.
 rack::ui::Menu* knobMenu(PolyQuanta* m, int paramId) {
     rack::ui::Menu* menu = new rack::ui::Menu;
     appendKnobMenu(menu, m, paramId);
@@ -671,11 +690,11 @@ void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettin
     const std::string where = std::string(title) + ": ";
     for (const PanelSet& set : panelSets()) {
         for (bool value : {true, false}) {
-            PolyQuanta* m = new PolyQuanta();
+            PolyQuanta* m = addedModule();
             for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].*field = !value;
             rack::ui::Menu* menu = knobMenu(m, paramId);
             hi::ui::menu::StayOpenItem* batch = itemStarting(menu, title);
-            if (!batch) { check(false, where + "the knob's menu has it"); delete menu; delete m; return; }
+            if (!batch) { check(false, where + "the knob's menu has it"); delete menu; removeModule(m); return; }
             rack::ui::Menu* sub = batch->createChildMenu();
             check(sortedTextsOf(sub) == std::vector<std::string>({"All off", "All on", "Even off", "Even on", "Odd off", "Odd on"}),
                   where + "offers All, Odd and Even, on and off");
@@ -685,7 +704,7 @@ void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettin
             for (int c = 0; c < hi::dsp::kChannelCount; ++c)
                 check(row && m->settings.channels[c].*field == (inSet(set, c) ? value : !value),
                       where + "\"" + rowText + "\" " + (inSet(set, c) ? "sets" : "leaves") + " channel " + std::to_string(c + 1));
-            delete sub; delete menu; delete m;
+            delete sub; delete menu; removeModule(m);
         }
     }
 }
@@ -699,7 +718,7 @@ void checkBatchMenus() {
     const Reset resets[] = {{PolyQuanta::GLOBAL_SLEW_PARAM, "Set all slews to 0", PolyQuanta::SL_PARAM},
                             {PolyQuanta::GLOBAL_OFFSET_PARAM, "Set all offsets to 0", PolyQuanta::OFF_PARAM}};
     for (const Reset& r : resets) {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->params[(size_t)r.knobs[c]].setValue(0.5f);
         rack::ui::Menu* menu = knobMenu(m, r.paramId);
         hi::ui::menu::StayOpenItem* item = itemStarting(menu, r.text);
@@ -707,7 +726,7 @@ void checkBatchMenus() {
         bool allZero = true;
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) allZero = allZero && m->params[(size_t)r.knobs[c]].getValue() == 0.f;
         check(item && allZero, std::string("\"") + r.text + "\" sets every channel's knob to 0");
-        delete menu; delete m;
+        delete menu; removeModule(m);
     }
 }
 
@@ -770,7 +789,7 @@ void checkDetune() {
         check(std::fabs(play(e4, c5, 200) - (c5 + cents25)) < 1e-6f, "after the delay, C5 plays detuned by 25 cents");
     }
     for (const PanelSet& set : applyToRows(3)) {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         m->settings.channels[3].detuneCents = 12.5f;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
         hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
@@ -781,7 +800,7 @@ void checkDetune() {
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
             check(row && m->settings.channels[c].detuneCents == (inSet(set, c) || c == 3 ? 12.5f : 0.f),
                   "the detune's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's detune to channel " + std::to_string(c + 1));
-        delete sub; delete menu; delete m;
+        delete sub; delete menu; removeModule(m);
     }
 }
 
@@ -824,7 +843,7 @@ void checkQuantizeStrength() {
               chainName(pos) + "Up, every channel under a global 0% plays 0.01 V exactly, though its note would be D4");
     }
     for (const PanelSet& set : applyToRows(3)) {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         m->settings.channels[3].quantizeStrength = 0.4f;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
         hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Quantization", "Apply to");
@@ -835,7 +854,7 @@ void checkQuantizeStrength() {
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
             check(row && m->settings.channels[c].quantizeStrength == (inSet(set, c) || c == 3 ? 0.4f : 1.f),
                   "the strength's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's strength to channel " + std::to_string(c + 1));
-        delete sub; delete menu; delete m;
+        delete sub; delete menu; removeModule(m);
     }
 }
 
@@ -850,16 +869,16 @@ void checkChannelItems() {
         return only;
     };
     {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::SL_PARAM[ch]);
         hi::ui::menu::StayOpenItem* slew = itemStarting(menu, "Slew processing enabled");
         if (slew) slew->action();
         check(slew && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return !s.slew; }) && !slew->isChecked(),
               "channel 6's slew item turns off only channel 6's slew, and unticks");
-        delete menu; delete m;
+        delete menu; removeModule(m);
     }
     {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[ch]);
         std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
         check(sliders.count("Quantize strength") && sliders["Quantize strength"]->getValue() == 100.f,
@@ -879,7 +898,7 @@ void checkChannelItems() {
         hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1 oct") : nullptr;
         if (up) up->action();
         check(up && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.periodShift == 1; }), "channel 6's shift sets only channel 6's");
-        delete shiftSub; delete menu; delete m;
+        delete shiftSub; delete menu; removeModule(m);
     }
     struct Flag { int paramId; const char* text; bool hi::dsp::GlobalKnobSettings::* flag; };
     const Flag flags[] = {
@@ -889,13 +908,13 @@ void checkChannelItems() {
         {PolyQuanta::GLOBAL_OFFSET_PARAM, "Range offset always on", &hi::dsp::GlobalKnobSettings::rangeOffsetAlwaysOn},
     };
     for (const Flag& f : flags) {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         rack::ui::Menu* menu = knobMenu(m, f.paramId);
         hi::ui::menu::StayOpenItem* item = itemStarting(menu, f.text);
         const bool before = m->settings.globals.*f.flag;
         if (item) item->action();
         check(item && m->settings.globals.*f.flag == !before && item->isChecked() == !before, std::string("\"") + f.text + "\" flips its flag and its tick");
-        delete menu; delete m;
+        delete menu; removeModule(m);
     }
     struct Randomize { const char* knob; int paramId; bool* (*lock)(PolyQuanta&); bool* (*allow)(PolyQuanta&); bool* (*scope)(PolyQuanta&); };
     const Randomize knobs[] = {
@@ -910,7 +929,7 @@ void checkChannelItems() {
     };
     for (const Randomize& k : knobs) {
         for (bool scopeOn : {true, false}) {
-            PolyQuanta* m = new PolyQuanta();
+            PolyQuanta* m = addedModule();
             *k.scope(*m) = scopeOn;
             rack::ui::Menu* menu = knobMenu(m, k.paramId);
             hi::ui::menu::StayOpenItem* item = itemStarting(menu, scopeOn ? "Don't randomize me :(" : "Please randomize me :)");
@@ -919,7 +938,7 @@ void checkChannelItems() {
             if (item) item->action();
             check(item && *(scopeOn ? k.lock(*m) : k.allow(*m)) && !*(scopeOn ? k.allow(*m) : k.lock(*m)),
                   std::string(k.knob) + (scopeOn ? ": its lock item sets its lock" : ": its allow item sets its allow"));
-            delete menu; delete m;
+            delete menu; removeModule(m);
         }
     }
 }
@@ -1026,7 +1045,7 @@ bool sameVibrato(const hi::dsp::VibratoSettings& a, const hi::dsp::VibratoSettin
 // decimals), leaving every other channel's as they were. Its "Apply to ▸" gives all four to exactly the channels of
 // the set picked.
 void checkVibratoMenu() {
-    PolyQuanta* m = new PolyQuanta();
+    PolyQuanta* m = addedModule();
     rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
     const hi::dsp::VibratoSettings defaults;
     hi::dsp::VibratoSettings& v = m->settings.channels[3].vibrato;
@@ -1044,7 +1063,7 @@ void checkVibratoMenu() {
     bool othersKept = true;
     for (int c = 0; c < hi::dsp::kChannelCount; ++c) othersKept = othersKept && (c == 3 || sameVibrato(m->settings.channels[c].vibrato, defaults));
     check(othersKept, "Vibrato: channel 4's menu leaves every other channel's vibrato as it was");
-    delete menu; delete m;
+    delete menu; removeModule(m);
 
     for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* pm = new PolyQuanta();
@@ -1327,7 +1346,7 @@ void setChannelOffDefaults(PolyQuanta* m, int c) {
 void checkCopyChannel() {
     const int from = 3;
     for (const PanelSet& row : applyToRows(from)) {
-        PolyQuanta* m = new PolyQuanta();
+        PolyQuanta* m = addedModule();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
             m->settings.channels[c].detuneCents = (float)c;
             m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
@@ -1359,7 +1378,7 @@ void checkCopyChannel() {
                   "Apply all settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") +
                       " channel 4's settings, ticks and knobs to channel " + std::to_string(c + 1));
         }
-        delete sub; delete menu; delete m;
+        delete sub; delete menu; removeModule(m);
     }
 }
 
@@ -1375,6 +1394,7 @@ void checkCopyPlaysTheSame() {
         setChannelOffDefaults(h.m, 0);
         h.m->settings.channels[0].slew = true;
         h.m->settings.channels[1].slew = false;                 // so a copy that skipped the slew's on or off shows
+        APP->engine->addModule(h.m);
         rack::ui::Menu* menu = knobMenu(h.m, PolyQuanta::OFF_PARAM[0]);
         hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
         rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
@@ -1392,6 +1412,7 @@ void checkCopyPlaysTheSame() {
         check(two && differing == 0, chainName(pos) + "channel 1 copied to channel 2 plays the same on every sample (" +
                                          std::to_string(differing) + " of " + std::to_string(samples) + " differ)");
         delete sub; delete menu;
+        APP->engine->removeModule(h.m);
     }
 }
 
@@ -1780,12 +1801,440 @@ void checkResetKeepsSettings() {
     json_decref(defaults);
 }
 
+// Undo (Menu changes undo): each menu change is one step in Rack's own history, holding the module's JSON before and
+// after it, which Rack's Undo and Redo load into the module the engine has by the step's id.
+
+// Clicks `item` as Rack does when the mouse is released on it.
+void click(rack::ui::MenuItem* item) { item->doAction(); }
+
+// The steps done, before Undo's next.
+int stepsDone() { return APP->history->actionIndex; }
+
+// That `change` changes the module as one step in Rack's history named `name`, which Undo takes back to the module
+// as it was before, every setting and knob, and Redo to the module as it was after, naming `what`.
+void checkOneStep(PolyQuanta* m, const std::string& name, const std::function<void()>& change, const std::string& what) {
+    json_t* before = APP->engine->moduleToJson(m);
+    const int done = stepsDone();
+    change();
+    json_t* after = APP->engine->moduleToJson(m);
+    check(!json_equal(before, after), what + " changes the module");
+    check(stepsDone() == done + 1, what + " is one step, not " + std::to_string(stepsDone() - done));
+    check(APP->history->getUndoName() == name, what + "'s step is named \"" + name + "\", not \"" + APP->history->getUndoName() + "\"");
+    APP->history->undo();
+    json_t* undone = APP->engine->moduleToJson(m);
+    check(json_equal(undone, before), "Undo puts the module back as it was before " + what);
+    APP->history->redo();
+    json_t* redone = APP->engine->moduleToJson(m);
+    check(json_equal(redone, after), "Redo puts the module back as it was after " + what);
+    for (json_t* j : {before, after, undone, redone}) json_decref(j);
+}
+
+// That `change` records no step, naming `what`.
+void checkNoStep(const std::function<void()>& change, const std::string& what) {
+    const int done = stepsDone();
+    change();
+    check(stepsDone() == done, what + " records no step");
+}
+
+// The menu's slider whose quantity is labelled `label`.
+hi::ui::menu::MenuSlider* sliderLabelled(rack::ui::Menu* menu, const std::string& label) {
+    for (rack::widget::Widget* w : menu->children)
+        if (auto* slider = dynamic_cast<hi::ui::menu::MenuSlider*>(w))
+            if (slider->quantity->getLabel() == label) return slider;
+    return nullptr;
+}
+
+// Channel 3's vibrato On, a check item whose text says nothing without its section, is one step named after the
+// section and its text.
+void checkUndoCheckItem() {
+    PolyQuanta* m = addedModule();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    hi::ui::menu::StayOpenItem* on = itemInSection(menu, "Vibrato", "On");
+    if (on) {
+        checkOneStep(m, "Vibrato " + on->getText(), [on]{ click(on); }, "turning channel 3's vibrato on");
+        APP->history->undo();
+        check(!m->settings.channels[2].vibrato.on, "Undo turns channel 3's vibrato off again");
+    }
+    check(on, "channel 3's menu has the vibrato's On");
+    delete menu; removeModule(m);
+}
+
+// While it lives, APP->window is a stand-in for Rack's window, through which Rack's Slider locks the cursor at a
+// left-button drag's start and unlocks it at every drag's end. With cursor lock off, as here, Window's cursorLock and
+// cursorUnlock return before touching the window (Rack 2.6.6's
+// https://github.com/VCVRack/Rack/blob/v2.6.6/src/window/Window.cpp), so nothing reads the stand-in, which the harness
+// can't build, since Rack's window opens one on screen.
+struct WindowStandIn {
+    bool cursorLock;
+    WindowStandIn() : cursorLock(rack::settings::allowCursorLock) {
+        static std::aligned_storage<sizeof(rack::window::Window), alignof(rack::window::Window)>::type storage;
+        rack::settings::allowCursorLock = false;
+        APP->window = reinterpret_cast<rack::window::Window*>(&storage);
+    }
+    ~WindowStandIn() {
+        APP->window = nullptr;
+        rack::settings::allowCursorLock = cursorLock;
+    }
+};
+
+// Drags `slider` with mouse `button` through Rack's drag events, `moves` moves of `dx` pixels each.
+void dragSlider(hi::ui::menu::MenuSlider* slider, int button, int moves, float dx) {
+    WindowStandIn window;
+    rack::widget::Widget::DragStartEvent start;
+    start.button = button;
+    slider->onDragStart(start);
+    rack::widget::Widget::DragMoveEvent move;
+    move.button = button;
+    move.mouseDelta = rack::math::Vec(dx, 0.f);
+    for (int i = 0; i < moves; ++i) slider->onDragMove(move);
+    rack::widget::Widget::DragEndEvent end;
+    end.button = button;
+    slider->onDragEnd(end);
+}
+
+// Double-clicks `slider` as Rack does: a click, then a second one whose press sends the double-click after its drag
+// starts and before it ends.
+void doubleClickSlider(hi::ui::menu::MenuSlider* slider) {
+    dragSlider(slider, GLFW_MOUSE_BUTTON_LEFT, 0, 0.f);
+    WindowStandIn window;
+    rack::widget::Widget::DragStartEvent start;
+    start.button = GLFW_MOUSE_BUTTON_LEFT;
+    slider->onDragStart(start);
+    slider->onDoubleClick(rack::widget::Widget::DoubleClickEvent());
+    rack::widget::Widget::DragEndEvent end;
+    end.button = GLFW_MOUSE_BUTTON_LEFT;
+    slider->onDragEnd(end);
+}
+
+// Channel 3's Detune slider, driven through Rack's drag events: a drag, however many moves it makes and whatever its
+// mouse button, is one step named after the slider's label; a click without a move records none; and a double-click's
+// reset is one.
+void checkUndoSliderDrag() {
+    PolyQuanta* m = addedModule();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    hi::ui::menu::MenuSlider* detune = sliderLabelled(menu, "Detune");
+    if (detune) {
+        const std::string name = detune->quantity->getLabel();
+        checkOneStep(m, name, [detune]{ dragSlider(detune, GLFW_MOUSE_BUTTON_LEFT, 5, 20.f); }, "a drag of channel 3's Detune slider");
+        const float dragged = m->settings.channels[2].detuneCents;
+        APP->history->undo();
+        check(dragged != 0.f && m->settings.channels[2].detuneCents == 0.f, "one Undo takes back the whole drag");
+        APP->history->redo();
+        checkOneStep(m, name, [detune]{ dragSlider(detune, GLFW_MOUSE_BUTTON_RIGHT, 5, -20.f); },
+                     "a right-button drag of channel 3's Detune slider");
+        checkNoStep([detune]{ dragSlider(detune, GLFW_MOUSE_BUTTON_LEFT, 0, 0.f); }, "a click on the Detune slider without a move");
+        checkOneStep(m, name, [detune]{ doubleClickSlider(detune); }, "a double-click on the Detune slider");
+        check(m->settings.channels[2].detuneCents == 0.f, "a double-click on the Detune slider resets it");
+    }
+    check(detune, "channel 3's menu has the Detune slider");
+    delete menu; removeModule(m);
+}
+
+// The Detune section's "Apply to ▸" row Odd, in channel 3's menu, is one step named after its item's step, which
+// names the setting its text doesn't, and the row's own text, and Undo puts back every odd channel's detune.
+void checkUndoApplyTo() {
+    PolyQuanta* m = addedModule();
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].detuneCents = (float)c;
+    m->settings.channels[2].detuneCents = 25.f;
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
+    rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* odd = sub ? itemNamed(sub, "Odd") : nullptr;
+    if (odd) {
+        check(applyTo->stepName() != applyTo->getText(), "the Detune section's Apply to names its step after its setting, as its text doesn't");
+        checkOneStep(m, applyTo->stepName() + " " + odd->getText(), [odd]{ click(odd); }, "giving channel 3's detune to the odd channels");
+        APP->history->undo();
+        bool back = true;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) back = back && m->settings.channels[c].detuneCents == (c == 2 ? 25.f : (float)c);
+        check(back, "Undo puts back every odd channel's detune");
+    }
+    check(odd, "channel 3's Detune section has Apply to ▸ Odd");
+    delete sub; delete menu; removeModule(m);
+}
+
+// "Apply all settings to ▸ Ch. 2" in channel 4's menu is one step named after its item and its row, and Undo puts back
+// channel 2's settings and its offset and slew knobs.
+void checkUndoCopyChannel() {
+    PolyQuanta* m = addedModule();
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+        m->settings.channels[c].detuneCents = (float)c;
+        m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
+        m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.05f * (float)c);
+    }
+    setChannelOffDefaults(m, 3);
+    const hi::dsp::ChannelSettings before = m->settings.channels[1];
+    const float offsetBefore = m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue();
+    const float slewBefore = m->params[(size_t)PolyQuanta::SL_PARAM[1]].getValue();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
+    hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
+    rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* ch2 = sub ? itemNamed(sub, "Ch. 2") : nullptr;
+    if (ch2) {
+        checkOneStep(m, applyAll->getText() + " " + ch2->getText(), [ch2]{ click(ch2); }, "copying channel 4 to channel 2");
+        APP->history->undo();
+        check(sameChannel(m->settings.channels[1], before) && m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue() == offsetBefore &&
+                  m->params[(size_t)PolyQuanta::SL_PARAM[1]].getValue() == slewBefore,
+              "Undo puts back channel 2's settings and its offset and slew knobs");
+        APP->history->redo();
+        check(sameChannel(m->settings.channels[1], m->settings.channels[3]) &&
+                  m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue() == m->params[(size_t)PolyQuanta::OFF_PARAM[3]].getValue(),
+              "Redo copies channel 4's settings and knobs to channel 2 again");
+    }
+    check(ch2, "channel 4's menu has Apply all settings to ▸ Ch. 2");
+    delete sub; delete menu; removeModule(m);
+}
+
+// The Tuning menu, built for the module as its menu builds it.
+rack::ui::Menu* tuningMenuFor(PolyQuanta* m, std::function<void(const hi::ui::menu::RecordStep&)> importScala) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    hi::ui::menu::ModuleScope owner(m);
+    hi::ui::appendTuningMenu(menu, m->tuning, std::move(importScala));
+    return menu;
+}
+
+// The Tuning submenu's Scala import, Rack's own item, which closes the menu, or nullptr.
+rack::ui::MenuItem* scalaImportItem(rack::ui::Menu* tuningSub) {
+    for (rack::widget::Widget* w : tuningSub->children)
+        if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
+            if (!dynamic_cast<hi::ui::menu::StayOpenItem*>(item) && item->text.find("Scala") != std::string::npos) return item;
+    return nullptr;
+}
+
+// The Scala import, Rack's closing item at the end of the Tuning menu, is one step named after the Tuning item and its
+// own text without its "…", and Undo puts the tuning back. Only the import is the step, not the file dialog's wait,
+// so a knob the audio thread randomizes meanwhile keeps its new value through Undo, and a cancelled or failed import
+// records none.
+void checkUndoImport() {
+    const std::string folder = PQ_SCALA_FILES;
+    PolyQuanta* m = addedModule();
+    std::string file;
+    bool cancel = false;
+    rack::engine::Param& knob = m->params[(size_t)PolyQuanta::OFF_PARAM[0]];
+    rack::ui::Menu* menu = tuningMenuFor(m, [m, &file, &cancel, &knob](const hi::ui::menu::RecordStep& record){
+        knob.setValue(knob.getValue() + 1.f);                    // a randomize while the file dialog is open
+        if (!cancel) record([m, &file]{ m->importScala(file); });
+    });
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
+    rack::ui::Menu* sub = tuning ? tuning->createChildMenu() : nullptr;
+    rack::ui::MenuItem* import = sub ? scalaImportItem(sub) : nullptr;
+    if (import) {
+        file = folder + "/just-major.scl";
+        const int done = stepsDone();
+        click(import);
+        const float randomized = knob.getValue();
+        const std::string text = import->text;
+        check(stepsDone() == done + 1 && APP->history->getUndoName() == tuning->getText() + " " + text.substr(0, text.rfind("\xE2\x80\xA6")),
+              "importing just-major.scl is one step, named after the Tuning item and the import's text without its \"…\", not \"" +
+                  APP->history->getUndoName() + "\"");
+        APP->history->undo();
+        check(m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == 12 && knob.getValue() == randomized,
+              "Undo puts 12-EDO back after an import, and leaves the knob randomized during its dialog");
+        APP->history->redo();
+        check(m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal, "Redo plays the import again");
+        cancel = true;
+        checkNoStep([import]{ click(import); }, "a cancelled import, during whose dialog a knob is randomized,");
+        cancel = false;
+        file = folder + "/descending.scl";
+        checkNoStep([import]{ click(import); }, "an import that fails");
+    }
+    check(import, "the Tuning menu has the Scala import");
+    delete sub; delete menu; removeModule(m);
+}
+
+// A step's name: a submenu row's is the text of the item it was opened from and its own, such as "Octave shift +1
+// oct", and an EDO in "31-60" leaves that part of the list out. An item that changes nothing records no step.
+void checkUndoStepNames() {
+    PolyQuanta* m = addedModule();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Octave shift");
+    rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* zero = shiftSub ? itemStarting(shiftSub, "0") : nullptr;
+    hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1") : nullptr;
+    if (zero && up) {
+        checkNoStep([zero]{ click(zero); }, "picking the octave shift channel 3 already has");
+        checkOneStep(m, shift->getText() + " " + up->getText(), [up]{ click(up); }, "shifting channel 3 up an octave");
+    }
+    check(zero && up, "channel 3's Octave shift offers 0 and +1");
+
+    rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
+    rack::ui::Menu* tuningSub = tuning ? tuning->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* edo = tuningSub ? itemStarting(tuningSub, "EDO") : nullptr;
+    rack::ui::Menu* edoSub = edo ? edo->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* part = edoSub ? itemNamed(edoSub, "31-60") : nullptr;
+    rack::ui::Menu* partSub = part ? part->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* edo31 = partSub ? itemStarting(partSub, "31 ") : nullptr;
+    if (edo31)
+        checkOneStep(m, tuning->getText() + " " + edo->getText() + " " + edo31->getText(), [edo31]{ click(edo31); },
+                     "picking 31-EDO from its part of the list");
+    check(edo31, "Tuning ▸ EDO ▸ 31-60 offers 31-EDO");
+    delete partSub; delete edoSub; delete tuningSub; delete tuningMenu;
+    delete shiftSub; delete menu; removeModule(m);
+}
+
+// Once the engine no longer has the module, as after Undo takes back its add while its menu is open, its menus' items
+// neither read nor change it: an item stays disabled with what it last showed, whatever the module's memory now holds,
+// and a click changes nothing and records no step; a submenu no longer opens; a slider lets go of its quantity, so a
+// drag changes nothing; and the Scala import does nothing. The module itself is kept, so a change would show.
+void checkGoneModuleMenus() {
+    PolyQuanta* m = addedModule();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    hi::ui::menu::StayOpenItem* on = itemInSection(menu, "Vibrato", "On");
+    hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
+    hi::ui::menu::MenuSlider* detune = sliderLabelled(menu, "Detune");
+    rack::ui::Menu* tuningMenu = tuningMenuFor(m, [m](const hi::ui::menu::RecordStep& record){
+        record([m]{ m->importScala(std::string(PQ_SCALA_FILES) + "/just-major.scl"); });
+    });
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
+    rack::ui::Menu* tuningSub = tuning ? tuning->createChildMenu() : nullptr;
+    rack::ui::MenuItem* import = tuningSub ? scalaImportItem(tuningSub) : nullptr;
+    if (on && applyTo && detune && import) {
+        on->refresh();
+        const std::string shown = on->rightText;
+        APP->engine->removeModule(m);
+        m->settings.channels[2].vibrato.on = true;            // what the module's memory might hold once freed
+        on->refresh();
+        check(on->disabled && on->rightText == shown, "once its module is gone, an item is disabled and keeps what it showed, reading nothing");
+        m->settings.channels[2].vibrato.on = false;
+
+        json_t* before = APP->engine->moduleToJson(m);
+        const int done = stepsDone();
+        click(on);
+        detune->step();
+        check(!detune->quantity, "once its module is gone, a slider lets go of its quantity");
+        dragSlider(detune, GLFW_MOUSE_BUTTON_LEFT, 5, 20.f);
+        doubleClickSlider(detune);
+        rack::ui::Menu* applySub = applyTo->createChildMenu();
+        check(!applySub, "once its module is gone, a submenu no longer opens");
+        delete applySub;
+        click(import);
+        json_t* after = APP->engine->moduleToJson(m);
+        check(json_equal(after, before) && stepsDone() == done,
+              "once its module is gone, a click, a slider's drag and double-click and the Scala import change nothing and record no step");
+        json_decref(before); json_decref(after);
+    } else {
+        check(false, "channel 3's menu has the vibrato's On, Detune's slider and Apply to, and the Tuning menu the Scala import");
+        APP->engine->removeModule(m);
+    }
+    delete tuningSub; delete tuningMenu; delete menu;
+    delete m;
+}
+
+// A channel's shift items and the Global offset's reset read the tuning every frame, so once an undo changes the
+// tuning's period while their knob's menu is open, they read, and name their steps, as menus built then do (Period
+// shift, Menus stay open).
+void checkShiftWordsFollowUndo() {
+    PolyQuanta* m = addedModule();
+    rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
+    rack::ui::Menu* tuningSub = tuning ? tuning->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* nonOctave = tuningSub ? itemStarting(tuningSub, "Non-octave") : nullptr;
+    rack::ui::Menu* nonOctaveSub = nonOctave ? nonOctave->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* bohlenPierce = nonOctaveSub ? itemStarting(nonOctaveSub, "Bohlen-Pierce") : nullptr;
+    if (bohlenPierce) click(bohlenPierce);
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+    rack::ui::Menu* global = knobMenu(m, PolyQuanta::GLOBAL_OFFSET_PARAM);
+    hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Period shift");
+    rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1") : nullptr;
+    if (up) {
+        const std::vector<std::string> inPeriods = textsOf(menu);
+        APP->history->undo();
+        rack::ui::Menu* fresh = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
+        rack::ui::Menu* freshGlobal = knobMenu(m, PolyQuanta::GLOBAL_OFFSET_PARAM);
+        hi::ui::menu::StayOpenItem* freshShift = itemStarting(fresh, "Octave shift");
+        rack::ui::Menu* freshSub = freshShift ? freshShift->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* freshUp = freshSub ? itemStarting(freshSub, "+1") : nullptr;
+        check(textsOf(menu) != inPeriods && textsOf(menu) == textsOf(fresh) && textsOf(global) == textsOf(freshGlobal),
+              "after Undo puts 12-EDO back, the open offset knobs' menus read as menus built then do");
+        check(freshSub && textsOf(shiftSub) == textsOf(freshSub), "after Undo, the open shift submenu's rows read as rows built then do");
+        if (freshUp) checkOneStep(m, freshShift->getText() + " " + freshUp->getText(), [up]{ click(up); }, "shifting channel 3 up after the Undo");
+        check(freshUp, "a shift submenu built after the Undo offers +1");
+        delete freshSub; delete fresh; delete freshGlobal;
+    }
+    check(bohlenPierce && up, "Bohlen-Pierce plays from the Tuning menu, and the shift submenu offers +1 in periods");
+    delete shiftSub; delete menu; delete global;
+    delete nonOctaveSub; delete tuningSub; delete tuningMenu;
+    removeModule(m);
+}
+
+// Opens `item`'s submenu beside `parent`, as hovering the item does, and returns it.
+rack::ui::Menu* openSubmenu(rack::ui::Menu* parent, hi::ui::menu::StayOpenItem* item) {
+    parent->activeEntry = item;
+    parent->setChildMenu(item->createChildMenu());
+    return parent->childMenu;
+}
+
+// The Root and Scale submenus, open while an undo or redo changes the tuning, are built again for the tuning it
+// plays, so no row is left open for a step the tuning no longer has, while a change from their own rows leaves them
+// open (Menus stay open).
+void checkSubmenusFollowUndo() {
+    PolyQuanta* m = addedModule();
+    rack::widget::Widget* overlay = new rack::widget::Widget;    // what Rack's menu overlay is to its menus
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    overlay->addChild(menu);
+    {
+        hi::ui::menu::ModuleScope owner(m);
+        hi::ui::appendTuningMenu(menu, m->tuning, noImport);
+        hi::ui::appendRootMenu(menu, m->tuning);
+        hi::ui::appendScaleMenu(menu, m->tuning);
+    }
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
+    hi::ui::menu::StayOpenItem* root = itemStarting(menu, "Root");
+    hi::ui::menu::StayOpenItem* scale = itemStarting(menu, "Scale");
+    if (!tuning || !root || !scale) { check(false, "the menu has Tuning, Root and Scale"); return; }
+    rack::ui::Menu* tuningSub = openSubmenu(menu, tuning);
+    rack::ui::Menu* edoSub = openSubmenu(tuningSub, itemStarting(tuningSub, "EDO"));
+    click(itemStarting(edoSub, "19 "));
+    check(m->tuning.settings().edo == 19, "Tuning ▸ EDO ▸ 19 plays 19-EDO");
+
+    // Scale ▸ Degrees open on 19-EDO's rows, then Undo puts 12-EDO back
+    rack::ui::Menu* scaleSub = openSubmenu(menu, scale);
+    rack::ui::Menu* degrees = openSubmenu(scaleSub, itemStarting(scaleSub, "Degrees"));
+    check(itemsOf(degrees).size() == 19, "Scale ▸ Degrees opens 19-EDO's 19 rows");
+    APP->history->undo();
+    scale->followRows();
+    scaleSub = menu->childMenu;
+    check(scaleSub && !scaleSub->childMenu, "after Undo, the open Scale submenu is built again, without the 19 Degrees rows");
+    degrees = scaleSub ? openSubmenu(scaleSub, itemStarting(scaleSub, "Degrees")) : nullptr;
+    check(degrees && itemsOf(degrees).size() == 12, "Scale ▸ Degrees then opens 12-EDO's 12 rows");
+
+    // Root open on 12-EDO's rows, then Redo plays 19-EDO again, and picking a root leaves the submenu open
+    rack::ui::Menu* rootSub = openSubmenu(menu, root);
+    check(itemsOf(rootSub).size() == 12, "Root opens 12-EDO's 12 rows");
+    APP->history->redo();
+    root->followRows();
+    rootSub = menu->childMenu;
+    check(rootSub && itemsOf(rootSub).size() == 19, "after Redo, the open Root submenu is built again with 19-EDO's 19 rows");
+    if (rootSub) click(itemStarting(rootSub, "2 ("));
+    root->followRows();
+    check(m->tuning.settings().rootNote == 2 && menu->childMenu == rootSub, "picking a root leaves the Root submenu as it is");
+
+    // Toggling a degree leaves Scale ▸ Degrees open
+    scaleSub = openSubmenu(menu, scale);
+    degrees = openSubmenu(scaleSub, itemStarting(scaleSub, "Degrees"));
+    click(itemStarting(degrees, "1 ("));
+    scale->followRows();
+    check(!hi::music::mask::isOn(m->tuning.settings().mask, 19, 1) && menu->childMenu == scaleSub && scaleSub->childMenu == degrees,
+          "toggling a degree leaves Scale ▸ Degrees as it is");
+
+    menu->setChildMenu(nullptr);
+    overlay->removeChild(menu);
+    delete menu; delete overlay; removeModule(m);
+}
+
 } // namespace
 
 int main() {
-    // ParamQuantity's setValue goes through the engine, and deleting a menu through the event state
+    // ParamQuantity's setValue goes through the engine, deleting a menu through the event state, and undo through
+    // Rack's history, which loads a module's JSON only for a model of a plugin Rack has
     initRackContext();
     APP->event = new rack::widget::EventState;
+    rack::plugin::Plugin* plugin = new rack::plugin::Plugin;
+    plugin->slug = "FUNmodules";
+    plugin->version = "harness";
+    init(plugin);
+    rack::plugin::plugins.push_back(plugin);
     checkNonOctaveToEdo();
     checkUnequalTuningsCarryTheScale();
     checkScalePresetsFollowTheTuning();
@@ -1822,6 +2271,15 @@ int main() {
     checkSwitchChoices();
     checkKnobTyping();
     checkKnobFields();
+    checkUndoCheckItem();
+    checkUndoSliderDrag();
+    checkUndoApplyTo();
+    checkUndoCopyChannel();
+    checkUndoImport();
+    checkUndoStepNames();
+    checkSubmenusFollowUndo();
+    checkGoneModuleMenus();
+    checkShiftWordsFollowUndo();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");
     return 0;

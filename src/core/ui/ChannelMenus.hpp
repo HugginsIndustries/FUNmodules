@@ -34,7 +34,7 @@ namespace hi { namespace ui {
     void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
                                 std::function<void(int, int)> copyKnobs);
     // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
-    // shift" as the playing tuning's period is (Period shift in docs/design.md).
+    // shift" as the playing tuning's period is, every frame, so they follow an undo (Period shift in docs/design.md).
     void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
     // The reset of every channel's shift, named in the same word as each channel's items.
     void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, int count,

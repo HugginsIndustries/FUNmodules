@@ -127,7 +127,8 @@
  *
  * # Extensibility
  * - New params/ports: extend *_Id enums and `config*`; keep ParamQuantity helpers near their feature clusters.
- * - New settings: a field in QuantaSettings or TuningSettings, with its key in SettingsJson.
+ * - New settings: a field in QuantaSettings or TuningSettings, with its key in SettingsJson. A menu setting undoes only
+ *   if dataToJson saves it, since Undo loads the module's JSON (Menu changes undo in docs/design.md).
  * - Features are built in src/core, where another module can share them (Features shared through the core in
  *   docs/design.md); keep the audio path alloc-free.
  *
@@ -1026,8 +1027,10 @@ const int PolyQuanta::OFF_PARAM[16] = {
 static std::string lastScalaFolder;
 
 // The Tuning menu's import: the system's file dialog for a .scl file, from the Rack SDK's osdialog as Rack's own
-// Open dialog is, then the file played, or why it failed in a warning dialog, as Rack shows its own load errors.
-static void importScalaFromDialog(PolyQuanta* m) {
+// Open dialog is, then the file played, through `record` as the menu's undo step, or why it failed in a warning
+// dialog, as Rack shows its own load errors. Only the import is the step, not the dialog's wait, during which
+// process() and its randomize run on.
+static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& record) {
     osdialog_filters* filters = osdialog_filters_parse("Scala scale (.scl):scl");
     char* chosen = osdialog_file(OSDIALOG_OPEN, lastScalaFolder.empty() ? nullptr : lastScalaFolder.c_str(), nullptr, filters);
     osdialog_filters_free(filters);
@@ -1035,16 +1038,18 @@ static void importScalaFromDialog(PolyQuanta* m) {
     const std::string path = chosen;
     std::free(chosen);
     lastScalaFolder = rack::system::getDirectory(path);
-    const std::string failure = m->importScala(path);
+    std::string failure;
+    record([m, &path, &failure]{ failure = m->importScala(path); });
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
 // Each knob's own menu items, after Rack's: the Global knobs' controls, batch menu and always-on items, a channel's
 // slew or offset settings, its quantize strength, detune and vibrato, each slew, offset and shape knob's randomize
 // lock or allow, and last, on an offset knob, "Apply all settings to ▸". The knob resets and the copy write the
-// knobs, so they're the module's callbacks. A free function, so the module harness can build any knob's menu and
-// drive its items without a window.
+// knobs, so they're the module's callbacks. Each change is one undo step (Menu changes undo in docs/design.md). A
+// free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
+    hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
     if (paramId == PolyQuanta::GLOBAL_SLEW_PARAM) {
         hi::ui::appendGlobalSlewItems(menu, s.globals, s.channels, hi::dsp::kChannelCount, [m]{
@@ -1420,6 +1425,7 @@ struct PolyQuantaWidget : ModuleWidget {
          */
         void appendContextMenu(Menu* menu) override {
             auto* m = dynamic_cast<PolyQuanta*>(module);
+            hi::ui::menu::ModuleScope owner(m); // Each change is one undo step (Menu changes undo in docs/design.md)
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Output Section - Range Management and Channel Configuration
@@ -1510,7 +1516,8 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Writes the panel's artwork with each control drawn over it, for drawing panel art, so only a
             // dev build shows it (Dev-build tools in docs/design.md). A one-off action outside the module,
-            // so it's Rack's own item, which closes the menu.
+            // so it's Rack's own item, which closes the menu, and it records no undo step, since it changes
+            // nothing in the module (Menu changes undo).
             if (hi::util::isDevVersion(pluginInstance->version)) {
                 menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", [this]{
                     PanelExport::exportPanelSnapshot(this, "PolyQuanta", "res/PolyQuanta.svg");
@@ -1534,7 +1541,7 @@ struct PolyQuantaWidget : ModuleWidget {
             
             // The quantizer's and strum's menus, from the core (QuantizerMenus.hpp)
             hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
-            hi::ui::appendTuningMenu(menu, m->tuning, [m]{ importScalaFromDialog(m); });
+            hi::ui::appendTuningMenu(menu, m->tuning, [m](const hi::ui::menu::RecordStep& record){ importScalaFromDialog(m, record); });
             hi::ui::appendRootMenu(menu, m->tuning);
             hi::ui::appendScaleMenu(menu, m->tuning);
             hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);

@@ -6,32 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2f - Undo for Menu Settings
-
-- **Status**: ⏳ Planned
-- **Goal**: A setting changed from PolyQuanta's menus can be undone and redone with Rack's Undo and Redo, one step per change, as a knob move can.
-- **Design**: **Menu changes undo** in `docs/design.md`.
-
-#### Scope
-
-- The shared menu items in `src/core/ui/MenuHelpers.*` record each change as one step in Rack's undo history, the module's state before and after, as Rack's own Initialize does, so every menu built from them gains undo. That includes each "Apply to ▸" row and "Apply all settings to ▸", each one step however many channels it changes.
-- A menu slider's drag is one step, recorded when the drag ends.
-- "Import Scala scale (.scl)…", Rack's own closing item, records a step too, since the tuning it loads is the module's state. "Export layout SVG (user folder)" records none, since it changes nothing in the module, as **Menu changes undo** says.
-- Each step is named after its item's label, such as "Detune", "Vibrato On" or "Apply all settings to Ch. 2", so Rack's Edit menu reads "Undo Detune".
-
-#### Traps
-
-- Rack records its own knob drags, a knob's Initialize and typed values as param changes, and the module's Initialize and Randomize as module changes holding its JSON before and after. A plugin that writes its own state or params records nothing (read in Rack 2.6.6's `Knob.cpp`, `ParamWidget.cpp`, `ModuleWidget.cpp` and `history.cpp`).
-- Before this milestone no PolyQuanta menu setting records a step, so Undo after a menu change undoes the step before it instead, such as the last knob drag.
-- The harness has no Rack history, so `module-check` needs one to check the steps (inferred).
-
-#### Acceptance
-
-- `module-check` shows a check item, a slider's drag, an "Apply to ▸" row and "Apply all settings to ▸" each undone and redone as one step that restores every setting and knob it changed.
-- `make -C tests/harness golden-check` passes unchanged.
-- `make quick` and `make core_tests` pass.
-- Spot check: in the developer's test, change a few settings from the menus and undo them with Ctrl+Z.
-
 ### M2g - Slew Options
 
 - **Status**: ⏳ Planned

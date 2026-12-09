@@ -2,6 +2,18 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-09
+
+### M2f - Undo for Menu Settings
+
+- Every change made from PolyQuanta's menus is one step in Rack's undo history, holding the module's state before and after as Rack's Initialize does: each item, a whole slider drag with any mouse button, each "Apply to ▸" row, "Apply all settings to ▸" and a Scala import, while exporting the panel layout records none. A change also marks the patch as modified.
+- The recording lives once in the shared menu items, so every menu built from them gains undo, and their details moved to `src/core/ui/README.md` to keep the architecture doc within its limit.
+- Each step is named by its menu path, such as "Undo Strum Direction Up", keeping the menu's own capitals rather than Rack's lowercase style (the developer's: "As the menu shows").
+- Open Root and Scale submenus, and the knob menu's shift wording, follow an undo that changes the tuning, as **Menus stay open** asks, since Ctrl+Z works with a menu open.
+- A crash from v2.0.0 is fixed: undoing PolyQuanta's add with its menu open left the menu touching a freed module, and now it greys out instead (the developer's: "Yes, fix it here").
+- Each recorded change saves the module's state twice, about 24 µs each on the UI thread (2026-12-08, Ryzen 9 7950X).
+- The developer tested v2.2.0-dev.7 in VCV Rack (the developer's: "seems to work fine. a nice bonus is that rack shows the patch as modified when changing the menu settings now.").
+
 ## 2026-12-08
 
 ### Docs: Settle what Undo for Menu Settings covers and how its steps are named

@@ -8,9 +8,9 @@
 namespace hi { namespace ui {
 
 // Whether a channel's shift reads in octaves, in a tuning whose period is an octave, or in periods in other
-// tunings (Period shift in docs/design.md). The tuning can't change while a knob's menu is open, so the menus
-// read it when they're built.
-static bool shiftsByOctave(const hi::dsp::TuningModel& tuning) { return hi::dsp::periodIsOctave(tuning.latest().periodCents); }
+// tunings (Period shift in docs/design.md). The shift items read it every frame, since Ctrl+Z can change the tuning
+// while a knob's menu is open, so they follow it, their undo steps' names with them (Menus stay open).
+static bool shiftsByOctave(const hi::dsp::TuningModel* tuning) { return hi::dsp::periodIsOctave(tuning->latest().periodCents); }
 
 // The word every shift item counts in: "oct" in an octave tuning, and "period" in others.
 static const char* shiftWord(bool octave) { return octave ? "oct" : "period"; }
@@ -23,28 +23,35 @@ static std::string periodShiftText(int periods, bool octave) {
 }
 
 void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning) {
-    const bool octave = shiftsByOctave(tuning);
+    const hi::dsp::TuningModel* tm = &tuning;
     hi::dsp::ChannelSettings* ch = &channel;
-    menu->addChild(hi::ui::menu::createItem(std::string("Reset this channel's ") + shiftWord(octave) + " shift", "",
-        [ch]{ ch->periodShift = 0; }));
-    menu->addChild(hi::ui::menu::createSubmenuItem(octave ? "Octave shift" : "Period shift", [ch, octave](rack::ui::Menu* sm){
+    hi::ui::menu::StayOpenItem* reset = hi::ui::menu::createItem("", "", [ch]{ ch->periodShift = 0; });
+    reset->getText = [tm]{ return std::string("Reset this channel's ") + shiftWord(shiftsByOctave(tm)) + " shift"; };
+    menu->addChild(reset);
+    hi::ui::menu::StayOpenItem* shift = hi::ui::menu::createSubmenuItem("", [ch, tm](rack::ui::Menu* sm){
         for (int o = -5; o <= 5; ++o) {
-            sm->addChild(hi::ui::menu::createCheckItem(o == 0 ? std::string("0 (default)") : periodShiftText(o, octave), "",
+            hi::ui::menu::StayOpenItem* row = hi::ui::menu::createCheckItem("", "",
                 [ch, o]{ return ch->periodShift == o; },
-                [ch, o]{ ch->periodShift = o; }));
+                [ch, o]{ ch->periodShift = o; });
+            row->getText = [tm, o]{ return o == 0 ? std::string("0 (default)") : periodShiftText(o, shiftsByOctave(tm)); };
+            sm->addChild(row);
         }
-    })->withValue([ch, octave]{
+    })->withValue([ch, tm]{
         const int o = ch->periodShift;
-        return (o < -5 || o > 5) ? std::string() : periodShiftText(o, octave);
-    }));
+        return (o < -5 || o > 5) ? std::string() : periodShiftText(o, shiftsByOctave(tm));
+    });
+    shift->getText = [tm]{ return std::string(shiftsByOctave(tm) ? "Octave shift" : "Period shift"); };
+    menu->addChild(shift);
 }
 
 void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, int count,
                               const hi::dsp::TuningModel& tuning) {
-    menu->addChild(hi::ui::menu::createItem(std::string("Reset all ") + shiftWord(shiftsByOctave(tuning)) + " shifts", "",
-        [channels, count]{
-            hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels](int c){ channels[c].periodShift = 0; });
-        }));
+    const hi::dsp::TuningModel* tm = &tuning;
+    hi::ui::menu::StayOpenItem* resetAll = hi::ui::menu::createItem("", "", [channels, count]{
+        hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels](int c){ channels[c].periodShift = 0; });
+    });
+    resetAll->getText = [tm]{ return std::string("Reset all ") + shiftWord(shiftsByOctave(tm)) + " shifts"; };
+    menu->addChild(resetAll);
 }
 
 void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel) {
@@ -73,26 +80,27 @@ void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int cou
     // 0 to 100% over the strength's 0 to 1, as the global slider shows it
     hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&channels[c].quantizeStrength, "Quantize strength", /*default*/100.f, /*precision*/3));
     menu->addChild(applyToItem("Apply to", count, c,
-        [channels, c](int other){ channels[other].quantizeStrength = channels[c].quantizeStrength; }));
+        [channels, c](int other){ channels[other].quantizeStrength = channels[c].quantizeStrength; })->withStepName("Apply quantize strength to"));
 }
 
 void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
     hi::ui::menu::addSection(menu, "Detune");
     hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&channels[c].detuneCents, -100.f, 100.f, 0.f, "Detune"));
     menu->addChild(applyToItem("Apply to", count, c,
-        [channels, c](int other){ channels[other].detuneCents = channels[c].detuneCents; }));
+        [channels, c](int other){ channels[other].detuneCents = channels[c].detuneCents; })->withStepName("Apply detune to"));
 }
 
 void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
     hi::dsp::VibratoSettings* v = &channels[c].vibrato;
     const hi::dsp::VibratoSettings defaults;
+    // Its items' texts say nothing without the section's name, so their undo steps take it, such as "Vibrato On"
     hi::ui::menu::addSection(menu, "Vibrato");
-    menu->addChild(hi::ui::menu::createBoolPtrItem("On", &v->on));
-    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->rateHz, 0.1f, 20.f, defaults.rateHz, "Rate", " Hz", 3));
-    hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&v->depthCents, 0.f, 100.f, defaults.depthCents, "Depth"));
-    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->delaySec, 0.f, 2.f, defaults.delaySec, "Delay", " s", 3));
+    menu->addChild(hi::ui::menu::createBoolPtrItem("On", &v->on)->withStepName("Vibrato On"));
+    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->rateHz, 0.1f, 20.f, defaults.rateHz, "Rate", " Hz", 3), "Vibrato Rate");
+    hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&v->depthCents, 0.f, 100.f, defaults.depthCents, "Depth"), "Vibrato Depth");
+    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->delaySec, 0.f, 2.f, defaults.delaySec, "Delay", " s", 3), "Vibrato Delay");
     menu->addChild(applyToItem("Apply to", count, c,
-        [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; }));
+        [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; })->withStepName("Apply vibrato to"));
 }
 
 void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,

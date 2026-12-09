@@ -1,0 +1,42 @@
+# Menu helpers
+
+How the shared menu items in `MenuHelpers.*` work, which every module's menus are built from. `docs/architecture.md` maps the rest of `src/core/ui/`.
+
+## Items that keep the menu open
+
+- `StayOpenItem` is the menu item for every setting and submenu in PolyQuanta's menus, which implements **Menus stay open** in `docs/design.md`.
+  - Rack closes a menu when an item's action event is still consumed after `onAction`. `StayOpenItem::onAction` runs the action, as an undo step, and unconsumes it; a Ctrl-click, which Rack doesn't consume, stays open too.
+  - Its `step()` reads its text, right-hand text, tick and enabled state from functions every frame, through `refresh`. A disabled item shows its reason, if any, as its right-hand text, and Rack ignores clicks on it.
+  - `createItem`, `createCheckItem`, `createBoolPtrItem` and `createSubmenuItem` mirror Rack's helpers. `enabledWhen` adds the enabled state and its reason, and `withValue` gives a submenu's parent the value its submenu picks, in the short form its ticked row shows, or a short summary of the settings it holds, such as Strum's `strumValueText`.
+- Rack builds a submenu again each time its parent item is hovered, so a submenu that lists something set elsewhere in the menu, such as the Degrees rows after an EDO change, is current when it opens.
+  - Ctrl+Z works while a menu is open, as Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/Scene.cpp handles it before the scene's children, so `rebuildsWhen` builds an open submenu again once its key changes.
+  - The Root and Scale items key on the tuning's kind, step count, period and an unequal tuning's notes, and Scale also on the root, which its Degrees rows name notes from. None is something their own rows change, so a row's click leaves them open.
+  - Rack places a submenu beside its parent item once, as it opens, so the parent item keeps it there every frame when a change resizes the open menu.
+- `addRowsInSubmenus` splits a long list, such as the Root and Degrees rows, into submenus titled with their rows' numbers, counted from 0.
+- A one-off action outside the module, such as the panel export or the Scala import, is Rack's own item, which closes the menu. `createClosingItem` makes one whose action is handed a `RecordStep`, for the Scala import; the panel export is Rack's plain item, since it changes nothing in the module.
+- `channelSets` gives All, Odd and Even, named `ChannelSet`s in the order **Batch menus** in `docs/design.md` sets, and `addChannelSetRows` adds a row for each set that applies a function to its channels through `forEachChannel`. The Global slew knob's batch menu and each channel's "Apply to ▸" in `ChannelMenus` build `channelSets` themselves.
+- `createOnOffBatchItem` builds an on/off batch menu from those rows, each set's "on" row, then each set's "off" row, and `createApplyToItem` builds "Apply to ▸" under the text it's given, whose rows give a channel's value to each channel of their set through the function its menu passes. Both take the list of sets, so a module with more sets passes a longer list.
+  - After the sets' rows and a separator, "Apply to ▸" adds `otherChannels`, a one-channel set for each channel but the menu's own, named "Ch. 1" to "Ch. 16", so a channel row goes through the same `addChannelSetRows` and changes exactly its channel. A channel's quantize strength, detune and vibrato each offer "Apply to ▸".
+- `addSlider` adds a `MenuSlider`, which deletes its quantity with itself, since Rack's `Slider` doesn't own one.
+  - `FloatMenuQuantity` binds a slider to a float, and `CentsMenuQuantity` shows its value with two decimals, such as "Detune: 25.00¢" or "Depth: 20.00¢", where Rack would show significant digits, which implements **Cents to two decimals** in `docs/design.md`.
+
+## Undo
+
+- Each change from the menus is one step in Rack's undo history, which implements **Menu changes undo** in `docs/design.md`.
+  - `recordChange`, and `ChangeRecord` for a slider's drag, take the module's JSON through `Engine::moduleToJson` before and after the change and push a Rack `history::ModuleChange` holding both, named the item's step name, unless the JSON didn't change. Rack's Initialize records itself the same way.
+  - Undo and Redo load the JSON through `Engine::moduleFromJson`, which holds the engine's lock alone, so `process()` never runs during the load, while the snapshots share it with the audio thread, as Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/history.cpp and https://github.com/VCVRack/Rack/blob/v2.6.6/src/engine/Engine.cpp show.
+  - So a menu setting undoes only if `dataToJson` saves it.
+  - A load runs `dataFromJson`, which loads the tuning and publishes its table, so every latch resets once at each undo and redo, as when Rack's own Initialize is undone or a patch loads.
+- A `ModuleScope` names the module whose menu is being built: PolyQuanta's module menu and `appendKnobMenu` each open one, and each stay-open item and `MenuSlider` keeps its module, as a `MenuModule`, and its `StepPath` as it's built. An item built with no scope records nothing.
+- A step's name is its item's text after its `StepPath`, without a closing "…", which says only that a dialog comes.
+  - A stay-open item opens a scope around building its submenu, whose path reads the item's step name and a space, so a row's step reads like the menus the user went through, such as "Strum Direction Up".
+  - The path reads copies of the item's own text functions as the step is recorded, so it follows a change to the item's text, such as "Octave shift" turning "Period shift" when an undo changes the tuning, and needs no pointer to the item.
+  - `createListPartItem`'s parts of a long list, such as "31-60" or `addRowsInSubmenus`' "0..35", add nothing, and `withStepName` gives an item whose text says nothing without its section its own, such as "Vibrato On" or "Apply detune to".
+- A `MenuSlider` records from each drag's start to its end, with any mouse button, since Rack's `Slider` moves its value with any button though it locks the cursor only for the left one, so a drag is one step, and a double-click's reset, which Rack sends within the second click's drag, is one too (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/ui/Slider.cpp and https://github.com/VCVRack/Rack/blob/v2.6.6/src/widget/event.cpp).
+  - The JSON is taken at the drag's start and end, so knobs the audio thread randomizes during a drag are part of its step, and Undo takes them back with it.
+- The Scala import's step is only the import of the file picked: `createClosingItem` hands its action a `RecordStep`, and the module's file dialog runs the import through it once the dialog returns a file, so a randomize during the dialog's wait is no part of the step, and a cancelled dialog records none.
+
+## A module gone
+
+- Rack removes a module when Undo takes back its add, which Ctrl+Z can do while the module's menu is open, and every item reads its module each frame.
+  - So `MenuModule::gone` asks the engine for the module by its id, and once the engine no longer has it, an item reads nothing and is disabled with what it last showed, opens no submenu and runs no action; a slider deletes its quantity, so Rack's `Slider` draws an empty bar and a drag changes nothing; and the closing item's action doesn't run.

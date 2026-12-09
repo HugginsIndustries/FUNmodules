@@ -175,7 +175,7 @@ void dataFromJson(json_t* root) override {
 
 ### 7. Context Menu
 
-Add advanced controls to the context menu with the shared items in `src/core/ui/MenuHelpers.hpp`, which keep the menu open when a setting is clicked, as **Menus stay open** in `docs/design.md` describes:
+Add advanced controls to the context menu with the shared items in `src/core/ui/MenuHelpers.hpp`, which keep the menu open when a setting is clicked, as **Menus stay open** in `docs/design.md` describes. Open a `ModuleScope` before them, so each change from them is one step in Rack's undo history and they do nothing once the module is gone, as **Menu changes undo** describes:
 
 ```cpp
 #include "core/ui/MenuHelpers.hpp"
@@ -183,6 +183,7 @@ Add advanced controls to the context menu with the shared items in `src/core/ui/
 void appendContextMenu(Menu* menu) override {
     YourModule* module = dynamic_cast<YourModule*>(this->module);
     if (!module) return;
+    hi::ui::menu::ModuleScope owner(module);    // the items below belong to the module
 
     menu->addChild(new MenuSeparator);
     menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));

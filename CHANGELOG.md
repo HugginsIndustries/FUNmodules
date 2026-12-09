@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Detune per channel**: Each PolyQuanta channel's offset-knob menu has a Detune slider, up to 100 cents either way, which moves the channel's output between the tuning's notes after the quantizer, and "Apply to" gives it to all, the odd or the even channels, or any one channel. The channel's readout includes it.
 - **Quantize strength per channel**: Each PolyQuanta channel's offset-knob menu has its own Quantize strength slider, from 0 to 100%, and "Apply to" gives it to all, the odd or the even channels, or any one channel. The main menu's Quantize strength now sets how much of each channel's strength plays, so a bass voice can stay fully quantized while a lead at 70% keeps some of its bend. A channel at 0% plays its input untouched.
 - **Vibrato**: Each PolyQuanta channel's offset-knob menu has a Vibrato section, which adds that channel's own vibrato after the quantizer, with its rate in Hz, its depth in cents each way and a delay before it starts, and "Apply to" gives it to all, the odd or the even channels, or any one channel. Each new note starts it again from its delay, a strummed note keeps its vibrato while it waits to change, and the channel readouts include it.
+- **Undo for menu settings**: Every setting changed from PolyQuanta's menus can now be undone and redone with Rack's Undo and Redo, as a knob move can. Each change is one step, so an "Apply to" or "Apply all settings to" undoes in one go however many channels it changed, a slider's whole drag undoes at once, and a Scala import undoes back to the tuning before it. Rack's Edit menu names each step after its item, such as "Undo Detune" or "Undo Strum Direction Up", and an open menu shows the setting going back. A menu change now also shows the patch as modified, as a knob move does.
 - **Copy a channel**: Each PolyQuanta channel's offset-knob menu ends with "Apply all settings to", which gives the channel's every setting and its offset and slew knob positions to another channel, or to all, the odd or the even channels, so from the next note they share, both play the same until you tweak one, such as detuning it.
 
 ### Changed
@@ -33,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Menus of a removed PolyQuanta**: If Rack's Undo takes back adding a PolyQuanta while one of its menus is still open, that menu's items now grey out and do nothing. Before, they kept reading and changing the removed module, which could crash Rack.
 - **Shape knobs curve each move**: PolyQuanta's Rise and Fall knobs now shape the slew's rising and falling moves, from fast then slow turned fully left, through an even rate in the middle, to slow then fast turned fully right. Before, they only changed how long a move took, and left of the middle they made moves far shorter than the slew knob showed.
 
 ### Security

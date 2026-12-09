@@ -1,8 +1,8 @@
 #pragma once
 /*
- * MenuHelpers.hpp — the menu pieces every module's context menus share: the stay-open menu item
- * with its factories, long lists split into submenus, section headers, the batch menus' channel-set
- * rows and "Apply to ▸", and slider quantities bound to a float.
+ * MenuHelpers.hpp — the menu pieces every module's context menus share: the undo step each change
+ * from them records, the stay-open menu item with its factories, long lists split into submenus,
+ * section headers, the batch menus' channel-set rows and "Apply to ▸", and sliders bound to a float.
  */
 #include "../../plugin.hpp"
 #include "../CentsText.hpp"
@@ -13,6 +13,70 @@
 namespace hi { namespace ui { namespace menu {
     using Menu = rack::ui::Menu;
 
+    // The module a menu's items belong to, which each keeps as it's built. Every item reads its module each frame, so
+    // once the engine no longer has it, such as after Undo takes back the module's add while its menu is open, every
+    // item stops reading and changing it.
+    struct MenuModule {
+        rack::engine::Module* module = nullptr;   // nullptr: none, for items built outside a ModuleScope
+        int64_t id = -1;                          // the module's id, by which the engine has it
+        MenuModule() {}
+        // `module`, as the engine has it now; nullptr is none.
+        explicit MenuModule(rack::engine::Module* module);
+        // Whether the engine no longer has the module, which is never so for none. UI thread only.
+        bool gone() const;
+    };
+
+    // What comes before an item's text in its undo step's name, read as the step is recorded, so it follows a change
+    // to the text of an item the submenu was opened from; empty for none.
+    using StepPath = std::function<std::string()>;
+
+    // While it lives, every item and slider built belongs to `module`, and one built with no scope belongs to none. A
+    // module's menu opens one as it starts building its items. Each stay-open item opens one around building its
+    // submenu, for its own module, with a `path` that reads its own step's name and a space, which comes before each
+    // row's step name, so the rows read like the menus the user went through, such as "Strum Direction Up". UI thread
+    // only.
+    class ModuleScope {
+    public:
+        explicit ModuleScope(rack::engine::Module* module);
+        ModuleScope(const MenuModule& module, StepPath path);
+        ~ModuleScope();
+        ModuleScope(const ModuleScope&) = delete;
+        ModuleScope& operator=(const ModuleScope&) = delete;
+        // The innermost scope's module and path, which each item and slider keeps as it's built.
+        static const MenuModule& module();
+        static const StepPath& path();
+    private:
+        MenuModule outerModule;
+        StepPath outerPath;
+    };
+
+    // Undo, as Menu changes undo in docs/design.md says: each change from a module's menus is one step in Rack's undo
+    // history holding the module's JSON before and after it, as Rack's own Initialize records itself, so Undo loads
+    // the module as it was and Redo as it became. A change that leaves the JSON as it was records nothing, as Rack's
+    // knob drag records only a knob that moved.
+
+    // One change to a module, from start() to finish(), such as a slider's drag.
+    class ChangeRecord {
+    public:
+        ChangeRecord() {}
+        ChangeRecord(const ChangeRecord&) = delete;
+        ChangeRecord& operator=(const ChangeRecord&) = delete;
+        ~ChangeRecord();                                  // drops a change not finished
+        // Starts a change to `module`, taking its JSON; none, or one gone, records nothing.
+        void start(const MenuModule& module);
+        // Finishes the change, recording it as one step named `name` if the module's JSON changed and the module isn't
+        // gone.
+        void finish(const std::string& name);
+    private:
+        void drop();
+        MenuModule module;
+        json_t* before = nullptr;
+    };
+
+    // Runs `change` as one step named `name` for `module`, as each item's click does; for none it records nothing, and
+    // once the module is gone it doesn't run `change`, which would write to it.
+    void recordChange(const MenuModule& module, const std::string& name, const std::function<void()>& change);
+
     // A menu item that keeps its menu open when clicked, so several settings can be changed
     // without reopening it, as **Menus stay open** in docs/design.md describes. Rack closes a menu
     // when an item's action event is still consumed after onAction, so onAction unconsumes it; a
@@ -22,6 +86,10 @@ namespace hi { namespace ui { namespace menu {
     // it has one, as its right-hand text, since Rack's menu items have no tooltips.
     // With buildSubmenu set the item opens a submenu, which Rack builds again each time the item is
     // hovered.
+    // Its action runs as one undo step for the module of the ModuleScope it was built in, named its step
+    // name: its scope's path, then its text, or its own name where its text says nothing without its
+    // section, such as the vibrato's "On". Once its module is gone it reads nothing, keeps showing what
+    // it last showed, disabled, and opens no submenu.
     struct StayOpenItem : rack::ui::MenuItem {
         std::function<std::string()> getText;
         std::function<std::string()> getRightText;
@@ -30,12 +98,37 @@ namespace hi { namespace ui { namespace menu {
         std::string disabledReason;               // the right-hand text while disabled, if not empty
         std::function<void()> action;             // empty: does nothing, as a submenu's parent
         std::function<void(Menu*)> buildSubmenu;  // empty: opens no submenu
+        MenuModule owner;                         // the module it reads and changes
+        StepPath undoPath;                        // what comes before its text in its step name
+        std::string ownStepText;                  // its step name's text in place of its own, if not empty
+        bool partOfList = false;                  // a submenu holding one part of a long list, adding nothing to its rows' step names
+        std::function<std::string()> rowsKey;     // empty: its open submenu is never built again
+        std::string builtRowsKey;                 // rowsKey's value when its submenu was built
 
+        // Takes the module and path of the innermost ModuleScope.
+        StayOpenItem();
         // Disables the item while `enabled` returns false, with `reason` as its right-hand text.
         StayOpenItem* enabledWhen(std::function<bool()> enabled, std::string reason = "");
         // Shows what `value` returns as the right-hand text: on a submenu's parent, the value the
         // submenu picks, in the short form its ticked row shows, or "" when no row is ticked.
         StayOpenItem* withValue(std::function<std::string()> value);
+        // Names its undo step `text`, after its path, in place of its own text, which says nothing
+        // without its section, such as "Vibrato On" for the vibrato's "On" or "Apply detune to" for the
+        // Detune section's "Apply to ▸", whose rows then read "Apply detune to Odd".
+        StayOpenItem* withStepName(std::string text);
+        // Builds its submenu again, while it's open, once what `key` returns changes: for a submenu
+        // whose rows are built from state that can change while it's open, such as the tuning's steps,
+        // which an undo can change, so the open menu follows every change (Menus stay open in
+        // docs/design.md).
+        StayOpenItem* rebuildsWhen(std::function<std::string()> key);
+        // The name of its undo step, and of each of its submenu's rows' before their own text.
+        std::string stepName() const;
+        // Builds its open submenu again if its rowsKey changed since it was built, as step() does each
+        // frame before placing the submenu beside it.
+        void followRows();
+        // Reads its text, right-hand text, tick and enabled state from its functions, as step() does each
+        // frame, or once its module is gone, disables itself and reads nothing.
+        void refresh();
         void step() override;
         void onAction(const ActionEvent& e) override;
         Menu* createChildMenu() override;
@@ -52,6 +145,18 @@ namespace hi { namespace ui { namespace menu {
     StayOpenItem* createBoolPtrItem(std::string text, bool* ptr);
     // A submenu's parent: `build` fills the submenu each time it opens.
     StayOpenItem* createSubmenuItem(std::string text, std::function<void(Menu*)> build);
+    // A submenu holding one part of a long list, such as "31-60": its rows' step names leave it out, so
+    // they read as the list's own, such as "Tuning EDO 31 (38.71¢)".
+    StayOpenItem* createListPartItem(std::string text, std::function<void(Menu*)> build);
+    // Runs `change` as one undo step for the item that hands it over, for an action that changes the module in only
+    // one part of it, such as an import, which changes the tuning only once its file dialog has returned a file.
+    using RecordStep = std::function<void(const std::function<void()>& change)>;
+    // Rack's own item, which closes its menu, for a one-off action, such as an import from a file (Menus stay open
+    // in docs/design.md). Its action is handed a RecordStep, which runs the part that changes the module as one undo
+    // step, named as a stay-open item's would be, so a file dialog's wait, while process() and its randomize run on,
+    // is no part of the step, and a cancelled dialog records none. Once its module is gone, its action doesn't run.
+    rack::ui::MenuItem* createClosingItem(std::string text, std::string rightText,
+                                          std::function<void(const RecordStep&)> action);
 
     // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
     // submenus for up to 72, and in three above that. Each submenu is titled with its first and last
@@ -61,9 +166,35 @@ namespace hi { namespace ui { namespace menu {
     // A separator, then a label naming the section that follows.
     void addSection(Menu* m, const char* label);
 
-    // A slider for `quantity`, such as a FloatMenuQuantity bound to a setting, at the width every menu slider shares.
-    // The slider owns the quantity.
-    void addSlider(Menu* menu, rack::Quantity* quantity);
+    // A menu slider at the width every menu slider shares. It owns its quantity, since Rack's Slider doesn't, so each
+    // menu opened would leave its sliders' quantities behind. Each drag is one undo step for the module of the
+    // ModuleScope it was built in, whatever its mouse button, a double-click's reset to the default included, since
+    // Rack sends the double-click within the second click's drag, and a click without a move changes nothing, so
+    // records nothing. A drag while the audio thread randomizes the knobs takes their changes into its step too. Once its module
+    // is gone it deletes its quantity, which reads the module, so it shows an empty bar and a drag changes nothing, as
+    // Rack's Slider does without a quantity.
+    struct MenuSlider : rack::ui::Slider {
+        MenuModule owner;                        // the module its quantity reads and changes
+        StepPath undoPath;                       // what comes before its own name in its step name
+        std::string ownStepText;                 // its own name in its step name
+        ChangeRecord drag;
+
+        // A slider for `quantity`, its step named `name` after its scope's path, or its quantity's label when empty.
+        MenuSlider(rack::Quantity* quantity, const std::string& name);
+        ~MenuSlider() override;
+        // Its step's name: its scope's path, then its own name.
+        std::string stepName() const;
+        void step() override;
+        void onDragStart(const DragStartEvent& e) override;
+        void onDragEnd(const DragEndEvent& e) override;
+        // A drag's start and end, which onDragStart and onDragEnd call around Rack's own, which lock and unlock the
+        // cursor.
+        void startDrag();
+        void endDrag();
+    };
+    // Adds a MenuSlider for `quantity`, such as a FloatMenuQuantity bound to a setting, its undo step named `name`, or
+    // its quantity's label when empty.
+    void addSlider(Menu* menu, rack::Quantity* quantity, const std::string& name = "");
 
     // A set of channels a batch menu or "Apply to ▸" offers, by the name its row shows.
     struct ChannelSet {

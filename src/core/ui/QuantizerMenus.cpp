@@ -62,7 +62,8 @@ static std::string tuningValueText(const hi::dsp::TuningModel* tm) {
 // The Tuning menu (One Tuning menu in docs/design.md): every tuning, grouped by kind in submenus, each group's
 // item showing its pick while that group plays, then the Scala import. Picking a tuning carries the root and the
 // scale over. A free function, so the module harness can build it and drive its items without a window.
-void appendTuningMenu(Menu* menu, hi::dsp::TuningModel& tuning, std::function<void()> importScala) {
+void appendTuningMenu(Menu* menu, hi::dsp::TuningModel& tuning,
+                      std::function<void(const hi::ui::menu::RecordStep&)> importScala) {
     hi::dsp::TuningModel* tm = &tuning;
     menu->addChild(hi::ui::menu::createSubmenuItem("Tuning", [tm, importScala](rack::ui::Menu* tuningMenu) {
         // EDO: curated quick picks with descriptions, then every EDO from 1 to 120
@@ -146,10 +147,10 @@ void appendTuningMenu(Menu* menu, hi::dsp::TuningModel& tuning, std::function<vo
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Range-Based EDO Selection Submenus
             // ───────────────────────────────────────────────────────────────────────────────────────
-            sm->addChild(hi::ui::menu::createSubmenuItem("1-30", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 1, 30); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("31-60", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 31, 60); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
-            sm->addChild(hi::ui::menu::createSubmenuItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
+            sm->addChild(hi::ui::menu::createListPartItem("1-30", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 1, 30); }));
+            sm->addChild(hi::ui::menu::createListPartItem("31-60", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 31, 60); }));
+            sm->addChild(hi::ui::menu::createListPartItem("61-90", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 61, 90); }));
+            sm->addChild(hi::ui::menu::createListPartItem("91-120", [addRange](rack::ui::Menu* sm2){ addRange(sm2, 91, 120); }));
         })->withValue([tm]{
             return (tm->settings().tuningMode == hi::dsp::kTuningEdo && tm->settings().edo >= 1 && tm->settings().edo <= 120) ? edoLabel(tm->settings().edo) : std::string();
         }));
@@ -193,9 +194,10 @@ void appendTuningMenu(Menu* menu, hi::dsp::TuningModel& tuning, std::function<vo
         addUnequalGroup("Historical temperaments", &hi::music::historicalPresets());
 
         // Import: a Scala file, picked in the system's file dialog. A one-off action outside the module, so it's
-        // Rack's own item, which closes the menu (Menus stay open in docs/design.md).
+        // Rack's own item, which closes the menu (Menus stay open in docs/design.md). The import of the file picked is
+        // one undo step, so a cancelled or failed import records none.
         tuningMenu->addChild(new rack::ui::MenuSeparator);
-        tuningMenu->addChild(rack::createMenuItem("Import Scala scale (.scl)…", "", [importScala]{ importScala(); }));
+        tuningMenu->addChild(hi::ui::menu::createClosingItem("Import Scala scale (.scl)…", "", importScala));
     })->withValue([tm]{ return tuningValueText(tm); }));
 }
 
@@ -217,6 +219,17 @@ void appendStickinessMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer, con
         return hi::ui::centsText(q->stickinessCents) + " (max " +
                hi::ui::centsText(hi::ui::floorToHundredth(tm->latest().maxStickiness)) + ")";
     }));
+}
+
+// What the Root menu's rows are built from: the tuning's kind, its steps and period, and an unequal tuning's notes,
+// none of which a Root row changes. An undo can change them while the menu is open, so its open submenu is built
+// again when they do (Menus stay open in docs/design.md).
+static std::string tuningShapeKey(const hi::dsp::TuningModel* tm) {
+    const hi::dsp::TuningSettings& t = tm->settings();
+    std::string key = rack::string::f("%d %d %.9g", t.tuningMode, tm->scaleSteps(), tm->periodOct());
+    if (t.tuningMode == hi::dsp::kTuningUnequal)
+        for (double offset : t.unequal.offsets) key += rack::string::f(" %.9g", offset);
+    return key;
 }
 
 // The Root menu. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
@@ -249,7 +262,7 @@ void appendRootMenu(Menu* menu, hi::dsp::TuningModel& tuning) {
         const int N = tm->scaleSteps();
         if (root < 0 || root >= N) return std::string();
         return hi::music::noteLabel(root, hi::music::nearestNote(root, N, tm->periodOct()));
-    }));
+    })->rebuildsWhen([tm]{ return tuningShapeKey(tm); }));
 }
 
 // Why the Scale menu disables a Degrees row or Invert Selection: it would leave the scale with no notes. Rack's
@@ -366,7 +379,10 @@ void appendScaleMenu(Menu* menu, hi::dsp::TuningModel& tuning) {
                 }
             });
         }));
-    })->withValue([tm]{ return scaleValueText(tm); }));
+    })->withValue([tm]{ return scaleValueText(tm); })
+      // Its presets and Degrees rows are built from the tuning and, for the rows' note names, the root, none of which
+      // a Scale item changes
+      ->rebuildsWhen([tm]{ return tuningShapeKey(tm) + rack::string::f(" root %d", tm->settings().rootNote); }));
 }
 
 // The global Quantize strength slider, 0 to 100% over the strength's 0 to 1, so it reads "Quantize strength: 75 %":

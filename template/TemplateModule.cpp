@@ -294,7 +294,10 @@ struct TemplateModuleWidget : ModuleWidget {
 
         // Add your context menu items here, with the shared items from "core/ui/MenuHelpers.hpp",
         // which keep the menu open when a setting is clicked (Menus stay open in docs/design.md).
+        // Open a ModuleScope before them, so each change from them is one undo step for the module
+        // and they do nothing once it's gone (Menu changes undo in docs/design.md).
         // Examples:
+        // hi::ui::menu::ModuleScope owner(module);
         // menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));
         //
         // menu->addChild(hi::ui::menu::createSubmenuItem("Some Mode", [=](Menu* sm) {
