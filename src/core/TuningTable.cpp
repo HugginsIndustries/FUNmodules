@@ -54,6 +54,7 @@ TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int m
     TuningTable t;
     t.periodCents = periodCents;
     t.periodOct = (float)(periodCents / 1200.0);
+    t.equal = true;
     t.offsets.resize((size_t)n);
     for (int i = 0; i < n; ++i) t.offsets[(size_t)i] = (double)i * periodCents / (double)n;
     t.name = std::to_string(n) + (periodIsOctave(periodCents) ? "-EDO" : "-step non-octave");
@@ -157,6 +158,18 @@ TableNote nearestAllowedNote(float volts, const TuningTable& t) {
     if (onMidpoint(volts, mid))
         return ((noteNumber(hi, t) - noteNumber(lo, t)) % 2 != 0 && mid < 0.0) ? lo : hi;
     return cents > mid ? hi : lo;
+}
+
+float moveThroughNotes(float volts, int steps, const TuningTable& t) {
+    // The input's place among the notes: the note at or below it, and its fraction of the way to the next one
+    const double cents = (double)volts * 1200.0;
+    const TableNote at = noteAtOrBelow(t, cents);
+    const double from = noteCents(at, t);
+    const double fraction = (cents - from) / (noteCents(noteOfNumber(noteNumber(at, t) + 1, t), t) - from);
+    // The same place `steps` notes away
+    const int to = noteNumber(at, t) + steps;
+    const double toCents = noteCents(noteOfNumber(to, t), t);
+    return (float)((toCents + fraction * (noteCents(noteOfNumber(to + 1, t), t) - toCents)) / 1200.0);
 }
 
 NoteBounds noteBounds(float centerVolts, float limitVolts, const TuningTable& t) {

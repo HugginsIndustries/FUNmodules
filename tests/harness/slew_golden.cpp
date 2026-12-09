@@ -13,8 +13,8 @@ namespace {
 
 const float C3 = -1.f, C4 = 0.f, D4 = 2.f / 12.f, F4 = 5.f / 12.f, E4 = 4.f / 12.f, G4 = 7.f / 12.f, A4 = 9.f / 12.f, C5 = 1.f, A3 = -0.25f;
 const float C5Plus30c = 1.f + 30.f / 1200.f;  // off the scale
-const float kKnob1ms = 0.2f;  // a slew-time knob at 0.2 is a 1 ms glide
-const float kKnob3ms = 0.3f;  // and at 0.3 a 3.16 ms glide
+const float kKnob1ms = 0.2f;  // a slew-time knob at 0.2 is 1 ms an octave
+const float kKnob3ms = 0.3f;  // and at 0.3 3.16 ms an octave
 
 struct Scenario {
     const char* name;
@@ -50,7 +50,7 @@ std::vector<Scenario> scenarios() {
                      [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms); },
                      [](PolyQuanta& m, int) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(G4, 0); }});
     }
-    s.push_back({"held50/Post", "a 1 ms glide to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
+    s.push_back({"held50/Post", "a 1 ms/oct slew to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
                  [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); },
                  [](PolyQuanta& m, int i) {
                      if (i == 2880) m.settings.quantizer.strength = 0.5f;
@@ -107,7 +107,7 @@ std::vector<Scenario> scenarios() {
                      pos, 2, 600,
                      [post](PolyQuanta& m) {
                          m.settings.output.fadeSec = 0.f;
-                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
+                         m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
                          m.settings.channels[2].quantize = false;                // so the output shows the ramp, not its note
                          for (int c = 0; c < 16; ++c) {
@@ -129,7 +129,7 @@ std::vector<Scenario> scenarios() {
                      pos, 2, 900,
                      [post](PolyQuanta& m) {
                          m.settings.output.fadeSec = 0.f;
-                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
+                         m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
@@ -150,7 +150,7 @@ std::vector<Scenario> scenarios() {
                      "start-delay strum: a settled channel, unquantized, whose input starts a slow ramp follows it at once",
                      pos, 2, 700,
                      [](PolyQuanta& m) {
-                         m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
+                         m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
                          m.settings.channels[2].quantize = false;
                          for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
@@ -165,7 +165,7 @@ std::vector<Scenario> scenarios() {
                  "start-delay strum, octave shift +1: a glide that passes its unshifted target keeps gliding",
                  Pre, 1, 600,
                  [](PolyQuanta& m) {
-                     m.settings.strum.enabled = true; m.settings.strum.behavior = 1; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
+                     m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                      m.inputs[PolyQuanta::IN_INPUT].channels = 2;
                      for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.settings.channels[c].periodShift = 1; }
                  },

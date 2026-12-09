@@ -60,14 +60,12 @@ void quantizerFromJson(const json_t* root, QuantizerSettings& q) noexcept {
 
 void strumToJson(json_t* root, const StrumSettings& strum) noexcept {
     setBool(root, "strumEnabled", strum.enabled);
-    setInt(root, "strumType", strum.behavior);
     setInt(root, "strumMode", strum.direction);
     setReal(root, "strumMs", strum.spreadMs);
 }
 
 void strumFromJson(const json_t* root, StrumSettings& strum) noexcept {
     getBool(root, "strumEnabled", strum.enabled);
-    getInt(root, "strumType", strum.behavior);
     getInt(root, "strumMode", strum.direction);
     getFloat(root, "strumMs", strum.spreadMs);
 }
@@ -75,8 +73,6 @@ void strumFromJson(const json_t* root, StrumSettings& strum) noexcept {
 void outputToJson(json_t* root, const OutputSettings& out) noexcept {
     setInt(root, "forcedChannels", out.forcedChannels);
     setReal(root, "polyFadeSec", out.fadeSec);
-    setBool(root, "sumToMonoOut", out.sumToMono);
-    setBool(root, "avgWhenSumming", out.average);
     setBool(root, "softClipOut", out.softClip);
     setInt(root, "clipVppIndex", out.rangeVppIndex);
     setInt(root, "rangeMode", out.rangeMode);
@@ -85,8 +81,6 @@ void outputToJson(json_t* root, const OutputSettings& out) noexcept {
 void outputFromJson(const json_t* root, OutputSettings& out) noexcept {
     getInt(root, "forcedChannels", out.forcedChannels);
     getFloat(root, "polyFadeSec", out.fadeSec);
-    getBool(root, "sumToMonoOut", out.sumToMono);
-    getBool(root, "avgWhenSumming", out.average);
     getBool(root, "softClipOut", out.softClip);
     getInt(root, "clipVppIndex", out.rangeVppIndex);
     getInt(root, "rangeMode", out.rangeMode);
@@ -99,7 +93,6 @@ void globalsToJson(json_t* root, const GlobalKnobSettings& g) noexcept {
     setBool(root, "slewAddAlwaysOn", g.slewAddAlwaysOn);
     setBool(root, "globalOffsetAlwaysOn", g.globalOffsetAlwaysOn);
     setBool(root, "rangeOffsetAlwaysOn", g.rangeOffsetAlwaysOn);
-    setInt(root, "snapOffsetMode", g.offsetSnap);
 }
 
 void globalsFromJson(const json_t* root, GlobalKnobSettings& g) noexcept {
@@ -109,7 +102,6 @@ void globalsFromJson(const json_t* root, GlobalKnobSettings& g) noexcept {
     getBool(root, "slewAddAlwaysOn", g.slewAddAlwaysOn);
     getBool(root, "globalOffsetAlwaysOn", g.globalOffsetAlwaysOn);
     getBool(root, "rangeOffsetAlwaysOn", g.rangeOffsetAlwaysOn);
-    getInt(root, "snapOffsetMode", g.offsetSnap);
 }
 
 void randomizeToJson(json_t* root, const RandomizeSettings& r) noexcept {
@@ -155,47 +147,40 @@ void randomizeFromJson(const json_t* root, RandomizeSettings& r) noexcept {
 }
 
 void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCount]) noexcept {
-    json_t* snaps = json_array();
     json_t* scales = json_array();
-    json_t* offsets = json_array();
     int slewDisabledMask = 0;
     for (int i = 0; i < kChannelCount; ++i) {
         const ChannelSettings& c = channels[i];
         setBool(root, channelKey("qzEnabled", i), c.quantize);
         setInt(root, channelKey("periodShift", i), c.periodShift);
-        json_array_append_new(snaps, json_integer(c.offsetSnap));
+        setReal(root, channelKey("detuneCents", i), c.detuneCents);
+        setBool(root, channelKey("vibratoOn", i), c.vibrato.on);
+        setReal(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
+        setReal(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
+        setReal(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
         json_array_append_new(scales, json_real(c.preScale));
-        json_array_append_new(offsets, json_real(c.preOffset));
         if (!c.slew) slewDisabledMask |= 1 << i;
     }
-    json_object_set_new(root, "snapOffsetModeCh", snaps);
     json_object_set_new(root, "preScale", scales);
-    json_object_set_new(root, "preOffset", offsets);
     setInt(root, "slewDisabledMask", slewDisabledMask);
 }
 
-// An array's entries load in channel order, an offset unit's only from a whole array of 16.
+// An array's entries load in channel order.
 void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept {
-    const json_t* snaps = json_object_get(root, "snapOffsetModeCh");
-    const bool snapsWhole = snaps && json_is_array(snaps) && json_array_size(snaps) == (size_t)kChannelCount;
     const json_t* scales = json_object_get(root, "preScale");
-    const json_t* offsets = json_object_get(root, "preOffset");
     const json_t* slewMask = json_object_get(root, "slewDisabledMask");
     for (int i = 0; i < kChannelCount; ++i) {
         ChannelSettings& c = channels[i];
         getBool(root, channelKey("qzEnabled", i), c.quantize);
         getInt(root, channelKey("periodShift", i), c.periodShift);
-        if (snapsWhole) {
-            const json_t* v = json_array_get(snaps, (size_t)i);
-            if (json_is_integer(v)) c.offsetSnap = (int)json_integer_value(v);
-        }
+        getFloat(root, channelKey("detuneCents", i), c.detuneCents);
+        getBool(root, channelKey("vibratoOn", i), c.vibrato.on);
+        getFloat(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
+        getFloat(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
+        getFloat(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
         if (scales && json_is_array(scales) && (size_t)i < json_array_size(scales)) {
             const json_t* v = json_array_get(scales, (size_t)i);
             if (json_is_number(v)) c.preScale = (float)json_number_value(v);
-        }
-        if (offsets && json_is_array(offsets) && (size_t)i < json_array_size(offsets)) {
-            const json_t* v = json_array_get(offsets, (size_t)i);
-            if (json_is_number(v)) c.preOffset = (float)json_number_value(v);
         }
         if (slewMask && json_is_integer(slewMask)) c.slew = !((json_integer_value(slewMask) >> i) & 1);
     }

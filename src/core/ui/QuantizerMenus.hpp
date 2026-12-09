@@ -9,6 +9,7 @@
 #include "../QuantaSettings.hpp"
 #include "../TuningModel.hpp"
 #include <functional>
+#include <string>
 
 namespace hi { namespace ui {
     using Menu = rack::ui::Menu;
@@ -31,6 +32,9 @@ namespace hi { namespace ui {
     // The Stickiness menu: its presets, and a header with the setting and the tuning's limit (Stickiness limit in
     // docs/design.md).
     void appendStickinessMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer, const hi::dsp::TuningModel& tuning);
-    // The Strum menu: on or off, behavior, direction and spread.
+    // The Strum menu: on or off, direction and spread. Its item shows strumValueText.
     void appendStrumMenu(Menu* menu, hi::dsp::StrumSettings& strum);
+    // The Strum menu's value, a short summary of its settings (Menus stay open in docs/design.md): "Off", or the
+    // direction and spread, such as "Up, 100 ms".
+    std::string strumValueText(const hi::dsp::StrumSettings& strum);
 }} // namespace hi::ui

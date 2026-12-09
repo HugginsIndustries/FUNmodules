@@ -105,8 +105,14 @@ namespace hi { namespace ui { namespace menu {
         m->addChild(rack::createMenuLabel(label));
     }
 
+    // A slider that deletes its quantity with itself, since Rack's Slider doesn't own its quantity, so each menu
+    // opened would leave its sliders' quantities behind.
+    struct OwningSlider : rack::ui::Slider {
+        ~OwningSlider() override { delete quantity; }
+    };
+
     void addSlider(Menu* menu, rack::Quantity* quantity) {
-        auto* s = new rack::ui::Slider();
+        auto* s = new OwningSlider();
         s->quantity = quantity;
         s->box.size.x = 220.f;
         menu->addChild(s);

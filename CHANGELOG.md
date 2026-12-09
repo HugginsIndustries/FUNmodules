@@ -8,15 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Detune per channel**: Each PolyQuanta channel's offset-knob menu has a Detune slider, up to 100 cents either way, which moves the channel's output between the tuning's notes after the quantizer, and "Apply to" gives it to all, the odd or the even channels. The channel's readout includes it.
+- **Vibrato**: Each PolyQuanta channel's offset-knob menu has a Vibrato section, which adds that channel's own vibrato after the quantizer, with its rate in Hz, its depth in cents each way and a delay before it starts, and "Apply to" gives it to all, the odd or the even channels. Each new note starts it again from its delay, a strummed note keeps its vibrato while it waits to change, and the channel readouts include it.
+
 ### Changed
 
-- **Batch menus read alike**: PolyQuanta's batch menus on the Global slew and Global offset knobs now list All, Odd and Even in that order, as "All on" or "Odd off", where the quantize batch listed Even before Odd. The slew batch is now "Batch: Slew processing", named to match each channel's "Slew processing enabled", and each channel's offset snap mode now reads "Voltage", as the batch menu does, instead of "Voltages".
+- **Batch menus read alike**: PolyQuanta's batch menus on the Global slew and Global offset knobs now list All, Odd and Even in that order, as "All on" or "Odd off", where the quantize batch listed Even before Odd. The slew batch is now "Batch: Slew processing", named to match each channel's "Slew processing enabled".
+- **Offsets in the tuning's steps**: PolyQuanta's offset knobs and the Global offset always move the input by whole steps of the playing tuning, and read in steps. In a just or historical tuning a step is one of its notes, so +4 steps from the root of Otonal 8–16 plays its 3/2, and the channel's offset and the Global offset each add their own steps. A knob keeps its pitch across a tuning change, as near as the new tuning's steps allow. Patches with an offset between steps play the step it reads.
+- **Scale before the offsets**: Each channel's "Scale (attenuverter)" now scales its input alone, before its offset and the Global offset, so the offsets stay whole steps. Patches with a scale other than 1× and an offset play different notes than before.
+- **Slews take an octave's time**: PolyQuanta's slew knobs and Slew add now set the time an octave's move takes, and read it in ms/oct or s/oct, so smaller moves are quicker and larger ones slower: with the shape knobs in the middle a fifth takes a little over half the time, at an even rate. Before, a slew slowed as it went, whatever the move, and was only about two thirds of the way there at the knob's time. With the shape knobs in the middle, an input that moves more slowly than the slew, such as a slow LFO, now passes through as it comes; turned right they let smooth inputs through almost untouched and slew mostly the jumps, and turned left a moving input trails a little behind.
+- **Strum shows its settings**: PolyQuanta's Strum menu item shows whether strum is off, or its direction and spread, such as "Up, 100 ms", as the other menus show their values.
 
 ### Deprecated
 
 ### Removed
 
+- **Offset snap modes and the post-scale offset**: The "Offset knob snap mode" menus, with their Voltage and Cents choices, and each channel's "Offset (post-scale)" slider are gone, since every offset now plays the tuning's steps and the offset knob does what the post-scale offset did. Patches lose their post-scale offsets.
+- **Strum's Time-stretch**: PolyQuanta's Strum menu no longer has a Behavior choice, and strum always delays each voice's start. Time-stretch, which lengthened each voice's glide by its delay instead, would now strum less the smaller the interval, since a slew's time covers an octave. A patch saved with Time-stretch plays its strum as start delays.
+- **Sum to mono**: PolyQuanta's Output menu no longer has "Sum to mono" or "Average when summing", so the output always carries each voice on its own channel. As a pitch, a sum or an average of voices isn't a note in the scale, and to mix voices as a modulation, a sum module such as VCV's Sum does it better. A patch saved with Sum to mono on now outputs every voice.
+
 ### Fixed
+
+- **Shape knobs curve each move**: PolyQuanta's Rise and Fall knobs now shape the slew's rising and falling moves, from fast then slow turned fully left, through an even rate in the middle, to slow then fast turned fully right. Before, they only changed how long a move took, and left of the middle they made moves far shorter than the slew knob showed.
 
 ### Security
 

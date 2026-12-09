@@ -17,9 +17,14 @@ namespace hi { namespace ui {
 
     // A channel's slew knob: its "Slew processing enabled" item.
     void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel);
-    // A channel's offset knob: its pre-range Scale and Offset sliders, its snap mode, its Quantize to scale item and
-    // its period shift items.
+    // A channel's offset knob: its Scale slider, its Quantize to scale item and its period shift items.
     void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
+    // Channel `c`'s detune of `count` channels: its slider in cents and "Apply to ▸", which gives the detune to the
+    // channels of the set picked (Detune in docs/design.md).
+    void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
+    // Channel `c`'s vibrato of `count` channels: On, its Rate, Depth and Delay sliders, and "Apply to ▸", which gives
+    // all four to the channels of the set picked (Vibrato in docs/design.md).
+    void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
     // shift" as the playing tuning's period is (Period shift in docs/design.md).
     void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
@@ -30,8 +35,8 @@ namespace hi { namespace ui {
     // the channels' slew.
     void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
                                int count, std::function<void()> resetSlews);
-    // The Global offset knob: the batch snap mode, "Set all offsets to 0", which calls `resetOffsets`, the batch menu
-    // of the channels' Quantize to scale, the reset of every shift, and its always-on items.
+    // The Global offset knob: "Set all offsets to 0", which calls `resetOffsets`, the batch menu of the channels'
+    // Quantize to scale, the reset of every shift, and its always-on items.
     void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
                                  int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets);
 }} // namespace hi::ui

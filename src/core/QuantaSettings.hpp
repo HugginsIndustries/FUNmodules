@@ -11,15 +11,26 @@ namespace hi { namespace dsp {
 // The channels a module has, each with its ChannelSettings.
 const int kChannelCount = 16;
 
+// One channel's vibrato, after the quantizer (Vibrato in docs/design.md). Its keys end in the channel's number, such
+// as "vibratoOn1" to "vibratoOn16".
+struct VibratoSettings {
+    bool  on = false;                 // "vibratoOn"
+    float rateHz = 5.f;               // "vibratoRateHz": 0.1 to 20 Hz
+    float depthCents = 20.f;          // "vibratoDepthCents": how far it moves the pitch each way, 0 to 100 cents
+    float delaySec = 0.f;             // "vibratoDelaySec": its onset after each note change, 0 to 2 s
+};
+
 // One channel's settings.
 struct ChannelSettings {
     bool  quantize = false;    // "qzEnabled1" to "qzEnabled16"
     bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
-    int   offsetSnap = 0;      // "snapOffsetModeCh": its offset knob's unit, 0 volts, 1 the tuning's steps, 2 cents
     int   periodShift = 0;     // "periodShift1" to "periodShift16": whole periods of the tuning, -5 to +5, before the
                                // quantizer (Period shift in docs/design.md)
-    float preScale = 1.f;      // "preScale": the input's scale before the Range stage, -10 to 10
-    float preOffset = 0.f;     // "preOffset": volts added after that scale, -10 to 10
+    float preScale = 1.f;      // "preScale": the input's scale before the offsets, -10 to 10 (Channel scale before
+                               // the offsets in docs/design.md)
+    float detuneCents = 0.f;   // "detuneCents1" to "detuneCents16": cents added to the output after every other stage,
+                               // -100 to 100 (Detune in docs/design.md)
+    VibratoSettings vibrato;   // "vibratoOn1" to "vibratoOn16", and the same for its rate, depth and delay
 };
 
 // The quantizer: where it sits in the signal chain, its strength, its round mode and its stickiness.
@@ -35,7 +46,6 @@ struct QuantizerSettings {
 // Strum.
 struct StrumSettings {
     bool  enabled = false;            // "strumEnabled"
-    int   behavior = 1;               // "strumType": 0 time-stretch, 1 start-delay
     int   direction = 0;              // "strumMode": 0 up, 1 down, 2 random
     float spreadMs = 0.f;             // "strumMs": the delay between channels, in milliseconds
 };
@@ -44,8 +54,6 @@ struct StrumSettings {
 struct OutputSettings {
     int   forcedChannels = 0;         // "forcedChannels": 0 follows the input, 1 to 16 forces that count
     float fadeSec = 0.1f;             // "polyFadeSec": the fade out and in at a channel count change
-    bool  sumToMono = false;          // "sumToMonoOut"
-    bool  average = false;            // "avgWhenSumming": average rather than add when summing
     bool  softClip = false;           // "softClipOut": soft clip in the Range stage's Clip mode and at the output
     int   rangeVppIndex = 0;          // "clipVppIndex": 20, 15, 10, 5, 2 or 1 Vpp (hi::dsp::range::clipLimitFromIndex)
     int   rangeMode = 0;              // "rangeMode": 0 Clip, 1 Scale
@@ -61,8 +69,7 @@ struct DualBank {
     DualBank(float aValue = 0.f, float bValue = 0.f) : a(aValue), b(bValue), mode(false) {}
 };
 
-// The Global slew and offset knobs: each one's banks, whether each mode applies in the other, and the Global offset
-// knob's unit.
+// The Global slew and offset knobs: each one's banks, and whether each mode applies in the other.
 struct GlobalKnobSettings {
     DualBank slew{0.f, 0.55f};        // "globalSlewMode", "globalSlewBank0" and "globalSlewBank1": Slew add, and
                                       // Attenuverter, from unity gain
@@ -72,7 +79,6 @@ struct GlobalKnobSettings {
     bool slewAddAlwaysOn = true;      // "slewAddAlwaysOn"
     bool globalOffsetAlwaysOn = true; // "globalOffsetAlwaysOn"
     bool rangeOffsetAlwaysOn = true;  // "rangeOffsetAlwaysOn"
-    int  offsetSnap = 0;              // "snapOffsetMode": the Global offset knob's unit, as a channel's offsetSnap
 };
 
 // Randomize: which knobs it moves and by how much, and its Auto timing.

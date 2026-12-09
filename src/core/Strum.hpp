@@ -1,5 +1,5 @@
 #pragma once
-// Strum: the delays that spread a strum's channels apart, and their countdown in start-delay mode (QuantaEngine).
+// Strum: the start delays that spread a strum's channels apart, and their countdown (QuantaEngine).
 // Random draws from the generator the module gives, so strum needs no Rack.
 #include "QuantaSettings.hpp" // kChannelCount
 namespace hi { namespace dsp { namespace strum {

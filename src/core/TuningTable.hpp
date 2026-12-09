@@ -39,7 +39,11 @@ struct TuningTable {
     // periodCents, and no two within kMinNoteGapCents, the last and the next period's first included.
     std::vector<double> offsets;
     std::string name;                      // the tuning's name, such as "12-EDO"
-    float periodOct = 1.f;                 // the period in octaves, in float: Pre's average step, the offsets' step snap and the menus read it
+    float periodOct = 1.f;                 // the period in octaves, in float: Pre's average step, the offsets' steps and the menus read it
+    // Set only by makeEqualTable, whose EDO and non-octave steps are all the period over the note count, so moveBySteps
+    // adds the steps' volts rather than finding the input's place among the notes. An unequal table is never flagged,
+    // so a Scala import with even steps takes the general path.
+    bool equal = false;
     // The scale, root applied, with at least one note: allowed[i] says whether note i is in it, and
     // nextUp[i] and nextDn[i] count the notes from note i to the next allowed note above and below it,
     // 1 to the note count.
@@ -117,9 +121,29 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
     return k;
 }
 
-// The tuning's notes per octave, its note count over its period in octaves, which the offset knobs' Semitones
-// snap steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step.
+// The tuning's notes per octave, its note count over its period in octaves, which the offset knobs count their
+// steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step, so an offset keeps its pitch
+// across a tuning change as near as the new tuning's steps allow (Offsets in steps in docs/design.md).
 inline float stepsPerOctave(const TuningTable& t) { return (float)t.size() / t.periodOct; }
+
+// The whole steps an offset knob at `volts` plays and reads, in a tuning of `stepsPerOct` (stepsPerOctave): the
+// step nearest it.
+inline int offsetSteps(float volts, float stepsPerOct) { return (int)std::round(volts * stepsPerOct); }
+
+// moveBySteps's move in a table that isn't equal: the input's place among the notes, and the same place `steps`
+// notes away.
+float moveThroughNotes(float volts, int steps, const TuningTable& t);
+
+// The input `volts` moved `steps` notes through the tuning, keeping its fraction of the way from the note at or
+// below it to the next note, so an input on a note lands on the note `steps` away and one between two notes keeps
+// its place between the two it moves to (Offsets in steps in docs/design.md). In an equal table it adds the steps'
+// volts, and 0 steps returns the input. Inline, since the engine calls it for every channel on every sample, so a
+// channel with no offset or in an equal tuning makes no call.
+inline float moveBySteps(float volts, int steps, const TuningTable& t) {
+    if (steps == 0) return volts;
+    if (t.equal) return volts + (float)steps / stepsPerOctave(t);
+    return moveThroughNotes(volts, steps, t);
+}
 
 // A note's pitch in cents above 0 V, and in volts, converted to float once: the one conversion every
 // note plays with. With originCents 0, as in EDO and non-octave tunings, adding it changes no bit.

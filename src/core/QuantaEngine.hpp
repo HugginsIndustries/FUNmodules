@@ -10,6 +10,7 @@
 #include "Slew.hpp"
 #include "Strum.hpp"
 #include "TuningTable.hpp"
+#include "Vibrato.hpp"
 
 namespace hi { namespace dsp {
 
@@ -23,10 +24,8 @@ enum Phase {
 };
 
 struct State {
-    int curProcN = 0;       // the channels processed
-    int curOutN = 0;        // the output's channel count
+    int curProcN = 0;       // the channels processed, and the output's channel count
     int pendingProcN = 0;   // the channels processed once the fade-out ends
-    int pendingOutN = 0;    // the output's channel count once the fade-out ends
     float polyRamp = 1.f;   // the fade's gain: 0 silent, 1 full
     Phase transPhase = TRANS_STABLE;
 };
@@ -43,21 +42,20 @@ struct QuantaEngine {
         int inputChannels = 0;              // the input's channel count, 0 when unpatched
         float in[kChannelCount] = {};       // each channel's input in volts: a mono input on every channel, and 0 V
                                             // past a narrower input's channels
-        float offsetKnob[kChannelCount] = {};  // each channel's offset knob, in volts
+        float offsetKnob[kChannelCount] = {};  // each channel's offset knob, in volts, which plays its steps (offsetSteps)
         float slewKnob[kChannelCount] = {};    // each channel's slew knob, 0 to 1 (glide::knobToSec)
-        float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapeRateMul)
+        float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapePower)
         float fallShape = 0.f;
         float sampleTime = 1.f / 48000.f;   // seconds
         float sampleRate = 48000.f;         // Hz
     };
 
     // What one sample plays. The module sets the output's channel count to width, writes volts[0] to
-    // volts[written - 1] and leaves its other channels as they are, then sets the count to widthAfter.
+    // volts[width - 1], then sets the count to widthAfter.
     struct Outputs {
-        float volts[kChannelCount] = {};    // the output's voltages, after the width fade's gain and the sum to mono
-        int written = 0;                    // the channels this sample wrote: 1 when summing to mono, otherwise processed
-        int processed = 0;                  // the channels the chain ran, whose lights show their lastOut()
-        int width = 0;                      // the output's channel count while this sample's voltages are written
+        float volts[kChannelCount] = {};    // each channel's voltage, after the width fade's gain
+        int width = 0;                      // the channels the chain ran, whose lights show their lastOut(), and the
+                                            // output's channel count while their voltages are written
         int widthAfter = 0;                 // the output's channel count after the sample: a finished fade-out switches it
     };
 
@@ -69,14 +67,14 @@ struct QuantaEngine {
     // stay as they are: the engine never writes them.
     void process(const QuantaSettings& settings, const TuningTable& table, const Inputs& inputs, Outputs& outputs);
 
-    // Rack's Initialize: clears each channel's last output, strum's delays and change detector, and the latches. The
-    // width and its fade, the slews and the knob times carry on.
+    // Rack's Initialize: clears each channel's last output and chain value, strum's delays and change detector, and
+    // the latches, and restarts each channel's vibrato. The width and its fade, the slews and the knob times carry on.
     void initialize();
 
-    // Channel c's output on its last pass, before the width fade's gain and the sum, which the per-channel readouts and
-    // lights show.
+    // Channel c's output on its last pass, its vibrato included, before the width fade's gain, which the per-channel
+    // readouts and lights show (Readouts show the output in docs/design.md).
     float lastOut(int c) const { return lastOuts[c]; }
-    // The channels processed now: the last sample's Outputs::processed, or the new count once a fade-out has ended.
+    // The channels processed now: the last sample's Outputs::width, or the new count once a fade-out has ended.
     int processedChannels() const { return polyTrans.curProcN; }
     // The channels' quantizer latches.
     const QuantLatch& latch() const { return quantLatch; }
@@ -84,17 +82,23 @@ struct QuantaEngine {
 private:
     strum::Uniform uniform;                     // the module's random generator, for Random strum
     glide::Slew slews[kChannelCount];          // each channel's slew stage
-    // Each slew knob's glide time and the Global slew add's, recomputed only when the knob moves
+    // Each slew knob's slew time and the Global slew add's, recomputed only when the knob moves
     glide::KnobTime slewKnobTime[kChannelCount];
     glide::KnobTime slewAddKnobTime;
     QuantLatch quantLatch;                      // each channel's latch and the config-change detector they share
     float lastOuts[kChannelCount] = {0};        // each channel's last output
+    // Each channel's value from its chain on its last pass, before its detune, its vibrato and the output limit, which
+    // a strum start delay holds, so the detune is added once and the vibrato keeps running on top whether the channel
+    // holds or not (Strum holds the note in docs/design.md)
+    float chainOuts[kChannelCount] = {0};
+    Vibrato vibrato;                            // each channel's vibrato
+    // Whether each channel's vibrato was on on its last pass, so turning it on restarts it
+    bool vibratoWasOn[kChannelCount] = {};
     // Set after a width change: the channel's next pass starts its last output, strum change detector and slew from
-    // its target instead of from stale values
+    // its target instead of from stale values, and restarts its vibrato
     bool seedFromTarget[kChannelCount] = {false};
 
     // Strum's state, which patches don't save
-    float strumDelayAssigned[kChannelCount] = {0};  // the delay each channel was given at its last target change, s
     float strumDelayLeft[kChannelCount] = {0};      // the start delay each channel has left, s
     float strumPrevTarget[kChannelCount] = {0.f};   // each channel's target on its last pass, for strum's change detector
     bool  strumPrevInit[kChannelCount] = {false};   // whether strumPrevTarget holds a target yet

@@ -1,13 +1,15 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
 // changeToUnequal, importing Scala files through importScala, the Quantization section's menus driven through their
 // own items, each knob's menu items and the batch menus' and Apply to's rows, each changing exactly its channels,
-// the Scale menu's presets in each kind of tuning, the offset knobs' Semitones, the Range
+// the Scale menu's presets in each kind of tuning, the offsets' steps, the detune, the Range
 // offset and the period shift through process(), the period shift's menu, every knob's label, number and unit and how it reads typed text,
-// the switches' choices, the patches of patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new
+// the switches' choices, the vibrato through process() with strum holding its note and each of its restarts, the
+// menu sliders owning their quantities, the patches of patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new
 // module and into one already set up, with every key in patch_keys.hpp by name and value, a patch lacking keys
 // loading their defaults, and the settings onReset resets. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
 // failed check.
 #include "harness_common.hpp"
+#include <set>
 #include "../../src/core/ScaleDefs.hpp"
 #include "../../src/core/ScaleMask.hpp"
 #include "patch_keys.hpp"
@@ -113,10 +115,13 @@ void checkScalePresetsFollowTheTuning() {
     delete m;
 }
 
-// The offset knob's Semitones display and typing count the playing tuning's steps per octave, as process()
-// snaps the offset, in every kind of tuning: typing 3 sets 3 steps, the field shows the steps the knob plays,
-// and the output plays them.
-void checkOffsetSemitones() {
+// Each offset plays whole steps of the playing tuning, as its knob reads them, in every kind of tuning (Offsets in
+// steps): typing 3 sets 3 steps, the knob between steps 3 and 4 reads 3, and 0 V plays the note 3 steps up; the
+// Global offset's 1 step, from a knob at 1.4, adds to the channel's 3, where their sum, 4.7, would round to 5; and the
+// channel's Scale scales the input and not the offsets
+// (Channel scale before the offsets), so x2 of a period with +2 steps plays the note 2 steps above two periods. In
+// Pythagorean and Otonal 8–16, unequal tunings, a step is one of their notes.
+void checkOffsetSteps() {
     struct Case { const char* name; void (*set)(PolyQuanta&); };
     const Case cases[] = {
         {"12-EDO", [](PolyQuanta& m) { m.tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f); }},
@@ -135,17 +140,66 @@ void checkOffsetSemitones() {
         c.set(*h.m);
         h.noSlew();
         h.m->settings.channels[0].quantize = false;
-        h.m->settings.channels[0].offsetSnap = 1;
-        auto* q = dynamic_cast<hi::ui::SemitoneVoltQuantity*>(h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]]);
-        if (!q) { check(false, std::string(c.name) + ": the offset knob has a Semitones quantity"); continue; }
-        const float spo = hi::dsp::stepsPerOctave(h.m->tuning.latest());
+        auto* q = dynamic_cast<hi::ui::StepOffsetQuantity*>(h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]]);
+        if (!q) { check(false, std::string(c.name) + ": the offset knob counts steps"); continue; }
+        const hi::dsp::TuningTable& table = h.m->tuning.latest();
+        const float spo = hi::dsp::stepsPerOctave(table);
+        const int n = table.size();
+        auto note = [&table](int number) { return hi::dsp::noteVolts(hi::dsp::noteOfNumber(number, table), table); };
+        auto plays = [&h](float in) {
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+            for (int i = 0; i < 4; ++i) h.step();
+            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        };
         const std::string where = std::string(c.name) + ": ";
         q->setDisplayValueString("3");
         check(std::fabs(h.m->params[PolyQuanta::OFF_PARAM[0]].getValue() - 3.f / spo) < 1e-6f, where + "typing 3 sets 3 of the tuning's steps");
         h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(3.3f / spo);
-        check(q->getDisplayValueString() == "3", where + "the knob between steps 3 and 4 shows the step it plays, 3");
+        check(q->getDisplayValueString() == "3" && q->getUnit() == " st", where + "the knob between steps 3 and 4 reads the step it plays, 3 st");
+        check(std::fabs(plays(0.f) - note(3)) < 1e-5f, where + "0 V plays the note 3 steps up");
+        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(1.4f / spo);
+        check(std::fabs(plays(0.f) - note(4)) < 1e-5f, where + "the Global offset's 1 step adds to the channel's 3");
+        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.f);
+        h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(2.f / spo);
+        h.m->settings.channels[0].preScale = 2.f;
+        check(std::fabs(plays(note(n)) - note(2 * n + 2)) < 1e-5f, where + "x2 of a period with +2 steps plays the note 2 steps above two periods");
+    }
+}
+
+// An offset keeps its volts across a tuning change, so it plays the new tuning's steps nearest its pitch, counting an
+// unequal tuning's steps by their average (Offsets in steps): 7 steps of 12-EDO read 11 steps in 19-EDO and play
+// within half a step of 700 cents, read 5 in Bohlen-Pierce and Otonal 8–16, where they play the note 5 notes up, and
+// read 7 again back in 12-EDO.
+void checkOffsetAcrossTuningChange() {
+    H h(1);
+    h.noSlew();
+    h.m->settings.channels[0].quantize = false;
+    rack::engine::ParamQuantity* q = h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]];
+    q->setDisplayValueString("7");
+    struct Step { const char* name; void (*set)(PolyQuanta&); const char* reads; bool equal; };
+    const Step steps[] = {
+        {"19-EDO", [](PolyQuanta& m) { m.tuning.changeTuning(hi::dsp::kTuningEdo, 19, 1.f); }, "11", true},
+        {"Bohlen-Pierce", [](PolyQuanta& m) {
+            const hi::music::NonOctavePreset& p = nonOctavePreset("Bohlen-Pierce");
+            m.tuning.changeTuning(hi::dsp::kTuningNonOctave, p.steps, p.periodOct); }, "5", true},
+        {"Otonal 8–16", [](PolyQuanta& m) { m.tuning.changeToUnequal(builtIn("Otonal 8–16")); }, "5", false},
+        {"12-EDO", [](PolyQuanta& m) { m.tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f); }, "7", true},
+    };
+    for (const Step& st : steps) {
+        st.set(*h.m);
+        h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.f, 0);
         for (int i = 0; i < 4; ++i) h.step();
-        check(std::fabs(h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) - 3.f / spo) < 1e-5f, where + "the output plays 3 steps");
+        const hi::dsp::TuningTable& table = h.m->tuning.latest();
+        const int reads = std::atoi(st.reads);
+        const float out = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        const std::string where = std::string("7 steps of 12-EDO, then ") + st.name + ": ";
+        check(q->getDisplayValueString() == st.reads, where + "the knob reads " + st.reads + " steps");
+        check(std::fabs(out - hi::dsp::noteVolts(hi::dsp::noteOfNumber(reads, table), table)) < 1e-5f,
+              where + "0 V plays the note " + st.reads + " notes up");
+        if (st.equal) {
+            const float halfStep = 0.5f / hi::dsp::stepsPerOctave(table);
+            check(std::fabs(out - 7.f / 12.f) <= halfStep, where + "it plays within half a step of 700 cents");
+        }
     }
 }
 
@@ -172,16 +226,16 @@ void globalOffsetKnob(PolyQuanta& m, bool range, float volts) {
     m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(volts);
 }
 
-// The Range offset moves the range window before the quantizer (Range in volts), so 0.05 V of it on E4 in C major
-// plays F, as 0.05 V of Global offset does, in both signal chains.
+// The Range offset moves the range window before the quantizer in volts (Range in volts), so 0.05 V of it on E4 in C
+// major plays F, as a step of Global offset does, in both signal chains.
 void checkRangeOffset() {
-    auto offset = [](bool range) {
-        return [range](PolyQuanta& m) { globalOffsetKnob(m, range, 0.05f); };
+    auto offset = [](bool range, float volts) {
+        return [range, volts](PolyQuanta& m) { globalOffsetKnob(m, range, volts); };
     };
     const float e4 = 4.f / 12.f, f4 = 5.f / 12.f;
     for (int pos : {kPost, kPre}) {
-        check(std::fabs(playsInCMajor(pos, 1, e4, offset(false)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Global offset on E4 in C major plays F");
-        check(std::fabs(playsInCMajor(pos, 1, e4, offset(true)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Range offset on E4 in C major plays F");
+        check(std::fabs(playsInCMajor(pos, 1, e4, offset(false, 1.f / 12.f)) - f4) < 1e-6f, chainName(pos) + "a step of Global offset on E4 in C major plays F");
+        check(std::fabs(playsInCMajor(pos, 1, e4, offset(true, 0.05f)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Range offset on E4 in C major plays F");
     }
 }
 
@@ -602,32 +656,11 @@ void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettin
 }
 
 // The Global slew knob's "Batch: Slew processing" and the Global offset knob's "Batch: Quantize to scale" each set
-// exactly the channels of the row picked. The Global offset knob's "Batch: Offset knob snap mode" sets every
-// channel's snap mode and the Global offset knob's own, which its tick and value show, in the words a channel's snap
-// menu uses. "Set all slews to 0" and "Set all offsets to 0" set every channel's knob to 0.
+// exactly the channels of the row picked. "Set all slews to 0" and "Set all offsets to 0" set every channel's knob
+// to 0.
 void checkBatchMenus() {
     checkOnOffBatch(PolyQuanta::GLOBAL_SLEW_PARAM, "Batch: Slew processing", &hi::dsp::ChannelSettings::slew);
     checkOnOffBatch(PolyQuanta::GLOBAL_OFFSET_PARAM, "Batch: Quantize to scale", &hi::dsp::ChannelSettings::quantize);
-
-    struct Snap { const char* row; int mode; const char* value; };
-    const Snap snaps[] = {{"Voltage (±10 V)", 0, "Voltage"}, {"Semitones (EDO/non-octave accurate)", 1, "Semitones"}, {"Cents (1/1200 V)", 2, "Cents"}};
-    for (const Snap& snap : snaps) {
-        PolyQuanta* m = new PolyQuanta();
-        const int other = (snap.mode + 1) % 3;
-        m->settings.globals.offsetSnap = other;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].offsetSnap = other;
-        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::GLOBAL_OFFSET_PARAM);
-        hi::ui::menu::StayOpenItem* batch = itemStarting(menu, "Batch: Offset knob snap mode");
-        if (!batch) { check(false, "the Global offset knob's menu has \"Batch: Offset knob snap mode\""); delete menu; delete m; return; }
-        rack::ui::Menu* sub = batch->createChildMenu();
-        hi::ui::menu::StayOpenItem* row = itemNamed(sub, snap.row);
-        if (row) row->action();
-        bool every = m->settings.globals.offsetSnap == snap.mode;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) every = every && m->settings.channels[c].offsetSnap == snap.mode;
-        check(row && every && row->isChecked() && batch->getRightText() == snap.value,
-              std::string("Batch snap mode \"") + snap.row + "\": sets every channel and the Global offset knob, ticks it and shows \"" + snap.value + "\"");
-        delete sub; delete menu; delete m;
-    }
 
     struct Reset { int paramId; const char* text; const int* knobs; };
     const Reset resets[] = {{PolyQuanta::GLOBAL_SLEW_PARAM, "Set all slews to 0", PolyQuanta::SL_PARAM},
@@ -666,8 +699,60 @@ void checkApplyTo() {
     }
 }
 
-// A channel's knobs' items reach only that channel: channel 6's slew item, its Quantize to scale, its snap mode,
-// which reads in the batch menu's words, its pre-range sliders and its shift. The Global knobs' always-on items set
+// Each channel's detune moves its output by cents after every other stage (Detune): +25¢ on E4 in C major plays 25.00¢
+// above E4 in both signal chains, and the channel's readout shows it (Readouts show the output). During a strum start
+// delay the channel holds its value and plays the detune on it once, and its "Apply to ▸" gives channel 4's detune to
+// exactly the channels of the set picked.
+void checkDetune() {
+    auto detune = [](PolyQuanta& m) { m.settings.channels[0].detuneCents = 25.f; };
+    const float e4 = 4.f / 12.f;
+    for (int pos : {kPost, kPre}) {
+        H h(1);
+        h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+        h.noSlew(); h.mode(pos, 1, 0.f);
+        detune(*h.m);
+        h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4 + 0.01f, 0);
+        for (int i = 0; i < 4; ++i) h.step();
+        const float out = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        check(rack::string::f("%.2f", (out - e4) * 1200.f) == "25.00", chainName(pos) + "+25 cents plays 25.00 cents above E4");
+        check(h.m->engine.lastOut(0) == out, chainName(pos) + "the readout shows the detuned output");
+    }
+    {
+        // Start-delay strum, Up, 5 ms apart: channel 2 waits 240 samples after each change, its first note included
+        H h(2);
+        h.noSlew(); h.mode(kPost, 1, 0.f);
+        hi::dsp::StrumSettings& strum = h.m->settings.strum;
+        strum.enabled = true; strum.direction = 0; strum.spreadMs = 5.f;
+        h.m->settings.channels[1].detuneCents = 25.f;
+        auto play = [&h](float a, float b, int samples) {
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(a, 0);
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(b, 1);
+            for (int i = 0; i < samples; ++i) h.step();
+            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1);
+        };
+        const float g4 = 7.f / 12.f, c5 = 1.f, cents25 = 25.f / 1200.f;
+        play(0.f, g4, 300);
+        check(std::fabs(play(e4, c5, 120) - (g4 + cents25)) < 1e-6f, "a strum start delay holds G4 detuned by 25 cents, once");
+        check(std::fabs(play(e4, c5, 200) - (c5 + cents25)) < 1e-6f, "after the delay, C5 plays detuned by 25 cents");
+    }
+    for (const PanelSet& set : panelSets()) {
+        PolyQuanta* m = new PolyQuanta();
+        m->settings.channels[3].detuneCents = 12.5f;
+        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
+        hi::ui::menu::StayOpenItem* applyTo = itemStarting(menu, "Apply to");
+        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the detune's Apply to offers All, Odd and Even");
+        hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
+        if (row) row->action();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+            check(row && m->settings.channels[c].detuneCents == (inSet(set, c) || c == 3 ? 12.5f : 0.f),
+                  "the detune's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's detune to channel " + std::to_string(c + 1));
+        delete sub; delete menu; delete m;
+    }
+}
+
+// A channel's knobs' items reach only that channel: channel 6's slew item, its Quantize to scale, its Scale and
+// Detune sliders and its shift. The Global knobs' always-on items set
 // their flags, and each knob's randomize item is its lock while its kind randomizes and its allow otherwise.
 void checkChannelItems() {
     const int ch = 5;
@@ -692,26 +777,21 @@ void checkChannelItems() {
         if (quantize) quantize->action();
         check(quantize && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.quantize; }) && quantize->isChecked(),
               "channel 6's Quantize to scale turns on only channel 6's, and ticks");
-        hi::ui::menu::StayOpenItem* snap = itemStarting(menu, "Offset knob snap mode");
-        rack::ui::Menu* snapSub = snap ? snap->createChildMenu() : nullptr;
-        check(snapSub && sortedTextsOf(snapSub) == std::vector<std::string>({"Cents (1/1200 V)", "Semitones (EDO/non-octave accurate)", "Voltage (±10 V)"}),
-              "channel 6's snap menu offers the batch menu's rows");
-        check(snap && snap->getRightText() == "Voltage", "channel 6's snap menu shows \"Voltage\"");
-        hi::ui::menu::StayOpenItem* cents = snapSub ? itemStarting(snapSub, "Cents") : nullptr;
-        if (cents) cents->action();
-        check(cents && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.offsetSnap == 2; }) && m->settings.globals.offsetSnap == 0 &&
-              snap->getRightText() == "Cents", "channel 6's snap row sets only channel 6's mode, and the menu shows it");
         std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
         if (sliders.count("Scale (attenuverter)")) sliders["Scale (attenuverter)"]->setValue(-2.f);
-        if (sliders.count("Offset (post-scale)")) sliders["Offset (post-scale)"]->setValue(1.5f);
-        check(sliders.size() == 2 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.preScale == -2.f && s.preOffset == 1.5f; }),
-              "channel 6's Scale and Offset sliders set only channel 6's pre-range scale and offset");
+        if (sliders.count("Detune")) sliders["Detune"]->setValue(25.f);
+        if (sliders.count("Rate")) sliders["Rate"]->setValue(7.5f);
+        check(sliders.size() == 5 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) {
+                  return s.preScale == -2.f && s.detuneCents == 25.f && s.vibrato.rateHz == 7.5f;
+              }),
+              "channel 6's Scale, Detune and vibrato sliders set only channel 6's scale, detune and vibrato");
+        check(sliders.count("Detune") && sliders["Detune"]->getString() == "Detune: 25.00¢", "the Detune slider reads \"Detune: 25.00¢\"");
         hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Octave shift");
         rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
         hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1 oct") : nullptr;
         if (up) up->action();
         check(up && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.periodShift == 1; }), "channel 6's shift sets only channel 6's");
-        delete shiftSub; delete snapSub; delete menu; delete m;
+        delete shiftSub; delete menu; delete m;
     }
     struct Flag { int paramId; const char* text; bool hi::dsp::GlobalKnobSettings::* flag; };
     const Flag flags[] = {
@@ -787,11 +867,19 @@ void checkQuantizationMenus() {
     hi::ui::menu::StayOpenItem* strum = itemStarting(menu, "Strum");
     rack::ui::Menu* strumSub = strum ? strum->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* enabled = strumSub ? itemStarting(strumSub, "Enabled") : nullptr;
+    // The Strum item shows a summary of its settings in each state, as strumValueText writes it (Menus stay open)
+    std::vector<std::string> strumShown;
+    auto strumShows = [&](const std::string& state) {
+        const std::string shown = strum ? strum->getRightText() : std::string();
+        check(strum && shown == hi::ui::strumValueText(m->settings.strum), "Strum: its item shows its settings " + state);
+        strumShown.push_back(shown);
+    };
+    strumShows("while off");
     if (enabled) enabled->action();
     check(enabled && m->settings.strum.enabled && m->settings.strum.spreadMs == 100.f, "Strum: Enabled turns strum on with a 100 ms spread");
+    strumShows("once on");
     struct Pick { const char* submenu; const char* row; std::function<bool()> set; };
     const Pick picks[] = {
-        {"Behavior", "Time-stretch", [m]{ return m->settings.strum.behavior == 0; }},
         {"Direction", "Random", [m]{ return m->settings.strum.direction == 2; }},
         {"Spread (ms)", "20", [m]{ return m->settings.strum.spreadMs == 20.f; }},
     };
@@ -802,11 +890,267 @@ void checkQuantizationMenus() {
         if (row) row->action();
         check(row && p.set() && row->isChecked() && item->getRightText() == p.row,
               std::string("Strum: ") + p.submenu + " " + p.row + " sets it, ticks it and shows it");
+        strumShows(std::string("after ") + p.submenu + " " + p.row);
         delete sub;
     }
     if (enabled) enabled->action();
     check(enabled && !m->settings.strum.enabled && m->settings.strum.spreadMs == 0.f, "Strum: Enabled again turns strum off");
+    strumShows("off again");
+    check(strumShown.size() == 5 && strumShown[4] == strumShown[0] &&
+              std::set<std::string>(strumShown.begin(), strumShown.begin() + 4).size() == 4,
+          "Strum: its item's value changes with each setting, and is off's again once off");
     delete strumSub; delete roundSub; delete chainSub; delete menu; delete m;
+}
+
+// Whether two channels' vibratos hold the same four settings.
+bool sameVibrato(const hi::dsp::VibratoSettings& a, const hi::dsp::VibratoSettings& b) {
+    return a.on == b.on && a.rateHz == b.rateHz && a.depthCents == b.depthCents && a.delaySec == b.delaySec;
+}
+
+// Each channel's offset-knob menu has its own Vibrato section (Vibrato): channel 4's On turns its vibrato on and
+// ticks, and its Rate, Depth and Delay sliders set its settings, the Depth showing cents to two decimals (Cents to two
+// decimals), leaving every other channel's as they were. Its "Apply to ▸" gives all four to exactly the channels of
+// the set picked.
+void checkVibratoMenu() {
+    PolyQuanta* m = new PolyQuanta();
+    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
+    const hi::dsp::VibratoSettings defaults;
+    hi::dsp::VibratoSettings& v = m->settings.channels[3].vibrato;
+    hi::ui::menu::StayOpenItem* on = itemNamed(menu, "On");
+    check(on && !on->isChecked(), "Vibrato: channel 4's On starts unticked");
+    if (on) on->action();
+    check(on && v.on && on->isChecked(), "Vibrato: channel 4's On turns its vibrato on and ticks");
+    std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
+    check(sliders.count("Depth") && sliders["Depth"]->getString() == "Depth: 20.00¢", "Vibrato: Depth shows a new module's 20.00¢");
+    if (sliders.count("Rate")) sliders["Rate"]->setValue(7.5f);
+    if (sliders.count("Depth")) sliders["Depth"]->setValue(35.25f);
+    if (sliders.count("Delay")) sliders["Delay"]->setValue(0.5f);
+    check(v.rateHz == 7.5f && v.depthCents == 35.25f && v.delaySec == 0.5f, "Vibrato: Rate, Depth and Delay set channel 4's rate, depth and delay");
+    check(sliders.count("Depth") && sliders["Depth"]->getString() == "Depth: 35.25¢", "Vibrato: Depth shows 35.25¢");
+    bool othersKept = true;
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) othersKept = othersKept && (c == 3 || sameVibrato(m->settings.channels[c].vibrato, defaults));
+    check(othersKept, "Vibrato: channel 4's menu leaves every other channel's vibrato as it was");
+    delete menu; delete m;
+
+    for (const PanelSet& set : panelSets()) {
+        PolyQuanta* pm = new PolyQuanta();
+        hi::dsp::VibratoSettings& four = pm->settings.channels[3].vibrato;
+        four.on = true; four.rateHz = 7.5f; four.depthCents = 35.25f; four.delaySec = 0.5f;
+        rack::ui::Menu* vibratoMenu = new rack::ui::Menu;
+        hi::ui::appendVibratoItems(vibratoMenu, pm->settings.channels, hi::dsp::kChannelCount, 3);
+        hi::ui::menu::StayOpenItem* applyTo = itemStarting(vibratoMenu, "Apply to");
+        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the vibrato's Apply to offers All, Odd and Even");
+        hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
+        if (row) row->action();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+            check(row && sameVibrato(pm->settings.channels[c].vibrato, inSet(set, c) || c == 3 ? four : defaults),
+                  "the vibrato's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's vibrato to channel " + std::to_string(c + 1));
+        delete sub; delete vibratoMenu; delete pm;
+    }
+}
+
+// A module of `channels` channels in 12-EDO C major, every slew off, in signal chain `pos`, Nearest with no
+// stickiness, with every channel's vibrato on at 5 Hz and 50 cents each way after a `delaySec` delay.
+H* vibratoModule(int channels, int pos, float delaySec) {
+    H* h = new H(channels);
+    h->cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+    h->noSlew(); h->mode(pos, 1, 0.f);
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+        hi::dsp::VibratoSettings& v = h->m->settings.channels[c].vibrato;
+        v.on = true; v.rateHz = 5.f; v.depthCents = 50.f; v.delaySec = delaySec;
+    }
+    return h;
+}
+
+// Channel c's output over the next n samples.
+std::vector<float> outputsOver(H& h, int c, int n) {
+    std::vector<float> out((size_t)n);
+    for (int i = 0; i < n; ++i) { h.step(); out[(size_t)i] = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(c); }
+    return out;
+}
+
+// The first of `out` that isn't `note`, or -1.
+int firstOff(const std::vector<float>& out, float note) {
+    for (size_t i = 0; i < out.size(); ++i) if (out[i] != note) return (int)i;
+    return -1;
+}
+
+// Whether every one of `out` from `from` on is within `cents` of `note`, and they span at least `spanCents`.
+bool wobblesAround(const std::vector<float>& out, size_t from, float note, float cents, float spanCents) {
+    if (from >= out.size()) return false;
+    float bottom = out[from], top = out[from];
+    for (size_t i = from; i < out.size(); ++i) {
+        if (std::fabs(out[i] - note) > cents / 1200.f + 1e-6f) return false;
+        bottom = std::min(bottom, out[i]); top = std::max(top, out[i]);
+    }
+    return top - bottom >= spanCents / 1200.f;
+}
+
+// The vibrato through process() in both signal chains (Vibrato): turned on, a note plays exactly for its 0.1 s delay
+// and then wobbles 50 cents each way around it; a new note plays exactly from its first sample and restarts the
+// delay; turned off, the note plays exactly; and the readouts show each output, vibrato included (Readouts show the
+// output).
+void checkVibratoThroughProcess() {
+    const float e4 = 4.f / 12.f;
+    for (int pos : {kPost, kPre}) {
+        H* h = vibratoModule(1, pos, 0.1f);
+        std::vector<float> out = outputsOver(*h, 0, 24000);
+        const int onset = firstOff(out, 0.f);
+        check(onset >= 4801 && onset <= 4803, chainName(pos) + "C4 plays exactly for the vibrato's 0.1 s delay");
+        check(onset > 0 && wobblesAround(out, (size_t)onset, 0.f, 50.f, 99.f), chainName(pos) + "then it wobbles 50 cents each way");
+        check(h->m->engine.lastOut(0) == out.back(), chainName(pos) + "the readout shows the output, vibrato included");
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 0);
+        out = outputsOver(*h, 0, 24000);
+        const int restart = firstOff(out, e4);
+        check(out[0] == e4 && restart >= 4801 && restart <= 4803, chainName(pos) + "E4 plays exactly from its first sample through the restarted delay");
+        check(restart > 0 && wobblesAround(out, (size_t)restart, e4, 50.f, 99.f), chainName(pos) + "then E4 wobbles 50 cents each way");
+        h->m->settings.channels[0].vibrato.on = false;
+        out = outputsOver(*h, 0, 100);
+        check(firstOff(out, e4) < 0, chainName(pos) + "with vibrato off, E4 plays exactly");
+        delete h;
+    }
+}
+
+// vibratoModule's vibrato `samples` after its cycle started, in volts: 50 cents times sin(2π × 5 Hz × time), at the
+// harness's sample time.
+double vibratoAt(long samples, double hz = 5.0, double cents = 50.0) {
+    return cents / 1200.0 * std::sin(6.283185307179586 * hz * (double)samples * (double)(1.f / 48000.f));
+}
+
+// Whether out[from] to out[to - 1] each play `note` plus vibratoModule's vibrato, its cycle `phaseSamples` in at
+// `from`, within 1e-6 V.
+bool followsVibrato(const std::vector<float>& out, size_t from, size_t to, float note, long phaseSamples, double hz = 5.0,
+                    double cents = 50.0) {
+    if (from >= to || to > out.size()) return false;
+    for (size_t i = from; i < to; ++i)
+        if (std::fabs(out[i] - (note + vibratoAt(phaseSamples + (long)(i - from), hz, cents))) > 1e-6) return false;
+    return true;
+}
+
+// A strum start delay holds the note while its vibrato keeps running on top (Strum holds the note), and the new note
+// restarts the vibrato when it's heard, in both signal chains: two channels at C4 and E4, their vibratos 0.75 of a
+// cycle in, where a restart would show, move to D4 and F4, strummed upward 100 ms apart. Channel 1 plays D4 at once
+// with its vibrato restarted; channel 2 holds E4 through its 100 ms start delay, its vibrato carrying on its cycle,
+// then plays F4 with its vibrato restarted.
+void checkStrumHoldsTheNote() {
+    const float c4 = 0.f, d4 = 2.f / 12.f, e4 = 4.f / 12.f, f4 = 5.f / 12.f;
+    const long warmUp = 26400;                         // 2.75 cycles at 5 Hz
+    for (int pos : {kPost, kPre}) {
+        H* h = vibratoModule(2, pos, 0.f);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        const std::vector<float> before = outputsOver(*h, 1, (int)warmUp);
+        hi::dsp::StrumSettings& strum = h->m->settings.strum;
+        strum.enabled = true; strum.direction = 0; strum.spreadMs = 100.f;
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(d4, 0);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(f4, 1);
+        std::vector<float> first, second;
+        for (int i = 0; i < 9600; ++i) {
+            h->step();
+            first.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0));
+            second.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1));
+        }
+        check(followsVibrato(before, 0, before.size(), e4, 0), chainName(pos) + "Strum: before the change, E4's vibrato runs from its start");
+        check(followsVibrato(first, 0, first.size(), d4, 0), chainName(pos) + "Strum: the first channel plays D4 at once, its vibrato restarted");
+        size_t heard = 0;
+        while (heard < second.size() && second[heard] != f4) ++heard;
+        check(heard >= 4799 && heard <= 4803, chainName(pos) + "Strum: the second channel's start delay holds it for 100 ms");
+        check(followsVibrato(second, 0, heard, e4, warmUp),
+              chainName(pos) + "Strum: through its start delay the second channel holds E4, its vibrato carrying on its cycle");
+        check(followsVibrato(second, heard, second.size(), f4, 0), chainName(pos) + "Strum: then it plays F4, its vibrato restarted");
+        delete h;
+    }
+}
+
+// Turning the vibrato on, Initialize, and a channel joining after a width change each restart a playing vibrato, in
+// both signal chains: after each, the note plays exactly for the vibrato's 0.1 s delay, then moves.
+void checkVibratoRestarts() {
+    const float c4 = 0.f, e4 = 4.f / 12.f;
+    // The output of channel c plays `note` exactly for the delay, then moves.
+    auto restarted = [](H& h, int c, float note) {
+        const std::vector<float> out = outputsOver(h, c, 9600);
+        const int moves = firstOff(out, note);
+        return moves >= 4801 && moves <= 4803;
+    };
+    for (int pos : {kPost, kPre}) {
+        H* h = vibratoModule(1, pos, 0.1f);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        outputsOver(*h, 0, 24000);
+        h->m->settings.channels[0].vibrato.on = false;
+        outputsOver(*h, 0, 100);
+        h->m->settings.channels[0].vibrato.on = true;
+        check(restarted(*h, 0, c4), chainName(pos) + "turning the vibrato off and on mid-note restarts its delay");
+        outputsOver(*h, 0, 4800);
+        h->m->onReset();
+        check(restarted(*h, 0, c4), chainName(pos) + "Initialize restarts the vibrato's delay");
+        delete h;
+
+        // Two channels, then one, then two again, with no fade, so only the channel that joins starts again
+        H* w = vibratoModule(2, pos, 0.1f);
+        w->m->settings.output.fadeSec = 0.f;
+        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        outputsOver(*w, 1, 24000);
+        w->m->inputs[PolyQuanta::IN_INPUT].channels = 1;
+        outputsOver(*w, 0, 4800);
+        w->m->inputs[PolyQuanta::IN_INPUT].channels = 2;
+        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        check(restarted(*w, 1, e4), chainName(pos) + "a channel joining after a width change restarts its vibrato's delay");
+        delete w;
+    }
+}
+
+// Each channel plays its own vibrato, in both signal chains: C4 at 5 Hz and 50 cents and E4 at 7 Hz and 20 cents, each
+// on every sample its note plus its own vibrato from its start; and G4, its vibrato off beside them, plays exactly.
+void checkVibratoPerChannel() {
+    const float c4 = 0.f, e4 = 4.f / 12.f, g4 = 7.f / 12.f;
+    for (int pos : {kPost, kPre}) {
+        H* h = vibratoModule(3, pos, 0.f);
+        h->m->settings.channels[1].vibrato.rateHz = 7.f;
+        h->m->settings.channels[1].vibrato.depthCents = 20.f;
+        h->m->settings.channels[2].vibrato.on = false;
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(g4, 2);
+        std::vector<float> first, second, third;
+        for (int i = 0; i < 12000; ++i) {
+            h->step();
+            first.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0));
+            second.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1));
+            third.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(2));
+        }
+        check(followsVibrato(first, 0, first.size(), c4, 0), chainName(pos) + "channel 1 plays C4 with its vibrato at 5 Hz and 50 cents");
+        check(followsVibrato(second, 0, second.size(), e4, 0, 7.0, 20.0), chainName(pos) + "channel 2 plays E4 with its vibrato at 7 Hz and 20 cents");
+        check(firstOff(third, g4) < 0, chainName(pos) + "channel 3, its vibrato off, plays G4 exactly");
+        delete h;
+    }
+}
+
+// A channel's detune and its vibrato both play on top of its note, in both signal chains: C4 with a detune of +25
+// cents and the vibrato at no delay plays, on every sample, C4 + 25 cents + the vibrato from its start.
+void checkDetuneAndVibrato() {
+    const float c4 = 0.f, detune = 25.f / 1200.f;
+    for (int pos : {kPost, kPre}) {
+        H* h = vibratoModule(1, pos, 0.f);
+        h->m->settings.channels[0].detuneCents = 25.f;
+        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        const std::vector<float> out = outputsOver(*h, 0, 12000);
+        check(followsVibrato(out, 0, out.size(), c4 + detune, 0), chainName(pos) + "a detune of +25 cents and the vibrato both play on C4");
+        delete h;
+    }
+}
+
+// addSlider's slider deletes its quantity with itself, once.
+int countedQuantityDeletes = 0;
+struct CountedQuantity : rack::Quantity {
+    ~CountedQuantity() override { ++countedQuantityDeletes; }
+};
+void checkSliderOwnsItsQuantity() {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    hi::ui::menu::addSlider(menu, new CountedQuantity);
+    delete menu;
+    check(countedQuantityDeletes == 1, "addSlider's slider deletes its quantity once, with the menu");
 }
 
 // Mode setters for the knob checks below
@@ -817,8 +1161,9 @@ void attenuverter(PolyQuanta& m) { m.settings.globals.slew.mode = true; }
 void freeTime(PolyQuanta& m) { m.settings.randomize.sync = false; }
 void syncTime(PolyQuanta& m) { m.settings.randomize.sync = true; }
 void rangeOffset(PolyQuanta& m) { m.settings.globals.offset.mode = true; }
-std::function<void(PolyQuanta&)> channelOffsetIn(int unit) { return [unit](PolyQuanta& m) { m.settings.channels[0].offsetSnap = unit; }; }
-std::function<void(PolyQuanta&)> globalOffsetIn(int unit) { return [unit](PolyQuanta& m) { m.settings.globals.offset.mode = false; m.settings.globals.offsetSnap = unit; }; }
+void globalOffset(PolyQuanta& m) { m.settings.globals.offset.mode = false; }
+// The steps an offset knob plays in 12-EDO
+float playsSteps(float volts) { return (float)hi::dsp::offsetSteps(volts, 12.f); }
 // The Randomize time knob in free mode, 1 ms at 0 to 10000 s at 1 on a log scale
 float randomizeKnob(float sec) { return (std::log10(sec) + 3.f) / 7.f; }
 // The Randomize time knob in sync mode at the ratio `index` steps from ÷64, of the 127 from ÷64 through 1× to ×64
@@ -834,20 +1179,17 @@ void checkKnobDisplays() {
     using hi::dsp::glide::secToKnob;
     struct Shown { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float value; const char* label; const char* number; const char* unit; };
     const Shown shown[] = {
-        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 1.f / 3.f, "Ch 1 offset", "0.33333", " V"},
-        {"a channel's offset in steps, between 3 and 4", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), 3.3f / 12.f, "Ch 1 offset", "3", " st"},
-        {"a channel's offset in cents, between 5 and 6", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 5.3f / 1200.f, "Ch 1 offset", "5", " ¢"},
-        {"a channel's offset at -12 cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), -12.f / 1200.f, "Ch 1 offset", "-12", " ¢"},
-        {"Global offset in volts", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(0), 0.25f, "Global offset", "0.25", " V"},
-        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), 3.f / 12.f, "Global offset", "3", " st"},
-        {"Global offset in cents", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(2), 7.f / 1200.f, "Global offset", "7", " ¢"},
+        {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "Ch 1 offset", "3", " st"},
+        {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "Ch 1 offset", "-12", " st"},
+        {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "Ch 1 offset", "0", " st"},
+        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 3.f / 12.f, "Global offset", "3", " st"},
         {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, -1.5f, "Range offset", "-1.5", " V"},
         {"Range offset past its 5 V, which plays 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 8.f, "Range offset", "5", " V"},
-        {"a channel's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms"},
-        {"a channel's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms"},
-        {"a channel's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s"},
-        {"Slew add below 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "Slew add", "250", " ms"},
-        {"Slew add from 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(1.5f), "Slew add", "1.5", " s"},
+        {"a channel's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms/oct"},
+        {"a channel's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms/oct"},
+        {"a channel's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s/oct"},
+        {"Slew add below 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "Slew add", "250", " ms/oct"},
+        {"Slew add from 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(1.5f), "Slew add", "1.5", " s/oct"},
         {"Attenuverter at 1×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "Attenuverter", "1", " ×"},
         {"Attenuverter at -6×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.2f, "Attenuverter", "-6", " ×"},
         {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, -0.35663f, "Rise shape", "-0.35663", ""},
@@ -892,7 +1234,7 @@ void checkSwitchChoices() {
     }
 }
 
-// A number typed into a knob is read in the unit its menu line shows: an offset's volts, steps or cents from its mode,
+// A number typed into a knob is read in the unit its menu line shows: an offset's steps or the Range offset's volts,
 // and a time's milliseconds or seconds as the knob shows them at that moment. The Randomize time in sync mode reads a
 // clock ratio. Rack reads the typed text, so a number with a unit after it changes nothing, as on Rack's own knobs
 // (Knobs take plain numbers, Knob fields keep their value). In 12-EDO, where a step is 100 cents.
@@ -901,10 +1243,8 @@ void checkKnobTyping() {
     using hi::dsp::glide::secToKnob;
     struct Typed { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float from; const char* text; float value; };
     const Typed typed[] = {
-        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 0.f, "0.5", 0.5f},
-        {"a channel's offset in steps", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), 0.f, "2", 2.f / 12.f},
-        {"a channel's offset in cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 0.f, "50", 50.f / 1200.f},
-        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), 0.f, "-3", -3.f / 12.f},
+        {"a channel's offset", PolyQuanta::OFF_PARAM[0], none, 0.f, "2", 2.f / 12.f},
+        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 0.f, "-3", -3.f / 12.f},
         {"Range offset, past its 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 0.f, "7", 5.f},
         {"a channel's slew showing ms", PolyQuanta::SL_PARAM[0], none, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"a channel's slew showing s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "2", secToKnob(2.f)},
@@ -923,8 +1263,7 @@ void checkKnobTyping() {
         {"Randomize time, sync, \"-1\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "-1", syncKnob(63)},
         {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75", 0.75f},
         // A number with a unit after it isn't read
-        {"a channel's offset in volts, \"2 st\"", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), 0.25f, "2 st", 0.25f},
-        {"a channel's offset in cents, \"7¢\"", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), 0.25f, "7¢", 0.25f},
+        {"a channel's offset, \"2 st\"", PolyQuanta::OFF_PARAM[0], none, 0.25f, "2 st", 0.25f},
         {"a channel's slew, \"5 ms\"", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "5 ms", secToKnob(2.5f)},
         {"Randomize time, \"250ms\"", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "250ms", 0.5f},
         {"Randomize amount, \"75%\"", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75%", 1.f},
@@ -942,8 +1281,8 @@ void checkKnobTyping() {
 
 // Every knob's own field text, entered unchanged, keeps what the knob plays, in each of the knob's modes, and text
 // Rack can't read as a number changes nothing, as on Rack's own knobs (Knob fields keep their value). The values are
-// ones the field shows exactly, so entering the text gives the same value, except a Range offset past its 5 V, which
-// shows the 5 V it plays.
+// ones the field shows exactly, so entering the text gives the same value, except an offset between steps, which shows
+// the step it plays, and a Range offset past its 5 V, which shows the 5 V it plays.
 void checkKnobFields() {
     using namespace knobs;
     H h(1);
@@ -953,14 +1292,10 @@ void checkKnobFields() {
     };
     const float slewTimes[] = {0.f, hi::dsp::glide::secToKnob(0.005f), hi::dsp::glide::secToKnob(2.5f)};
     const std::vector<float> slews(std::begin(slewTimes), std::end(slewTimes));
-    const std::vector<float> offsets = {0.25f, 3.f / 12.f, -12.f / 1200.f};
+    const std::vector<float> offsets = {0.25f, 3.3f / 12.f, -1.f / 12.f, -0.01f};
     const Field fields[] = {
-        {"a channel's offset in volts", PolyQuanta::OFF_PARAM[0], channelOffsetIn(0), offsets},
-        {"a channel's offset in steps", PolyQuanta::OFF_PARAM[0], channelOffsetIn(1), {3.f / 12.f}},
-        {"a channel's offset in cents", PolyQuanta::OFF_PARAM[0], channelOffsetIn(2), offsets},
-        {"Global offset in volts", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(0), offsets},
-        {"Global offset in steps", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(1), {3.f / 12.f}},
-        {"Global offset in cents", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffsetIn(2), offsets},
+        {"a channel's offset", PolyQuanta::OFF_PARAM[0], none, offsets, playsSteps},
+        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, offsets, playsSteps},
         {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, {0.25f, -1.5f, 8.f}, hi::dsp::rangeOffsetVolts},
         {"a channel's slew", PolyQuanta::SL_PARAM[0], none, slews},
         {"Global slew in Slew add", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, slews},
@@ -1113,7 +1448,7 @@ void checkMissingKeysLoadDefaults() {
     // Numbers, arrays, a channel's own key and a switch, each away from its default in the module loaded into in
     // some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "quantStrength", "strumMs", "globalSlewBank1",
-                                              "rndTimeRawSync", "snapOffsetModeCh", "preScale", "periodShift3", "softClipOut"};
+                                              "rndTimeRawSync", "preScale", "periodShift3", "detuneCents5", "softClipOut"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -1168,9 +1503,8 @@ void checkSamePatch(json_t* got, json_t* want, const std::string& what) {
         if (!json_object_get(want, key)) checkSameJson(json_incref(value), nullptr, what + key + " holds");
 }
 
-// Initialize (onReset) resets each channel's pre-range scale and offset to a new module's, and no other setting a
-// patch holds: each saved module's patch after onReset() is its patch before, with preScale and preOffset as a new
-// module's.
+// Initialize (onReset) resets each channel's scale to a new module's, and no other setting a patch holds: each saved
+// module's patch after onReset() is its patch before, with preScale as a new module's.
 void checkResetKeepsSettings() {
     PolyQuanta* fresh = new PolyQuanta();
     json_t* defaults = patchsaves::savedPatch(*fresh);
@@ -1180,7 +1514,6 @@ void checkResetKeepsSettings() {
             PolyQuanta* m = patchsaves::savedModule(setup, run);
             json_t* expected = patchsaves::savedPatch(*m);
             json_object_set(expected, "preScale", json_object_get(defaults, "preScale"));
-            json_object_set(expected, "preOffset", json_object_get(defaults, "preOffset"));
             m->onReset();
             json_t* after = patchsaves::savedPatch(*m);
             checkSamePatch(after, expected, std::string(setup.name) + ", run " + std::to_string(run + 1) + ": after Initialize, the patch's ");
@@ -1208,14 +1541,23 @@ int main() {
     checkNoteRows();
     checkStickinessMenu();
     checkImport();
-    checkOffsetSemitones();
+    checkOffsetSteps();
+    checkOffsetAcrossTuningChange();
     checkRangeOffset();
     checkShiftedNeighbour();
     checkPeriodShift();
     checkBatchMenus();
     checkApplyTo();
     checkChannelItems();
+    checkDetune();
     checkQuantizationMenus();
+    checkVibratoMenu();
+    checkVibratoThroughProcess();
+    checkStrumHoldsTheNote();
+    checkVibratoRestarts();
+    checkVibratoPerChannel();
+    checkDetuneAndVibrato();
+    checkSliderOwnsItsQuantity();
     checkKnobDisplays();
     checkSwitchChoices();
     checkKnobTyping();

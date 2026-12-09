@@ -37,14 +37,11 @@ inline std::vector<PatchKey> patchKeys() {
     // Channels, output and range
     add("forcedChannels", [](M m) { return json_integer(m.settings.output.forcedChannels); });
     add("polyFadeSec", [](M m) { return json_real(m.settings.output.fadeSec); });
-    add("sumToMonoOut", [](M m) { return json_boolean(m.settings.output.sumToMono); });
-    add("avgWhenSumming", [](M m) { return json_boolean(m.settings.output.average); });
     add("softClipOut", [](M m) { return json_boolean(m.settings.output.softClip); });
     add("clipVppIndex", [](M m) { return json_integer(m.settings.output.rangeVppIndex); });
     add("rangeMode", [](M m) { return json_integer(m.settings.output.rangeMode); });
 
-    // The Global slew and offset knobs: each one's mode, its two banks, and whether each mode applies in the other,
-    // and the Global offset knob's unit
+    // The Global slew and offset knobs: each one's mode, its two banks, and whether each mode applies in the other
     add("globalSlewMode", [](M m) { return json_boolean(m.settings.globals.slew.mode); });
     add("globalSlewBank0", [](M m) { return json_real(m.settings.globals.slew.a); });
     add("globalSlewBank1", [](M m) { return json_real(m.settings.globals.slew.b); });
@@ -55,7 +52,6 @@ inline std::vector<PatchKey> patchKeys() {
     add("slewAddAlwaysOn", [](M m) { return json_boolean(m.settings.globals.slewAddAlwaysOn); });
     add("globalOffsetAlwaysOn", [](M m) { return json_boolean(m.settings.globals.globalOffsetAlwaysOn); });
     add("rangeOffsetAlwaysOn", [](M m) { return json_boolean(m.settings.globals.rangeOffsetAlwaysOn); });
-    add("snapOffsetMode", [](M m) { return json_integer(m.settings.globals.offsetSnap); });
 
     // The quantizer
     add("quantizerPos", [](M m) { return json_integer(m.settings.quantizer.position); });
@@ -65,7 +61,6 @@ inline std::vector<PatchKey> patchKeys() {
 
     // Strum
     add("strumEnabled", [](M m) { return json_boolean(m.settings.strum.enabled); });
-    add("strumType", [](M m) { return json_integer(m.settings.strum.behavior); });
     add("strumMode", [](M m) { return json_integer(m.settings.strum.direction); });
     add("strumMs", [](M m) { return json_real(m.settings.strum.spreadMs); });
 
@@ -90,15 +85,18 @@ inline std::vector<PatchKey> patchKeys() {
     add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomize.timeFree); });
     add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomize.timeSync); });
 
-    // Each channel: its quantize switch and period shift under their own keys, its offset unit, scale and offset as
-    // arrays, and its slew as a mask with the channel's bit set when it's off
+    // Each channel: its quantize switch, period shift, detune and vibrato under their own keys, its scale in an array,
+    // and its slew as a mask with the channel's bit set when it's off
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         add(channel("qzEnabled", i), [i](M m) { return json_boolean(m.settings.channels[i].quantize); });
         add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
+        add(channel("detuneCents", i), [i](M m) { return json_real(m.settings.channels[i].detuneCents); });
+        add(channel("vibratoOn", i), [i](M m) { return json_boolean(m.settings.channels[i].vibrato.on); });
+        add(channel("vibratoRateHz", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.rateHz); });
+        add(channel("vibratoDepthCents", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.depthCents); });
+        add(channel("vibratoDelaySec", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.delaySec); });
     }
-    add("snapOffsetModeCh", [](M m) { return perChannel(m, +[](C c) { return json_integer(c.offsetSnap); }); });
     add("preScale", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preScale); }); });
-    add("preOffset", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preOffset); }); });
     add("slewDisabledMask", [](M m) -> json_t* {
         int mask = 0;
         for (int i = 0; i < hi::dsp::kChannelCount; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;

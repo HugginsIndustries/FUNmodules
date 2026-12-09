@@ -6,131 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2c1 - Offsets in Steps
-
-- **Status**: ⏳ Planned
-- **Goal**: Every offset moves PolyQuanta's input by the tuning's steps, and a per-channel detune moves its output by cents.
-- **Design**: **Offsets in steps** and **Detune** in `docs/design.md`.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Steps | ⏳ Planned | The offset knobs and the Global offset in the tuning's own steps, after the channel's scale, with the post-scale offset gone |
-| Detune | ⏳ Planned | A detune in cents for each channel, after the quantizer |
-
-#### Steps slice
-
-**Scope**
-
-- The channel offset knobs and the Global offset play only in the playing tuning's steps, as **Offsets in steps** says. Each keeps its value in volts and plays the whole step its reading shows, counted by `hi::dsp::stepsPerOctave` as the Semitones snap mode does now, so their keys stay, and the channel's and the Global offset's steps add.
-- The offsets move the input through the tuning's notes: its place among them, as a note number and its fraction of the way to the next note counted from the table's `originCents`, plus the steps, back to volts. In EDO and non-octave tunings that equals adding the steps' volts, and 0 steps leaves the input untouched. The move sits in `TuningTable`, next to `noteNumber`.
-- Each channel's Scale moves before the offsets, scaling the input alone after the Global attenuverter, as **Channel scale before the offsets** says. Its key, `preScale`, stays.
-- The post-scale offset goes: its "Offset (post-scale)" slider, `ChannelSettings::preOffset`, its key `preOffset`, and its reset in `src/PolyQuanta.cpp`.
-- The snap modes go: each channel's "Offset knob snap mode" submenu, the Global offset knob's batch snap submenu, and their settings and keys.
-- `SemitoneVoltQuantity` becomes `StepOffsetQuantity` through its uses and tests.
-- The Range offset keeps its volts, as **Range in volts** says.
-
-**Traps**
-
-- With a step of the period over its number of notes, an input on a note landed a note off in 25 of 256 offsets in Otonal 8–16 and 27 of 256 in Utonal 16–8, such as the root +4 steps playing 11/8 instead of 3/2, and in none in the 12-note tunings or Odd harmonics (measured, 2026-12-08, a Python model of the built-in tables with every note allowed and no stickiness).
-- Moving through the notes, the quantized note landed exactly the offset's steps from the note it played without it, for every input across a period in every built-in unequal tuning, with offsets up to two periods each way (measured, the same model).
-- Stickiness is in cents, so it holds a little more or less of the input where the moved step is wider or narrower than the one it came from (inferred).
-- Today the channel's scale multiplies the offset knob and the Global offset with the input, so a patch with a scale other than 1× and an offset plays different notes from now on, and one with a post-scale offset loses it.
-- The default snap mode is Voltage, so a patch with an offset between steps plays a step from now on.
-- The output goldens' `preScaleOffset` and `chainArithmetic` scenarios set `preOffset`, `module_check`'s channel-menu check expects its slider and its Initialize check resets it, and `patch_saves.hpp` saves it.
-- `module_check`'s offset cases drive each unit (`channelOffsetIn` and `globalOffsetIn`), and **Knob fields keep their value** is tested in each of the knob's modes.
-- Finding an input's place among an unequal tuning's notes is a search through one period's notes for each channel with an offset, every sample, and nothing in an equal tuning or at 0 steps (inferred).
-
-**Acceptance**
-
-- `core_tests` show the move through the notes: in Otonal 8–16 and 5-limit just, with Root moving the tuning too, +1, +4 and −3 steps from every note land on the note that many away, and an input between two notes keeps its fraction between the two it moves to; in 12-EDO and Bohlen-Pierce the move equals adding the steps' volts; and 0 steps returns the input unchanged.
-- `module-check` shows each offset playing whole steps in 12-EDO, 19-EDO, Bohlen-Pierce and Otonal 8–16, its knob reading steps, the channel's and the Global offset's steps adding, the channel's Scale scaling the input and not the offsets, and an offset keeping its pitch, as near as the new steps allow, across a tuning change.
-- `make -C tests/harness golden-check` passes against re-recorded goldens, with each changed value explained by the offsets playing whole steps, the Scale's new place or the post-scale offset's removal.
-- The benchmark, run alternately against main, gains a row with every channel's offset set in 5-limit just, and its other rows are within run-to-run noise.
-- `make quick` and `make core_tests` pass.
-
-#### Detune slice
-
-**Scope**
-
-- Each channel's offset-knob menu gets a "Detune" slider, ±100.00¢ and 0 by default, added to the channel's output after every other stage, just before the output limit, as **Detune** says. Its keys are `detuneCents1` to `detuneCents16`.
-- An "Apply to ▸" submenu, the core's batch item `createApplyToItem`, applies the channel's detune to All, Odd or Even channels.
-
-**Traps**
-
-- The channel readouts show the output, so they include the detune, as **Readouts show the output** says.
-
-**Acceptance**
-
-- `module-check` shows a detune of +25¢ moving a note's output by 25.00¢ in both signal chains, "Apply to ▸" applying it to the chosen channels, and its keys round-tripping.
-- `make -C tests/harness golden-check` passes unchanged with every detune at 0.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
-
-### M2c2 - Shape Knob Curves
-
-- **Status**: ⏳ Planned
-- **Goal**: The Rise and Fall shape knobs curve each glide instead of changing its time.
-- **Design**: **Shape curves** in `docs/design.md`.
-
-#### Open questions
-
-- How a glide follows a target that moves during it, such as a slow LFO in Slew → Quantize or a new note mid-glide: a jump of the target starts a new curve from the output and between jumps the curve's end follows the target (recommended), every change restarts the curve, or a rate limit in time per volt.
-
-#### Scope
-
-- Fixes **Shape knobs scale the glide time instead of curving it**, from `ISSUES.md`.
-- `glide::Slew` follows a curve from the value where the glide started to its target over the slew's time, as **Shape curves** says. The Rise shape curves upward glides and the Fall shape downward ones.
-- `glide::shapeRateMul` goes, and the panel comments in `src/PolyQuanta.cpp` that call the shape knobs a curve describe the real one.
-- The slew goldens are re-recorded, and each changed trajectory comes from the curve.
-
-#### Traps
-
-- Today's slew is an exponential approach that moves the distance left times dt over the time, so a step is about 63% of the way at the knob's time. A straight line ends there, so every glide at shape 0 changes.
-- On a 100 ms glide today, -1 reaches halfway in 8 samples instead of 3,326, and +1 in 5,822 (measured).
-- The slew runs in double: in float a long glide's step falls below half an ulp of the value and stops short of its target.
-- **Zero slew** holds, and strum's time-stretch adds its delay to the glide's time.
-- If every change of the target restarted the curve, a moving input at +1 would barely move, since a slow start's first steps are near zero (inferred).
-- A curve that needs `exp` or `pow` each sample costs more than today's one multiply, so compute what a glide needs when it starts (inferred).
-
-#### Acceptance
-
-- `core_tests` show a glide reaching its target at the slew's time at shapes -1, 0 and 1, halfway at half the time at 0, before then at -1 and after then at +1.
-- `make -C tests/harness golden-check` passes against the re-recorded goldens, with each changed trajectory explained by the curve.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers.
-- `make quick` passes.
-- Spot check: in the developer's test, glides at -1, 0 and 1 sound like their curves.
-
-### M2c3 - Vibrato
-
-- **Status**: ⏳ Planned
-- **Goal**: Every channel can play a vibrato after the quantizer, with a set rate, depth and onset delay.
-- **Design**: **Vibrato**, **Strum holds the note** and **Readouts show the output** in `docs/design.md`.
-
-#### Scope
-
-- A "Vibrato" submenu in the main menu, a free function in `src/core/ui/`, holds On, off by default, and sliders for Rate, about 0.1–20 Hz, Depth, 0–100.00¢, and Delay, 0–2 s. The developer's test refines the ranges and defaults. Its keys are `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`.
-- A core `Vibrato` holds each channel's onset delay over a core oscillator that keeps each channel's phase and its sine apart from the delay, so PolyFlux's LFO can grow from the same oscillator. The vibrato is added with the detune after every other stage, just before the output limit, on every channel, and each note change restarts its cycle and its delay, as **Vibrato** says.
-- During a strum start delay the channel holds its note and its vibrato keeps running on top, as **Strum holds the note** says.
-- The readouts keep showing each channel's output, vibrato included, as **Readouts show the output** says.
-- With Sum to mono on, each voice's vibrato goes into the sum.
-
-#### Traps
-
-- A strum start delay today repeats the channel's last output, which would freeze a vibrato mid-swing.
-- Core builds without the Rack SDK, so the sine is core's own polynomial, not the SDK's `rack::simd::sin`.
-- A sine for 16 channels costs about 15 ns per sample with a short polynomial and up to about 80 ns with `std::sin`, and nothing with vibrato off (inferred).
-- The readouts change every frame while a vibrato plays.
-- A channel at 0% strength has no latched note, so its vibrato never restarts (inferred).
-
-#### Acceptance
-
-- `core_tests` show the vibrato's rate, depth and delay, and its restart at a note change.
-- `module-check` drives the Vibrato menu, shows a strum start delay holding the note while the vibrato keeps moving, and round-trips the keys.
-- `make -C tests/harness golden-check` passes unchanged with vibrato off.
-- The benchmark, run alternately against main with vibrato off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a vibrato row.
-- `make quick` and `make core_tests` pass.
-
 ### M2d1 - Quantize Strength per Channel
 
 - **Status**: ⏳ Planned
@@ -151,6 +26,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - At 100% the blend today, `raw + (note − raw) × 1`, can miss the note by one float step when the raw value and the note are more than a factor of two apart, as near 0 V: a Directional glide made 34 output changes for 7 notes, all within 1e-4¢ of a note (measured).
 - So the new blend can move golden values by a float step where today's missed the note: each changed value is then the note itself (inferred).
 - `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `ChannelSettings::quantize`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
+- The vibrato restarts when the note the latch plays changes, so a channel at 0%, which skips the latch, has no note to follow: its vibrato restarts only when it starts playing or the vibrato is turned on.
 
 #### Acceptance
 
@@ -193,32 +69,41 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 ### M2e - Glissando
 
 - **Status**: ⏳ Planned
-- **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, over the slew knob's time.
-- **Depends on**: Shape Knob Curves, whose curve times the steps, and Chord Mode, whose note-first latch the steps start from.
+- **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, timed by the slew knobs.
+- **Depends on**: Chord Mode, whose note-first latch the steps start from.
 - **Design**: **Glissando** in `docs/design.md`.
+
+#### Open questions
+
+- How the slew knobs time the steps, as **Glissando timing** in `docs/design.md` asks, since the slew is a follower. A constant-time curve, built and dropped before the slew became a follower, is a starting point for steps over a set time, its patch saved in `artifacts/scratch/shape-knob-curves/curve-version/`:
+  - each glide follows `expm1(k·p) / expm1(k)` of its progress p, with k = 4 × the shape, a straight line at 0;
+  - progress advances one multiply-add a sample, and only a new time or shape costs an `expm1`;
+  - a glide lands on the sample nearest its time;
+  - a jump of more than a cent in one sample starts a new glide from the output;
+  - a glide should keep the curve it started with, the fix that version's review asked for: the saved patch switches to a moved shape knob's curve mid-glide.
 
 #### Scope
 
 - The Signal chain submenu gets "Quantize → Glissando", saved as `quantizerPos` 2.
 - The latch picks the note from the unslewed input, as in Quantize → Slew, followed by the round mode and the chord's move. A core `Glissando`, a per-channel stepper over the table's notes like `Slew`, then moves the output one note at a time to that note.
-- A "Glissando notes" submenu beside the Signal chain submenu picks Scale or Every note, every note of the tuning, saved as `glissNotes`. In the other chains it's greyed with the reason "Needs Quantize → Glissando", as Average is when not summing.
-- The slew knob's time, with Slew add and strum's time-stretch, is the whole glissando's time, and its steps follow Shape Knob Curves' curve, counted in notes, so at shape 0 they're evenly spaced.
-- A new note during a glissando starts a new one from the note playing, over the whole time. A knob at 0, or a channel with its slew off, jumps to the note, as **Zero slew** says.
+- A "Glissando notes" submenu beside the Signal chain submenu picks Scale or Every note, every note of the tuning, saved as `glissNotes`. In the other chains it's greyed with the reason "Needs Quantize → Glissando" as its right-hand text.
+- The slew knobs, with Slew add, time the steps, as the open question settles.
+- A new note during a glissando starts a new one from the note playing. A knob at 0, or a channel with its slew off, jumps to the note, as **Zero slew** says.
 - In that chain the slew knobs read "Glissando", as **Knobs read like Rack's** says.
 - After a width or table change the stepper starts on the latched note, as the slew starts on its target.
 - New slew golden scenarios pin the glissando.
 
 #### Traps
 
-- Slew → Quantize with a slew already steps through the scale, with the slew's timing: a C4 to C5 step in C major with a 100 ms slew changed note at 9, 29, 48, 70, 111, 182 and 328 ms (measured).
+- Slew → Quantize with a slew already steps through the scale, with the slew's timing: a C4 to C5 step in C major, Nearest, with a 100 ms/oct slew changes note at 8.8, 25.4, 37.9, 50.4, 67.1, 83.8 and 96.3 ms at a shape of 0, evenly in pitch, from 0.9 to 28.0 ms fully left and from 16.8 to 99.9 ms fully right (measured, 2026-12-08).
 - With Directional, a wobble across a boundary flips the note, as **Directional and wobble** says, so it becomes a one-step glissando.
 - Every note in 120-EDO is 120 steps an octave, close to a slide, and an unequal tuning steps through its own notes.
 - A start-delay strum holds the note and then starts the glissando, so **Strum on note changes** holds.
-- The stepper's countdown replaces the slew's arithmetic, about 0 ns net (inferred).
+- Its cost follows **Glissando timing**: a countdown over a set time replaces the slew's arithmetic, about 0 ns net, and steps timed by the follower's law cost what the slew does (inferred).
 
 #### Acceptance
 
-- `core_tests` show a glissando playing each scale note, or every note, between the two notes, evenly spaced at shape 0 and over the slew's time, and a new note mid-glissando starting from the note playing.
+- `core_tests` show a glissando playing each scale note, or every note, between the two notes, timed as the open question settles, and a new note mid-glissando starting from the note playing.
 - `module-check` drives the Signal chain and Glissando notes submenus, shows the greyed item's reason and the slew knobs' "Glissando" label, and round-trips the keys.
 - `make -C tests/harness golden-check` passes with the new scenarios, and the others unchanged.
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a glissando row.
@@ -232,7 +117,6 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 
 - **Status**: ⏳ Planned
 - **Goal**: Each slew, offset and shape knob randomizes within its own range, by its own amount and chance, set in its menu, and Rack's Randomize follows those settings.
-- **Depends on**: Offsets in Steps, whose offsets in steps the offset ranges use.
 - **Design**: **Randomize per knob**, **Apply to**, **Randomize defaults**, **Batch ticks**, **Randomize ranges**, **Steps bounce off the range**, **PUSH ME always randomizes**, **Rack's Randomize follows the ticks** and **Features shared through the core** in `docs/design.md`.
 
 #### Decisions
@@ -270,7 +154,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Bouncing a step of up to ± the range's width spreads values evenly at every Amount: 1.0% of values within 0.5% of an end at both 100% and 10% Amount, against 50.4% and 8.2% for clamping, with median steps of 0.29 and 0.047 of the range (measured on the formulas, 200,000 events per row).
 - A step is never wider than its range, so one bounce always lands inside it (inferred).
 - Rounding an even pick to whole steps gives the two end steps half the chance of the others; bouncing within half a step past each end before rounding keeps every step equally likely (inferred).
-- An offset knob keeps its value in volts and plays the whole step nearest it, counting an unequal tuning's steps by their average, the period over its number of notes, as Offsets in Steps says.
+- An offset knob keeps its value in volts and plays the whole step nearest it, counting an unequal tuning's steps by their average, the period over its number of notes, as **Offsets in steps** in `docs/design.md` says.
 - Core code compiles as C++11 without Rack, and `core_tests` builds as C++17 without the plugin's `-funsafe-math-optimizations`.
 - Rack's `Xoroshiro128Plus::seed` runs the generator once after seeding, since a bad seed gives a bad first result (read in the Rack SDK's `random.hpp`).
 
@@ -288,7 +172,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 **Scope**
 
 - Replace each slew, offset and shape knob's lock or allow item with the Randomize section of **Randomize per knob** and **Apply to**, built in `src/core/ui/` from the shared `hi::ui::menu` items and slider quantities in `MenuHelpers.hpp`, with "Apply to ▸" from the core's batch item `createApplyToItem`.
-- Show each range in its knob's unit: an offset's in tuning steps, as `StepOffsetQuantity` shows the knob, snapping to whole steps; a slew's as times, as the slew knobs show them; and a shape's from -1 to 1.
+- Show each range in its knob's unit: an offset's in tuning steps, as `StepOffsetQuantity` shows the knob, snapping to whole steps; a slew's as times per octave, " ms/oct" and " s/oct", as `SlewTimeQuantity` shows the knobs, since the shared `timeUnit` doesn't add "/oct"; and a shape's from -1 to 1.
 - Stop each range slider at the other's value, as **Randomize ranges** says.
 - Replace the module menu's "Randomize Scope" with a "Randomize" submenu holding the batch ticks and "Shapes follow channel 1".
 - Make `doRandomize()` call the core for each event: PUSH ME skips each knob's chance, and TRIG/CLK's and the Auto timer's events pass through it.
@@ -638,13 +522,13 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's MOD 1–4 each modulate the targets ticked in its menu by its own depth for each, per channel from a poly cable and on every channel from a mono one.
-- **Depends on**: Quantize Strength per Channel, Vibrato and PolyQuantaXL on the Shared Engine, whose strength, vibrato and engine the MOD inputs modulate.
+- **Depends on**: Quantize Strength per Channel and PolyQuantaXL on the Shared Engine, whose strength and engine the MOD inputs modulate.
 - **Design**: **Assignable CV inputs** in `docs/design.md`.
 
 #### Scope
 
 - Each MOD input's menu ticks its targets and sets a depth for each, and its attenuverter scales the whole input.
-- The first targets: each channel's slew time, offset in the tuning's steps and quantize strength, and the vibrato's rate and depth.
+- The first targets: each channel's slew time, offset in the tuning's steps, quantize strength, and vibrato rate and depth.
 - Modulation goes into `hi::dsp::QuantaEngine`'s per-call struct each sample and is added to each target's setting there, never written into the settings.
 - Each MOD light shows its input.
 - XL's patches save each input's targets and depths.
@@ -653,10 +537,10 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - `Port::getPolyVoltage` gives a mono cable's voltage for every channel and 0 V for a channel a poly cable lacks, since `Port::setChannels` clears the channels above the count (read in the Rack SDK's `engine/Port.hpp`), as Rack's polyphony standard asks (https://vcvrack.com/manual/VoltageStandards).
 - The Global knobs reach the engine through their banks in `settings.globals`, which the module copies the knobs into, while every other knob comes through the engine's per-call struct, so a CV target on a Global knob would split one knob across both paths.
-- Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a `powf`, only when a knob moves, so modulating all 16 channels adds 16 calls a sample: 16 times `docs/performance.md`'s `knobToSec` cost, against its 16-channel time per sample, and well under 1% of the budget (inferred).
+- Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a `powf`, only when a knob moves, so modulating all 16 channels adds 16 calls a sample: 16 times `docs/performance.md`'s `knobToSec` cost, against its 16-channel time per sample, and well under 1% of the budget (inferred). The slew costs the same with its time modulated, since it works out each sample's move from the time it's given: two `pow`s a sample on each channel that's moving at a shape other than 0, and plain arithmetic at 0 (inferred).
 - Menus write settings on the UI thread while `QuantaEngine::process` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
 - A channel at 0% strength skips and releases its latch, and starts again from its input when raised, so a CV sweeping a channel's strength through 0% re-seeds its latch each time (inferred).
-- The vibrato's rate and depth are module-wide settings, so a poly cable gives each channel its own rate and depth only inside the engine, where each channel keeps its own phase (inferred).
+- Each channel has its own vibrato rate and depth, so a poly cable modulates each channel's own, and a mono cable every channel's by the same amount.
 - Rack's knobs don't show modulation by themselves (inferred), so the MOD lights are what shows it.
 
 #### Acceptance
@@ -959,12 +843,12 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's LFO out carries a wave over each channel's period, with its shape, Spread and range set on the panel.
-- **Depends on**: Clocks and Gates, whose phases the waves follow, and Vibrato, whose core oscillator this grows.
+- **Depends on**: Clocks and Gates, whose phases the waves follow.
 - **Design**: **One clock, three outputs** and **LFO shapes and spread** in `docs/design.md`.
 
 #### Scope
 
-- Vibrato's core oscillator grows into one that the vibrato and the LFO share: the vibrato's sine, and the LFO's sine, triangle, ramps and square, each read from a channel's phase.
+- The core `Oscillator` (`src/core/Oscillator.hpp`) grows into one that the vibrato and the LFO share: the vibrato's sine, and the LFO's sine, triangle, ramps and square, each read from a channel's phase.
 - Spread offsets each channel's phase by its share of the channels, and RESET realigns the phases.
 - The LFO's range is ±5 V or 0–10 V, from its menu.
 - The benchmark's PolyFlux figures cover the LFO.
@@ -979,7 +863,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 #### Acceptance
 
 - Each shape, the phase and Spread give the recorded values: core tests.
-- Vibrato's core tests and PolyQuanta's goldens are unchanged: `make core_tests` and `make -C tests/harness golden-check`.
+- The vibrato's core tests and PolyQuanta's goldens are unchanged: `make core_tests` and `make -C tests/harness golden-check`.
 - PolyFlux's CPU use with the LFO patched is measured: the benchmark, recorded in `docs/performance.md`.
 - `make quick` and `make -C tests/harness module-check` pass.
 - Spot check: the LFO into PolyQuantaXL's MOD 1, ticked to slew time, gives each voice its own glide.

@@ -36,16 +36,15 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     };
     hi::dsp::OutputSettings& out = m.settings.output;
     out.forcedChannels = 7;
-    out.sumToMono = on(1); out.average = on(2); out.softClip = on(4);
+    out.softClip = on(4);
     out.rangeVppIndex = 4;
     out.rangeMode = on(5) ? 1 : 0;
     hi::dsp::GlobalKnobSettings& g = m.settings.globals;
-    g.offsetSnap = on(6) ? 2 : 1;
     g.slew.mode = on(7); g.slew.a = 0.25f; g.slew.b = 0.875f;
     g.offset.mode = on(8); g.offset.a = -1.5f; g.offset.b = 2.25f;
     g.attenuverterAlwaysOn = on(9); g.slewAddAlwaysOn = on(10); g.globalOffsetAlwaysOn = on(11); g.rangeOffsetAlwaysOn = on(12);
     hi::dsp::StrumSettings& strum = m.settings.strum;
-    strum.enabled = on(13); strum.direction = on(14) ? 2 : 1; strum.behavior = on(15) ? 1 : 0; strum.spreadMs = 0.125f;
+    strum.enabled = on(13); strum.direction = on(14) ? 2 : 1; strum.spreadMs = 0.125f;
     hi::dsp::RandomizeSettings& r = m.settings.randomize;
     r.slews = on(16); r.offsets = on(17); r.shapes = on(18); r.amount = 0.375f;
     r.autoOn = on(19); r.sync = on(20); r.timeFree = 0.3125f; r.timeSync = 0.6875f;
@@ -58,7 +57,6 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         const int c = 26 + 8 * i;     // the channel's eight codes
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
-        ch.offsetSnap = on(c) ? 2 : 1;
         ch.quantize = on(c + 1);
         ch.slew = on(c + 2);
         r.lockSlew[i] = on(c + 3);
@@ -67,7 +65,13 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         r.allowOffset[i] = on(c + 6);
         ch.periodShift = (on(c + 7) ? -1 : 1) * (1 + i % 5);
         ch.preScale = 2.f + 0.25f * (float)i;
-        ch.preOffset = -1.f - 0.5f * (float)i;
+        ch.detuneCents = (on(c) ? -1.f : 1.f) * (3.5f + 6.25f * (float)i);
+        // The vibrato: each channel's On has its own code after the channels' eight, and its numbers are eighths,
+        // quarters and odd sixteenths no other setting holds
+        ch.vibrato.on = on(154 + i);
+        ch.vibrato.rateHz = 6.125f + 0.5f * (float)i;
+        ch.vibrato.depthCents = 37.5f + 1.25f * (float)i;
+        ch.vibrato.delaySec = 0.03125f + 0.125f * (float)i;
     }
 }
 

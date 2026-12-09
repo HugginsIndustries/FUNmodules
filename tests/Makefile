@@ -20,6 +20,7 @@ SRCS := main.cpp \
 	LatchComparisonTests.cpp \
 	StepLatch.cpp \
 	SlewTests.cpp \
+	VibratoTests.cpp \
 	KnobMapsTests.cpp \
 	TuningTableTests.cpp \
 	TuningPresetsTests.cpp \

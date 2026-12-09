@@ -398,7 +398,16 @@ void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     }));
 }
 
-// The Strum menu: on or off, its behavior, its direction and its spread between channels.
+// Strum's directions, by StrumSettings::direction.
+static const char* const kStrumDirections[] = {"Up", "Down", "Random"};
+
+std::string strumValueText(const hi::dsp::StrumSettings& strum) {
+    if (!strum.enabled) return "Off";
+    const char* direction = strum.direction >= 0 && strum.direction < 3 ? kStrumDirections[strum.direction] : "";
+    return rack::string::f("%s, %.0f ms", direction, strum.spreadMs);
+}
+
+// The Strum menu: on or off, its direction and its spread between channels, its item showing them.
 void appendStrumMenu(Menu* menu, hi::dsp::StrumSettings& strum) {
     hi::dsp::StrumSettings* st = &strum;
     menu->addChild(hi::ui::menu::createSubmenuItem("Strum", [st](rack::ui::Menu* sm){
@@ -416,25 +425,16 @@ void appendStrumMenu(Menu* menu, hi::dsp::StrumSettings& strum) {
 
         sm->addChild(new rack::ui::MenuSeparator);
 
-        // Strum behavior selection, by StrumSettings::behavior
-        static const char* const kBehaviors[] = {"Time-stretch", "Start-delay"};
-        sm->addChild(hi::ui::menu::createSubmenuItem("Behavior", [st](rack::ui::Menu* sm2){
-            for (int type = 0; type < 2; ++type) {
-                sm2->addChild(hi::ui::menu::createCheckItem(kBehaviors[type], "",
-                    [st, type]{ return st->behavior == type; },
-                    [st, type]{ st->behavior = type; }));
-            }
-        })->withValue([st]{ return std::string(st->behavior >= 0 && st->behavior < 2 ? kBehaviors[st->behavior] : ""); }));
-
         // Strum direction selection, by StrumSettings::direction
-        static const char* const kDirections[] = {"Up", "Down", "Random"};
         sm->addChild(hi::ui::menu::createSubmenuItem("Direction", [st](rack::ui::Menu* sm2){
             for (int mode = 0; mode < 3; ++mode) {
-                sm2->addChild(hi::ui::menu::createCheckItem(kDirections[mode], "",
+                sm2->addChild(hi::ui::menu::createCheckItem(kStrumDirections[mode], "",
                     [st, mode]{ return st->direction == mode; },
                     [st, mode]{ st->direction = mode; }));
             }
-        })->withValue([st]{ return std::string(st->direction >= 0 && st->direction < 3 ? kDirections[st->direction] : ""); }));
+        })->withValue([st]{
+            return std::string(st->direction >= 0 && st->direction < 3 ? kStrumDirections[st->direction] : "");
+        }));
 
         // Strum spread timing presets
         static const float kSpreadMs[] = {5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
@@ -449,7 +449,7 @@ void appendStrumMenu(Menu* menu, hi::dsp::StrumSettings& strum) {
             for (float v : kSpreadMs) if (isSpread(v)) return rack::string::f("%.0f", v);
             return std::string();
         }));
-    }));
+    })->withValue([st]{ return strumValueText(*st); }));
 }
 
 }} // namespace hi::ui

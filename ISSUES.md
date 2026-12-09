@@ -16,26 +16,6 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **Since**: v2.0.0, where Directional took its direction from one sample's change and flickered below about 58¢ per second at 48 kHz (inferred).
 - **Where**: `QuantLatch::trackDirection` in `src/core/QuantLatch.cpp`: the direction lapses when the input moves less than `kDirectionMoveVolts` (1e-5 V) within `kDirectionHoldSec` (10 ms).
 
-## Slew
-
-### Shape knobs scale the glide time instead of curving it
-
-- **What goes wrong**: The Rise and Fall shape knobs only change how long a glide takes; they don't curve it. The progress the shape was meant to use was the remaining distance over itself, always 1, so each shape setting is a constant rate multiplier and every glide stays an exponential approach.
-- **How to make it happen**: Turn up a slew knob, turn the Rise shape knob away from 0, and glide up between two notes. On a 100 ms glide, -1 (Log) reaches halfway in 8 samples instead of 3,326, and 1 (Exp) in 5,822 (measured).
-- **How much it matters**: Every patch that uses the shape knobs: no setting gives a logarithmic or exponential curve, and settings below 0 (Log) make glides far shorter than the slew knob shows, about 370 times at -1.
-- **Since**: v2.0.2, which computed the progress the same way.
-- **Where**: `glide::shapeRateMul` in `src/core/Slew.cpp`, and the panel comments in `src/PolyQuanta.cpp` that call the shape knobs a curve.
-
-## Output
-
-### Sum to mono's fade-out jumps and holds voltages
-
-- **What goes wrong**: Turning Sum to mono on starts the channel-count fade, but the output's first channel jumps at once to the full sum and fades out from there, while its other channels hold their last voltages until the fade-out ends. Turning it off jumps the first channel from the sum to its own voltage.
-- **How to make it happen**: Play 3 channels, C4, E4 and G4, and turn on Sum to mono with a 5 ms fade. The first channel jumped from 0 V to 0.917 V, the sum, and channels 2 and 3 held 0.333 V and 0.583 V for the 240 samples of the fade-out, before the output dropped to 1 channel and faded in (measured, the `sumOn/Post` scenario in `tests/golden/output_goldens.txt`). Turning it off with E4, G4 and C5 jumped the first channel from the sum, 1.917 V, to its own 0.333 V, and when the fade-out ended channels 2 and 3 appeared with the values written past the port's 1 channel (measured, the `sumOff/Post` scenario).
-- **How much it matters**: Only when Sum to mono is switched while playing, for the fade time, 100 ms by default: whatever the poly cable feeds hears the first voice jump and the others freeze.
-- **Since**: v2.0.0.
-- **Where**: the output stage at the end of `QuantaEngine::process` in `src/core/QuantaEngine.cpp`, which writes only the first channel while summing, though the output keeps the old channel count through the fade-out.
-
 ## Randomize
 
 ### TRIG stops firing when its low sits above 0 V

@@ -10,7 +10,7 @@
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
 #include "../KnobMaps.hpp" // the attenuverter gain and the Range offset's volts
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
-#include "../TuningModel.hpp" // the playing table, whose steps the Semitones display counts
+#include "../TuningModel.hpp" // the playing table, whose steps the offset knobs count
 #include <string>
 namespace hi { namespace ui {
     // A knob's time as it shows it: in milliseconds below 1 s and in seconds from 1 s. A number typed into the knob is
@@ -20,20 +20,19 @@ namespace hi { namespace ui {
     std::string timeUnit(float sec);
 
     // Slew-time quantity: the knob's hi::dsp::glide::knobToSec time, 0 at the knob's minimum and exponential from
-    // hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says.
+    // hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says, per octave, since it's the time an
+    // octave's move takes (glide::Slew).
     struct SlewTimeQuantity : rack::engine::ParamQuantity {
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;
     };
 
-    // Offset quantity: volts, or with the knob's snap mode at 1 the steps it snaps to, counted in the playing table's
-    // steps per octave as process() snaps them (hi::dsp::stepsPerOctave), so the display matches what plays in every
-    // tuning, or at 2 the whole cents (1/1200 V) it snaps to. A typed number is read in that unit.
-    struct SemitoneVoltQuantity : rack::engine::ParamQuantity {
-        const int* snapOffsetModePtr = nullptr; // 1=semitones, 2=cents
+    // An offset knob: its value in volts plays and reads as the whole steps of the playing tuning nearest it, counted
+    // in the table's steps per octave as the engine counts them (hi::dsp::offsetSteps), so the field shows what plays
+    // in every tuning (Offsets in steps in docs/design.md). A typed number is read in steps.
+    struct StepOffsetQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
-        int snapMode() const { return snapOffsetModePtr ? *snapOffsetModePtr : 0; }
         // The playing tuning's steps per octave, 12 without a module
         float stepsPerOctave() const { return tuning ? hi::dsp::stepsPerOctave(tuning->latest()) : 12.f; }
         float getDisplayValue() override;
@@ -54,10 +53,10 @@ namespace hi { namespace ui {
         float getDefaultValue() override;
     };
 
-    // The Global offset knob: in Global offset mode an offset in the offsets' unit, as a channel's offset knob, and in
-    // Range offset mode the range's offset in volts, limited to the ±5 V process() plays, which the knob shows past
-    // it, as the offsets show the step or cent they snap to. Its label is its mode's name (Knobs read like Rack's).
-    struct GlobalOffsetDualQuantity : SemitoneVoltQuantity {
+    // The Global offset knob: in Global offset mode an offset in steps, as a channel's offset knob, and in Range offset
+    // mode the range's offset in volts, limited to the ±5 V process() plays, which the knob shows past it, as the
+    // offsets show the step they play. Its label is its mode's name (Knobs read like Rack's).
+    struct GlobalOffsetDualQuantity : StepOffsetQuantity {
         const bool* rangeOffsetMode = nullptr;  // the knob's DualBank::mode, true in Range offset mode
         bool rangeOffset() const { return rangeOffsetMode && *rangeOffsetMode; }
         std::string getLabel() override;

@@ -6,7 +6,7 @@ namespace pqtests {
 
 inline bool sameTable(const hi::dsp::TuningTable& a, const hi::dsp::TuningTable& b) {
     return a.periodCents == b.periodCents && a.originCents == b.originCents && a.offsets == b.offsets && a.name == b.name &&
-           a.periodOct == b.periodOct && a.allowed == b.allowed && a.nextUp == b.nextUp && a.nextDn == b.nextDn &&
+           a.periodOct == b.periodOct && a.equal == b.equal && a.allowed == b.allowed && a.nextUp == b.nextUp && a.nextDn == b.nextDn &&
            a.midUp == b.midUp && a.midDn == b.midDn && a.maxStickUp == b.maxStickUp && a.maxStickDn == b.maxStickDn &&
            a.maxStickiness == b.maxStickiness;
 }

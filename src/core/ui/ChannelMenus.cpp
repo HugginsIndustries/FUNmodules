@@ -46,30 +46,6 @@ void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, in
         }));
 }
 
-// An offset knob's snap mode, by ChannelSettings::offsetSnap: each row, and the value its submenu's parent shows,
-// the same in a channel's own menu and in the Global offset knob's batch menu.
-struct SnapMode { const char* row; const char* value; };
-static const SnapMode kSnapModes[] = {
-    {"Voltage (±10 V)", "Voltage"},
-    {"Semitones (EDO/non-octave accurate)", "Semitones"},
-    {"Cents (1/1200 V)", "Cents"},
-};
-static const int kSnapModeCount = (int)(sizeof(kSnapModes) / sizeof(kSnapModes[0]));
-
-// A snap mode submenu titled `text`, ticking the mode `mode` returns and calling set(m) for the row picked.
-static hi::ui::menu::StayOpenItem* createSnapMenu(std::string text, std::function<int()> mode, std::function<void(int)> set) {
-    return hi::ui::menu::createSubmenuItem(std::move(text), [mode, set](rack::ui::Menu* sm){
-        for (int m = 0; m < kSnapModeCount; ++m) {
-            sm->addChild(hi::ui::menu::createCheckItem(kSnapModes[m].row, "",
-                [mode, m]{ return mode() == m; },
-                [set, m]{ set(m); }));
-        }
-    })->withValue([mode]{
-        const int m = mode();
-        return std::string(m >= 0 && m < kSnapModeCount ? kSnapModes[m].value : "");
-    });
-}
-
 void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel) {
     hi::dsp::ChannelSettings* ch = &channel;
     hi::ui::menu::addSection(menu, "Slew Processing");
@@ -81,18 +57,33 @@ void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel) {
 void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning) {
     hi::dsp::ChannelSettings* ch = &channel;
     hi::ui::menu::addSection(menu, "Controls");
-    // The input's scale and offset before the Range stage, bound directly to the channel's settings
+    // The input's scale before the offsets, bound directly to the channel's settings
     hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&ch->preScale, -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2));
-    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&ch->preOffset, -10.0f, 10.0f, 0.0f, "Offset (post-scale)", " V", 2));
-    menu->addChild(createSnapMenu("Offset knob snap mode",
-        [ch]{ return ch->offsetSnap; },
-        [ch](int m){ ch->offsetSnap = m; }));
 
     hi::ui::menu::addSection(menu, "Quantization");
     menu->addChild(hi::ui::menu::createCheckItem("Quantize to scale", "",
         [ch]{ return ch->quantize; },
         [ch]{ ch->quantize = !ch->quantize; }));
     appendPeriodShiftItems(menu, channel, tuning);
+}
+
+void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
+    hi::ui::menu::addSection(menu, "Detune");
+    hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&channels[c].detuneCents, -100.f, 100.f, 0.f, "Detune"));
+    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+        [channels, c](int other){ channels[other].detuneCents = channels[c].detuneCents; }));
+}
+
+void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
+    hi::dsp::VibratoSettings* v = &channels[c].vibrato;
+    const hi::dsp::VibratoSettings defaults;
+    hi::ui::menu::addSection(menu, "Vibrato");
+    menu->addChild(hi::ui::menu::createBoolPtrItem("On", &v->on));
+    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->rateHz, 0.1f, 20.f, defaults.rateHz, "Rate", " Hz", 3));
+    hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&v->depthCents, 0.f, 100.f, defaults.depthCents, "Depth"));
+    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->delaySec, 0.f, 2.f, defaults.delaySec, "Delay", " s", 3));
+    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+        [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; }));
 }
 
 void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
@@ -111,15 +102,7 @@ void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi:
 
 void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
                              int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets) {
-    hi::dsp::GlobalKnobSettings* g = &globals;
     hi::ui::menu::addSection(menu, "Controls");
-    // The Global offset knob's own unit, and every channel's offset knob's with it
-    menu->addChild(createSnapMenu("Batch: Offset knob snap mode",
-        [g]{ return g->offsetSnap; },
-        [g, channels, count](int m){
-            g->offsetSnap = m;
-            hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels, m](int c){ channels[c].offsetSnap = m; });
-        }));
     menu->addChild(hi::ui::menu::createItem("Set all offsets to 0", "", std::move(resetOffsets)));
 
     hi::ui::menu::addSection(menu, "Quantization");

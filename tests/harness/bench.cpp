@@ -1,6 +1,7 @@
 // CPU benchmark for PolyQuanta::process() with 16 channels (real module code, SDK flags).
 // Build with -DCOUNT and --wrap to count core-helper calls per process() instead of timing.
 #include "harness_common.hpp"
+#include "../TuningLookups.hpp"
 #include <random>
 #include <algorithm>
 #include <functional>
@@ -15,9 +16,16 @@ hi::dsp::TableNote __wrap__ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBounds
 }
 #endif
 
-struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool slew; };
+struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool slew; const char* unequal; bool offsets; float slewSec; float riseShape; float fallShape; };
+// A setting a scenario changes before its warm-up, beyond what Scn sets, or nullptr.
+typedef void (*Setup)(PolyQuanta&);
+static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].vibrato.on = true; }
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
+// unequal: the built-in unequal tuning of N notes to play instead of N-EDO, or none; offsets: every channel's offset
+// knob at 1 to 4 steps up or down
+// slewSec: each channel's slew time, an octave's, with slew on, 0.2 ms when left out; riseShape and fallShape: the
+// shape knobs, 0 when left out
 
 static std::vector<uint8_t> makeMask(int N, int kind) {
     if (kind == 0) return allOn(N);
@@ -43,14 +51,22 @@ static std::vector<float> makeInputs(int kind, int nS, int N, const std::vector<
     return in;
 }
 
-static double runScn(const Scn& k, int nS, long* counts = nullptr) {
+static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr) {
     H h; std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
-    h.cfgEDO(k.N, 0, mk); h.mode(k.pos, k.rm, 5.f);
+    if (k.unequal) setTuning(*h.m, [&](hi::dsp::TuningSettings& t) {
+        t.tuningMode = hi::dsp::kTuningUnequal; t.unequal = pqtests::builtIn(k.unequal); t.rootNote = 0; t.mask = mk;
+    });
+    else h.cfgEDO(k.N, 0, mk);
+    h.mode(k.pos, k.rm, 5.f);
+    const float stepsPerOct = hi::dsp::stepsPerOctave(h.m->tuning.latest());
+    if (k.offsets) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::OFF_PARAM[c]].setValue((c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / stepsPerOct);
     for (int c = 0; c < 16; ++c) h.m->settings.channels[c].quantize = k.qz;
-    // Slew on: each channel's knob at a 0.2 ms glide, which every knob at 0 gave before a knob at 0
-    // meant no glide, so builds from before and after that do the same work.
-    if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(2e-4f));
+    // Slew on: each channel's knob at the row's slew time, or 0.2 ms an octave, which every knob at 0 gave before a knob
+    // at 0 meant no slew, so builds from before and after that do the same work.
+    if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f));
     else h.noSlew();
+    h.m->params[PolyQuanta::RISE_SHAPE_PARAM].setValue(k.riseShape); h.m->params[PolyQuanta::FALL_SHAPE_PARAM].setValue(k.fallShape);
+    if (setup) setup(*h.m);
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     auto& port = h.m->inputs[PolyQuanta::IN_INPUT];
     // warm-up 0.25 s
@@ -124,17 +140,31 @@ int main(int argc, char** argv) {
         {"Post Dir 120 chromatic LFO",      1, 0, 120, 0, 0, true, true},
         {"Post Dir 120 7-note LFO noslew",  1, 0, 120, 1, 0, true, false},
         {"Post Dir 12 major held",          1, 0, 12, 1, 1, true, true},
+        {"Post Dir 5-limit major LFO offsets", 1, 0, 12, 1, 0, true, true, "5-limit just", true},
+        // Every channel moving most of the time, at 200 ms an octave: the shapes at ±0.5, and fully left, the costliest
+        {"Post Dir 12 major seq slew +-0.5", 1, 0, 12, 1, 2, true, true, nullptr, false, 0.2f, 0.5f, -0.5f},
+        {"Post Dir 12 major seq slew -1",    1, 0, 12, 1, 2, true, true, nullptr, false, 0.2f, -1.f, -1.f},
+    };
+    // Scenarios with a setting the rows above leave at its default
+    struct SetScn { Scn scn; Setup setup; };
+    std::vector<SetScn> setSc = {
+        {{"Post Dir 12 major LFO vibrato",   1, 0, 12, 1, 0, true, true}, vibratoOn},
+        {{"Pre Dir 12 major LFO vibrato",    0, 0, 12, 1, 0, true, true}, vibratoOn},
     };
 #ifdef COUNT
     std::printf("%-34s %10s %10s   (calls per process())\n", "scenario", "nearest", "bound");
-    for (auto& k : sc) { long c[2] = {0}; runScn(k, nS, c);
-        std::printf("%-34s %10.2f %10.2f\n", k.name, c[0] / (double)nS, c[1] / (double)nS); }
+    auto row = [&](const Scn& k, Setup setup) { long c[2] = {0}; runScn(k, nS, c, setup);
+        std::printf("%-34s %10.2f %10.2f\n", k.name, c[0] / (double)nS, c[1] / (double)nS); };
 #else
     double base = 1e9; for (int r = 0; r < 3; ++r) base = std::min(base, baseline(nS));
     std::printf("harness input-copy overhead: %.1f ns/sample (subtracted below)\n", base);
     std::printf("%-34s %10s %10s   (min of 3 runs, %d samples each, 48 kHz budget %.0f ns)\n", "scenario", "ns/sample", "% budget", nS, budget);
-    for (auto& k : sc) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS));
-        best -= base; std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); }
+    auto row = [&](const Scn& k, Setup setup) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS, nullptr, setup));
+        best -= base; std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); };
+#endif
+    for (auto& k : sc) row(k, nullptr);
+    for (auto& e : setSc) row(e.scn, e.setup);
+#ifndef COUNT
     micro();
 #endif
     return 0;

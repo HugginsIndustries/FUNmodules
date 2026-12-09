@@ -1,7 +1,8 @@
-// Unit tests for hi::dsp::glide::Slew, the per-channel slew stage, the slew-time knob taper and the
-// shape rate multiplier: knobs at 0 don't glide, a glide lands on its target in both signal chains,
-// and a glide turned on starts from the current value. How process() wires the stage is pinned by
-// the slew goldens, tests/golden/slew_goldens.txt.
+// Unit tests for hi::dsp::glide::Slew, the per-channel slew stage, the shape knobs' powers and the slew-time knob taper:
+// knobs at 0 don't glide; the slew follows its target by Bogaudio's shaped law, so an octave takes the slew's time at
+// every shape and a smaller move less; the shapes start fast or slow; a ramp slower than the slew passes through and a
+// faster one is rate-limited; knobs that move mid-move, a reversal and slew off then on; a glide lands on its target
+// in both signal chains. How process() wires the stage is pinned by the slew goldens, tests/golden/slew_goldens.txt.
 #include "../src/core/Slew.hpp"
 #include "../src/core/QuantLatch.hpp"
 #include <cmath>
@@ -19,11 +20,27 @@ void check(bool ok, const std::string& what) {
 
 const float kDt = 1.f / 48000.f;
 
-// Runs the slew toward target for n samples with the given time and no shape; returns the last value.
-float run(hi::dsp::glide::Slew& s, float target, float sec, int n) {
+// Runs the slew toward target for n samples with the given time and power, rising and falling; returns the last value.
+float run(hi::dsp::glide::Slew& s, float target, float sec, int n, float power = 1.f) {
     float y = 0.f;
-    for (int i = 0; i < n; ++i) y = s.process(target, sec, 1.f, 1.f, kDt);
+    for (int i = 0; i < n; ++i) y = s.process(target, sec, power, power, kDt);
     return y;
+}
+
+// Whether the slew's value, a double, is on target. Fully left a move's end is so flat that the float the slew returns
+// reaches a non-zero target 14-23% of the move's time early, depending on the target, and the value lands with it; a
+// move to 0 V keeps its last tiny distances, so the timing tests time moves that end on 0 V.
+bool landed(const hi::dsp::glide::Slew& s, float target) { return s.out == (double)target; }
+
+// Moves a slew settled at from to target and counts the samples until it lands, up to limit; -1 if it doesn't.
+int samplesToLand(float from, float target, float sec, float power, int limit = 1000000) {
+    hi::dsp::glide::Slew s;
+    s.reset(from);
+    for (int i = 1; i <= limit; ++i) {
+        s.process(target, sec, power, power, kDt);
+        if (landed(s, target)) return i;
+    }
+    return -1;
 }
 
 // A knob at 0 is no glide, and the taper above it runs from MIN_SEC to MAX_SEC.
@@ -66,36 +83,212 @@ void testKnobsAtZero() {
     check(b.process(1.f, knobToSec(0.f) + knobToSec(0.2f), 1.f, 1.f, kDt) < 1.f, "the slew add knob above 0 glides");
 }
 
-// Each sample moves the distance left times dt / sec, scaled by the rise multiplier going up and
-// the fall multiplier going down: an exponential approach.
-void testExponentialStep() {
-    hi::dsp::glide::Slew s;
-    s.reset(0.f);
-    const float sec = 0.01f;
-    const double k = (double)kDt / sec;
-    check(std::fabs(s.process(1.f, sec, 1.f, 1.f, kDt) - (float)k) < 1e-7f, "one sample up moves dt / sec of the distance");
-    const double left = 1.0 - k;
-    check(std::fabs(s.process(1.f, sec, 1.f, 1.f, kDt) - (float)(1.0 - left * (1.0 - k))) < 1e-7f,
-          "the next sample moves dt / sec of what is left");
-
-    hi::dsp::glide::Slew up; up.reset(0.f);
-    check(std::fabs(up.process(1.f, sec, 2.f, 0.5f, kDt) - (float)(2.0 * k)) < 1e-7f, "going up uses the rise multiplier");
-    hi::dsp::glide::Slew down; down.reset(1.f);
-    check(std::fabs(down.process(0.f, sec, 2.f, 0.5f, kDt) - (float)(1.0 - 0.5 * k)) < 1e-7f, "going down uses the fall multiplier");
-    hi::dsp::glide::Slew fast; fast.reset(0.f);
-    check(fast.process(1.f, sec, 1000.f, 1.f, kDt) == 1.f, "a step longer than the distance lands on the target, not past it");
+// The shape knobs' powers, as Bogaudio maps its shapes: 0.1 fully left, 1 at 0 and 2 fully right, rising between.
+void testShapePower() {
+    using hi::dsp::glide::shapePower;
+    check(std::fabs(shapePower(-1.f) - 0.1f) < 1e-6f, "a shape fully left is a power of 0.1");
+    check(shapePower(0.f) == 1.f, "a shape of 0 is a power of 1");
+    check(shapePower(1.f) == 2.f, "a shape fully right is a power of 2");
+    check(std::fabs(shapePower(-0.5f) - 0.55f) < 1e-6f && std::fabs(shapePower(0.5f) - 1.5f) < 1e-6f, "halfway each way is halfway in power");
+    bool rising = true;
+    for (int i = -100; i < 100; ++i) rising = rising && shapePower((i + 1) / 100.f) > shapePower(i / 100.f);
+    check(rising, "the power rises from fully left to fully right");
 }
 
-// The shape knobs scale the glide's rate: 1 at 0, (e^8 - 1) / 8 at -1 (Log), 4/7 at 1 (Exp), and
-// falling steadily from -1 to 1.
-void testShapeRateMul() {
-    using hi::dsp::glide::shapeRateMul;
-    check(shapeRateMul(0.f) == 1.f, "a shape of 0 leaves the rate alone");
-    check(std::fabs(shapeRateMul(-1.f) - (float)((std::exp(8.0) - 1.0) / 8.0)) < 1e-3f, "-1 (Log) multiplies the rate by (e^8 - 1) / 8");
-    check(std::fabs(shapeRateMul(1.f) - 4.f / 7.f) < 1e-6f, "1 (Exp) multiplies the rate by 4/7");
-    bool falling = true;
-    for (int i = -100; i < 100; ++i) falling = falling && shapeRateMul((i + 1) / 100.f) < shapeRateMul(i / 100.f);
-    check(falling, "the multiplier falls from -1 to 1");
+// An octave takes the slew's time at every shape, within a sample of 4,800 for 100 ms, up or down, and a fifth takes
+// the time times (7/12) to the power: less than an octave at every shape. Each move lands on 0 V, where the last tiny
+// distances fully left stay above a double's resolution, so the end shows exactly when it comes.
+void testOctaveAndFifthTimes() {
+    using hi::dsp::glide::shapePower;
+    for (float shape : {-1.f, 0.f, 1.f}) {
+        const float power = shapePower(shape);
+        const std::string at = " at a shape of " + std::to_string((int)shape);
+        const int octaveUp = samplesToLand(-1.f, 0.f, 0.1f, power), octaveDown = samplesToLand(1.f, 0.f, 0.1f, power);
+        check(octaveUp >= 4800 && octaveUp <= 4801, "an octave up lands at the slew's time" + at);
+        check(octaveDown >= 4800 && octaveDown <= 4801, "an octave down lands at the slew's time" + at);
+        const double fifth = 4800.0 * std::pow(7.0 / 12.0, (double)power);
+        const int fifthUp = samplesToLand(-7.f / 12.f, 0.f, 0.1f, power), fifthDown = samplesToLand(7.f / 12.f, 0.f, 0.1f, power);
+        check(std::fabs(fifthUp - fifth) <= 1.0 && std::fabs(fifthDown - fifth) <= 1.0,
+              "a fifth lands at the slew's time times (7/12) to the power" + at);
+        check(fifthUp < octaveUp, "a fifth lands before an octave" + at);
+    }
+}
+
+// Fully left, a move to a non-zero target puts the slew's value exactly on it by the slew's time, so a held channel's
+// slew has nothing left to do, at 100 ms and 1 s an octave, up and down.
+void testLandsOnNonZeroTargets() {
+    using hi::dsp::glide::shapePower;
+    for (float sec : {0.1f, 1.f})
+        for (float shape : {-1.f, -0.95f, -0.85f}) {
+            const float power = shapePower(shape);
+            hi::dsp::glide::Slew up, down;
+            up.reset(0.f); down.reset(6.f);
+            const int n = (int)(sec * 48000.f) + 1;
+            run(up, 1.f, sec, n, power);
+            run(down, 5.f, sec, n, power);
+            check(landed(up, 1.f) && landed(down, 5.f), "fully left, a move lands exactly on a non-zero target by the slew's time, at " +
+                  std::to_string(sec) + " s an octave and a shape of " + std::to_string(shape));
+        }
+}
+
+// At a shape of 0 every sample moves the same distance, an octave times dt over the slew's time.
+void testShapeZeroConstantRate() {
+    hi::dsp::glide::Slew s;
+    s.reset(0.f);
+    double prev = 0.0, worst = 0.0;
+    for (int i = 0; i < 4799; ++i) {
+        const double y = s.process(1.f, 0.1f, 1.f, 1.f, kDt);
+        worst = std::fmax(worst, std::fabs((y - prev) - (double)kDt / 0.1));
+        prev = y;
+    }
+    check(worst < 1e-7, "at a shape of 0 every sample moves an octave times dt over the slew's time");
+}
+
+// Left starts fast and finishes slow, right starts slow and finishes fast: at half the octave's time, a shape fully left
+// is past halfway and one fully right short of it, and their steps shrink and grow.
+void testLeftFastRightSlow() {
+    using hi::dsp::glide::shapePower;
+    hi::dsp::glide::Slew left, right;
+    left.reset(0.f); right.reset(0.f);
+    double l = 0.0, r = 0.0, lStep = 1.0, rStep = 0.0;
+    bool shrinking = true, growing = true;
+    for (int i = 0; i < 2400; ++i) {
+        left.process(1.f, 0.1f, shapePower(-1.f), shapePower(-1.f), kDt);
+        right.process(1.f, 0.1f, shapePower(1.f), shapePower(1.f), kDt);
+        const double nl = left.out, nr = right.out;
+        shrinking = shrinking && nl - l < lStep;
+        growing = growing && nr - r > rStep;
+        lStep = nl - l; rStep = nr - r; l = nl; r = nr;
+    }
+    check(l > 0.5 && r < 0.5, "at half an octave's time, fully left is past halfway and fully right short of it");
+    check(shrinking, "fully left, each step is smaller than the last");
+    check(growing, "fully right, each step is larger than the last");
+}
+
+// At a shape of 0 a ramp slower than the slew passes straight through, and a faster one moves at the slew's rate.
+void testRamps() {
+    hi::dsp::glide::Slew slow, fast;
+    slow.reset(0.f); fast.reset(0.f);
+    bool passes = true, limited = true;
+    double prev = 0.0;
+    for (int i = 1; i <= 2000; ++i) {
+        const float t = 5.f * kDt * (float)i;                      // 5 V/s, half the slew's 10 V/s
+        passes = passes && run(slow, t, 0.1f, 1) == t;
+        const double y = run(fast, 20.f * kDt * (float)i, 0.1f, 1); // 20 V/s
+        limited = limited && std::fabs((y - prev) - (double)kDt / 0.1) < 1e-7;
+        prev = y;
+    }
+    check(passes, "a ramp slower than the slew passes straight through at a shape of 0");
+    check(limited, "a ramp faster than the slew moves at the slew's rate at a shape of 0");
+}
+
+// Follows input(t) from its start for seconds at sample time dt and returns the largest gap over the last half, in
+// cents, and whether the output was exactly the input on every sample of it.
+template <typename F> double followGap(F input, float sec, float shape, float dt, float seconds, bool* exact = nullptr) {
+    const float power = hi::dsp::glide::shapePower(shape);
+    hi::dsp::glide::Slew s;
+    s.reset(input(0.0));
+    const int n = (int)(seconds / dt);
+    double worst = 0.0;
+    bool same = true;
+    for (int i = 1; i <= n; ++i) {
+        const float t = input(i * (double)dt);
+        const float y = s.process(t, sec, power, power, dt);
+        if (i > n / 2) { worst = std::fmax(worst, std::fabs((double)t - y) * 1200.0); same = same && y == t; }
+    }
+    if (exact) *exact = same;
+    return worst;
+}
+
+// How the law follows a moving input at each shape. Fully left the slow finish trails it by a steady gap: 43 cents
+// behind a ramp at half the slew's rate, and up to 55 cents behind a 1 Hz LFO of ±1 V, at 100 ms an octave. Right of
+// 0 a smooth input passes untouched: that LFO at 1 s an octave passes exactly at +0.5 and +1, where at 0 it lags
+// over 12 semitones. Right of 0 an input whose step a sample is above (dt / T)^(1 / power) octaves falls behind and
+// crawls, so the sample rate decides: a 6.5 Hz LFO of ±1 V at 1 s an octave and +0.5 lags about 12 semitones at
+// 48 kHz and passes exactly at 96 kHz.
+void testMovingInputsByShape() {
+    const double pi = 3.14159265358979;
+    auto ramp = [](double t) { return (float)(5.0 * t); };
+    auto lfo1 = [pi](double t) { return (float)std::sin(2.0 * pi * t); };
+    auto lfo65 = [pi](double t) { return (float)std::sin(2.0 * pi * 6.5 * t); };
+    check(std::fabs(followGap(ramp, 0.1f, -1.f, kDt, 0.5f) - 43.0) < 0.5, "fully left, a ramp at half the slew's rate trails it by 43 cents");
+    check(std::fabs(followGap(lfo1, 0.1f, -1.f, kDt, 3.f) - 55.3) < 0.5, "fully left, a 1 Hz LFO trails it by up to 55 cents");
+    bool exact = false;
+    followGap(lfo1, 1.f, 0.5f, kDt, 3.f, &exact);
+    check(exact, "at +0.5, a 1 Hz LFO passes a 1 s/oct slew exactly");
+    followGap(lfo1, 1.f, 1.f, kDt, 3.f, &exact);
+    check(exact, "fully right, a 1 Hz LFO passes a 1 s/oct slew exactly");
+    check(followGap(lfo1, 1.f, 0.f, kDt, 3.f) > 1200.0, "at 0, a 1 Hz LFO lags a 1 s/oct slew by over an octave");
+    check(followGap(lfo65, 1.f, 0.5f, kDt, 3.f) > 1100.0, "at +0.5, a 6.5 Hz LFO falls far behind a 1 s/oct slew at 48 kHz");
+    followGap(lfo65, 1.f, 0.5f, 1.f / 96000.f, 3.f, &exact);
+    check(exact, "at +0.5, a 6.5 Hz LFO passes a 1 s/oct slew exactly at 96 kHz");
+}
+
+// Moving the shape or time knobs mid-move changes the rest of the move without a jump, and it still lands: on each
+// sample a knob moves during a two-octave move at about 1 s an octave, the value moves less than a thousandth of an
+// octave, and the move ends fully left on its non-zero target.
+void testKnobsMoveMidMove() {
+    using hi::dsp::glide::shapePower;
+    hi::dsp::glide::Slew s;
+    s.reset(0.f);
+    double prev = 0.0, biggest = 0.0, atLastChange = 0.0;
+    bool done = false;
+    for (int i = 0; i < 400000 && !done; ++i) {
+        const float shape = i < 5000 ? -1.f : i < 15000 ? 1.f : i < 25000 ? -0.3f : -1.f;
+        const float sec = i < 10000 ? 1.f : i < 20000 ? 0.5f : 2.f;
+        s.process(2.f, sec, shapePower(shape), shapePower(shape), kDt);
+        if (i == 5000 || i == 10000 || i == 15000 || i == 20000 || i == 25000) biggest = std::fmax(biggest, std::fabs(s.out - prev));
+        if (i == 25000) atLastChange = s.out;
+        prev = s.out;
+        done = landed(s, 2.f);
+    }
+    check(atLastChange < 1.9, "the knobs all move mid-move");
+    check(biggest < 1e-3, "on each sample a shape or time knob moves, the move goes on without a jump");
+    check(done, "a move whose shape and time knobs move still lands");
+}
+
+// A reversal with Rise and Fall apart: rising fully right, then falling fully left from wherever it got to.
+void testReversal() {
+    using hi::dsp::glide::shapePower;
+    const float rise = shapePower(1.f), fall = shapePower(-1.f);
+    hi::dsp::glide::Slew s;
+    s.reset(0.f);
+    float y = 0.f;
+    for (int i = 0; i < 1200; ++i) y = s.process(1.f, 0.1f, rise, fall, kDt);
+    const double up = 1.0 - std::sqrt(0.75);                    // a quarter of an octave's time at a power of 2
+    check(std::fabs(y - up) < 1e-5, "rising, it follows the rise shape's power");
+    const double f = (double)y;
+    const double first = f - std::pow(std::pow(f, 0.1) - (double)kDt / 0.1, 10.0);
+    const float down = s.process(0.f, 0.1f, rise, fall, kDt);
+    check(std::fabs((f - down) - first) < 1e-6, "falling, its first step follows the fall shape's power");
+    int n = 1;
+    while (!landed(s, 0.f) && n < 10000) { s.process(0.f, 0.1f, rise, fall, kDt); ++n; }
+    check(std::fabs(n - 4800.0 * std::pow(f, 0.1)) <= 1.0, "falling, it lands at the slew's time times the distance to the fall power");
+}
+
+// A longer slew time mid-move slows the rest of it: halfway through a 100 ms octave, 200 ms takes the other half in 100 ms.
+void testTimeChangeMidMove() {
+    hi::dsp::glide::Slew s;
+    s.reset(0.f);
+    run(s, 1.f, 0.1f, 2400);
+    int n = 0;
+    while (!landed(s, 1.f) && n < 10000) { run(s, 1.f, 0.2f, 1); ++n; }
+    check(n >= 4800 && n <= 4801, "the rest of a move takes its distance at the new time");
+}
+
+// Slew off mid-move, or a time at or below 0.1 ms, lands on the target at once; turned on again, the next move starts
+// from there.
+void testSlewOffOnMidMove() {
+    hi::dsp::glide::Slew s;
+    s.reset(0.f);
+    check(run(s, 1.f, 0.1f, 1000) < 1.f, "the move is under way");
+    check(run(s, 1.f, 0.f, 1) == 1.f, "slew off mid-move lands on the target at once");
+    hi::dsp::glide::Slew shortest;
+    shortest.reset(0.f);
+    run(shortest, 1.f, 0.1f, 1000);
+    check(run(shortest, 1.f, hi::consts::MIN_SEC, 1) == 1.f, "a slew time of 0.1 ms mid-move lands on the target at once");
+    const float first = run(s, 2.f, 0.1f, 1);
+    check(std::fabs(first - (1.f + kDt / 0.1f)) < 1e-6f, "turned on again, the next move starts from where it landed");
 }
 
 // In Post the slew feeds the quantizer latch, as process() does: after a jump from C4 to a held
@@ -126,9 +319,13 @@ void testPostLandsOnHeldNote() {
     const float half = slewed + (quantized - slewed) * 0.5f;
     check(half == -0.25f, "in Post a 50% strength plays the held A3");
 
-    hi::dsp::glide::Slew longGlide;
-    longGlide.reset(6.f);
-    check(run(longGlide, 7.f, 10.f, 200 * 48000) == 7.f, "a 10 s glide from 6 V lands on a held 7 V");
+    for (float shape : {-1.f, 0.f, 1.f}) {
+        const float power = hi::dsp::glide::shapePower(shape);
+        hi::dsp::glide::Slew longGlide;
+        longGlide.reset(6.f);
+        check(run(longGlide, 7.f, 10.f, 11 * 48000, power) == 7.f,
+              "a 10 s octave from 6 V lands on a held 7 V at a shape of " + std::to_string((int)shape));
+    }
 }
 
 // While a channel doesn't glide, its slew follows the target, so turning the glide on with the
@@ -137,8 +334,8 @@ void testOffThenOnKeepsValue() {
     hi::dsp::glide::Slew s;
     s.reset(0.f);
     run(s, 2.f, 0.f, 100);                                     // slew off, holding 2 V
-    check(s.process(2.f, 0.1f, 1.f, 1.f, kDt) == 2.f, "turning the glide on with the target held keeps the output");
-    check(s.process(2.5f, 0.1f, 1.f, 1.f, kDt) > 2.f, "the glide then starts from the held value");
+    check(run(s, 2.f, 0.1f, 1) == 2.f, "turning the glide on with the target held keeps the output");
+    check(run(s, 2.5f, 0.1f, 1) > 2.f, "the glide then starts from the held value");
 }
 
 } // namespace
@@ -150,8 +347,17 @@ int run_slew_tests() {
     testKnobTaper();
     testKnobTimeCache();
     testKnobsAtZero();
-    testExponentialStep();
-    testShapeRateMul();
+    testShapePower();
+    testOctaveAndFifthTimes();
+    testLandsOnNonZeroTargets();
+    testShapeZeroConstantRate();
+    testLeftFastRightSlow();
+    testRamps();
+    testMovingInputsByShape();
+    testKnobsMoveMidMove();
+    testReversal();
+    testTimeChangeMidMove();
+    testSlewOffOnMidMove();
     testPostLandsOnHeldNote();
     testOffThenOnKeepsValue();
     if (failures) std::fprintf(stderr, "Slew tests FAILED: %d check(s)\n", failures);

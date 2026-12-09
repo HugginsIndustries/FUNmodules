@@ -5,6 +5,7 @@
  * rows and "Apply to ▸", and slider quantities bound to a float.
  */
 #include "../../plugin.hpp"
+#include "../CentsText.hpp"
 #include "../ChannelSets.hpp"
 #include <functional>
 #include <string>
@@ -109,6 +110,16 @@ struct FloatMenuQuantity : rack::Quantity {
     std::string getLabel() override  { return label; }
     std::string getUnit() override   { return unit; }
     int   getDisplayPrecision() override { return prec; }
+};
+//───────────────────────────────────────────────────────────────────────────────
+
+// A slider in cents bound to a float, which reads with two decimals, as every cents value in the menus does, such as
+// "Detune: 25.00¢" or "Depth: 20.00¢" (Cents to two decimals in docs/design.md), where Rack would show significant
+// digits.
+struct CentsMenuQuantity : FloatMenuQuantity {
+    CentsMenuQuantity(float* r, float mn, float mx, float df, std::string lab)
+        : FloatMenuQuantity(r, mn, mx, df, std::move(lab)) {}
+    std::string getDisplayValueString() override { return hi::ui::centsText(getValue()); }
 };
 //───────────────────────────────────────────────────────────────────────────────
 

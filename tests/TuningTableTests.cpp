@@ -1,10 +1,12 @@
 // Unit tests for the tuning tables (src/core/TuningTable) and their publication to process()
 // (src/core/TablePublisher): the generator's invariants for every EDO and non-octave preset, the invariant
-// check, the scale arrays and midpoints, the nearest allowed note in cents, the bound on Pre's nudges,
-// and the publisher's hand-off.
+// check, the scale arrays and midpoints, the nearest allowed note in cents, the bound on Pre's nudges, the
+// offsets' move through the notes, and the publisher's hand-off.
 #include "../src/core/TuningTable.hpp"
+#include "../src/core/ScalaParser.hpp"
 #include "../src/core/TablePublisher.hpp"
 #include "../src/core/TuningPresets.hpp"
+#include "TuningLookups.hpp"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -277,6 +279,62 @@ void testUnequalTableOrigin() {
           "EDO and non-octave tables keep origin 0, whatever the root");
 }
 
+// The offsets move the input through the tuning's notes (Offsets in steps): in an unequal tuning, an octave one or
+// Odd harmonics, whose period is a tritave, with Root moving it too, an input on each note of three periods moved +1,
+// +4 and -3 steps lands on the note that many away, which the quantizer then plays, and one a quarter of the way to
+// the next note lands a quarter of the way between the two it moves to. The EDO and non-octave tables are flagged
+// equal, and the move adds exactly the steps' volts there; unequal tables, a Scala file of even steps included, aren't
+// flagged. 0 steps returns the input in every tuning.
+void testMoveBySteps() {
+    using hi::dsp::noteOfNumber;
+    using hi::dsp::noteCents;
+    const std::vector<uint8_t> every;
+    const double kCentsTolerance = 1e-3;       // a float input's rounding near 2 V is about 3e-4 cents
+    for (const char* name : {"Otonal 8–16", "5-limit just", "Odd harmonics"}) {
+        for (int root : {0, 2}) {
+            const TuningTable t = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, pqtests::builtIn(name), root, every);
+            const std::string where = std::string(name) + " on root " + std::to_string(root) + ": ";
+            check(!t.equal, where + "the table isn't flagged equal");
+            bool onNote = true, played = true, between = true, unmoved = true;
+            for (int number = -t.size(); number < 2 * t.size(); ++number) {
+                const double from = noteCents(noteOfNumber(number, t), t), next = noteCents(noteOfNumber(number + 1, t), t);
+                const float quarter = volts(from + 0.25 * (next - from));
+                for (int steps : {1, 4, -3}) {
+                    const hi::dsp::TableNote to = noteOfNumber(number + steps, t);
+                    const double toCents = noteCents(to, t), toNext = noteCents(noteOfNumber(number + steps + 1, t), t);
+                    const float moved = hi::dsp::moveBySteps(volts(from), steps, t);
+                    onNote = onNote && std::fabs(moved * 1200.0 - toCents) < kCentsTolerance;
+                    played = played && hi::dsp::nearestAllowedNote(moved, t) == to;
+                    const float movedQuarter = hi::dsp::moveBySteps(quarter, steps, t);
+                    between = between && std::fabs(movedQuarter * 1200.0 - (toCents + 0.25 * (toNext - toCents))) < kCentsTolerance;
+                }
+                unmoved = unmoved && hi::dsp::moveBySteps(quarter, 0, t) == quarter;
+            }
+            check(onNote, where + "+1, +4 and -3 steps from every note land on the note that many away");
+            check(played, where + "the quantizer plays the note the steps count to");
+            check(between, where + "an input between two notes keeps its fraction between the two it moves to");
+            check(unmoved, where + "0 steps returns the input");
+        }
+    }
+    const hi::music::NonOctavePreset& bp = pqtests::nonOctavePreset("Bohlen-Pierce");
+    const TuningTable equals[] = {edo(12, kMajor), hi::dsp::tableForSettings(hi::dsp::kTuningEdo, 19, 9, 0.f, {}, 0, every),
+                                  hi::dsp::tableForSettings(hi::dsp::kTuningNonOctave, 12, bp.steps, bp.periodOct, {}, 0, every)};
+    for (const TuningTable& t : equals) {
+        check(t.equal, t.name + ": the table is flagged equal");
+        bool adds = true, unmoved = true;
+        for (int i = -40; i <= 40; ++i) {
+            const float in = 0.0371f * (float)i;
+            for (int steps : {1, 4, -3, 13}) adds = adds && hi::dsp::moveBySteps(in, steps, t) == in + (float)steps / hi::dsp::stepsPerOctave(t);
+            unmoved = unmoved && hi::dsp::moveBySteps(in, 0, t) == in;
+        }
+        check(adds, t.name + ": the move adds exactly the steps' volts");
+        check(unmoved, t.name + ": 0 steps returns the input");
+    }
+    const hi::dsp::ScalaParse even = hi::dsp::parseScala("Twelve even steps\n12\n100.0\n200.0\n300.0\n400.0\n500.0\n600.0\n700.0\n"
+                                                         "800.0\n900.0\n1000.0\n1100.0\n2/1\n");
+    check(even.ok() && even.table.size() == 12 && !even.table.equal, "a Scala file of even steps isn't flagged equal");
+}
+
 // The publisher hands process() the newest table and frees the older ones once process() moved past them.
 void testPublisher() {
     hi::dsp::TablePublisher pub(edo(12, kMajor));
@@ -328,6 +386,7 @@ int run_tuning_table_tests() {
     testNearestAllowedNote();
     testBoundNote();
     testUnequalTableOrigin();
+    testMoveBySteps();
     testPublisher();
     testPublisherAcrossThreads();
     if (failures) std::fprintf(stderr, "Tuning table tests: %d failed\n", failures);

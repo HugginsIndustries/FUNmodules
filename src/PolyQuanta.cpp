@@ -37,20 +37,20 @@
  * - `RND_TRIG_INPUT` — Gate/clock for randomization (manual or sync timing).
  *
  * **Outputs**
- * - `OUT_OUTPUT` — Processed poly signal (or summed mono if enabled).
+ * - `OUT_OUTPUT` — Processed poly signal.
  *
  * **Params (groups)**
- * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — time (exp mapping).
- * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — voltage offset; per-channel snap modes.
+ * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — an octave's time (exp mapping).
+ * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts.
  * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
  *   later params' ids, so knobs saved in patches keep their places; each channel's quantizing is in its menu.
- * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — curve shape (log/lin/exp).
+ * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — the slew's shape while rising and falling (log/lin/exp).
  * - Randomization: `RND_PARAM` (momentary), `RND_TIME_PARAM` (free/log or sync ratios),
  *   `RND_AMT_PARAM` (0–100%), `RND_AUTO_PARAM` (on/off), `RND_SYNC_PARAM` (free vs sync).
  * - Dual-mode Global Slew: `GLOBAL_SLEW_PARAM` + `GLOBAL_SLEW_MODE_PARAM`
  *   - Mode A = **Slew add** (time)  Mode B = **Attenuverter** (gain).
  * - Dual-mode Global Offset: `GLOBAL_OFFSET_PARAM` + `GLOBAL_OFFSET_MODE_PARAM`
- *   - Mode A = **Global offset** (±10 V) Mode B = **Range offset** (±5 V; pre-quant/post-range).
+ *   - Mode A = **Global offset** (tuning steps) Mode B = **Range offset** (±5 V; pre-quant/post-range).
  *
  * **Lights**
  * - 16 × bipolar channel indicators (activity/polarity).
@@ -62,7 +62,8 @@
  * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped).
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
- * - **Strum**: up/down/random; time-stretch or start-delay behavior.
+ * - **Strum**: up/down/random start delays.
+ * - **Vibrato**: each channel's own, after the quantizer, with a rate, a depth in cents and an onset delay.
  * - **Output safety**: soft-clip or hard clamp. **Range conditioning**: Clip/Scale around 0 V with selectable Vpp.
  *
  * ## Invariants
@@ -79,36 +80,42 @@
  * - **Per-mode knob memory** preserves your time setting when switching Free/Sync.
  *
  * # Strum
- * - Enable/disable; **Behavior**: Time-stretch vs Start-delay; **Direction**: Up/Down/Random;
+ * - Enable/disable; **Direction**: Up/Down/Random;
  *   **Spread** presets in ms. Sensible defaults when enabling.
+ *
+ * # Vibrato
+ * - Each channel's On, **Rate** in Hz, **Depth** in cents each way and **Delay** after each note change, in its
+ *   offset knob's menu with "Apply to"; a start delay holds the note with the vibrato running on top.
  *
  * # Timing & Threading
  * **Audio thread**
  * - process() reads the ports and knobs, runs the randomize timing, and copies the Global knobs into their banks;
- *   the engine computes targets, applies strum delays, performs range conditioning, slew, quantization, and output
- *   limiting and summing, and manages the fade ramps for poly width changes; process() writes the output and lights.
+ *   the engine computes targets, applies strum delays, performs range conditioning, slew, quantization, the
+ *   vibrato, and output limiting, and manages the fade ramps for poly width changes; process() writes the
+ *   output and lights.
  *
  * **UI/Menu thread**
- * - Context menus for batch operations, snap modes, dual-mode globals, quantization, range/safety,
- *   randomization scope, strum, and status readouts, and in a dev build the panel layout export.
+ * - Context menus for batch operations, dual-mode globals, quantization, range/safety,
+ *   randomization scope, strum, vibrato, and status readouts, and in a dev build the panel layout export.
  *
  * # State & Persistence (JSON)
  * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
  *   quantizer, strum, output and range, the Global knobs' banks and always-on flags, randomize, and each
- *   channel's settings, and `tuning`, a `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and
+ *   channel's settings, its vibrato among them, and `tuning`, a `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and
  *   scale, whose every writer publishes the quantizer's table.
  * - dataToJson() and dataFromJson() save and load both through src/core/SettingsJson.hpp, which names each
  *   key; dataFromJson() then sets the Global knobs, their mode switches and the Randomize controls to match.
  *
  * # UI & Menus (highlights)
- * - **Output**: channel count (Auto or 1–16), poly fade time presets, sum-to-mono (+avg),
+ * - **Output**: channel count (Auto or 1–16), poly fade time presets,
  *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), and in a dev build the panel layout export.
  * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
  *   just intonation and historical temperaments, and the Scala .scl import), custom masks, and strum; submenu
- *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here.
+ *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file
+ *   dialog here.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
- * - **Per-knob menus**: each channel's slew on or off, offset snap mode, pre-range scale and offset, Quantize to
- *   scale and period shift; the Global knobs' always-on overrides and batch menus over All, Odd and Even channels.
+ * - **Per-knob menus**: each channel's slew on or off, its scale before the offsets, Quantize to scale, period
+ *   shift, detune and vibrato; the Global knobs' always-on overrides and batch menus over All, Odd and Even channels.
  *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
  *
  * # Failure Modes / Notes
@@ -245,16 +252,18 @@ for all DSP processing, user interface, and persistence operations.
 
 ┌─ DSP STATE VARIABLES ───────────────────────────────────────────────────────┐
 │ • engine (QuantaEngine, in core): the per-sample chain, with its slews,     │
-│   latches and their config-change detector, strum's delays (Up, Down or     │
-│   Random, time-stretch or start-delay), the width and its fade-out, switch  │
-│   and fade-in, and each channel's last output                               │
+│   latches and their config-change detector, strum's start delays (Up, Down  │
+│   or Random), the vibrato, the width and its fade-out, switch and fade-in,  │
+│   and each channel's value before the detune, the vibrato and the output    │
+│   limit, which a start delay holds, and its last output                     │
 │ • Trigger detection: randomization button and external gate processing      │
 │ • Randomize timing: the free timer and the clock measurement                │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ SETTINGS (src/core) ───────────────────────────────────────────────────────┐
 │ • settings (QuantaSettings): quantizer, strum, output and range, the Global │
-│   knobs' banks and always-on flags, randomize, and each channel's settings  │
+│   knobs' banks and always-on flags, randomize, and each channel's settings, │
+│   its vibrato among them                                                    │
 │ • tuning (TuningModel): the tuning, root and scale, and the quantizer's     │
 │   tables, which its every writer publishes                                  │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -299,8 +308,8 @@ struct PolyQuanta : Module {
     // Parameter enumeration - defines all knobs, buttons, and controls
     enum ParamId {
         // Per-channel slew (SL) and offset (OFF) parameters for 16 channels
-        // SL parameters control slew/glide time with exponential scaling
-        // OFF parameters control voltage offset with optional semitone quantization
+        // SL parameters control the slew time, an octave's, with exponential scaling
+        // OFF parameters set each channel's offset in the tuning's steps
         SL1_PARAM, SL2_PARAM, OFF1_PARAM, OFF2_PARAM,     // Channel 1-2
         SL3_PARAM, SL4_PARAM, OFF3_PARAM, OFF4_PARAM,     // Channel 3-4
         SL5_PARAM, SL6_PARAM, OFF5_PARAM, OFF6_PARAM,     // Channel 5-6
@@ -315,9 +324,9 @@ struct PolyQuanta : Module {
         QZ5_PARAM, QZ6_PARAM, QZ7_PARAM, QZ8_PARAM,       // Channels 5-8
         QZ9_PARAM, QZ10_PARAM, QZ11_PARAM, QZ12_PARAM,    // Channels 9-12
         QZ13_PARAM, QZ14_PARAM, QZ15_PARAM, QZ16_PARAM,   // Channels 13-16
-        // Global shape parameters for slew curve control
-        RISE_SHAPE_PARAM,         // Rise curve shape: -1=logarithmic, 0=linear, +1=exponential
-        FALL_SHAPE_PARAM,         // Fall curve shape: -1=logarithmic, 0=linear, +1=exponential
+        // Global shape parameters: the slew's shape while rising and while falling
+        RISE_SHAPE_PARAM,         // Rising: -1 fast then slow, 0 an even rate, +1 slow then fast
+        FALL_SHAPE_PARAM,         // Falling: -1 fast then slow, 0 an even rate, +1 slow then fast
         
         // Manual randomization trigger button
         RND_PARAM,                // Momentary button to trigger immediate randomization
@@ -359,8 +368,8 @@ struct PolyQuanta : Module {
     // DSP STATE VARIABLES - Runtime processing state for audio computation
     // ═══════════════════════════════════════════════════════════════════════════
 
-    // The per-sample chain: slews, latches, strum, the width and its fade, and each channel's last output, in core
-    // (src/core/QuantaEngine.hpp)
+    // The per-sample chain: slews, latches, strum, the vibrato, the width and its fade, and each channel's chain value
+    // and last output, in core (src/core/QuantaEngine.hpp)
     hi::dsp::QuantaEngine engine{rack::random::uniform};
     // The engine's per-call structs, kept here so their defaults are set once, not on every sample, which costs a few
     // percent of process() (measured)
@@ -432,7 +441,7 @@ struct PolyQuanta : Module {
     
     // Map channel index (0-15) to interleaved parameter enum IDs
 	static const int SL_PARAM[16];           // Slew time parameter indices
-	static const int OFF_PARAM[16];          // Offset voltage parameter indices
+	static const int OFF_PARAM[16];          // Offset parameter indices, in tuning steps
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODULE CONSTRUCTOR - Parameter configuration and initialization
@@ -444,14 +453,14 @@ struct PolyQuanta : Module {
     // polyphonic processing capabilities, and advanced quantization features.
     //
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
-    // │ • 16 offset parameters: ±10V range with SemitoneVoltQuantity for volt/step/cent display         │
+    // │ • 16 offset parameters: ±10V range with StepOffsetQuantity, read and played in tuning steps     │
     // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
     // │ • Per-channel quantizer enable states managed via context menu (not front-panel)                │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ GLOBAL CURVE SHAPING CONTROLS ─────────────────────────────────────────────────────────────────┐
-    // │ • Rise shape parameter: logarithmic (-1) ↔ linear (0) ↔ exponential (+1) curves                 │
-    // │ • Fall shape parameter: independent curve control for falling transitions                       │
+    // │ • Rise shape: the slew while rising, fast then slow (-1) ↔ even (0) ↔ slow then fast (+1)       │
+    // │ • Fall shape: the same while falling                                                            │
     // │ • Each shows its plain value; the panel marks which way is which                                │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
@@ -462,9 +471,8 @@ struct PolyQuanta : Module {
     // │ • Bank switching with value persistence across mode changes                                     │
     // │                                                                                                 │
     // │ Global Offset Control (Mode A ↔ Mode B):                                                        │
-    // │ • Mode A: Global offset ±10V - combined with per-channel offsets                                │
+    // │ • Mode A: Global offset in tuning steps - its steps add to each channel's offset                │
     // │ • Mode B: Range offset ±5V - applied after range processing, before quantizer                   │
-    // │ • Integrated with offset quantization system for musical snap-to-grid functionality             │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ INPUT/OUTPUT PORT CONFIGURATION ───────────────────────────────────────────────────────────────┐
@@ -492,8 +500,8 @@ struct PolyQuanta : Module {
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
     // │ • Each knob gives Rack its label, number and unit, and Rack formats the number and reads        │
     // │   typed text, so the knobs read as Rack's own do (Knobs read like Rack's in docs/design.md)     │
-    // │ • SemitoneVoltQuantity: volts, or the steps or whole cents an offset snaps to                   │
-    // │ • SlewTimeQuantity: slew time (0, then exponential 0.1ms-10s), in ms below 1 s and s above      │
+    // │ • StepOffsetQuantity: the tuning's whole steps an offset plays                                  │
+    // │ • SlewTimeQuantity: an octave's slew time (0, then exponential 0.1ms-10s), in ms/oct or s/oct   │
     // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name, in core │
     // │ • RandomTimeQuantity: a free time, or a clock ratio shown as ÷8, 1× or ×8                       │
     // │ • The mode, Auto and Sync switches are Rack's switches, whose menus list both choices           │
@@ -508,20 +516,18 @@ struct PolyQuanta : Module {
 
         // Configure per-channel parameter controls (16 channels total)
         for (int i = 0; i < 16; ++i) {
-            // Offset parameter: voltage offset with optional semitone/cent quantization
+            // Offset parameter: kept in volts, played and read as the tuning's whole steps (Offsets in steps)
             // Range: -10V to +10V, default: 0V (no offset)
-            auto* pq = configParam<hi::ui::SemitoneVoltQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
-            pq->snapOffsetModePtr = &settings.channels[i].offsetSnap;  // Link to per-channel snap mode
-            pq->tuning = &tuning;                          // The playing table's steps, for the semitone display
+            auto* pq = configParam<hi::ui::StepOffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
+            pq->tuning = &tuning;                          // The playing table's steps, which the knob counts
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
-            // Range: 0.0 to 1.0 (0 is no glide, then exponential from 0.1 ms to 10 s), default: 0.0 (instant)
+            // Range: 0.0 to 1.0 (0 is no glide, then an octave's time, exponential from 0.1 ms to 10 s), default: 0.0 (instant)
             configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
             
             // Each channel's quantize switch is in its offset knob's menu (ChannelSettings::quantize), not on the panel
         }
-        // Configure global slew curve shape parameters
-        // Range: -1.0 (logarithmic) to +1.0 (exponential), default: 0.0 (linear)
+        // The slew's shapes (glide::shapePower): -1 fast then slow, 0 an even rate, the default, +1 slow then fast
         configParam(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
         configParam(FALL_SHAPE_PARAM, -1.f, 1.f, 0.f, "Fall shape");
 
@@ -546,8 +552,7 @@ struct PolyQuanta : Module {
         {
             auto* gq = configParam<hi::ui::GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
             gq->rangeOffsetMode = &settings.globals.offset.mode;
-            gq->snapOffsetModePtr = &settings.globals.offsetSnap;  // Link to global snap mode setting
-            gq->tuning = &tuning;                     // The playing table's steps, for the semitone display
+            gq->tuning = &tuning;                     // The playing table's steps, which the knob counts
         }
         
         // The Global offset knob's mode switch, whose menu lists both modes, as Rack's own switches do
@@ -666,18 +671,17 @@ struct PolyQuanta : Module {
     // Module Lifecycle: onReset() - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Rack's Initialize: clears last outputs, LEDs, the latches, strum delay state and the randomize timing,
-    // and resets each channel's pre-range scale and offset. Every other setting a patch holds stays.
+    // restarts the vibrato, and resets each channel's scale. Every other setting a patch holds stays.
     void onReset() override {
         const hi::dsp::ChannelSettings defaults;
-        engine.initialize();                                            // Last outputs, strum's state and the latches
+        engine.initialize();                                            // Outputs, strum, the latches and the vibrato
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Per-Channel State Reset
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         for (int i = 0; i < 16; ++i) {
             lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
-            settings.channels[i].preScale = defaults.preScale;          // Reset pre-range scaling to unity
-            settings.channels[i].preOffset = defaults.preOffset;        // Reset pre-range offset to zero
+            settings.channels[i].preScale = defaults.preScale;          // Reset the channel's scale to unity
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -957,16 +961,16 @@ struct PolyQuanta : Module {
         // finished fade-out switches, zeroing the voltages above the new count (Rack's Port::setChannels)
         rack::engine::Output& outPort = outputs[OUT_OUTPUT];
         outPort.setChannels(out.width);
-        for (int c = 0; c < out.written; ++c) outPort.setVoltage(out.volts[c], c);
+        for (int c = 0; c < out.width; ++c) outPort.setVoltage(out.volts[c], c);
         outPort.setChannels(out.widthAfter);
 
         // The channel lights, every kLightDivision samples, smoothing over that time: each processed channel's output,
         // and the other channels dark
         if (lightDivider.process()) {
             const float lightDt = args.sampleTime * (float)kLightDivision;
-            for (int c = 0; c < out.processed; ++c)
+            for (int c = 0; c < out.width; ++c)
                 hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], engine.lastOut(c), lightDt);
-            for (int c = out.processed; c < hi::dsp::kChannelCount; ++c) {
+            for (int c = out.width; c < hi::dsp::kChannelCount; ++c) {
                 lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);
                 lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);
             }
@@ -1032,7 +1036,7 @@ static void importScalaFromDialog(PolyQuanta* m) {
 }
 
 // Each knob's own menu items, after Rack's: the Global knobs' controls, batch menus and always-on items, a channel's
-// slew or offset settings, and each slew, offset and shape knob's randomize lock or allow. The knob resets write the
+// slew or offset settings and its detune, and each slew, offset and shape knob's randomize lock or allow. The knob resets write the
 // knobs, so they're the module's callbacks. A free function, so the module harness can build any knob's menu and
 // drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
@@ -1063,6 +1067,8 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
         }
         if (paramId == PolyQuanta::OFF_PARAM[i]) {
             hi::ui::appendChannelOffsetItems(menu, s.channels[i], m->tuning);
+            hi::ui::appendDetuneItems(menu, s.channels, hi::dsp::kChannelCount, i);
+            hi::ui::appendVibratoItems(menu, s.channels, hi::dsp::kChannelCount, i);
             lockPtr = &s.randomize.lockOffset[i];
             allowPtr = &s.randomize.allowOffset[i];
             scopeOn = s.randomize.offsets;
@@ -1380,7 +1386,7 @@ struct PolyQuantaWidget : ModuleWidget {
     //
     // OUTPUT SECTION:
     // - Channel count configuration (Auto/1-16 channels with fade timing)
-    // - Output processing (sum to mono, averaging, soft clipping)
+    // - Output processing (soft clipping)
     // - Range level selection (20V to 1V peak-to-peak)
     // - Range mode selection (Clip vs Scale pre-quantization)
     //
@@ -1450,9 +1456,6 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Output Processing Options
             // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Sum to mono (post‑slew)", &m->settings.output.sumToMono));
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Average when summing", &m->settings.output.average)
-                ->enabledWhen([m]{ return m->settings.output.sumToMono; }, "Needs Sum to mono"));
             menu->addChild(hi::ui::menu::createBoolPtrItem("Soft clip (range + final)", &m->settings.output.softClip));
             
             // ───────────────────────────────────────────────────────────────────────────────────────

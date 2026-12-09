@@ -4,6 +4,34 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### M2c3 - Vibrato
+
+- Each channel has its own vibrato after the quantizer, with On, Rate, Depth and Delay in its offset-knob menu and "Apply to ▸", off by default at 5 Hz, ±20.00¢ and no delay. A note change restarts it, a strum start delay holds the note while it keeps moving, and the readouts include it.
+- It was built as one module-wide setting, as planned, then made per channel before the test, since the planning question hadn't said plainly that it would be one setting for every channel (the developer's: "per-channel, all four." and "vibrato makes way more sense as you describe your option 1.").
+- Sum to mono and Average when summing were removed, since a sum or average of voices isn't a note of the scale and Rack's sum modules do it better for modulation, which also removed the known fade-out bug (the developer's: "yeah, i think it doesn't belong in this module. remove both.").
+- The Strum item shows its settings, "Off" or its direction and spread (the developer's: "the strum and vibrato menus should show their current settings like the rest of them do.").
+- Menu sliders now free their value with the slider, which ended a leak on every menu opened.
+- Every channel's vibrato on costs 27–28 ns a sample, under 2 ns per channel (2026-12-08, Ryzen 9 7950X).
+- The developer tested it with Offsets in Steps and Shape Knob Curves in v2.2.0-dev.4 in VCV Rack (the developer's: "test passed, land it").
+
+### M2c2 - Shape Knob Curves
+
+- The slew is a follower modelled on Bogaudio's shaped slew limiter: an octave's move takes the knob's time at every shape and smaller moves less, and the Rise and Fall shapes curve each move, from fast-then-slow fully left to slow-then-fast fully right, where before they only scaled the glide's time.
+- It was first built as a glide over a set time along a curve, then replaced before the test (the developer's: "slew was always supposed to be a real slew, so Bogaudio's follower method. if i want portamento that'd be it's own thing."). The slew knobs read their time per octave.
+- Fully left the slew trails a moving input, about 43¢ behind a ramp at half its rate at 100 ms/oct, and fully right smooth movement passes nearly untouched, so mostly jumps are slewed.
+- Strum's time-stretch was removed, since a delay added to the per-octave time would shrink with the interval (the developer's: "probably remove the time-stretch. i don't think i'd actually use it.").
+- Glissando's timing became an open question, with the dropped constant-time curve's method kept in its entry.
+- Tested with Offsets in Steps and Vibrato in v2.2.0-dev.4.
+
+### M2c1 - Offsets in Steps
+
+- Each channel's offset knob and the Global offset play whole steps of the tuning, moving the input through an unequal tuning's own notes, so in Otonal 8–16 the root +4 steps plays 3/2, where the average step played 11/8. Each knob plays the step it shows, and the two add.
+- Each channel's Scale moved before the offsets, and the post-scale offset and the offset snap modes were removed.
+- Each channel has a detune of up to ±100.00¢, after every other stage.
+- A strum start delay holds the channel's value from before the detune and the output limit, which also ended a drift where soft clip pulled a held output above 9 V to 9 V or 10 V.
+- With no offset set the offsets cost 16–31 ns a sample. Inlining the move recovered 4–10 ns, and the rest was waived as under 2% of the budget (2026-12-08, Ryzen 9 7950X).
+- Tested with Shape Knob Curves and Vibrato in v2.2.0-dev.4.
+
 ### Docs: Plan offsets in each tuning's own steps, after the channel's scale
 
 - Offsets in Steps moves the input through an unequal tuning's own notes, so an offset of k steps plays the note k away, rather than adding the period over the note count, which a model of the built-in tables showed landing a note off in about 1 offset in 10 in Otonal 8–16 and Utonal 16–8 (the developer's: "could we not make the steps use the tunings actual steps?").

@@ -22,19 +22,20 @@ Experimental (but musical!) modules for VCV Rack 2. Have **FUN** 🙂
   <br>
 </p>
 
-A **16-channel polyphonic Swiss-army quantizer**. Add controllable portamento, scale-locked notes, and clocked/random motion to mono or poly CV streams.
+A **16-channel polyphonic Swiss-army quantizer**. Add controllable glides, scale-locked notes, and clocked/random motion to mono or poly CV streams.
 
 **Features**
 
-* **Polyphonic**: up to 16 channels, matching the input or set by hand, with a short fade when the count changes, and an option to sum every channel to mono, averaged or not.
+* **Polyphonic**: up to 16 channels, matching the input or set by hand, with a short fade when the count changes.
 * **Tunings**: one Tuning menu with EDOs from 1 to 120, non-octave tunings such as Bohlen-Pierce, Golden Ratio and the Carlos tunings, built-in just intonation and historical temperaments, and imported Scala (.scl) scale files, which the patch keeps.
 * **Root and scale**: Root moves the scale, or the whole tuning in just, historical and Scala tunings. The Scale menu has chords and scales for every EDO, the non-octave tunings and 12-note tunings, MOS presets in EDO and non-octave tunings, and a Degrees menu to tick any notes, each named by its nearest 12-EDO note. Changing the tuning carries the root and scale over.
 * **Quantizer**: Directional Snap, Nearest, Up and Down rounding, a Stickiness setting that holds a note while the input wavers near a boundary, and a quantize strength from 0 to 100%. Quantizing turns on or off per channel, with batch actions for all, odd or even channels, and the panel shows each channel's output in cents.
 * **Signal chain**: Slew → Quantize glides and then quantizes, so every note stays in tune, and Quantize → Slew quantizes and then glides between the notes, like a pitch bend.
-* **Glide/Slew**: a slew knob per channel and a Global slew knob that adds to them all, with Rise and Fall shape knobs. Slew turns on or off per channel, with batch actions.
-* **Offsets and range**: an offset knob per channel, in volts, tuning steps or cents, and in its menu an attenuverter, an offset and an octave shift, which moves by the tuning's period. A Global offset knob moves every channel, and a Range stage clips or scales the signal to a set Vpp, with optional soft clipping.
+* **Glide/Slew**: a slew knob per channel and a Global slew knob that adds to them all, each setting the time an octave's move takes, so smaller moves are quicker. The slew follows its input, as Bogaudio's shaped slew does, and the Rise and Fall shape knobs shape its rising and falling moves: fast then slow, even, or slow then fast. Slew turns on or off per channel, with batch actions.
+* **Offsets and range**: an offset knob per channel, in the tuning's own steps, so in a just or historical tuning each step is one of its notes, and in its menu an attenuverter on the input before the offset, an octave shift, which moves by the tuning's period, and a detune of up to 100 cents after the quantizer, which can be applied to all, the odd or the even channels. A Global offset knob adds its steps to every channel's, and a Range stage clips or scales the signal to a set Vpp, with optional soft clipping.
 * **Dual-mode global knobs**: a switch turns the Global slew knob into a global attenuverter, and the Global offset knob into the Range offset, which moves the range; each knob's menu can keep both of its modes on.
-* **Strum**: delays each channel's note changes by a spread in ms, upward, downward or at random, as a start delay or a longer glide.
+* **Strum**: delays each channel's note changes by a spread in ms, upward, downward or at random: each channel holds its note for its delay, then moves.
+* **Vibrato**: each channel's own vibrato after the quantizer, set in its offset knob's menu, with its rate in Hz, its depth in cents and a delay after each new note, and "Apply to" to give it to all, the odd or the even channels; a strummed note keeps its vibrato while it waits.
 * **Randomize**: PUSH ME, or a trigger at TRIG while Sync is off, nudges the slews, offsets and shapes by the Amount knob. With Auto on it also randomizes on a timer from 1 ms to 10,000 s, or, with Sync on, at a ratio of the clock at TRIG, from ÷64 to ×64. Each knob can be kept out from its menu.
 * **Menus that stay open**: settings apply as you click, so the tuning, root and scale can be changed one after another, and the knobs show and take their values as Rack's own do.
 * Designed to be **CPU-light**, as [docs/performance.md](docs/performance.md) measures, and friendly for live tweaking.
@@ -42,7 +43,7 @@ A **16-channel polyphonic Swiss-army quantizer**. Add controllable portamento, s
 
 **Typical uses**
 
-* Quantized portamento for melodic lines.
+* Quantized glides for melodic lines.
 * Tight, scale-locked arpeggios from smooth LFOs or envelopes.
 * Clocked “steppy” motion that still lands on musical notes.
 * Poly CV processing for layered voices and chords.
