@@ -1,6 +1,7 @@
 #pragma once
 // QuantaSettings: a module's settings other than its tuning, as plain data the module and its menus read and write
 // directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
+// copyChannelSettings gives one channel's every setting to another, wherever the settings keep it.
 // Jansson-free, so headers that only use the settings don't bring in Jansson.
 // Menus write them on the UI thread while the engine reads them. The module's process() writes only the copies of
 // knobs and switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and
@@ -115,5 +116,17 @@ struct QuantaSettings {
     RandomizeSettings randomize;
     ChannelSettings channels[kChannelCount];
 };
+
+// Gives channel `from`'s every setting to channel `to`, both counted from 0: its whole ChannelSettings, so a setting
+// added to it later is copied too, and its slew and offset knobs' randomize lock and allow (Copy a channel in
+// docs/design.md). The knobs themselves are the module's to copy.
+inline void copyChannelSettings(QuantaSettings& s, int from, int to) {
+    s.channels[to] = s.channels[from];
+    RandomizeSettings& r = s.randomize;
+    r.lockSlew[to] = r.lockSlew[from];
+    r.allowSlew[to] = r.allowSlew[from];
+    r.lockOffset[to] = r.lockOffset[from];
+    r.allowOffset[to] = r.allowOffset[from];
+}
 
 }} // namespace hi::dsp

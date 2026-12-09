@@ -4,6 +4,13 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### M2e - Copy Channel Settings
+
+- Every "Apply to ▸" lists All, Odd and Even, then after a separator each of the 16 channels but its own as "Ch. 1" to "Ch. 16", so a setting can go to one channel.
+- Each channel's offset-knob menu ends with a "Copy Channel" section whose "Apply all settings to ▸" copies every setting the channel has, its knobs' Randomize ticks, and its offset and slew knobs, so a voice can be copied and then tweaked. A vibrato or glide already under way falls into step at the next shared note.
+- Rack records no undo step for a setting a plugin writes, so the copy has no undo until Undo for Menu Settings.
+- The developer tested v2.2.0-dev.6 in VCV Rack, keeping the heading, the separator and the knobs' "Ch 4 offset" labels as built (the developer's: "looks good.").
+
 ### Docs: Plan Undo for Menu Settings in v2.2.0
 
 - v2.2.0 gains M2f Undo for Menu Settings, before Slew Options, now M2g: every setting changed from the menus becomes one step in Rack's undo history, through the shared menu items, so "Apply all settings to ▸" ships without undo until then (the developer's: "i'd prefer if we could make all or most of the menu options work with undo if possible. probably as it's own milestone, though.", then "v2.2.0").

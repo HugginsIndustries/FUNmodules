@@ -73,13 +73,18 @@ namespace hi { namespace ui { namespace menu {
     // All, Odd and Even of `count` channels, in the one order every batch menu and "Apply to ▸" lists them (Batch
     // menus in docs/design.md).
     std::vector<ChannelSet> channelSets(int count);
+    // Each channel of `count` but `self`, counted from 0, as a set of its own named by the panel's number, "Ch. 1" to
+    // "Ch. 16", short so "Apply to ▸" stays narrow (Batch menus).
+    std::vector<ChannelSet> otherChannels(int count, int self);
     // A row for each set, its name followed by `suffix`, such as "Odd on", that calls apply(c) for each channel c
     // of the set below `count`, through hi::dsp::forEachChannel.
     void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count, const std::string& suffix,
                            const std::function<void(int)>& apply);
-    // "Apply to ▸": a submenu of the sets, each row applying a channel's value to every channel of its set through
+    // "Apply to ▸", titled `text`, in channel `self`'s menu: a submenu of the sets, then, after a separator, each other
+    // channel alone (otherChannels), each row applying the channel's value to every channel of its set through
     // apply(c), so a setting set on one channel can be given to others.
-    StayOpenItem* createApplyToItem(std::vector<ChannelSet> sets, int count, std::function<void(int)> apply);
+    StayOpenItem* createApplyToItem(std::string text, std::vector<ChannelSet> sets, int count, int self,
+                                    std::function<void(int)> apply);
     // A batch menu for an on/off setting: a submenu titled `text` with the sets' rows turning it on, then, after a
     // separator, their rows turning it off, each calling set(c, on) for each channel of its set.
     StayOpenItem* createOnOffBatchItem(std::string text, std::vector<ChannelSet> sets, int count,

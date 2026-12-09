@@ -3,6 +3,7 @@
 #include "../TuningTable.hpp"
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace hi { namespace ui {
 
@@ -61,18 +62,24 @@ void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, con
     appendPeriodShiftItems(menu, channel, tuning);
 }
 
+// Channel `c`'s "Apply to ▸" of `count` channels, titled `text`: All, Odd, Even and each other channel, each row
+// calling give(other) for each channel of its set (Batch menus in docs/design.md).
+static hi::ui::menu::StayOpenItem* applyToItem(const char* text, int count, int c, std::function<void(int)> give) {
+    return hi::ui::menu::createApplyToItem(text, hi::ui::menu::channelSets(count), count, c, std::move(give));
+}
+
 void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
     hi::ui::menu::addSection(menu, "Quantization");
     // 0 to 100% over the strength's 0 to 1, as the global slider shows it
     hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&channels[c].quantizeStrength, "Quantize strength", /*default*/100.f, /*precision*/3));
-    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+    menu->addChild(applyToItem("Apply to", count, c,
         [channels, c](int other){ channels[other].quantizeStrength = channels[c].quantizeStrength; }));
 }
 
 void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
     hi::ui::menu::addSection(menu, "Detune");
     hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&channels[c].detuneCents, -100.f, 100.f, 0.f, "Detune"));
-    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+    menu->addChild(applyToItem("Apply to", count, c,
         [channels, c](int other){ channels[other].detuneCents = channels[c].detuneCents; }));
 }
 
@@ -84,8 +91,18 @@ void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int coun
     hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->rateHz, 0.1f, 20.f, defaults.rateHz, "Rate", " Hz", 3));
     hi::ui::menu::addSlider(menu, new CentsMenuQuantity(&v->depthCents, 0.f, 100.f, defaults.depthCents, "Depth"));
     hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&v->delaySec, 0.f, 2.f, defaults.delaySec, "Delay", " s", 3));
-    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+    menu->addChild(applyToItem("Apply to", count, c,
         [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; }));
+}
+
+void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
+                            std::function<void(int, int)> copyKnobs) {
+    hi::dsp::QuantaSettings* s = &settings;
+    hi::ui::menu::addSection(menu, "Copy Channel");
+    menu->addChild(applyToItem("Apply all settings to", count, c, [s, c, copyKnobs](int other){
+        hi::dsp::copyChannelSettings(*s, c, other);
+        copyKnobs(c, other);
+    }));
 }
 
 void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,

@@ -1040,8 +1040,8 @@ static void importScalaFromDialog(PolyQuanta* m) {
 }
 
 // Each knob's own menu items, after Rack's: the Global knobs' controls, batch menu and always-on items, a channel's
-// slew or offset settings, its quantize strength, detune and vibrato, and each slew, offset and shape knob's randomize
-// lock or allow. The knob resets write the
+// slew or offset settings, its quantize strength, detune and vibrato, each slew, offset and shape knob's randomize
+// lock or allow, and last, on an offset knob, "Apply all settings to ▸". The knob resets and the copy write the
 // knobs, so they're the module's callbacks. A free function, so the module harness can build any knob's menu and
 // drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
@@ -1063,6 +1063,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     bool* lockPtr = nullptr;
     bool* allowPtr = nullptr;
     bool scopeOn = false;
+    int offsetChannel = -1;                                            // The channel of an offset knob's menu
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
             hi::ui::appendChannelSlewItems(menu, s.channels[i]);
@@ -1078,6 +1079,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
             lockPtr = &s.randomize.lockOffset[i];
             allowPtr = &s.randomize.allowOffset[i];
             scopeOn = s.randomize.offsets;
+            offsetChannel = i;
         }
     }
     if (paramId == PolyQuanta::RISE_SHAPE_PARAM) {
@@ -1096,6 +1098,14 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     hi::ui::menu::addSection(menu, "Randomize");
     if (scopeOn) menu->addChild(hi::ui::menu::createBoolPtrItem("Don't randomize me :(", lockPtr));
     else menu->addChild(hi::ui::menu::createBoolPtrItem("Please randomize me :)", allowPtr));
+
+    // A copy takes the offset and slew knobs too, through their params, so the panel's knobs move (Copy a channel)
+    if (offsetChannel >= 0) {
+        hi::ui::appendCopyChannelItems(menu, s, hi::dsp::kChannelCount, offsetChannel, [m](int from, int to){
+            m->params[PolyQuanta::OFF_PARAM[to]].setValue(m->params[PolyQuanta::OFF_PARAM[from]].getValue());
+            m->params[PolyQuanta::SL_PARAM[to]].setValue(m->params[PolyQuanta::SL_PARAM[from]].getValue());
+        });
+    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════

@@ -6,33 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2e - Copy Channel Settings
-
-- **Status**: ⏳ Planned
-- **Goal**: Every "Apply to ▸" can give a setting to any one channel, and each channel can give all its settings at once, so a voice can be copied and then tweaked, such as detuned.
-- **Design**: **Batch menus**, **Channel menu sections** and **Copy a channel** in `docs/design.md`.
-
-#### Scope
-
-- `createApplyToItem` in `src/core/ui/MenuHelpers.*` lists, after All, Odd and Even, each of the 16 channels but the menu's own, as "Ch. 1" to "Ch. 16", each giving the setting to that channel alone, as **Batch menus** says. Its callers pass their channel, so the Quantize strength, Detune and Vibrato items list the channels.
-- Each channel's offset-knob menu ends with a section holding "Apply all settings to ▸", with the same choices, which copies the channel's every setting and its offset and slew knobs to the chosen channels, as **Copy a channel** says.
-- The core copies a channel's `ChannelSettings` as a whole, so a setting added to it later is copied too. The module copies the knobs, `OFF_PARAM` and `SL_PARAM`, which it owns.
-
-#### Traps
-
-- The channel menus pass `hi::dsp::kChannelCount` as their count, so All, Odd and Even already cover all 16 channels, playing or not.
-- Copying the slew knob changes that channel's glide time from its next sample, and copying the offset knob moves its input at once, so a playing channel takes the copy straight away (inferred).
-
-#### Acceptance
-
-- `module-check` shows:
-  - each "Apply to ▸" listing All, Odd, Even and the 15 other channels as "Ch. 1" to "Ch. 16", a channel row giving the setting to that channel alone;
-  - "Apply all settings to ▸" giving one channel's settings and knobs to exactly the chosen channels, one channel and All;
-  - the other channels left unchanged.
-- `make -C tests/harness golden-check` passes unchanged.
-- `make quick` and `make core_tests` pass.
-- Spot check: in the developer's test, copy a channel to another and detune the copy.
-
 ### M2f - Undo for Menu Settings
 
 - **Status**: ⏳ Planned
@@ -166,7 +139,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Replace each slew, offset and shape knob's lock or allow item with the Randomize section of **Randomize per knob** and **Apply to**, built in `src/core/ui/` from the shared `hi::ui::menu` items and slider quantities in `MenuHelpers.hpp`, with "Apply to ▸" from the core's batch item `createApplyToItem`.
 - Show each range in its knob's unit: an offset's in tuning steps, as `StepOffsetQuantity` shows the knob, snapping to whole steps; a slew's as times per octave, " ms/oct" and " s/oct", as `SlewTimeQuantity` shows the knobs, since the shared `timeUnit` doesn't add "/oct"; and a shape's from -1 to 1.
 - Stop each range slider at the other's value, as **Randomize ranges** says.
-- Have "Apply all settings to ▸" also copy the channel's slew and offset knobs' Randomize settings, since it copies every setting a channel has, as **Copy a channel** says.
+- Have "Apply all settings to ▸" copy the channel's slew and offset knobs' Randomize settings in place of their lock and allow, since it copies every setting a channel has, as **Copy a channel** says.
 - Replace the module menu's "Randomize Scope" with a "Randomize" submenu holding the batch ticks and "Shapes follow channel 1".
 - Make `doRandomize()` call the core for each event: PUSH ME skips each knob's chance, and TRIG/CLK's and the Auto timer's events pass through it.
 - Override `onRandomize` so Rack's Randomize gives each ticked knob a fresh pick within its range and changes nothing else.
@@ -187,7 +160,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 
 **Acceptance**
 
-- Each slew, offset and shape knob's menu offers the tick, Amount, Chance, the range's min and max, and Apply to with All, Odd and Even, or Apply to both shapes on a shape knob: `module-check`.
+- Each slew, offset and shape knob's menu offers the tick, Amount, Chance, the range's min and max, and Apply to with All, Odd, Even and each other channel, or Apply to both shapes on a shape knob: `module-check`.
 - Apply to copies the tick, Amount, Chance and range to the chosen knobs of the same kind and to no other knob: `module-check`.
 - A batch tick ticks or unticks every knob of its kind, and shows ticked only while all of them are: `module-check`.
 - A range's min slider can't pass its max, nor its max its min: `module-check`.
@@ -488,7 +461,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 #### Scope
 
 - Each channel's menu picks its signal chain, Slew → Quantize or Quantize → Slew, and turns its strum on or off, beside the slew switch every channel has.
-- XL's "Apply to ▸" submenus, from the core's batch helper, offer 1–8, 9–16 and Ticked channels besides All, Odd and Even, and a Channels submenu in XL's main menu ticks the channels, as **Channel sets** says. PolyQuanta's keep All, Odd and Even.
+- XL's "Apply to ▸" submenus, from the core's batch helper, offer 1–8, 9–16 and Ticked channels besides All, Odd, Even and each other channel, and a Channels submenu in XL's main menu ticks the channels, as **Channel sets** says. PolyQuanta's keep All, Odd, Even and each other channel.
 - The engine branches per channel where it now branches once, and PolyQuanta passes its one chain to every channel.
 - XL's patches save each channel's chain and strum switch, and the ticked channels.
 
@@ -496,7 +469,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - PolyQuanta's signal chain is module-wide, saved as `quantizerPos`.
 - Each channel already has a slew switch, saved as `slewDisabledMask`.
-- The core's batch helper applies a per-channel setting to All, Odd, Even or a chosen set, and its "Apply to ▸" submenu offers All, Odd and Even.
+- The core's batch helper applies a per-channel setting to All, Odd, Even or a chosen set, and its "Apply to ▸" submenu offers All, Odd, Even and each channel but the menu's own.
 - Each `hi::ui::menu::ChannelSet` holds a mask fixed when its submenu is built, so a Ticked set's rows must read the ticked channels when clicked, or ticks changed while the menu stays open apply to the old channels.
 - PolyQuanta's latch goldens pin channel 0 in 120 scenarios and its slew goldens one channel, so channels in different chains need goldens of their own.
 - A branch per channel where there's one per sample now costs about nothing (inferred).

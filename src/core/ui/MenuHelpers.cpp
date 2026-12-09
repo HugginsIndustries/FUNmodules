@@ -133,9 +133,19 @@ namespace hi { namespace ui { namespace menu {
         }
     }
 
-    StayOpenItem* createApplyToItem(std::vector<ChannelSet> sets, int count, std::function<void(int)> apply) {
-        return createSubmenuItem("Apply to", [sets, count, apply](Menu* sub){
+    std::vector<ChannelSet> otherChannels(int count, int self) {
+        std::vector<ChannelSet> out;
+        for (int c = 0; c < count && c < 32; ++c)
+            if (c != self) out.push_back({rack::string::f("Ch. %d", c + 1), hi::dsp::ChannelMask(1u) << c});
+        return out;
+    }
+
+    StayOpenItem* createApplyToItem(std::string text, std::vector<ChannelSet> sets, int count, int self,
+                                    std::function<void(int)> apply) {
+        return createSubmenuItem(std::move(text), [sets, count, self, apply](Menu* sub){
             addChannelSetRows(sub, sets, count, "", apply);
+            sub->addChild(new rack::ui::MenuSeparator);
+            addChannelSetRows(sub, otherChannels(count, self), count, "", apply);
         });
     }
 

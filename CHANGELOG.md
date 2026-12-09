@@ -8,9 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Detune per channel**: Each PolyQuanta channel's offset-knob menu has a Detune slider, up to 100 cents either way, which moves the channel's output between the tuning's notes after the quantizer, and "Apply to" gives it to all, the odd or the even channels. The channel's readout includes it.
-- **Quantize strength per channel**: Each PolyQuanta channel's offset-knob menu has its own Quantize strength slider, from 0 to 100%, and "Apply to" gives it to all, the odd or the even channels. The main menu's Quantize strength now sets how much of each channel's strength plays, so a bass voice can stay fully quantized while a lead at 70% keeps some of its bend. A channel at 0% plays its input untouched.
-- **Vibrato**: Each PolyQuanta channel's offset-knob menu has a Vibrato section, which adds that channel's own vibrato after the quantizer, with its rate in Hz, its depth in cents each way and a delay before it starts, and "Apply to" gives it to all, the odd or the even channels. Each new note starts it again from its delay, a strummed note keeps its vibrato while it waits to change, and the channel readouts include it.
+- **Detune per channel**: Each PolyQuanta channel's offset-knob menu has a Detune slider, up to 100 cents either way, which moves the channel's output between the tuning's notes after the quantizer, and "Apply to" gives it to all, the odd or the even channels, or any one channel. The channel's readout includes it.
+- **Quantize strength per channel**: Each PolyQuanta channel's offset-knob menu has its own Quantize strength slider, from 0 to 100%, and "Apply to" gives it to all, the odd or the even channels, or any one channel. The main menu's Quantize strength now sets how much of each channel's strength plays, so a bass voice can stay fully quantized while a lead at 70% keeps some of its bend. A channel at 0% plays its input untouched.
+- **Vibrato**: Each PolyQuanta channel's offset-knob menu has a Vibrato section, which adds that channel's own vibrato after the quantizer, with its rate in Hz, its depth in cents each way and a delay before it starts, and "Apply to" gives it to all, the odd or the even channels, or any one channel. Each new note starts it again from its delay, a strummed note keeps its vibrato while it waits to change, and the channel readouts include it.
+- **Copy a channel**: Each PolyQuanta channel's offset-knob menu ends with "Apply all settings to", which gives the channel's every setting and its offset and slew knob positions to another channel, or to all, the odd or the even channels, so from the next note they share, both play the same until you tweak one, such as detuning it.
 
 ### Changed
 

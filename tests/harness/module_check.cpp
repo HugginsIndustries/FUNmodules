@@ -1,6 +1,7 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
 // changeToUnequal, importing Scala files through importScala, the Quantization section's menus driven through their
-// own items, each knob's menu items and the batch menus' and Apply to's rows, each changing exactly its channels,
+// own items, each knob's menu items and the batch menus' and Apply to's rows, each changing exactly its channels, Apply
+// all settings to copying a channel's settings and knobs, with a copy playing the same through process(),
 // the Scale menu's presets in each kind of tuning, the offsets' steps, the detune, the Range
 // offset and the period shift through process(), the period shift's menu, every knob's label, number and unit and how it reads typed text,
 // the switches' choices, the vibrato through process() with strum holding its note and each of its restarts, the
@@ -641,6 +642,29 @@ std::vector<std::string> sortedTextsOf(rack::ui::Menu* menu) {
     return out;
 }
 
+// The rows of channel `self`'s "Apply to ▸", counted from 0, with their channels by the panel's numbers: the sets,
+// then each other channel alone, as "Ch. 1" to "Ch. 16" (Batch menus).
+std::vector<PanelSet> applyToRows(int self) {
+    std::vector<PanelSet> rows = panelSets();
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        if (c != self) rows.push_back({"Ch. " + std::to_string(c + 1), {c + 1}});
+    return rows;
+}
+
+// The rows' names, in their order.
+std::vector<std::string> namesOf(const std::vector<PanelSet>& rows) {
+    std::vector<std::string> out;
+    for (const PanelSet& row : rows) out.push_back(row.name);
+    return out;
+}
+
+// The rows' names, sorted, to compare with the sorted texts of the menu offering them.
+std::vector<std::string> sortedNames(const std::vector<PanelSet>& rows) {
+    std::vector<std::string> out = namesOf(rows);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 // Each on/off batch menu offers each set's "on" and "off" rows, and each row, picked while every channel holds the
 // other value, sets exactly its set's channels (Batch menus).
 void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettings::* field) {
@@ -687,18 +711,19 @@ void checkBatchMenus() {
     }
 }
 
-// "Apply to ▸" offers All, Odd and Even, and each row gives a channel's value to exactly its set's channels: here
-// channel 4's period shift, through the apply function a menu passes it.
+// "Apply to ▸" in channel 4's menu offers All, Odd and Even, then each other channel from Ch. 1 up, in that order
+// (Batch menus), and each row gives a channel's value to exactly its set's channels: here channel 4's period shift,
+// through the apply function a menu passes it.
 void checkApplyTo() {
-    for (const PanelSet& set : panelSets()) {
+    for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* m = new PolyQuanta();
         hi::dsp::ChannelSettings* channels = m->settings.channels;
         channels[3].periodShift = 2;
-        hi::ui::menu::StayOpenItem* applyTo = hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
-            [channels](int c){ channels[c].periodShift = channels[3].periodShift; });
+        hi::ui::menu::StayOpenItem* applyTo = hi::ui::menu::createApplyToItem("Apply to", hi::ui::menu::channelSets(hi::dsp::kChannelCount),
+            hi::dsp::kChannelCount, 3, [channels](int c){ channels[c].periodShift = channels[3].periodShift; });
         rack::ui::Menu* sub = applyTo->createChildMenu();
-        check(applyTo->getText() == "Apply to" && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}),
-              "Apply to offers All, Odd and Even");
+        check(applyTo->getText() == "Apply to" && textsOf(sub) == namesOf(applyToRows(3)),
+              "Apply to offers All, Odd and Even, then each other channel from Ch. 1 up");
         hi::ui::menu::StayOpenItem* row = itemNamed(sub, set.name);
         if (row) row->action();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
@@ -744,13 +769,13 @@ void checkDetune() {
         check(std::fabs(play(e4, c5, 120) - (g4 + cents25)) < 1e-6f, "a strum start delay holds G4 detuned by 25 cents, once");
         check(std::fabs(play(e4, c5, 200) - (c5 + cents25)) < 1e-6f, "after the delay, C5 plays detuned by 25 cents");
     }
-    for (const PanelSet& set : panelSets()) {
+    for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* m = new PolyQuanta();
         m->settings.channels[3].detuneCents = 12.5f;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
         hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
         rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the detune's Apply to offers All, Odd and Even");
+        check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the detune's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
@@ -798,13 +823,13 @@ void checkQuantizeStrength() {
         check(playsInCMajor(pos, up, nearZero, [](PolyQuanta& m) { m.settings.quantizer.strength = 0.f; }) == nearZero,
               chainName(pos) + "Up, every channel under a global 0% plays 0.01 V exactly, though its note would be D4");
     }
-    for (const PanelSet& set : panelSets()) {
+    for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* m = new PolyQuanta();
         m->settings.channels[3].quantizeStrength = 0.4f;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
         hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Quantization", "Apply to");
         rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the strength's Apply to offers All, Odd and Even");
+        check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the strength's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
@@ -1021,7 +1046,7 @@ void checkVibratoMenu() {
     check(othersKept, "Vibrato: channel 4's menu leaves every other channel's vibrato as it was");
     delete menu; delete m;
 
-    for (const PanelSet& set : panelSets()) {
+    for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* pm = new PolyQuanta();
         hi::dsp::VibratoSettings& four = pm->settings.channels[3].vibrato;
         four.on = true; four.rateHz = 7.5f; four.depthCents = 35.25f; four.delaySec = 0.5f;
@@ -1029,7 +1054,7 @@ void checkVibratoMenu() {
         hi::ui::appendVibratoItems(vibratoMenu, pm->settings.channels, hi::dsp::kChannelCount, 3);
         hi::ui::menu::StayOpenItem* applyTo = itemStarting(vibratoMenu, "Apply to");
         rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the vibrato's Apply to offers All, Odd and Even");
+        check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the vibrato's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
@@ -1258,6 +1283,115 @@ void checkDetuneAndVibrato() {
         const std::vector<float> out = outputsOver(*h, 0, 12000);
         check(followsVibrato(out, 0, out.size(), c4 + detune, 0), chainName(pos) + "a detune of +25 cents and the vibrato both play on C4");
         delete h;
+    }
+}
+
+// Whether two channels hold the same settings, every field of ChannelSettings.
+bool sameChannel(const hi::dsp::ChannelSettings& a, const hi::dsp::ChannelSettings& b) {
+    return a.quantizeStrength == b.quantizeStrength && a.slew == b.slew && a.periodShift == b.periodShift &&
+           a.preScale == b.preScale && a.detuneCents == b.detuneCents && sameVibrato(a.vibrato, b.vibrato);
+}
+
+// A channel's slew and offset knobs' Randomize ticks: each knob's lock and allow.
+struct KnobTicks {
+    bool lockSlew, allowSlew, lockOffset, allowOffset;
+    bool operator==(const KnobTicks& o) const {
+        return lockSlew == o.lockSlew && allowSlew == o.allowSlew && lockOffset == o.lockOffset && allowOffset == o.allowOffset;
+    }
+};
+KnobTicks ticksOf(PolyQuanta* m, int c) {
+    const hi::dsp::RandomizeSettings& r = m->settings.randomize;
+    return {r.lockSlew[c], r.allowSlew[c], r.lockOffset[c], r.allowOffset[c]};
+}
+void setTicks(PolyQuanta* m, int c, const KnobTicks& ticks) {
+    hi::dsp::RandomizeSettings& r = m->settings.randomize;
+    r.lockSlew[c] = ticks.lockSlew; r.allowSlew[c] = ticks.allowSlew;
+    r.lockOffset[c] = ticks.lockOffset; r.allowOffset[c] = ticks.allowOffset;
+}
+
+// Sets every setting of channel c, counted from 0, off its default, its knobs' Randomize ticks included, and moves its
+// offset knob 2 steps of 12-EDO up and its slew knob to 0.3.
+void setChannelOffDefaults(PolyQuanta* m, int c) {
+    hi::dsp::ChannelSettings& s = m->settings.channels[c];
+    s.quantizeStrength = 0.8f; s.slew = false; s.periodShift = 1; s.preScale = 0.5f; s.detuneCents = 12.5f;
+    s.vibrato.on = true; s.vibrato.rateHz = 7.5f; s.vibrato.depthCents = 35.25f; s.vibrato.delaySec = 0.01f;
+    setTicks(m, c, {true, true, true, true});
+    m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(2.f / 12.f);
+    m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.3f);
+}
+
+// "Apply all settings to ▸" in channel 4's offset-knob menu offers the rows of its "Apply to ▸", and each row gives
+// channel 4's every setting, its knobs' Randomize ticks and its offset and slew knobs to exactly that row's channels,
+// leaving every other channel as it was (Copy a channel). Every channel starts with its own detune, ticks and knobs,
+// so a channel reset or left alone can be told from one copied.
+void checkCopyChannel() {
+    const int from = 3;
+    for (const PanelSet& row : applyToRows(from)) {
+        PolyQuanta* m = new PolyQuanta();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            m->settings.channels[c].detuneCents = (float)c;
+            m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
+            m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.05f * (float)c);
+            setTicks(m, c, {c % 2 == 0, false, c % 3 == 0, false});
+        }
+        setChannelOffDefaults(m, from);
+        hi::dsp::ChannelSettings before[hi::dsp::kChannelCount];
+        KnobTicks ticksBefore[hi::dsp::kChannelCount];
+        float offsetBefore[hi::dsp::kChannelCount], slewBefore[hi::dsp::kChannelCount];
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            before[c] = m->settings.channels[c];
+            ticksBefore[c] = ticksOf(m, c);
+            offsetBefore[c] = m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue();
+            slewBefore[c] = m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue();
+        }
+        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[from]);
+        hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
+        rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(from)),
+              "Apply all settings to offers All, Odd, Even and each other channel");
+        hi::ui::menu::StayOpenItem* item = sub ? itemNamed(sub, row.name) : nullptr;
+        if (item) item->action();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            const int expected = inSet(row, c) ? from : c;
+            check(item && sameChannel(m->settings.channels[c], before[expected]) && ticksOf(m, c) == ticksBefore[expected] &&
+                      m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue() == offsetBefore[expected] &&
+                      m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue() == slewBefore[expected],
+                  "Apply all settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") +
+                      " channel 4's settings, ticks and knobs to channel " + std::to_string(c + 1));
+        }
+        delete sub; delete menu; delete m;
+    }
+}
+
+// A copy plays the same (Copy a channel), in both signal chains: channel 1, with every setting off its default, its
+// slew back on, and its offset and slew knobs moved, copied to channel 2, whose slew is off, through "Apply all
+// settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every sample,
+// through each note's glide and vibrato.
+void checkCopyPlaysTheSame() {
+    for (int pos : {kPost, kPre}) {
+        H h(2);
+        h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+        h.mode(pos, 1, 0.f);
+        setChannelOffDefaults(h.m, 0);
+        h.m->settings.channels[0].slew = true;
+        h.m->settings.channels[1].slew = false;                 // so a copy that skipped the slew's on or off shows
+        rack::ui::Menu* menu = knobMenu(h.m, PolyQuanta::OFF_PARAM[0]);
+        hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
+        rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* two = sub ? itemNamed(sub, "Ch. 2") : nullptr;
+        if (two) two->action();
+        int differing = 0, samples = 0;
+        for (float in : {0.f, 0.45f, -0.3f}) {
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 1);
+            for (int i = 0; i < 3000; ++i, ++samples) {
+                h.step();
+                if (h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) != h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1)) ++differing;
+            }
+        }
+        check(two && differing == 0, chainName(pos) + "channel 1 copied to channel 2 plays the same on every sample (" +
+                                         std::to_string(differing) + " of " + std::to_string(samples) + " differ)");
+        delete sub; delete menu;
     }
 }
 
@@ -1681,6 +1815,8 @@ int main() {
     checkVibratoPerChannel();
     checkVibratoAtHalfAndTurnedToZero();
     checkDetuneAndVibrato();
+    checkCopyChannel();
+    checkCopyPlaysTheSame();
     checkSliderOwnsItsQuantity();
     checkKnobDisplays();
     checkSwitchChoices();

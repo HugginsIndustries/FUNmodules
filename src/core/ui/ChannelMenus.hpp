@@ -20,14 +20,19 @@ namespace hi { namespace ui {
     // A channel's offset knob: its Scale slider and its period shift items.
     void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
     // Channel `c`'s quantize strength of `count` channels: its slider, 0 to 100%, and "Apply to ▸", which gives the
-    // strength to the channels of the set picked (Quantize strength in docs/design.md).
+    // strength to the channels of the set or the channel picked (Quantize strength in docs/design.md).
     void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s detune of `count` channels: its slider in cents and "Apply to ▸", which gives the detune to the
-    // channels of the set picked (Detune in docs/design.md).
+    // channels of the set or the channel picked (Detune in docs/design.md).
     void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s vibrato of `count` channels: On, its Rate, Depth and Delay sliders, and "Apply to ▸", which gives
-    // all four to the channels of the set picked (Vibrato in docs/design.md).
+    // all four to the channels of the set or the channel picked (Vibrato in docs/design.md).
     void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
+    // Channel `c`'s last section of `count` channels: "Apply all settings to ▸", which gives the channel's every setting
+    // to the channels of the set or the channel picked through copyChannelSettings, and calls copyKnobs(c, other) for
+    // each, so the module copies the knobs it owns (Copy a channel in docs/design.md).
+    void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
+                                std::function<void(int, int)> copyKnobs);
     // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
     // shift" as the playing tuning's period is (Period shift in docs/design.md).
     void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
