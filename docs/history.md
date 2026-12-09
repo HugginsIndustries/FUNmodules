@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: End Part 2's publishing steps with the command that installs the final version
+
+- `CLAUDE.md`'s Release section has Part 2's publishing steps end with `make -C /home/christian/dev/FUNmodules install` once Part 2 has merged, then a Rack restart showing the released version (the developer's: "as part of part 2 in this repo, i should get a command to install the final version when it's ready.").
+
 ### Docs: Prepare v2.2.0 — Expressive Voices for release: consolidate the changelog, draft the release notes, and start the testing pass
 
 - v2.2.0 is named "Expressive Voices" (the developer's: "Expressive Voices matches the style i use for my release titles now."). `[Unreleased]` says what it does compared with v2.1.0, checked against the code at both, and the release notes are drafted.
