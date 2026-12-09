@@ -22,7 +22,9 @@ struct VibratoSettings {
 
 // One channel's settings.
 struct ChannelSettings {
-    bool  quantize = false;    // "qzEnabled1" to "qzEnabled16"
+    float quantizeStrength = 1.f; // "quantStrength1" to "quantStrength16": 0 to 1, times the global strength
+                               // (Quantize strength in docs/design.md); at 0 the channel plays its input (Raw voices
+                               // at 0%)
     bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
     int   periodShift = 0;     // "periodShift1" to "periodShift16": whole periods of the tuning, -5 to +5, before the
                                // quantizer (Period shift in docs/design.md)
@@ -38,7 +40,8 @@ struct QuantizerSettings {
     // The signal chain: Quantize → Slew (Pre) or Slew → Quantize (Post)
     enum Position { Pre = 0, Post = 1 };
     int   position = Post;            // "quantizerPos"
-    float strength = 1.f;             // "quantStrength": 0 plays the input, 1 its note
+    float strength = 1.f;             // "quantStrength": 0 to 1, the master each channel's strength is multiplied
+                                      // by (Quantize strength in docs/design.md)
     int   roundMode = 0;              // "quantRoundMode": 0 Directional Snap, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;      // "stickinessCents", clamped at each boundary to the table's limit
 };

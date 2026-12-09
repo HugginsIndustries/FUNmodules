@@ -229,6 +229,27 @@ int pqtests::run_core_tests() {
         _assertClose(apply(3.f, Mode::Scale, 0.f, false), 0.f, 1e-6f, "scale zero limit");
     }
 
+    // The quantize strength's blend: strength 1 plays the note exactly for every note of 12-EDO within ±5 octaves and
+    // inputs up to 1.9 V either side of it, which takes in inputs and notes more than a factor of two apart, as near
+    // 0 V, where input + (note − input) × 1 misses the note by a float step; strength 0.25 plays a quarter of the way
+    // from the input to the note.
+    {
+        int missed = 0, offQuarter = 0;
+        for (int n = -60; n <= 60; ++n) {
+            const float note = (float)n / 12.f;
+            for (float d : {1e-4f, 0.013f, 0.37f, 1.9f, -1e-4f, -0.013f, -0.37f, -1.9f}) {
+                const float input = note + d;
+                if (hi::dsp::strengthBlend(note, input, 1.f) != note) ++missed;
+                if (std::fabs(hi::dsp::strengthBlend(note, input, 0.25f) - (input + (note - input) * 0.25f)) > 1e-6f) ++offQuarter;
+            }
+        }
+        if (missed || offQuarter) {
+            std::cerr << "strengthBlend failed: " << missed << " inputs missed their note at strength 1, and " << offQuarter
+                      << " weren't a quarter of the way to it at 0.25\n";
+            assert(false && "strengthBlend");
+        }
+    }
+
     // A dev build's version has a -dev suffix, and a release's has none
     if (!hi::util::isDevVersion("2.1.0-dev.12") || hi::util::isDevVersion("2.1.0")) {
         std::cerr << "isDevVersion failed: 2.1.0-dev.12 is a dev build's version and 2.1.0 a release's\n";

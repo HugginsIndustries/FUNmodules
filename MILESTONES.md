@@ -6,36 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2d - Quantize Strength per Channel
-
-- **Status**: ⏳ Planned
-- **Goal**: Each channel has its own quantize strength under the global one, and a channel at 0% replaces the switch that took it out of the quantizer.
-- **Design**: **Quantize strength** and **Raw voices at 0%** in `docs/design.md`.
-
-#### Scope
-
-- Each channel's offset-knob menu gets a "Quantize strength" slider, 0–100% and 100% by default, multiplied by the global strength, as **Quantize strength** says. Its keys are `quantStrength1` to `quantStrength16`, and the global `quantStrength` key stays.
-- An "Apply to ▸" submenu applies the channel's strength to All, Odd or Even channels.
-- The blend is one core helper that both chains call, written `note + (raw − note) × (1 − strength)`, so 100% plays the note exactly.
-- A channel at 0% effective strength skips the latch and plays its input exactly. It releases its latch as turning Quantize to scale off does now, so it starts from its input when raised.
-- Quantize to scale goes, as **Raw voices at 0%** says: the channel's item, the Global offset knob's "Batch: Quantize to scale", the per-channel setting and its keys `qzEnabled1` to `qzEnabled16`.
-- The benchmark's "Quantize off" scenario becomes a strength-0% scenario.
-
-#### Traps
-
-- At 100% the blend today, `raw + (note − raw) × 1`, can miss the note by one float step when the raw value and the note are more than a factor of two apart, as near 0 V: a Directional glide made 34 output changes for 7 notes, all within 1e-4¢ of a note (measured).
-- So the new blend can move golden values by a float step where today's missed the note: each changed value is then the note itself (inferred).
-- `bench.cpp`, `module_check.cpp` and `slew_golden.cpp` turn quantize off through `ChannelSettings::quantize`, which `slew_golden.cpp` does on channel 2 so the output shows the ramp.
-- The vibrato restarts when the note the latch plays changes, so a channel at 0%, which skips the latch, has no note to follow: its vibrato restarts only when it starts playing or the vibrato is turned on.
-
-#### Acceptance
-
-- `core_tests` show the blend helper playing the note exactly at 100% and the raw value exactly at 0%.
-- `module-check` shows a channel at 50% under a global 50% blending at 25%, "Apply to ▸" applying a strength to the chosen channels, and the new keys round-tripping.
-- `make -C tests/harness golden-check` passes, with each changed value the note itself, and the slew golden that turned quantize off playing the same ramp at strength 0%.
-- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
-- `make quick` and `make core_tests` pass.
-
 ### M2e - Slew Options
 
 - **Status**: ⏳ Planned
@@ -492,7 +462,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's MOD 1–4 each modulate the targets ticked in its menu by its own depth for each, per channel from a poly cable and on every channel from a mono one.
-- **Depends on**: Quantize Strength per Channel and PolyQuantaXL on the Shared Engine, whose strength and engine the MOD inputs modulate.
+- **Depends on**: PolyQuantaXL on the Shared Engine, whose engine the MOD inputs modulate.
 - **Design**: **Assignable CV inputs** in `docs/design.md`.
 
 #### Scope
@@ -510,6 +480,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - Modulating a channel's slew time bypasses the `KnobTime` cache, which runs `knobToSec`, a `powf`, only when a knob moves, so modulating all 16 channels adds 16 calls a sample: 16 times `docs/performance.md`'s `knobToSec` cost, against its 16-channel time per sample, and well under 1% of the budget (inferred). The slew costs the same with its time modulated, since it works out each sample's move from the time it's given: two `pow`s a sample on each channel that's moving at a shape other than 0, and plain arithmetic at 0 (inferred).
 - Menus write settings on the UI thread while `QuantaEngine::process` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
 - A channel at 0% strength skips and releases its latch, and starts again from its input when raised, so a CV sweeping a channel's strength through 0% re-seeds its latch each time (inferred).
+- The engine reads each channel's quantize strength without limiting it, since PolyQuanta's slider holds it within 0–1, so modulation keeps the modulated strength within 0–1 before the blend: above 1, `1 − strength` goes negative and the output lands past the note. Limiting it with `hi::dsp::clamp` takes two calls to `fminf` and `fmaxf` under the plugin's flags, about 3–4 ns a channel (inferred from the 54–68 ns a sample for 16 channels in `docs/performance.md`), so an inline limit is cheaper, as `TODO.md`'s Engine line says.
 - Each channel has its own vibrato rate and depth, so a poly cable modulates each channel's own, and a mono cable every channel's by the same amount.
 - Rack's knobs don't show modulation by themselves (inferred), so the MOD lights are what shows it.
 

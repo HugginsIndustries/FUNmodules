@@ -25,7 +25,6 @@ int main() {
         // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
         m->inputs[PolyQuanta::IN_INPUT].channels = 1;
         m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-        m->settings.channels[0].quantize = true;
         m->settings.channels[0].slew = false;
         setTuning(*m, [&s](hi::dsp::TuningSettings& t) {
             t.tuningMode = s.tuningMode; t.edo = s.edo; t.nonOctaveSteps = s.nonOctaveSteps;

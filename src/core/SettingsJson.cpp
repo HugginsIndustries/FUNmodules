@@ -9,7 +9,7 @@ namespace hi { namespace dsp {
 
 namespace {
 
-// Channel i's key, such as "qzEnabled1" for channel 0.
+// Channel i's key, such as "quantStrength1" for channel 0.
 std::string channelKey(const char* name, int i) { return std::string(name) + std::to_string(i + 1); }
 
 void setBool(json_t* root, const std::string& key, bool value) { json_object_set_new(root, key.c_str(), json_boolean(value)); }
@@ -151,7 +151,7 @@ void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCoun
     int slewDisabledMask = 0;
     for (int i = 0; i < kChannelCount; ++i) {
         const ChannelSettings& c = channels[i];
-        setBool(root, channelKey("qzEnabled", i), c.quantize);
+        setReal(root, channelKey("quantStrength", i), c.quantizeStrength);
         setInt(root, channelKey("periodShift", i), c.periodShift);
         setReal(root, channelKey("detuneCents", i), c.detuneCents);
         setBool(root, channelKey("vibratoOn", i), c.vibrato.on);
@@ -171,7 +171,7 @@ void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCo
     const json_t* slewMask = json_object_get(root, "slewDisabledMask");
     for (int i = 0; i < kChannelCount; ++i) {
         ChannelSettings& c = channels[i];
-        getBool(root, channelKey("qzEnabled", i), c.quantize);
+        getFloat(root, channelKey("quantStrength", i), c.quantizeStrength);
         getInt(root, channelKey("periodShift", i), c.periodShift);
         getFloat(root, channelKey("detuneCents", i), c.detuneCents);
         getBool(root, channelKey("vibratoOn", i), c.vibrato.on);

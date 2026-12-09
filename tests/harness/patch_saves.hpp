@@ -55,9 +55,8 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     out.fadeSec = 0.1875f;
     q.position = on(25) ? 1 : 0;
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
-        const int c = 26 + 8 * i;     // the channel's eight codes
+        const int c = 26 + 8 * i;     // the channel's eight codes, of which c + 1 is free
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
-        ch.quantize = on(c + 1);
         ch.slew = on(c + 2);
         r.lockSlew[i] = on(c + 3);
         r.lockOffset[i] = on(c + 4);
@@ -66,6 +65,8 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         ch.periodShift = (on(c + 7) ? -1 : 1) * (1 + i % 5);
         ch.preScale = 2.f + 0.25f * (float)i;
         ch.detuneCents = (on(c) ? -1.f : 1.f) * (3.5f + 6.25f * (float)i);
+        // The quantize strength: odd sixty-fourths, which no other setting holds
+        ch.quantizeStrength = 0.046875f + 0.0625f * (float)i;
         // The vibrato: each channel's On has its own code after the channels' eight, and its numbers are eighths,
         // quarters and odd sixteenths no other setting holds
         ch.vibrato.on = on(154 + i);

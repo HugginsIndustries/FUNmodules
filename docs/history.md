@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### M2d - Quantize Strength per Channel
+
+- Each channel has its own quantize strength, 0–100% and 100% by default, in its offset-knob menu with "Apply to ▸", multiplied by the global strength. A channel at 0% plays its input exactly, and the per-channel Quantize to scale switch and its batch item are gone.
+- A new module quantizes every channel at 100%, and a patch saved with a channel's quantizing off loads it at 100%, with no conversion.
+- The blend now plays the note exactly at 100%, where a Directional glide across 0 V had left 543 of 86,400 samples a float step off on main.
+- The engine limits the global strength once a sample and each channel's not at all, since its slider holds it in range, and the quantized rows ran 45–67 ns a sample faster than main (2026-12-08, Ryzen 9 7950X).
+- The channel menu's octave-shift items moved up into Controls, so each section with "Apply to ▸" ends with it, and the main menu's slider keeps its label (the developer's: "keep it, it should be obvious since it's in the main module menu.").
+- The developer tested v2.2.0-dev.5 in VCV Rack (the developer's: "it's nice. the combination of the per-channel vibrato, quantize strength, and detune opens up a lot of possibilities. menus read fine for now.").
+
 ### Docs: Drop the rule that a patch-format change is tested on a copy of a patch
 
 - `CLAUDE.md`'s Testing a branch no longer has the developer test a branch that changes what patches save on a copy of a patch, since they test on a patch kept for testing (the developer's: "stop with the \"test on a copy\" thing. i just have a patch i'm playing around with while testing. i know that the changes will affect the patch. it's fine.").

@@ -369,8 +369,9 @@ void appendScaleMenu(Menu* menu, hi::dsp::TuningModel& tuning) {
     })->withValue([tm]{ return scaleValueText(tm); }));
 }
 
-// The Quantize strength slider, 0 to 100% over the strength's 0 to 1, so it reads "Quantize strength: 75 %".
-void appendStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
+// The global Quantize strength slider, 0 to 100% over the strength's 0 to 1, so it reads "Quantize strength: 75 %":
+// the master each channel's strength is multiplied by.
+void appendGlobalStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     // precision=3 needed to show 0-100%
     hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&quantizer.strength, "Quantize strength", /*default*/100.f, /*precision*/3));
 }

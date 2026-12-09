@@ -17,8 +17,11 @@ namespace hi { namespace ui {
 
     // A channel's slew knob: its "Slew processing enabled" item.
     void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel);
-    // A channel's offset knob: its Scale slider, its Quantize to scale item and its period shift items.
+    // A channel's offset knob: its Scale slider and its period shift items.
     void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
+    // Channel `c`'s quantize strength of `count` channels: its slider, 0 to 100%, and "Apply to ▸", which gives the
+    // strength to the channels of the set picked (Quantize strength in docs/design.md).
+    void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s detune of `count` channels: its slider in cents and "Apply to ▸", which gives the detune to the
     // channels of the set picked (Detune in docs/design.md).
     void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
@@ -35,8 +38,8 @@ namespace hi { namespace ui {
     // the channels' slew.
     void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
                                int count, std::function<void()> resetSlews);
-    // The Global offset knob: "Set all offsets to 0", which calls `resetOffsets`, the batch menu of the channels'
-    // Quantize to scale, the reset of every shift, and its always-on items.
+    // The Global offset knob: "Set all offsets to 0", which calls `resetOffsets`, the reset of every shift, and its
+    // always-on items.
     void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
                                  int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets);
 }} // namespace hi::ui

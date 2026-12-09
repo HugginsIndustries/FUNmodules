@@ -55,16 +55,18 @@ void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings& channel) {
 }
 
 void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning) {
-    hi::dsp::ChannelSettings* ch = &channel;
     hi::ui::menu::addSection(menu, "Controls");
     // The input's scale before the offsets, bound directly to the channel's settings
-    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&ch->preScale, -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2));
-
-    hi::ui::menu::addSection(menu, "Quantization");
-    menu->addChild(hi::ui::menu::createCheckItem("Quantize to scale", "",
-        [ch]{ return ch->quantize; },
-        [ch]{ ch->quantize = !ch->quantize; }));
+    hi::ui::menu::addSlider(menu, new FloatMenuQuantity(&channel.preScale, -10.0f, 10.0f, 1.0f, "Scale (attenuverter)", " ×", 2));
     appendPeriodShiftItems(menu, channel, tuning);
+}
+
+void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
+    hi::ui::menu::addSection(menu, "Quantization");
+    // 0 to 100% over the strength's 0 to 1, as the global slider shows it
+    hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&channels[c].quantizeStrength, "Quantize strength", /*default*/100.f, /*precision*/3));
+    menu->addChild(hi::ui::menu::createApplyToItem(hi::ui::menu::channelSets(count), count,
+        [channels, c](int other){ channels[other].quantizeStrength = channels[c].quantizeStrength; }));
 }
 
 void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
@@ -104,10 +106,6 @@ void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, h
                              int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets) {
     hi::ui::menu::addSection(menu, "Controls");
     menu->addChild(hi::ui::menu::createItem("Set all offsets to 0", "", std::move(resetOffsets)));
-
-    hi::ui::menu::addSection(menu, "Quantization");
-    menu->addChild(hi::ui::menu::createOnOffBatchItem("Batch: Quantize to scale", hi::ui::menu::channelSets(count), count,
-        [channels](int c, bool on){ channels[c].quantize = on; }));
     appendResetAllShiftsItem(menu, channels, count, tuning);
 
     hi::ui::menu::addSection(menu, "Dual-mode: Global Offset");

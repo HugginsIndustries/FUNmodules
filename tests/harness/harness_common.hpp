@@ -23,7 +23,6 @@ struct H {
         // Rack 2 ignores setChannels() on a disconnected port; mark both ports patched the way the engine does.
         m->inputs[PolyQuanta::IN_INPUT].channels = ch;
         m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].quantize = true;
         step();
     }
     ~H() { delete m; }

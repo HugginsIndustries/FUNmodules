@@ -27,6 +27,11 @@ namespace hi { namespace dsp {
 // fmax of fmin, an int through max of min
 inline float clamp(float x, float lo, float hi) { return std::fmax(std::fmin(x, hi), lo); }
 inline int clamp(int x, int lo, int hi) { return std::max(std::min(x, hi), lo); }
+
+// The quantize strength's blend of a channel's input with its note, which both signal chains play (Quantize strength
+// in docs/design.md): strength 1 plays the note exactly, whatever the input, and lower strengths move toward the
+// input. A channel at strength 0 skips the quantizer and plays its input (Raw voices at 0%), so it isn't blended.
+inline float strengthBlend(float note, float input, float strength) { return note + (input - note) * (1.f - strength); }
 }} // namespace hi::dsp
 
 namespace hi { namespace dsp { namespace clip {

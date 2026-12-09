@@ -16,12 +16,13 @@ hi::dsp::TableNote __wrap__ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBounds
 }
 #endif
 
-struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; bool qz; bool slew; const char* unequal; bool offsets; float slewSec; float riseShape; float fallShape; };
+struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; float strength; bool slew; const char* unequal; bool offsets; float slewSec; float riseShape; float fallShape; };
 // A setting a scenario changes before its warm-up, beyond what Scn sets, or nullptr.
 typedef void (*Setup)(PolyQuanta&);
 static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].vibrato.on = true; }
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
+// strength: every channel's quantize strength, 0 skipping the quantizer
 // unequal: the built-in unequal tuning of N notes to play instead of N-EDO, or none; offsets: every channel's offset
 // knob at 1 to 4 steps up or down
 // slewSec: each channel's slew time, an octave's, with slew on, 0.2 ms when left out; riseShape and fallShape: the
@@ -60,7 +61,7 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup =
     h.mode(k.pos, k.rm, 5.f);
     const float stepsPerOct = hi::dsp::stepsPerOctave(h.m->tuning.latest());
     if (k.offsets) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::OFF_PARAM[c]].setValue((c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / stepsPerOct);
-    for (int c = 0; c < 16; ++c) h.m->settings.channels[c].quantize = k.qz;
+    for (int c = 0; c < 16; ++c) h.m->settings.channels[c].quantizeStrength = k.strength;
     // Slew on: each channel's knob at the row's slew time, or 0.2 ms an octave, which every knob at 0 gave before a knob
     // at 0 meant no slew, so builds from before and after that do the same work.
     if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f));
@@ -124,32 +125,32 @@ int main(int argc, char** argv) {
     const int nS = (argc > 1) ? std::atoi(argv[1]) : SR * 4;
     const double budget = 1e9 / SR;
     std::vector<Scn> sc = {
-        {"qz off (slew/offset only)",       1, 0, 12, 0, 0, false, true},
-        {"Post Dir 12 chromatic LFO",       1, 0, 12, 0, 0, true, true},
-        {"Post Dir 12 major LFO",           1, 0, 12, 1, 0, true, true},
-        {"Post Near 12 major LFO",          1, 1, 12, 1, 0, true, true},
-        {"Pre Dir 12 major LFO",            0, 0, 12, 1, 0, true, true},
-        {"Post Dir 31 7-note LFO",          1, 0, 31, 1, 0, true, true},
-        {"Post Dir 53 7-note LFO",          1, 0, 53, 1, 0, true, true},
-        {"Post Dir 120 7-note LFO",         1, 0, 120, 1, 0, true, true},
-        {"Post Near 120 7-note LFO",        1, 1, 120, 1, 0, true, true},
-        {"Pre Dir 120 7-note LFO",          0, 0, 120, 1, 0, true, true},
-        {"Pre Near 120 7-note LFO",         0, 1, 120, 1, 0, true, true},
-        {"Post Dir 120 7-note held",        1, 0, 120, 1, 1, true, true},
-        {"Post Dir 120 7-note seq",         1, 0, 120, 1, 2, true, true},
-        {"Post Dir 120 chromatic LFO",      1, 0, 120, 0, 0, true, true},
-        {"Post Dir 120 7-note LFO noslew",  1, 0, 120, 1, 0, true, false},
-        {"Post Dir 12 major held",          1, 0, 12, 1, 1, true, true},
-        {"Post Dir 5-limit major LFO offsets", 1, 0, 12, 1, 0, true, true, "5-limit just", true},
+        {"strength 0% (slew/offset only)",  1, 0, 12, 0, 0, 0.f, true},
+        {"Post Dir 12 chromatic LFO",       1, 0, 12, 0, 0, 1.f, true},
+        {"Post Dir 12 major LFO",           1, 0, 12, 1, 0, 1.f, true},
+        {"Post Near 12 major LFO",          1, 1, 12, 1, 0, 1.f, true},
+        {"Pre Dir 12 major LFO",            0, 0, 12, 1, 0, 1.f, true},
+        {"Post Dir 31 7-note LFO",          1, 0, 31, 1, 0, 1.f, true},
+        {"Post Dir 53 7-note LFO",          1, 0, 53, 1, 0, 1.f, true},
+        {"Post Dir 120 7-note LFO",         1, 0, 120, 1, 0, 1.f, true},
+        {"Post Near 120 7-note LFO",        1, 1, 120, 1, 0, 1.f, true},
+        {"Pre Dir 120 7-note LFO",          0, 0, 120, 1, 0, 1.f, true},
+        {"Pre Near 120 7-note LFO",         0, 1, 120, 1, 0, 1.f, true},
+        {"Post Dir 120 7-note held",        1, 0, 120, 1, 1, 1.f, true},
+        {"Post Dir 120 7-note seq",         1, 0, 120, 1, 2, 1.f, true},
+        {"Post Dir 120 chromatic LFO",      1, 0, 120, 0, 0, 1.f, true},
+        {"Post Dir 120 7-note LFO noslew",  1, 0, 120, 1, 0, 1.f, false},
+        {"Post Dir 12 major held",          1, 0, 12, 1, 1, 1.f, true},
+        {"Post Dir 5-limit major LFO offsets", 1, 0, 12, 1, 0, 1.f, true, "5-limit just", true},
         // Every channel moving most of the time, at 200 ms an octave: the shapes at ±0.5, and fully left, the costliest
-        {"Post Dir 12 major seq slew +-0.5", 1, 0, 12, 1, 2, true, true, nullptr, false, 0.2f, 0.5f, -0.5f},
-        {"Post Dir 12 major seq slew -1",    1, 0, 12, 1, 2, true, true, nullptr, false, 0.2f, -1.f, -1.f},
+        {"Post Dir 12 major seq slew +-0.5", 1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f},
+        {"Post Dir 12 major seq slew -1",    1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, -1.f, -1.f},
     };
     // Scenarios with a setting the rows above leave at its default
     struct SetScn { Scn scn; Setup setup; };
     std::vector<SetScn> setSc = {
-        {{"Post Dir 12 major LFO vibrato",   1, 0, 12, 1, 0, true, true}, vibratoOn},
-        {{"Pre Dir 12 major LFO vibrato",    0, 0, 12, 1, 0, true, true}, vibratoOn},
+        {{"Post Dir 12 major LFO vibrato",   1, 0, 12, 1, 0, 1.f, true}, vibratoOn},
+        {{"Pre Dir 12 major LFO vibrato",    0, 0, 12, 1, 0, 1.f, true}, vibratoOn},
     };
 #ifdef COUNT
     std::printf("%-34s %10s %10s   (calls per process())\n", "scenario", "nearest", "bound");

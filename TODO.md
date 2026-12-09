@@ -6,6 +6,10 @@ Small work that isn't a bug and is too small to be a milestone, and continuing w
 
 - Move the Windows build off MSYS2's deprecated MINGW64 when VCV does: when Rack's Windows build and the `windows.defconfig` of VCV's plugin toolchain (https://github.com/VCVRack/rack-plugin-toolchain) switch from msvcrt to the Universal CRT, move to UCRT64 with that Rack SDK; if MSYS2 removes MINGW64's toolchain first, build the Windows package with that toolchain on a Linux runner instead. CLANG64 doesn't fit, since it uses libc++ and Rack's API is built with libstdc++. A UCRT64 move changes `build.yml`'s `build-windows` job (`msystem`, `suppress-deprecation-warnings` and the comment above it, and `mingw-w64-x86_64-toolchain`), the MINGW64 shell and packages in `docs/dev-setup.md`'s Windows and Editors sections, `MSYSTEM` and the `mingw64\bin` path in `scripts/win_msys_build.cmd` and `scripts/win_msys_core_tests.cmd`, `MSYSTEM` in `.vscode/tasks.json`, and `MSYSTEM` and the MINGW64 terminal profile in `.vscode/settings.json`.
 
+## Engine
+
+- Make `hi::dsp::clamp` in `src/core/PolyQuantaCore.hpp` cheaper: under the plugin's flags it compiles to calls to `fminf` and `fmaxf`, about 2 ns each, and `QuantaEngine::process` calls it on every channel's pass for the output limit while soft clip is off, about 60 ns a sample with 16 channels (inferred from the per-channel strength limit's cost in `docs/performance.md`). An inline `std::min` and `std::max` gives the same value for any number but NaN; check the goldens and run the benchmark alternately against main.
+
 ## Scales and tunings
 
 - Add more built-in scales for EDOs other than 12, in `src/core/ScaleDefs.cpp`.

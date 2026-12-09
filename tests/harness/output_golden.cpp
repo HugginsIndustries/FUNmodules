@@ -2,7 +2,7 @@
 // channel's voltage, through process() in scenarios that exercise what the latch trajectory and slew goldens leave
 // out: the poly-width ramp, the channel count and inputs, the output clip, the Range stage and its
 // offset, the Global knobs' modes and banks, each channel's offset in steps, in an unequal tuning too, its period
-// shift, scale and detune, the quantize strength and switch, the glide shapes, strum's directions, the hold of a
+// shift, scale and detune, the quantize strength, 0% included, the glide shapes, strum's directions, the hold of a
 // detuned note and the vibrato under a start-delay strum, Initialize, the lights, and the settings
 // process() copies from the knobs. `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
 // committed copy is tests/golden/output_goldens.txt.
@@ -59,8 +59,9 @@ void slewAll(PolyQuanta& m, float knob) {
     for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(knob);
 }
 
-void quantizeAll(PolyQuanta& m, bool on) {
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.settings.channels[c].quantize = on;
+// Every channel at 0% quantize strength, playing its input (Raw voices at 0%).
+void rawVoices(PolyQuanta& m) {
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.settings.channels[c].quantizeStrength = 0.f;
 }
 
 // The Global offset knob in Range offset mode (`range`) or Global offset mode at `volts`. The mode is set in the
@@ -134,13 +135,13 @@ void outputStage(std::vector<Scenario>& s) {
                      for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(0.1f * (float)c - 0.75f);
                  },
                  [](PolyQuanta&, int) {}});
-    s.push_back({"outClip/Post", "quantizing off, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
-                 [](PolyQuanta& m) { quantizeAll(m, false); m.settings.channels[0].periodShift = 1; },
+    s.push_back({"outClip/Post", "strength 0%, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
+                 [](PolyQuanta& m) { rawVoices(m); m.settings.channels[0].periodShift = 1; },
                  [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(rampAt(8.5f, 9.5f, 200, i), 0); }});
-    s.push_back({"outSoftClip/Post", "soft clip on a 10 Vpp window, quantizing off, a ramp from 3.5 V to 5.5 V on 2 channels, the second shifted +5 periods: the first rounds off at the window's 5 V, the second at the output's 10 V too",
+    s.push_back({"outSoftClip/Post", "soft clip on a 10 Vpp window, strength 0%, a ramp from 3.5 V to 5.5 V on 2 channels, the second shifted +5 periods: the first rounds off at the window's 5 V, the second at the output's 10 V too",
                  Post, 2, 300,
                  [](PolyQuanta& m) {
-                     quantizeAll(m, false); m.settings.output.rangeVppIndex = 2; m.settings.output.softClip = true;
+                     rawVoices(m); m.settings.output.rangeVppIndex = 2; m.settings.output.softClip = true;
                      m.settings.channels[1].periodShift = 5;
                  },
                  [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(3.5f, 5.5f, 250, i)); }});
@@ -219,10 +220,10 @@ void globalKnobs(std::vector<Scenario>& s) {
 
 void channels(std::vector<Scenario>& s) {
     s.push_back({"channelOffsets/Post",
-                 "Bohlen-Pierce, quantizing off: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V, plus -0.2 V of Global offset: each plays its whole steps added to the Global offset's",
+                 "Bohlen-Pierce, strength 0%: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V, plus -0.2 V of Global offset: each plays its whole steps added to the Global offset's",
                  Post, 3, 300,
                  [](PolyQuanta& m) {
-                     bohlenPierce(m); quantizeAll(m, false); globalOffsetKnob(m, false, -0.2f);
+                     bohlenPierce(m); rawVoices(m); globalOffsetKnob(m, false, -0.2f);
                      const float knobs[] = {0.373f, 0.21f, -0.6137f};
                      for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(knobs[c]);
                  },
@@ -259,7 +260,7 @@ void channels(std::vector<Scenario>& s) {
                      [](PolyQuanta& m, int i) { playAll(m, 3, rampAt(-1.f, 1.f, 600, i)); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("chainArithmetic", pos),
-                     "Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 unquantized with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2",
+                     "Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2",
                      pos, 2, 220,
                      [](PolyQuanta& m) {
                          bohlenPierce(m);
@@ -269,7 +270,7 @@ void channels(std::vector<Scenario>& s) {
                          m.settings.globals.slew.b = 0.62f;
                          m.settings.quantizer.strength = 0.3f;
                          hi::dsp::ChannelSettings* ch = m.settings.channels;
-                         ch[0].quantize = false; ch[0].periodShift = 1; ch[0].preScale = 1.7f;
+                         ch[0].quantizeStrength = 0.f; ch[0].periodShift = 1; ch[0].preScale = 1.7f;
                          ch[1].periodShift = -2; ch[1].preScale = -0.6f;
                          m.params[PolyQuanta::OFF_PARAM[0]].setValue(0.123f);
                      },
@@ -282,12 +283,12 @@ void channels(std::vector<Scenario>& s) {
                          m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5Plus30c, E4 + 0.04f, A3, G4 - 0.03f}, 120, i), 0);
                      }});
     for (int pos : {Post, Pre})
-        s.push_back({chained("quantizeOffOn", pos),
-                     "20 cents of stickiness, the most, D4 held, then quantizing off at sample 150 with the input at 0.26 V, inside D4's stickiness, and on at 400 before a ramp: it plays the input, then starts again on its nearest note, E4",
+        s.push_back({chained("strengthZeroAndBack", pos),
+                     "20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4",
                      pos, 1, 600, [](PolyQuanta& m) { m.settings.quantizer.stickinessCents = 20.f; },
                      [](PolyQuanta& m, int i) {
-                         if (i == 150) m.settings.channels[0].quantize = false;
-                         if (i == 400) m.settings.channels[0].quantize = true;
+                         if (i == 150) m.settings.channels[0].quantizeStrength = 0.f;
+                         if (i == 400) m.settings.channels[0].quantizeStrength = 1.f;
                          m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 150 ? D4 : rampAt(0.26f, 0.5f, 200, std::max(i - 400, 0)), 0);
                      }});
     for (int pos : {Post, Pre})
@@ -366,7 +367,6 @@ void runScenario(const Scenario& sc) {
     // Mark the ports patched the way the engine does (see harness_common.hpp).
     m->inputs[PolyQuanta::IN_INPUT].channels = sc.inChannels;
     m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-    quantizeAll(*m, true);
     setTuning(*m, [](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningEdo; t.edo = 12; t.rootNote = 0; t.mask = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     });

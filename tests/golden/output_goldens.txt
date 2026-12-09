@@ -530,7 +530,7 @@ L 0 0.0666666701 0 0.0666666701 0 0.0583333336 0 0.0416666679 0 0.0250000004 0 0
 V -0.666666687 -0.666666687 -0.583333313 -0.416666657 -0.25 -0.25 -0.0833333358 -0.0833333358 0.166666672 0.166666672 0.333333343 0.333333343 0.416666657 0.583333313 0.75 0.75
 K 0 0 0.550000012 0 0 0 0 0 1 0 0 0.5 0.5 0.5
 E
-S outClip/Post 250 quantizing off, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V
+S outClip/Post 250 strength 0%, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V
 0 1 9.5
 1 1 9.50500011
 2 1 9.51000023
@@ -636,7 +636,7 @@ L 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 10 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0 0 0.550000012 0 0 0 0 0 1 0 0 0.5 0.5 0.5
 E
-S outSoftClip/Post 300 soft clip on a 10 Vpp window, quantizing off, a ramp from 3.5 V to 5.5 V on 2 channels, the second shifted +5 periods: the first rounds off at the window's 5 V, the second at the output's 10 V too
+S outSoftClip/Post 300 soft clip on a 10 Vpp window, strength 0%, a ramp from 3.5 V to 5.5 V on 2 channels, the second shifted +5 periods: the first rounds off at the window's 5 V, the second at the output's 10 V too
 0 2 3.5 8.5
 1 2 3.5079999 8.50799942
 2 2 3.51600003 8.51599979
@@ -2173,7 +2173,7 @@ L 0.200000003 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0.25 0.25 0.550000012 0 2 0 2 1 0.400000006 0 0 0.300000012 0.699999988 0.899999976
 E
-S channelOffsets/Post 300 Bohlen-Pierce, quantizing off: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V, plus -0.2 V of Global offset: each plays its whole steps added to the Global offset's
+S channelOffsets/Post 300 Bohlen-Pierce, strength 0%: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V, plus -0.2 V of Global offset: each plays its whole steps added to the Global offset's
 0 3 0.121920198 0 -0.853441358
 150 3 -0.853441358 1.09728169 -0.243840396
 L 0.0111376205 0.0853441358 0.109728172 0 0 0.0800721496 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -2346,7 +2346,7 @@ L 0.241666675 0.103942104 0.0692029521 0.100000001 0 0.127187029 0 0 0 0 0 0 0 0
 V 2.41666675 -1 -0.583333313 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0 0 0.550000012 0 0 0 0 0 1 0 0 0.5 0.5 0.5
 E
-S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 unquantized with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2
+S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2
 0 2 -2.04503751 0.404452622
 1 2 -2.04503751 0.389332622
 2 2 -2.04503751 0.374212623
@@ -2362,17 +2362,17 @@ S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and
 12 2 -2.04503751 0.149860442
 13 2 -2.04503751 0.134740606
 14 2 -2.04503751 0.119620517
-15 2 -2.04503751 0.104500346
+15 2 -2.04503751 0.104500338
 16 2 -2.04503751 0.0893804207
-17 2 -2.00271678 0.0376843587
-18 2 -1.94151759 0.0225644335
+17 2 -2.00271678 0.0376843549
+18 2 -1.94151759 0.0225644354
 19 2 -1.88031697 0.00744442921
 20 2 -1.81911683 -0.00767557602
-21 2 -1.75791669 -0.022795666
-22 2 -1.6967175 -0.0379153341
+21 2 -1.75791669 -0.0227956641
+22 2 -1.6967175 -0.0379153378
 23 2 -1.63551688 -0.0896116495
 24 2 -1.57431674 -0.104731657
-25 2 -1.5131166 -0.119851582
+25 2 -1.5131166 -0.119851574
 26 2 -1.45191693 -0.134971663
 27 2 -1.39071727 -0.150091678
 28 2 -1.32951713 -0.165211514
@@ -2389,7 +2389,7 @@ S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and
 39 2 -0.656316757 -0.404683679
 40 2 -0.595117331 -0.456379592
 41 2 -0.53391695 -0.47149983
-42 2 -0.472717047 -0.48661986
+42 2 -0.472717047 -0.48661983
 43 2 -0.411517143 -0.501739681
 44 2 -0.350317001 -0.516859591
 45 2 -0.289116859 -0.531979799
@@ -2407,7 +2407,7 @@ S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and
 57 2 0.445282698 -0.823147833
 58 2 0.506483078 -0.838267922
 59 2 0.567682743 -0.853387892
-60 2 0.628882885 -0.868507802
+60 2 0.628882885 -0.868507862
 61 2 0.69008255 -0.883627772
 62 2 0.751282692 -0.898747861
 63 2 0.812482834 -0.950443923
@@ -2442,7 +2442,7 @@ S chainArithmetic/Post 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and
 92 2 2.58728266 -1.57180417
 93 2 2.6484828 -1.5869242
 94 2 2.70968246 -1.60204411
-95 2 2.77088261 -1.61716402
+95 2 2.77088261 -1.61716413
 96 2 2.83208251 -1.6688602
 97 2 2.89328241 -1.68398011
 98 2 2.95448232 -1.69910014
@@ -2552,7 +2552,7 @@ L 0.795496285 0.182445809 0.00926275365 0.389970928 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
 V 7.95496273 -3.89970922 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0 0 0.620000005 0 1.37 0.0700000003 1.37 1 1 0 0 0.5 0.5 0.5
 E
-S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 unquantized with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2
+S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2
 0 2 -2.04503751 0.404452622
 1 2 -2.04503751 0.389332622
 2 2 -2.04503751 0.374212623
@@ -2568,17 +2568,17 @@ S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and 
 12 2 -2.04503751 0.149860442
 13 2 -2.04503751 0.134740606
 14 2 -2.04503751 0.119620517
-15 2 -2.04503751 0.104500346
+15 2 -2.04503751 0.104500338
 16 2 -2.04503751 0.0893804207
-17 2 -2.00271678 0.0376843587
-18 2 -1.94151759 0.0225644335
+17 2 -2.00271678 0.0376843549
+18 2 -1.94151759 0.0225644354
 19 2 -1.88031697 0.00744442921
 20 2 -1.81911683 -0.00767557602
-21 2 -1.75791669 -0.022795666
-22 2 -1.6967175 -0.0379153341
+21 2 -1.75791669 -0.0227956641
+22 2 -1.6967175 -0.0379153378
 23 2 -1.63551688 -0.0896116495
 24 2 -1.57431674 -0.104731657
-25 2 -1.5131166 -0.119851582
+25 2 -1.5131166 -0.119851574
 26 2 -1.45191693 -0.134971663
 27 2 -1.39071727 -0.150091678
 28 2 -1.32951713 -0.165211514
@@ -2595,7 +2595,7 @@ S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and 
 39 2 -0.656316757 -0.404683679
 40 2 -0.595117331 -0.456379592
 41 2 -0.53391695 -0.47149983
-42 2 -0.472717047 -0.48661986
+42 2 -0.472717047 -0.48661983
 43 2 -0.411517143 -0.501739681
 44 2 -0.350317001 -0.516859591
 45 2 -0.289116859 -0.531979799
@@ -2613,7 +2613,7 @@ S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and 
 57 2 0.445282698 -0.823147833
 58 2 0.506483078 -0.838267922
 59 2 0.567682743 -0.853387892
-60 2 0.628882885 -0.868507802
+60 2 0.628882885 -0.868507862
 61 2 0.69008255 -0.883627772
 62 2 0.751282692 -0.898747861
 63 2 0.812482834 -0.950443923
@@ -2648,7 +2648,7 @@ S chainArithmetic/Pre 220 Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and 
 92 2 2.58728266 -1.57180417
 93 2 2.6484828 -1.5869242
 94 2 2.70968246 -1.60204411
-95 2 2.77088261 -1.61716402
+95 2 2.77088261 -1.61716413
 96 2 2.83208251 -1.6688602
 97 2 2.89328241 -1.68398011
 98 2 2.95448232 -1.69910014
@@ -2796,7 +2796,7 @@ S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off 
 153 1 0.720833302
 154 1 0.735416651
 155 1 0.74999994
-156 1 0.76458329
+156 1 0.764583349
 157 1 0.779166639
 158 1 0.793749928
 159 1 0.808333337
@@ -2844,27 +2844,27 @@ S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off 
 271 1 0.386333346
 360 1 0.346749991
 361 1 0.332166672
-362 1 0.317583352
+362 1 0.317583323
 363 1 0.303000003
 364 1 0.288416684
 365 1 0.273833334
 366 1 0.209250003
-367 1 0.194666669
+367 1 0.194666684
 368 1 0.180083349
 369 1 0.1655
 370 1 0.150916681
 371 1 0.136333346
 372 1 0.121750012
-373 1 0.107166685
+373 1 0.107166678
 374 1 0.0425833464
-375 1 0.0280000158
+375 1 0.0280000139
 376 1 0.0134166824
 377 1 -0.00116665033
 378 1 -0.0157499816
 379 1 -0.0303333141
 380 1 -0.0699166507
 381 1 -0.0844999775
-382 1 -0.0990833119
+382 1 -0.0990833193
 383 1 -0.113666646
 384 1 -0.128249973
 385 1 -0.142833322
@@ -2875,8 +2875,8 @@ S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off 
 480 1 -0.235416666
 481 1 -0.220833331
 482 1 -0.206249997
-483 1 -0.191666678
-484 1 -0.127083346
+483 1 -0.191666663
+484 1 -0.127083331
 485 1 -0.112499997
 486 1 -0.0979166701
 487 1 -0.0833333433
@@ -2884,7 +2884,7 @@ S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off 
 489 1 -0.0541666746
 490 1 -0.0145833427
 491 1 -1.01863389e-08
-492 1 0.0145833213
+492 1 0.0145833222
 493 1 0.0291666538
 494 1 0.0437499881
 495 1 0.0583333187
@@ -3071,7 +3071,7 @@ L 0.0873383284 0.0233016331 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
 V 0.562333345 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0 0 0.550000012 0 0 0 0 0 1 0 0 0.5 0.5 0.5
 E
-S quantizeOffOn/Post 600 20 cents of stickiness, the most, D4 held, then quantizing off at sample 150 with the input at 0.26 V, inside D4's stickiness, and on at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
+S strengthZeroAndBack/Post 600 20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
 0 1 0.166666672
 150 1 0.25999999
 400 1 0.333333343
@@ -3080,7 +3080,7 @@ L 0.0416666679 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.416666657 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 K 0 0 0.550000012 0 0 0 0 0 1 0 0 0.5 0.5 0.5
 E
-S quantizeOffOn/Pre 600 20 cents of stickiness, the most, D4 held, then quantizing off at sample 150 with the input at 0.26 V, inside D4's stickiness, and on at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
+S strengthZeroAndBack/Pre 600 20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
 0 1 0.166666672
 150 1 0.25999999
 400 1 0.333333343

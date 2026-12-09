@@ -109,7 +109,7 @@ std::vector<Scenario> scenarios() {
                          m.settings.output.fadeSec = 0.f;
                          m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
-                         m.settings.channels[2].quantize = false;                // so the output shows the ramp, not its note
+                         m.settings.channels[2].quantizeStrength = 0.f;          // so the output shows the ramp, not its note
                          for (int c = 0; c < 16; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                              if (!post) m.settings.channels[c].periodShift = 1;
@@ -152,7 +152,7 @@ std::vector<Scenario> scenarios() {
                      [](PolyQuanta& m) {
                          m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
                          m.inputs[PolyQuanta::IN_INPUT].channels = 3;
-                         m.settings.channels[2].quantize = false;
+                         m.settings.channels[2].quantizeStrength = 0.f;
                          for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                      },
                      [](PolyQuanta& m, int i) {
@@ -184,7 +184,6 @@ void runScenario(const Scenario& sc) {
     // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
     m->inputs[PolyQuanta::IN_INPUT].channels = 1;
     m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
-    for (int c = 0; c < 16; ++c) m->settings.channels[c].quantize = true;
     setTuning(*m, [](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningEdo; t.edo = 12; t.rootNote = 0; t.mask = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     });

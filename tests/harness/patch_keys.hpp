@@ -85,10 +85,10 @@ inline std::vector<PatchKey> patchKeys() {
     add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomize.timeFree); });
     add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomize.timeSync); });
 
-    // Each channel: its quantize switch, period shift, detune and vibrato under their own keys, its scale in an array,
+    // Each channel: its quantize strength, period shift, detune and vibrato under their own keys, its scale in an array,
     // and its slew as a mask with the channel's bit set when it's off
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
-        add(channel("qzEnabled", i), [i](M m) { return json_boolean(m.settings.channels[i].quantize); });
+        add(channel("quantStrength", i), [i](M m) { return json_real(m.settings.channels[i].quantizeStrength); });
         add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
         add(channel("detuneCents", i), [i](M m) { return json_real(m.settings.channels[i].detuneCents); });
         add(channel("vibratoOn", i), [i](M m) { return json_boolean(m.settings.channels[i].vibrato.on); });

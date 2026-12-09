@@ -25,8 +25,9 @@ namespace hi { namespace ui {
     // The Scale menu: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the scale's
     // editors, the Degrees rows among them. Its header names the scale and its MOS.
     void appendScaleMenu(Menu* menu, hi::dsp::TuningModel& tuning);
-    // The Quantize strength slider, in percent.
-    void appendStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
+    // The global Quantize strength slider, in percent: the master each channel's strength is multiplied by (Quantize
+    // strength in docs/design.md).
+    void appendGlobalStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
     // The Round menu: the round modes, each with what it does.
     void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
     // The Stickiness menu: its presets, and a header with the setting and the tuning's limit (Stickiness limit in

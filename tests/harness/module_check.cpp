@@ -139,7 +139,7 @@ void checkOffsetSteps() {
         H h(1);
         c.set(*h.m);
         h.noSlew();
-        h.m->settings.channels[0].quantize = false;
+        h.m->settings.channels[0].quantizeStrength = 0.f;
         auto* q = dynamic_cast<hi::ui::StepOffsetQuantity*>(h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]]);
         if (!q) { check(false, std::string(c.name) + ": the offset knob counts steps"); continue; }
         const hi::dsp::TuningTable& table = h.m->tuning.latest();
@@ -173,7 +173,7 @@ void checkOffsetSteps() {
 void checkOffsetAcrossTuningChange() {
     H h(1);
     h.noSlew();
-    h.m->settings.channels[0].quantize = false;
+    h.m->settings.channels[0].quantizeStrength = 0.f;
     rack::engine::ParamQuantity* q = h.m->paramQuantities[PolyQuanta::OFF_PARAM[0]];
     q->setDisplayValueString("7");
     struct Step { const char* name; void (*set)(PolyQuanta&); const char* reads; bool equal; };
@@ -277,6 +277,17 @@ hi::ui::menu::StayOpenItem* itemStarting(rack::ui::Menu* menu, const std::string
 hi::ui::menu::StayOpenItem* itemNamed(rack::ui::Menu* menu, const std::string& text) {
     for (hi::ui::menu::StayOpenItem* item : itemsOf(menu))
         if (item->getText() == text) return item;
+    return nullptr;
+}
+// The first stay-open item of the menu's section labelled `section` whose text starts with `text`, such as the "Apply
+// to" of the Detune section.
+hi::ui::menu::StayOpenItem* itemInSection(rack::ui::Menu* menu, const std::string& section, const std::string& text) {
+    bool inSection = false;
+    for (rack::widget::Widget* w : menu->children) {
+        if (auto* label = dynamic_cast<rack::ui::MenuLabel*>(w)) inSection = label->text == section;
+        else if (auto* item = dynamic_cast<hi::ui::menu::StayOpenItem*>(w))
+            if (inSection && item->getText().compare(0, text.size(), text) == 0) return item;
+    }
     return nullptr;
 }
 std::vector<std::string> textsOf(rack::ui::Menu* menu) {
@@ -655,12 +666,10 @@ void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettin
     }
 }
 
-// The Global slew knob's "Batch: Slew processing" and the Global offset knob's "Batch: Quantize to scale" each set
-// exactly the channels of the row picked. "Set all slews to 0" and "Set all offsets to 0" set every channel's knob
-// to 0.
+// The Global slew knob's "Batch: Slew processing" sets exactly the channels of the row picked. "Set all slews to 0"
+// and "Set all offsets to 0" set every channel's knob to 0.
 void checkBatchMenus() {
     checkOnOffBatch(PolyQuanta::GLOBAL_SLEW_PARAM, "Batch: Slew processing", &hi::dsp::ChannelSettings::slew);
-    checkOnOffBatch(PolyQuanta::GLOBAL_OFFSET_PARAM, "Batch: Quantize to scale", &hi::dsp::ChannelSettings::quantize);
 
     struct Reset { int paramId; const char* text; const int* knobs; };
     const Reset resets[] = {{PolyQuanta::GLOBAL_SLEW_PARAM, "Set all slews to 0", PolyQuanta::SL_PARAM},
@@ -739,7 +748,7 @@ void checkDetune() {
         PolyQuanta* m = new PolyQuanta();
         m->settings.channels[3].detuneCents = 12.5f;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
-        hi::ui::menu::StayOpenItem* applyTo = itemStarting(menu, "Apply to");
+        hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
         rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
         check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the detune's Apply to offers All, Odd and Even");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
@@ -751,8 +760,62 @@ void checkDetune() {
     }
 }
 
-// A channel's knobs' items reach only that channel: channel 6's slew item, its Quantize to scale, its Scale and
-// Detune sliders and its shift. The Global knobs' always-on items set
+// Each channel's quantize strength is multiplied by the global strength and blends its input with its note (Quantize
+// strength), in both signal chains: E4 + 0.04 V in C major, its note E4, plays 25% of the way from the input to E4 at
+// 50% under a global 50%. With Up, an input from 0.001 V to 0.08 V plays D4, a note more than a factor of two from it,
+// where a blend can miss by a float step, as input + (note − input) × 1 does from 0.019 V: at 100% each plays D4
+// exactly, and 0.01 V at 0%, and under a global 0%, plays the input exactly (Raw voices at 0%). The Quantization section's "Apply to ▸" in channel 4's offset-knob menu gives its strength to exactly the
+// channels of the set picked.
+void checkQuantizeStrength() {
+    const float e4 = 4.f / 12.f, in = e4 + 0.04f, nearZero = 0.01f;
+    float d4 = 0.f;
+    {
+        H h(1);
+        const hi::dsp::TuningTable& table = h.m->tuning.latest();
+        d4 = hi::dsp::noteVolts(hi::dsp::noteOfNumber(2, table), table);
+    }
+    const int up = 2;
+    for (int pos : {kPost, kPre}) {
+        const float quarter = playsInCMajor(pos, 1, in, [](PolyQuanta& m) {
+            m.settings.quantizer.strength = 0.5f; m.settings.channels[0].quantizeStrength = 0.5f;
+        });
+        check(std::fabs(quarter - (in + (e4 - in) * 0.25f)) < 1e-6f,
+              chainName(pos) + "a channel at 50% under a global 50% plays 25% of the way from its input to its note");
+        {
+            H h(1);
+            h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+            h.noSlew(); h.mode(pos, up, 0.f);
+            int missed = 0;
+            for (int k = 1; k <= 80; ++k) {
+                h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.001f * (float)k, 0);
+                for (int i = 0; i < 4; ++i) h.step();
+                if (h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) != d4) ++missed;
+            }
+            check(missed == 0, chainName(pos) + "Up, at 100%, every input from 0.001 V to 0.08 V plays D4 exactly");
+        }
+        check(playsInCMajor(pos, up, nearZero, [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.f; }) == nearZero,
+              chainName(pos) + "Up, a channel at 0% plays 0.01 V exactly, though its note would be D4");
+        check(playsInCMajor(pos, up, nearZero, [](PolyQuanta& m) { m.settings.quantizer.strength = 0.f; }) == nearZero,
+              chainName(pos) + "Up, every channel under a global 0% plays 0.01 V exactly, though its note would be D4");
+    }
+    for (const PanelSet& set : panelSets()) {
+        PolyQuanta* m = new PolyQuanta();
+        m->settings.channels[3].quantizeStrength = 0.4f;
+        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
+        hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Quantization", "Apply to");
+        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Even", "Odd"}), "the strength's Apply to offers All, Odd and Even");
+        hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
+        if (row) row->action();
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+            check(row && m->settings.channels[c].quantizeStrength == (inSet(set, c) || c == 3 ? 0.4f : 1.f),
+                  "the strength's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's strength to channel " + std::to_string(c + 1));
+        delete sub; delete menu; delete m;
+    }
+}
+
+// A channel's knobs' items reach only that channel: channel 6's slew item, its Scale, Quantize strength, Detune and
+// vibrato sliders and its shift. The Global knobs' always-on items set
 // their flags, and each knob's randomize item is its lock while its kind randomizes and its allow otherwise.
 void checkChannelItems() {
     const int ch = 5;
@@ -773,18 +836,18 @@ void checkChannelItems() {
     {
         PolyQuanta* m = new PolyQuanta();
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[ch]);
-        hi::ui::menu::StayOpenItem* quantize = itemStarting(menu, "Quantize to scale");
-        if (quantize) quantize->action();
-        check(quantize && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.quantize; }) && quantize->isChecked(),
-              "channel 6's Quantize to scale turns on only channel 6's, and ticks");
         std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
+        check(sliders.count("Quantize strength") && sliders["Quantize strength"]->getValue() == 100.f,
+              "channel 6's Quantize strength shows a new module's 100 %");
         if (sliders.count("Scale (attenuverter)")) sliders["Scale (attenuverter)"]->setValue(-2.f);
+        if (sliders.count("Quantize strength")) sliders["Quantize strength"]->setValue(40.f);
         if (sliders.count("Detune")) sliders["Detune"]->setValue(25.f);
         if (sliders.count("Rate")) sliders["Rate"]->setValue(7.5f);
-        check(sliders.size() == 5 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) {
-                  return s.preScale == -2.f && s.detuneCents == 25.f && s.vibrato.rateHz == 7.5f;
+        check(sliders.size() == 6 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) {
+                  return s.preScale == -2.f && std::fabs(s.quantizeStrength - 0.4f) < 1e-6f && s.detuneCents == 25.f &&
+                         s.vibrato.rateHz == 7.5f;
               }),
-              "channel 6's Scale, Detune and vibrato sliders set only channel 6's scale, detune and vibrato");
+              "channel 6's Scale, Quantize strength, Detune and vibrato sliders set only channel 6's");
         check(sliders.count("Detune") && sliders["Detune"]->getString() == "Detune: 25.00¢", "the Detune slider reads \"Detune: 25.00¢\"");
         hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Octave shift");
         rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
@@ -836,13 +899,39 @@ void checkChannelItems() {
     }
 }
 
+// The global strength at 0% releases every channel's latch, so raised again a channel starts from its input (Raw voices
+// at 0%), in both signal chains: with 20 cents of stickiness, the most, D4 held, an input of 0.26 V, inside D4's
+// stickiness but nearer E4, still plays D4; the global strength at 0% plays the input; back at 100% the channel plays
+// E4, its nearest note, where a latch kept through 0% would still hold D4.
+void checkGlobalStrengthReseeds() {
+    for (int pos : {kPost, kPre}) {
+        H h(1);
+        h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+        h.noSlew(); h.mode(pos, 1, 20.f);
+        const hi::dsp::TuningTable& table = h.m->tuning.latest();
+        auto note = [&table](int number) { return hi::dsp::noteVolts(hi::dsp::noteOfNumber(number, table), table); };
+        auto plays = [&h](float in) {
+            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+            for (int i = 0; i < 4; ++i) h.step();
+            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        };
+        const float between = 0.26f;
+        plays(note(2));
+        check(plays(between) == note(2), chainName(pos) + "0.26 V, inside D4's stickiness, holds D4");
+        h.m->settings.quantizer.strength = 0.f;
+        check(plays(between) == between, chainName(pos) + "the global strength at 0% plays 0.26 V");
+        h.m->settings.quantizer.strength = 1.f;
+        check(plays(between) == note(4), chainName(pos) + "the global strength back at 100% plays E4, the latch started again from the input");
+    }
+}
+
 // The Quantization section's other menus set their settings and show them: Signal chain, Round, Quantize strength
 // and Strum.
 void checkQuantizationMenus() {
     PolyQuanta* m = new PolyQuanta();
     rack::ui::Menu* menu = new rack::ui::Menu;
     hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
-    hi::ui::appendStrengthSlider(menu, m->settings.quantizer);
+    hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);
     hi::ui::appendRoundMenu(menu, m->settings.quantizer);
     hi::ui::appendStrumMenu(menu, m->settings.strum);
 
@@ -1124,6 +1213,37 @@ void checkVibratoPerChannel() {
         check(followsVibrato(second, 0, second.size(), e4, 0, 7.0, 20.0), chainName(pos) + "channel 2 plays E4 with its vibrato at 7 Hz and 20 cents");
         check(firstOff(third, g4) < 0, chainName(pos) + "channel 3, its vibrato off, plays G4 exactly");
         delete h;
+    }
+}
+
+// The vibrato restarts on a change of the note the quantizer plays at every strength above 0%, and at 0%, which plays
+// no note, neither turning a channel down to it nor its input moving restarts it (Vibrato), in both signal chains. At
+// 50% a channel on C4, its vibrato 0.75 of a cycle in, moves to 0.02 V above E4 and plays halfway from its input to
+// E4, its vibrato restarted. A channel at 50% on E4, its vibrato 0.75 of a cycle in, turned to 0% as its input moves
+// 0.02 V above E4, plays its input with its vibrato carrying on its cycle.
+void checkVibratoAtHalfAndTurnedToZero() {
+    const float c4 = 0.f, e4 = 4.f / 12.f, above = e4 + 0.02f;
+    const long warmUp = 26400;                         // 2.75 cycles at 5 Hz
+    for (int pos : {kPost, kPre}) {
+        for (bool toZero : {false, true}) {
+            H* h = vibratoModule(1, pos, 0.f);
+            const float start = toZero ? e4 : c4;
+            h->m->settings.channels[0].quantizeStrength = 0.5f;
+            h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(start, 0);
+            const std::vector<float> before = outputsOver(*h, 0, (int)warmUp);
+            if (toZero) h->m->settings.channels[0].quantizeStrength = 0.f;
+            h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(above, 0);
+            const std::vector<float> after = outputsOver(*h, 0, 9600);
+            const std::string where = chainName(pos) + "at 50%, ";
+            check(followsVibrato(before, 0, before.size(), start, 0), where + (toZero ? "E4" : "C4") + " plays with its vibrato from its start");
+            if (toZero)
+                check(followsVibrato(after, 0, after.size(), above, warmUp),
+                      where + "turned to 0% as its input moves above E4, it plays the input, its vibrato carrying on its cycle");
+            else
+                check(followsVibrato(after, 0, after.size(), hi::dsp::strengthBlend(e4, above, 0.5f), 0),
+                      where + "the move above E4 plays halfway from its input to E4, its vibrato restarted");
+            delete h;
+        }
     }
 }
 
@@ -1448,7 +1568,8 @@ void checkMissingKeysLoadDefaults() {
     // Numbers, arrays, a channel's own key and a switch, each away from its default in the module loaded into in
     // some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "quantStrength", "strumMs", "globalSlewBank1",
-                                              "rndTimeRawSync", "preScale", "periodShift3", "detuneCents5", "softClipOut"};
+                                              "rndTimeRawSync", "preScale", "periodShift3", "detuneCents5", "quantStrength7",
+                                              "softClipOut"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -1550,12 +1671,15 @@ int main() {
     checkApplyTo();
     checkChannelItems();
     checkDetune();
+    checkQuantizeStrength();
+    checkGlobalStrengthReseeds();
     checkQuantizationMenus();
     checkVibratoMenu();
     checkVibratoThroughProcess();
     checkStrumHoldsTheNote();
     checkVibratoRestarts();
     checkVibratoPerChannel();
+    checkVibratoAtHalfAndTurnedToZero();
     checkDetuneAndVibrato();
     checkSliderOwnsItsQuantity();
     checkKnobDisplays();

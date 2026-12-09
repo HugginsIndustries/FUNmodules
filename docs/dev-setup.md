@@ -49,6 +49,7 @@ Tested on Arch-based distros (Arch, CachyOS); other distros need the equivalent 
     - It checks that Initialize resets each channel's scale and no other setting a patch holds.
     - It checks that the Strum item's summary follows its settings.
     - It drives each channel's vibrato items and their Apply to, and the vibrato through `process()` in both signal chains, with channels on their own vibratos or none, its delay and each of its restarts, at a new note, on turning it on, at Initialize and for a channel joining, with a strum start delay holding the note under it and a detune on the same channel, and checks that the readouts include it and that a menu slider deletes its quantity with the menu.
+    - It drives each channel's quantize strength through `process()` in both signal chains: times the global strength, a note far from its input played exactly at 100%, the input played exactly at 0% and under a global 0%, which re-seeds the latch, and the vibrato restarting on a new note at 50% and carrying on when the channel is turned to 0%.
   - `make -C tests/harness run`: runs the CPU benchmark pinned to core 4 and the call counter, writing `build/harness/*.out`. It takes a few minutes.
   - `make -C tests/harness clean`: removes `build/harness/`.
 - `scripts/set-version.sh v2.<minor>.<patch>[-dev.<N>]`, such as `scripts/set-version.sh v2.1.0-dev.1`: sets the plugin's version, and is the only thing that writes it. Runs on Linux and in MSYS2.

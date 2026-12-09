@@ -43,7 +43,7 @@
  * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — an octave's time (exp mapping).
  * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts.
  * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
- *   later params' ids, so knobs saved in patches keep their places; each channel's quantizing is in its menu.
+ *   later params' ids, so knobs saved in patches keep their places; each channel's quantize strength is in its menu.
  * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — the slew's shape while rising and falling (log/lin/exp).
  * - Randomization: `RND_PARAM` (momentary), `RND_TIME_PARAM` (free/log or sync ratios),
  *   `RND_AMT_PARAM` (0–100%), `RND_AUTO_PARAM` (on/off), `RND_SYNC_PARAM` (free vs sync).
@@ -59,7 +59,8 @@
  * The per-sample chain runs in core, in `hi::dsp::QuantaEngine` (src/core/QuantaEngine.hpp), which another module
  * can share.
  * - **Slew/glide** with independent rise/fall shaping.
- * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped).
+ * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped), each channel's
+ *   strength times the global one.
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
  * - **Strum**: up/down/random start delays.
@@ -114,8 +115,9 @@
  *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file
  *   dialog here.
  * - **Randomize Scope**: Slews / Offsets / Shapes.
- * - **Per-knob menus**: each channel's slew on or off, its scale before the offsets, Quantize to scale, period
- *   shift, detune and vibrato; the Global knobs' always-on overrides and batch menus over All, Odd and Even channels.
+ * - **Per-knob menus**: each channel's slew on or off, its scale before the offsets, period shift, quantize
+ *   strength, detune and vibrato; the Global knobs' always-on overrides and the slew's batch menu over All, Odd and
+ *   Even channels.
  *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
  *
  * # Failure Modes / Notes
@@ -319,7 +321,8 @@ struct PolyQuanta : Module {
         SL13_PARAM, SL14_PARAM, OFF13_PARAM, OFF14_PARAM, // Channel 13-14
         SL15_PARAM, SL16_PARAM, OFF15_PARAM, OFF16_PARAM, // Channel 15-16
         // Unused placeholders where per-channel quantize buttons were: they keep the ids of the params after
-        // them, so knobs saved in patches keep their places. Each channel's quantizing is in its menu (ChannelSettings::quantize).
+        // them, so knobs saved in patches keep their places. Each channel's quantize strength is in its menu
+        // (ChannelSettings::quantizeStrength).
         QZ1_PARAM, QZ2_PARAM, QZ3_PARAM, QZ4_PARAM,       // Channels 1-4
         QZ5_PARAM, QZ6_PARAM, QZ7_PARAM, QZ8_PARAM,       // Channels 5-8
         QZ9_PARAM, QZ10_PARAM, QZ11_PARAM, QZ12_PARAM,    // Channels 9-12
@@ -455,7 +458,7 @@ struct PolyQuanta : Module {
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
     // │ • 16 offset parameters: ±10V range with StepOffsetQuantity, read and played in tuning steps     │
     // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
-    // │ • Per-channel quantizer enable states managed via context menu (not front-panel)                │
+    // │ • Per-channel quantize strengths set in each offset knob's menu (not front-panel)               │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ GLOBAL CURVE SHAPING CONTROLS ─────────────────────────────────────────────────────────────────┐
@@ -525,7 +528,8 @@ struct PolyQuanta : Module {
             // Range: 0.0 to 1.0 (0 is no glide, then an octave's time, exponential from 0.1 ms to 10 s), default: 0.0 (instant)
             configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
             
-            // Each channel's quantize switch is in its offset knob's menu (ChannelSettings::quantize), not on the panel
+            // Each channel's quantize strength is in its offset knob's menu (ChannelSettings::quantizeStrength), not
+            // on the panel
         }
         // The slew's shapes (glide::shapePower): -1 fast then slow, 0 an even rate, the default, +1 slow then fast
         configParam(RISE_SHAPE_PARAM, -1.f, 1.f, 0.f, "Rise shape");
@@ -1035,8 +1039,9 @@ static void importScalaFromDialog(PolyQuanta* m) {
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
-// Each knob's own menu items, after Rack's: the Global knobs' controls, batch menus and always-on items, a channel's
-// slew or offset settings and its detune, and each slew, offset and shape knob's randomize lock or allow. The knob resets write the
+// Each knob's own menu items, after Rack's: the Global knobs' controls, batch menu and always-on items, a channel's
+// slew or offset settings, its quantize strength, detune and vibrato, and each slew, offset and shape knob's randomize
+// lock or allow. The knob resets write the
 // knobs, so they're the module's callbacks. A free function, so the module harness can build any knob's menu and
 // drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
@@ -1067,6 +1072,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
         }
         if (paramId == PolyQuanta::OFF_PARAM[i]) {
             hi::ui::appendChannelOffsetItems(menu, s.channels[i], m->tuning);
+            hi::ui::appendStrengthItems(menu, s.channels, hi::dsp::kChannelCount, i);
             hi::ui::appendDetuneItems(menu, s.channels, hi::dsp::kChannelCount, i);
             hi::ui::appendVibratoItems(menu, s.channels, hi::dsp::kChannelCount, i);
             lockPtr = &s.randomize.lockOffset[i];
@@ -1521,7 +1527,7 @@ struct PolyQuantaWidget : ModuleWidget {
             hi::ui::appendTuningMenu(menu, m->tuning, [m]{ importScalaFromDialog(m); });
             hi::ui::appendRootMenu(menu, m->tuning);
             hi::ui::appendScaleMenu(menu, m->tuning);
-            hi::ui::appendStrengthSlider(menu, m->settings.quantizer);
+            hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);
             hi::ui::appendRoundMenu(menu, m->settings.quantizer);
             hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
             hi::ui::appendStrumMenu(menu, m->settings.strum);

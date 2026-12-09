@@ -52,12 +52,13 @@ bool sameTuning(const hi::dsp::TuningSettings& a, const hi::dsp::TuningSettings&
     return same;
 }
 
-// The quantizer's settings, and each channel's quantize switch and period shift.
+// The quantizer's settings, and each channel's quantize strength and period shift.
 bool sameQuantizer(const hi::dsp::QuantaSettings& a, const hi::dsp::QuantaSettings& b) {
     bool same = a.quantizer.position == b.quantizer.position && a.quantizer.strength == b.quantizer.strength &&
                 a.quantizer.roundMode == b.quantizer.roundMode && a.quantizer.stickinessCents == b.quantizer.stickinessCents;
     for (int i = 0; i < 16; ++i)
-        same = same && a.channels[i].quantize == b.channels[i].quantize && a.channels[i].periodShift == b.channels[i].periodShift;
+        same = same && a.channels[i].quantizeStrength == b.channels[i].quantizeStrength &&
+               a.channels[i].periodShift == b.channels[i].periodShift;
     return same;
 }
 
@@ -108,18 +109,20 @@ void testRoundTrips() {
           "a saved Pythagorean loads as the built-in Pythagorean, so the Tuning menu still names it");
 }
 
-// The quantizer's settings away from their defaults, and each channel's quantize switch and period shift, load
+// The quantizer's settings away from their defaults, and each channel's quantize strength and period shift, load
 // exactly, each channel's under its own key.
 void testQuantizerRoundTrip() {
     hi::dsp::QuantaSettings s;
     s.quantizer.position = hi::dsp::QuantizerSettings::Pre;
     s.quantizer.strength = 0.73f; s.quantizer.roundMode = 2; s.quantizer.stickinessCents = 7.5f;
-    for (int i = 0; i < 16; ++i) { s.channels[i].quantize = (i % 3) == 0; s.channels[i].periodShift = (i % 11) - 5; }
+    for (int i = 0; i < 16; ++i) { s.channels[i].quantizeStrength = 0.03125f + 0.0625f * (float)i; s.channels[i].periodShift = (i % 11) - 5; }
     std::string text;
     const hi::dsp::QuantaSettings loaded = roundTrip(s, &hi::dsp::settingsToJson, &hi::dsp::settingsFromJson, &text);
-    check(sameQuantizer(s, loaded), "the quantizer's settings and each channel's quantize switch and period shift load exactly");
+    check(sameQuantizer(s, loaded), "the quantizer's settings and each channel's quantize strength and period shift load exactly");
     check(text.find("\"periodShift1\"") != std::string::npos && text.find("\"periodShift16\"") != std::string::npos,
           "each channel's period shift saves as periodShift1 to periodShift16");
+    check(text.find("\"quantStrength1\"") != std::string::npos && text.find("\"quantStrength16\"") != std::string::npos,
+          "each channel's quantize strength saves as quantStrength1 to quantStrength16");
 }
 
 // A key a patch lacks keeps its default.

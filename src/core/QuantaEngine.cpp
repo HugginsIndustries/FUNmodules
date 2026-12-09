@@ -183,6 +183,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     const LatchSettings latchCfg = latchSettings(quantizer, table, clipLimit, rangeOffset, inputs.sampleRate);
     quantLatch.beginCall(latchCfg);                                // resets every latch once when the table changed
+    // The global strength, limited once a sample: clamp is a call to fminf and fmaxf under the plugin's flags
+    const float globalStrength = clamp(quantizer.strength, 0.f, 1.f);
     for (int c = 0; c < polyTrans.curProcN; ++c) {
         const ChannelSettings& ch = settings.channels[c];
         float target = targetArr[c];
@@ -207,37 +209,33 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
         float yPre = preRange(yRaw);
         const float yIn = yPre + rangeOffset + (float)ch.periodShift * table.periodOct;
 
-        float yFinal = yIn;                                        // the chain's value: the input when not quantized
-        float playedNote = 0.f;                                    // the note the latch plays, when quantized
-        if (quantizer.position == QuantizerSettings::Pre) {
-            // Quantize → Slew: the latch, the strength blend, then the slew
-            float yQ = yIn;                                        // the note, or the input when not quantized
-            if (ch.quantize) {
-                // The latch and the round mode's neighbour, within the range window moved by the period shift
-                yQ = quantLatch.processPre(c, yIn, ch.periodShift);
-                playedNote = yQ;
-            } else {
-                quantLatch.release(c);                             // re-seed from the input when quantized again
-            }
+        // The channel's quantize strength, the global strength times its own, 0 to 1 as its slider sets it (Quantize
+        // strength in docs/design.md). At 0 the channel skips the latch and plays its input (Raw voices at 0%),
+        // releasing its latch so it re-seeds from the input when raised.
+        const float strength = globalStrength * ch.quantizeStrength;
+        const bool quantized = strength > 0.f;
+        if (!quantized) quantLatch.release(c);
 
-            float t = clamp(quantizer.strength, 0.f, 1.f);         // 0 plays the input, 1 its note
-            float yMix = yIn + (yQ - yIn) * t;
+        float yFinal = yIn;                                        // the chain's value: the input at 0%
+        float playedNote = 0.f;                                    // the note the latch plays, above 0%
+        if (quantizer.position == QuantizerSettings::Pre) {
+            // Quantize → Slew: the latch and the round mode's neighbour, within the range window moved by the period
+            // shift, the strength blend, then the slew
+            float yMix = yIn;
+            if (quantized) {
+                playedNote = quantLatch.processPre(c, yIn, ch.periodShift);
+                yMix = strengthBlend(playedNote, yIn, strength);
+            }
 
             yFinal = yMix;
             if (seedFromTarget[c]) slews[c].reset(yMix);           // after a width change, start at the blend
             if (!inStartDelay) {
                 yFinal = slews[c].process(yMix, slewSec, risePower, fallPower, inputs.sampleTime);
             }
-        } else {
+        } else if (quantized) {
             // Slew → Quantize: the input is already slewed, so the latch and the strength blend
-            if (ch.quantize) {
-                float yq = quantLatch.processPost(c, yIn);
-                playedNote = yq;
-                float t = clamp(quantizer.strength, 0.f, 1.f);
-                yFinal = yIn + (yq - yIn) * t;                     // the slewed input + (its note - it) * strength
-            } else {
-                quantLatch.release(c);                             // re-seed from the input when quantized again
-            }
+            playedNote = quantLatch.processPost(c, yIn);
+            yFinal = strengthBlend(playedNote, yIn, strength);
         }
 
         // A start delay holds the channel's value from its chain, while the quantizer still tracks the input so
@@ -252,11 +250,12 @@ void QuantaEngine::process(const QuantaSettings& settings, const TuningTable& ta
 
         // The vibrato, on top of the note (Vibrato in docs/design.md): a change of the note the latch plays restarts
         // it, but not while a start delay holds the old note, so a strummed channel's restarts when its new note is
-        // heard. A channel that starts playing, or whose vibrato is turned on, starts its delay.
+        // heard. A channel at 0% plays no note, so its input moving doesn't restart it. A channel that starts playing,
+        // or whose vibrato is turned on, starts its delay.
         const VibratoSettings& vib = ch.vibrato;
         if (vib.on) {
             if (seedFromTarget[c] || !vibratoWasOn[c]) vibrato.restart(c);
-            if (ch.quantize && !holding) vibrato.follow(c, playedNote);
+            if (quantized && !holding) vibrato.follow(c, playedNote);
             yOut += vibrato.process(c, vib, inputs.sampleTime);
         }
         vibratoWasOn[c] = vib.on;
