@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Settle what Undo for Menu Settings covers and how its steps are named
+
+- Every menu item that changes the module records an undo step, the Scala import included, and only exporting the panel layout stays out, since it changes nothing in the module (the developer's: "yeah i think the panel layout export is probably the only one to exclude.").
+- Each step is named after its item, so Rack's Edit menu reads "Undo Detune", and **Menu changes undo** in `docs/design.md` records both, replacing the open question **Menu undo exceptions**.
+
 ### M2e - Copy Channel Settings
 
 - Every "Apply to ▸" lists All, Odd and Even, then after a separator each of the 16 channels but its own as "Ch. 1" to "Ch. 16", so a setting can go to one channel.

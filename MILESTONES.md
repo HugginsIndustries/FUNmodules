@@ -12,15 +12,12 @@ PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato 
 - **Goal**: A setting changed from PolyQuanta's menus can be undone and redone with Rack's Undo and Redo, one step per change, as a knob move can.
 - **Design**: **Menu changes undo** in `docs/design.md`.
 
-#### Open questions
-
-- Which menu items, if any, stay out of undo, such as a one-off action that does something outside the module, as **Menu undo exceptions** in `docs/design.md` asks.
-- What each step is named in Rack's Edit menu, such as "Undo Detune".
-
 #### Scope
 
 - The shared menu items in `src/core/ui/MenuHelpers.*` record each change as one step in Rack's undo history, the module's state before and after, as Rack's own Initialize does, so every menu built from them gains undo. That includes each "Apply to ▸" row and "Apply all settings to ▸", each one step however many channels it changes.
 - A menu slider's drag is one step, recorded when the drag ends.
+- "Import Scala scale (.scl)…", Rack's own closing item, records a step too, since the tuning it loads is the module's state. "Export layout SVG (user folder)" records none, since it changes nothing in the module, as **Menu changes undo** says.
+- Each step is named after its item's label, such as "Detune", "Vibrato On" or "Apply all settings to Ch. 2", so Rack's Edit menu reads "Undo Detune".
 
 #### Traps
 
