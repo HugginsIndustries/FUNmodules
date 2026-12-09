@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Plan Copy Channel Settings, with every channel in "Apply to ▸" and "Apply all settings to ▸"
+
+- v2.2.0 gains M2e Copy Channel Settings, before Slew Options, now M2f: every "Apply to ▸" lists each channel, and each channel's offset-knob menu gets "Apply all settings to ▸", so a voice can be copied and then tweaked (the developer's: "all the \"apply to\" menus should list out all the channels (besides the current one i guess). and then each channel offset knob should get an \"Apply all settings to\" menu that applies all the channels settings at once the same way.").
+- The lists show all 16 channels but the menu's own, the copy takes the offset and slew knobs too, and "Apply all settings to ▸" sits in a last section of the menu. The channels read "Ch. 1" to "Ch. 16" (the developer's: "abbreviate the channels as \"Ch. 1\", \"Ch. 2\", etc so the menu doesn't get that much wider.").
+- `docs/design.md` records it in **Batch menus**, **Channel menu sections** and a new **Copy a channel**, and Randomize Settings per Knob will copy the knobs' Randomize settings too.
+
 ### M2d - Quantize Strength per Channel
 
 - Each channel has its own quantize strength, 0–100% and 100% by default, in its offset-knob menu with "Apply to ▸", multiplied by the global strength. A channel at 0% plays its input exactly, and the per-channel Quantize to scale switch and its batch item are gone.

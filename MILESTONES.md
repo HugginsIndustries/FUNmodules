@@ -6,7 +6,34 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains slew options for glissando and portamento, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2e - Slew Options
+### M2e - Copy Channel Settings
+
+- **Status**: ⏳ Planned
+- **Goal**: Every "Apply to ▸" can give a setting to any one channel, and each channel can give all its settings at once, so a voice can be copied and then tweaked, such as detuned.
+- **Design**: **Batch menus**, **Channel menu sections** and **Copy a channel** in `docs/design.md`.
+
+#### Scope
+
+- `createApplyToItem` in `src/core/ui/MenuHelpers.*` lists, after All, Odd and Even, each of the 16 channels but the menu's own, as "Ch. 1" to "Ch. 16", each giving the setting to that channel alone, as **Batch menus** says. Its callers pass their channel, so the Quantize strength, Detune and Vibrato items list the channels.
+- Each channel's offset-knob menu ends with a section holding "Apply all settings to ▸", with the same choices, which copies the channel's every setting and its offset and slew knobs to the chosen channels, as **Copy a channel** says.
+- The core copies a channel's `ChannelSettings` as a whole, so a setting added to it later is copied too. The module copies the knobs, `OFF_PARAM` and `SL_PARAM`, which it owns.
+
+#### Traps
+
+- The channel menus pass `hi::dsp::kChannelCount` as their count, so All, Odd and Even already cover all 16 channels, playing or not.
+- Copying the slew knob changes that channel's glide time from its next sample, and copying the offset knob moves its input at once, so a playing channel takes the copy straight away (inferred).
+
+#### Acceptance
+
+- `module-check` shows:
+  - each "Apply to ▸" listing All, Odd, Even and the 15 other channels as "Ch. 1" to "Ch. 16", a channel row giving the setting to that channel alone;
+  - "Apply all settings to ▸" giving one channel's settings and knobs to exactly the chosen channels, one channel and All;
+  - the other channels left unchanged.
+- `make -C tests/harness golden-check` passes unchanged.
+- `make quick` and `make core_tests` pass.
+- Spot check: in the developer's test, copy a channel to another and detune the copy.
+
+### M2f - Slew Options
 
 - **Status**: ⏳ Planned
 - **Goal**: The slew gains options that complete PolyQuanta's glissando, in Slew → Quantize, and its portamento, in Quantize → Slew: a glide through every note of the tuning, and a constant time for each note change whatever its distance.
@@ -110,6 +137,7 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Replace each slew, offset and shape knob's lock or allow item with the Randomize section of **Randomize per knob** and **Apply to**, built in `src/core/ui/` from the shared `hi::ui::menu` items and slider quantities in `MenuHelpers.hpp`, with "Apply to ▸" from the core's batch item `createApplyToItem`.
 - Show each range in its knob's unit: an offset's in tuning steps, as `StepOffsetQuantity` shows the knob, snapping to whole steps; a slew's as times per octave, " ms/oct" and " s/oct", as `SlewTimeQuantity` shows the knobs, since the shared `timeUnit` doesn't add "/oct"; and a shape's from -1 to 1.
 - Stop each range slider at the other's value, as **Randomize ranges** says.
+- Have "Apply all settings to ▸" also copy the channel's slew and offset knobs' Randomize settings, since it copies every setting a channel has, as **Copy a channel** says.
 - Replace the module menu's "Randomize Scope" with a "Randomize" submenu holding the batch ticks and "Shapes follow channel 1".
 - Make `doRandomize()` call the core for each event: PUSH ME skips each knob's chance, and TRIG/CLK's and the Auto timer's events pass through it.
 - Override `onRandomize` so Rack's Randomize gives each ticked knob a fresh pick within its range and changes nothing else.
