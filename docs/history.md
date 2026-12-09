@@ -4,6 +4,12 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Move chord mode to PolyQuantaXL as chord progressions
+
+- PolyQuanta gets no chord mode. Chords become PolyQuantaXL's chord progressions, stepped by a trigger with every output following the chord playing (the developer's: "i feel like chord mode might be a better feature for the XL module. the useful version would be selecting a chord progression and being able to trigger moving through the chord progression with every output following. like switching between the current chord options in the scale menu. but it would require a lot more panel space than this module has.", then "Yes, move it").
+- v2.4.0 gains M4e Chord Progressions before Panel Art, now M4f, with open questions on how a progression is chosen, its jacks and controls, and how it relates to Scale Morph. XL's layout module gets the controls question, so the layout places them.
+- Glissando takes over the latch handing back the note it picks, which it had borrowed from Chord Mode, and becomes M2e.
+
 ### Docs: Split Chord Mode from Quantize Strength per Channel until its input and output are designed
 
 - Chord Mode no longer builds alongside Quantize Strength per Channel. It gets an open question on how it reads its notes and lays its voices on the output's channels, and `docs/design.md` gains the open question **Chord mode input and output** (the developer's: "i feel like the input/output needs different handling in chord mode." and "the feature needs more design work before implementation.").

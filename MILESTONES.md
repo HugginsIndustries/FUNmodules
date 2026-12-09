@@ -4,7 +4,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.2.0 — Quantizer Modes
 
-PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
+PolyQuanta's quantizer gains glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
 
 ### M2d - Quantize Strength per Channel
 
@@ -36,45 +36,10 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
 - `make quick` and `make core_tests` pass.
 
-### M2e - Chord Mode
-
-- **Status**: ⏳ Planned
-- **Goal**: A melody into PolyQuanta comes out as chords in its scale, one voice per channel.
-- **Design**: **Chord mode** and **Chord tones** in `docs/design.md`.
-
-#### Open questions
-
-- How chord mode reads its notes and lays the chord's voices on the output's channels, as **Chord mode input and output** in `docs/design.md` asks. The Scope below makes the voices the channels playing, and changes with the answer.
-
-#### Scope
-
-- A "Chord" submenu in the main menu, a free function in `src/core/ui/` that `module_check` drives, holds Stack (Off, Seconds, Thirds, Fourths and Fifths) and Inversion (Root, 1st, 2nd and 3rd). Its value shows the stack and the number of voices playing, such as "Thirds, 3 voices". Its keys are `chordStack` and `chordInversion`.
-- A core `Chord` turns the stack and inversion into each voice's move. Channel n moves (n − 1) × k allowed notes, where k is 1 for Seconds up to 4 for Fifths. Inversion r moves the lowest r voices up a period, and an inversion of at least the number of voices carries on by whole periods.
-- The move by allowed notes sits in `TuningTable`, next to `nextAllowedNote`.
-- In both chains the latch picks a note, a `TableNote`, and turns it into volts after the round mode and the chord's move.
-- Chord tones are held only to the output limit, not to Quantize → Slew's neighbour limit, and the chord is inside the strength, as **Chord tones** says.
-
-#### Traps
-
-- Fixed semitone offsets give the scale's chord tone only part of the time, since the latch holds its note at a halfway point. In a walk up and down C major, +3 semitones gave the scale's third 13 times of 14, +4 semitones 9 times, and +7 the fifth 12 times (measured).
-- PolyQuanta copies a mono input to every channel, so with Channels on Auto a mono input plays one voice.
-- Each channel has its own latch on its own input, so with a poly input each channel stacks on its own note.
-- In a scale of one note every move is whole periods, so the chord is octaves of that note, as **Scales keep a note** allows.
-- Each voice's move is up to k inline table steps, or a fixed cost with an index of the allowed notes: 0–50 ns with 16 voices, and none with chords off (inferred).
-
-#### Acceptance
-
-- `core_tests` show the moves: Thirds in C major on C, D and B play C–E–G, D–F–A and B–D–F; each inversion; a pentatonic scale; 19-EDO; Bohlen-Pierce, where an inversion moves a tritave; and a one-note scale.
-- `module-check` drives the Chord menu and shows Stack and Inversion playing in both chains, a channel at 0% strength playing its input, and the keys round-tripping.
-- `make -C tests/harness golden-check` passes unchanged with chords off.
-- The benchmark, run alternately against main with chords off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a chord row.
-- `make quick` and `make core_tests` pass.
-
-### M2f - Glissando
+### M2e - Glissando
 
 - **Status**: ⏳ Planned
 - **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, timed by the slew knobs.
-- **Depends on**: Chord Mode, whose note-first latch the steps start from.
 - **Design**: **Glissando** in `docs/design.md`.
 
 #### Open questions
@@ -89,7 +54,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 #### Scope
 
 - The Signal chain submenu gets "Quantize → Glissando", saved as `quantizerPos` 2.
-- The latch picks the note from the unslewed input, as in Quantize → Slew, followed by the round mode and the chord's move. A core `Glissando`, a per-channel stepper over the table's notes like `Slew`, then moves the output one note at a time to that note.
+- The latch picks the note from the unslewed input, as in Quantize → Slew, followed by the round mode, and hands it back as a `TableNote` before turning it into volts, so the stepper starts from it. A core `Glissando`, a per-channel stepper over the table's notes like `Slew`, then moves the output one note at a time to that note.
 - A "Glissando notes" submenu beside the Signal chain submenu picks Scale or Every note, every note of the tuning, saved as `glissNotes`. In the other chains it's greyed with the reason "Needs Quantize → Glissando" as its right-hand text.
 - The slew knobs, with Slew add, time the steps, as the open question settles.
 - A new note during a glissando starts a new one from the note playing. A knob at 0, or a channel with its slew off, jumps to the note, as **Zero slew** says.
@@ -349,6 +314,10 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - XL's module file holds only its Rack wiring: its params and ports, its widget, and which core menus it shows. Its logic is the core's, as **Features shared through the core** says.
 - XL's params, ports and lights are grouped by section, with no placeholders, since XL has no older patches to load.
 - Nothing of XL's comes back to PolyQuanta in this release, so PolyQuanta's panel and menus stay as the releases before leave them.
+
+#### Open questions
+
+- Which jacks and controls Chord Progressions needs on XL's panel, as **Chord progressions** in `docs/design.md` asks, so the layout places them.
 
 #### Slices
 
@@ -653,11 +622,36 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - Its settings are restored on load: XL's module check.
 - Spot check: a clock into the trigger reshuffles two sequences across the outputs.
 
-### M4e - PolyQuantaXL Panel Art
+### M4e - Chord Progressions
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuantaXL steps through a chord progression on a trigger, and every output quantizes to the chord playing.
+- **Depends on**: PolyQuantaXL on the Shared Engine, which XL's channels run on.
+- **Design**: **Chords on PolyQuantaXL** in `docs/design.md`.
+
+#### Open questions
+
+- How a progression is chosen: presets such as I–IV–V–I built from the scale's degrees, or chords picked one by one from the Scale menu's chord presets, as **Chord progressions** in `docs/design.md` asks.
+- Which jacks and controls it needs on XL's panel, such as advance and reset triggers, and what shows the chord playing.
+- How it relates to Scale Morph, since both change which notes the quantizer allows.
+
+#### Scope
+
+- PolyQuantaXL holds a chord progression and moves to its next chord on each trigger, and every channel quantizes to the chord playing, as **Chords on PolyQuantaXL** says. The rest of its scope follows from its open questions.
+
+#### Acceptance
+
+- `core_tests` show a progression stepping on each trigger and starting over after its last chord, and every channel quantizing to the chord playing.
+- `module-check` drives the progression's controls and menus, and round-trips its keys.
+- `make -C tests/harness golden-check` passes unchanged with no progression playing.
+- The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with a progression row.
+- `make quick` and `make core_tests` pass.
+
+### M4f - PolyQuantaXL Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.
-- **Depends on**: Mixing Inputs to Outputs and Scale Morph, which settle the routing and morph controls on the panel, and New Panel with Chance and Poly Inputs, whose lettering and look XL's art follows.
+- **Depends on**: Mixing Inputs to Outputs, Scale Morph and Chord Progressions, which settle the routing, morph and progression controls on the panel, and New Panel with Chance and Poly Inputs, whose lettering and look XL's art follows.
 - **Starts when**: Once the developer approves XL's layout as its feature milestones leave it.
 
 #### Scope
