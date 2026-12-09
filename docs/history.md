@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-08
 
+### Docs: Split Chord Mode from Quantize Strength per Channel until its input and output are designed
+
+- Chord Mode no longer builds alongside Quantize Strength per Channel. It gets an open question on how it reads its notes and lays its voices on the output's channels, and `docs/design.md` gains the open question **Chord mode input and output** (the developer's: "i feel like the input/output needs different handling in chord mode." and "the feature needs more design work before implementation.").
+- Quantize Strength per Channel becomes M2d, Chord Mode M2e and Glissando M2f. Strength waits to start until the developer says so (the developer's: "yes, split them. don't start strength yet, though.").
+
 ### M2c3 - Vibrato
 
 - Each channel has its own vibrato after the quantizer, with On, Rate, Depth and Delay in its offset-knob menu and "Apply to ▸", off by default at 5 Hz, ±20.00¢ and no delay. A note change restarts it, a strum start delay holds the note while it keeps moving, and the readouts include it.

@@ -6,7 +6,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength, on settings and an engine shared through the core.
 
-### M2d1 - Quantize Strength per Channel
+### M2d - Quantize Strength per Channel
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel has its own quantize strength under the global one, and a channel at 0% replaces the switch that took it out of the quantizer.
@@ -36,11 +36,15 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - The benchmark, run alternately against main, is within run-to-run noise, and `docs/performance.md` takes the new numbers, with the strength-0% row.
 - `make quick` and `make core_tests` pass.
 
-### M2d2 - Chord Mode
+### M2e - Chord Mode
 
 - **Status**: ⏳ Planned
 - **Goal**: A melody into PolyQuanta comes out as chords in its scale, one voice per channel.
 - **Design**: **Chord mode** and **Chord tones** in `docs/design.md`.
+
+#### Open questions
+
+- How chord mode reads its notes and lays the chord's voices on the output's channels, as **Chord mode input and output** in `docs/design.md` asks. The Scope below makes the voices the channels playing, and changes with the answer.
 
 #### Scope
 
@@ -66,7 +70,7 @@ PolyQuanta's quantizer gains chords, glissando, vibrato and per-channel strength
 - The benchmark, run alternately against main with chords off and on, is within run-to-run noise when off, and `docs/performance.md` takes the new numbers, with a chord row.
 - `make quick` and `make core_tests` pass.
 
-### M2e - Glissando
+### M2f - Glissando
 
 - **Status**: ⏳ Planned
 - **Goal**: A Quantize → Glissando signal chain steps each note change through the scale or through every note, timed by the slew knobs.
