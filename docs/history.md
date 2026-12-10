@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Chore: Start v2.3.0 at v2.3.0-dev.1
+
+- v2.2.0 "Expressive Voices" is published with its four packages, and v2.3.0 — Chance starts at v2.3.0-dev.1. The testing checklist drops v2.2.0's release checks, and its milestone checker runs from the fetched `v2.2.0` tag (the developer's: "published, start Part 3", then "Yes, fetch it").
+
 ### Chore: Finish v2.2.0 — Expressive Voices: set the release version, cut the changelog, and complete the release notes
 
 - The version is v2.2.0, the changelog is cut as "2.2.0 — Expressive Voices", and v2.2.0's section leaves `MILESTONES.md`.

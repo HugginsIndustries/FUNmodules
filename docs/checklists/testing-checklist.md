@@ -20,7 +20,7 @@ An agent runs these and ticks them.
 - [x] `make -C tests/harness golden-check` passes.
 - [x] `make -C tests/harness module-check` passes.
 - [x] `build.yml`'s latest run on main passes: the core tests and the Linux, Windows, Intel Mac and Apple Silicon Mac packages.
-- [x] `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef v2.1.0 -Release` passes.
+- [x] `pwsh ~/.claude/skills/tracker/scripts/check-milestones.ps1 -BaseRef v2.2.0 -Release` passes.
 - [x] `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1` passes.
 - [x] Docs review: the current-state docs match current behavior.
 - [x] Docs review: the changelog section being released and the release notes entry follow their style rules.
@@ -42,12 +42,6 @@ An agent verifies these from the repo, its docs, or the release workflow's runs 
 ### Manual checks
 
 These need a person, real devices, or a VM.
-
-- [x] Each channel's quantize strength, detune and vibrato play as set, and "Apply to" gives them to another channel.
-- [x] With Constant time on, a sequence glides to each note at the slew knob's time, and Every note glides through every note in Slew → Quantize.
-- [x] The offset knobs move by the tuning's steps and read in steps, in an EDO and in a just tuning.
-- [x] "Apply all settings to" copies a channel to another, and both play the same.
-- [x] Rack's Undo takes back a menu change, such as Detune, and Redo puts it back.
 
 ## Release Flow
 
