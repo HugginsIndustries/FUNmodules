@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: List the tests README in CLAUDE.md
+
+- `CLAUDE.md`'s Docs list names `tests/README.md`, which holds what the core tests, goldens and module harness check since M3a moved that detail out of the architecture doc (the developer's: "Yes, add and push").
+
 ### M3a - Randomize Settings per Knob
 
 - Each slew, offset and shape knob randomizes within its own range, by its own Amount and Chance, set in a Randomize section of its menu with "Apply to ▸", through a core randomizer whose step bounces off the range's ends so values spread evenly. Its generator is Rack's xoroshiro128+. Rack's Randomize follows the ticks, and the knobs' old locks and allows are gone.

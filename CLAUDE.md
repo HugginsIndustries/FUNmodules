@@ -24,6 +24,7 @@ Each doc has one job. Move text found in the wrong doc.
 - `docs/checklists/testing-checklist.md`: the release pass's checks, in the tracker skill's format.
 - `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
 - `src/core/ui/README.md`: how the shared menu items in `MenuHelpers.*` work, their undo steps included, which `docs/architecture.md` links to.
+- `tests/README.md`: what the core tests, the golden files and the module harness check, and how, which `docs/architecture.md`'s Tests section links to.
 - `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
 
 Current-state docs to keep in sync in the same change: `README.md`, `docs/architecture.md`, `docs/dev-setup.md`, and `docs/performance.md`.
