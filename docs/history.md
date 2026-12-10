@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Mark New Panel with Chance and Poly Inputs for a design pass before it starts
+
+- M3b gets an open question: its full scope is settled with the developer before it starts, since it grows into a larger redesign of the module, panel and menus, while Randomize Settings per Knob stands as written (the developer's: "i expect the milestone to grow into a larger redesign of the module, panel, and menus (likely with more slices), removing/adding more than the milestone currently describes. we'll settle all the details before starting the milestone. M3a should still be fine as written.").
+
 ### Docs: Tell the generated goldens from their hand-written sources in CLAUDE.md
 
 - `CLAUDE.md`'s Worktrees rule says the `.txt` files in `tests/golden/` are generated and any other file there is hand-written source, merged like code before the goldens are regenerated, without naming or counting the files, so a new golden needs no rule change (the developer's: "not with that wording. i specifically removed naming/counting them so i wouldn't have to change the rule every time a new one is added.", then "Yes, apply it").

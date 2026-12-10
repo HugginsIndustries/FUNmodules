@@ -120,6 +120,10 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - The redesign starts as a layout on a plain panel that the developer tries in Rack, as **Layout modules instead of sketches** in `CLAUDE.md` says, and the panel's art is drawn over the approved layout last, keeping only what **The panel keeps its art** names from today's `res/PolyQuanta.svg`.
 - The Panel layout slice places the Chance knob and the Amount and Chance CV inputs, and the Triggers, gates and CV slice makes them work.
 
+#### Open questions
+
+- The milestone's full scope, settled with the developer before it starts: it grows into a larger redesign of the module, its panel and its menus, adding and removing more than this entry describes, likely with more slices, so its Decisions, slices and Scope are rewritten then.
+
 #### Slices
 
 | Slice | Status | Delivers |
