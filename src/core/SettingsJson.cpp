@@ -42,6 +42,54 @@ void bankFromJson(const json_t* root, const char* name, DualBank& bank) {
     getFloat(root, std::string(name) + "Bank1", bank.b);
 }
 
+// A kind of knob's Randomize sections, `count` of them, under `name` and each field's name, the range's with `unit`
+// after it: "rndSlew" gives "rndSlewOn", "rndSlewAmount", "rndSlewChance", "rndSlewMin" and "rndSlewMax", each an
+// array with an entry per knob, and "rndOffset" with "Periods" gives "rndOffsetMinPeriods" and "rndOffsetMaxPeriods".
+void knobsToJson(json_t* root, const char* name, const char* unit, const KnobRandomize* knobs, int count) {
+    json_t* on = json_array();
+    json_t* amount = json_array();
+    json_t* chance = json_array();
+    json_t* min = json_array();
+    json_t* max = json_array();
+    for (int i = 0; i < count; ++i) {
+        json_array_append_new(on, json_boolean(knobs[i].on));
+        json_array_append_new(amount, json_real(knobs[i].amount));
+        json_array_append_new(chance, json_real(knobs[i].chance));
+        json_array_append_new(min, json_real(knobs[i].min));
+        json_array_append_new(max, json_real(knobs[i].max));
+    }
+    json_object_set_new(root, (std::string(name) + "On").c_str(), on);
+    json_object_set_new(root, (std::string(name) + "Amount").c_str(), amount);
+    json_object_set_new(root, (std::string(name) + "Chance").c_str(), chance);
+    json_object_set_new(root, (std::string(name) + "Min" + unit).c_str(), min);
+    json_object_set_new(root, (std::string(name) + "Max" + unit).c_str(), max);
+}
+
+// Entry i of the array `key`, or nullptr when the patch lacks the key or the entry.
+const json_t* entry(const json_t* root, const std::string& key, int i) {
+    const json_t* a = json_object_get(root, key.c_str());
+    return (a && json_is_array(a) && (size_t)i < json_array_size(a)) ? json_array_get(a, (size_t)i) : nullptr;
+}
+void getBoolEntry(const json_t* root, const std::string& key, int i, bool& dst) {
+    const json_t* j = entry(root, key, i);
+    if (j && json_is_boolean(j)) dst = json_is_true(j);
+}
+void getFloatEntry(const json_t* root, const std::string& key, int i, float& dst) {
+    const json_t* j = entry(root, key, i);
+    if (j && json_is_number(j)) dst = (float)json_number_value(j);
+}
+
+void knobsFromJson(const json_t* root, const char* name, const char* unit, KnobRandomize* knobs, int count) {
+    const std::string n(name);
+    for (int i = 0; i < count; ++i) {
+        getBoolEntry(root, n + "On", i, knobs[i].on);
+        getFloatEntry(root, n + "Amount", i, knobs[i].amount);
+        getFloatEntry(root, n + "Chance", i, knobs[i].chance);
+        getFloatEntry(root, n + "Min" + unit, i, knobs[i].min);
+        getFloatEntry(root, n + "Max" + unit, i, knobs[i].max);
+    }
+}
+
 } // namespace
 
 void quantizerToJson(json_t* root, const QuantizerSettings& q) noexcept {
@@ -104,42 +152,14 @@ void globalsFromJson(const json_t* root, GlobalKnobSettings& g) noexcept {
     getBool(root, "rangeOffsetAlwaysOn", g.rangeOffsetAlwaysOn);
 }
 
-void randomizeToJson(json_t* root, const RandomizeSettings& r) noexcept {
-    setBool(root, "randSlew", r.slews);
-    setBool(root, "randOffset", r.offsets);
-    setBool(root, "randShapes", r.shapes);
-    for (int i = 0; i < kChannelCount; ++i) {
-        setBool(root, channelKey("lockSlew", i), r.lockSlew[i]);
-        setBool(root, channelKey("lockOffset", i), r.lockOffset[i]);
-        setBool(root, channelKey("allowSlew", i), r.allowSlew[i]);
-        setBool(root, channelKey("allowOffset", i), r.allowOffset[i]);
-    }
-    setBool(root, "lockRiseShape", r.lockRiseShape);
-    setBool(root, "lockFallShape", r.lockFallShape);
-    setBool(root, "allowRiseShape", r.allowRiseShape);
-    setBool(root, "allowFallShape", r.allowFallShape);
-    setReal(root, "randMaxPct", r.amount);
+void randomizeTimingToJson(json_t* root, const RandomizeTiming& r) noexcept {
     setBool(root, "rndAutoEnabled", r.autoOn);
     setBool(root, "rndSyncMode", r.sync);
     setReal(root, "rndTimeRawFree", r.timeFree);
     setReal(root, "rndTimeRawSync", r.timeSync);
 }
 
-void randomizeFromJson(const json_t* root, RandomizeSettings& r) noexcept {
-    getBool(root, "randSlew", r.slews);
-    getBool(root, "randOffset", r.offsets);
-    getBool(root, "randShapes", r.shapes);
-    for (int i = 0; i < kChannelCount; ++i) {
-        getBool(root, channelKey("lockSlew", i), r.lockSlew[i]);
-        getBool(root, channelKey("lockOffset", i), r.lockOffset[i]);
-        getBool(root, channelKey("allowSlew", i), r.allowSlew[i]);
-        getBool(root, channelKey("allowOffset", i), r.allowOffset[i]);
-    }
-    getBool(root, "lockRiseShape", r.lockRiseShape);
-    getBool(root, "lockFallShape", r.lockFallShape);
-    getBool(root, "allowRiseShape", r.allowRiseShape);
-    getBool(root, "allowFallShape", r.allowFallShape);
-    getFloat(root, "randMaxPct", r.amount);
+void randomizeTimingFromJson(const json_t* root, RandomizeTiming& r) noexcept {
     getBool(root, "rndAutoEnabled", r.autoOn);
     getBool(root, "rndSyncMode", r.sync);
     getFloat(root, "rndTimeRawFree", r.timeFree);
@@ -169,7 +189,6 @@ void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCoun
 
 // An array's entries load in channel order.
 void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept {
-    const json_t* scales = json_object_get(root, "preScale");
     const json_t* slewMask = json_object_get(root, "slewDisabledMask");
     for (int i = 0; i < kChannelCount; ++i) {
         ChannelSettings& c = channels[i];
@@ -182,10 +201,7 @@ void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCo
         getFloat(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
         getBool(root, channelKey("everyNote", i), c.everyNote);
         getBool(root, channelKey("constantTime", i), c.constantTime);
-        if (scales && json_is_array(scales) && (size_t)i < json_array_size(scales)) {
-            const json_t* v = json_array_get(scales, (size_t)i);
-            if (json_is_number(v)) c.preScale = (float)json_number_value(v);
-        }
+        getFloatEntry(root, "preScale", i, c.preScale);
         if (slewMask && json_is_integer(slewMask)) c.slew = !((json_integer_value(slewMask) >> i) & 1);
     }
 }
@@ -195,7 +211,7 @@ void settingsToJson(json_t* root, const QuantaSettings& s) noexcept {
     strumToJson(root, s.strum);
     outputToJson(root, s.output);
     globalsToJson(root, s.globals);
-    randomizeToJson(root, s.randomize);
+    randomizeTimingToJson(root, s.randomizeTiming);
     channelsToJson(root, s.channels);
 }
 
@@ -204,8 +220,20 @@ void settingsFromJson(const json_t* root, QuantaSettings& s) noexcept {
     strumFromJson(root, s.strum);
     outputFromJson(root, s.output);
     globalsFromJson(root, s.globals);
-    randomizeFromJson(root, s.randomize);
+    randomizeTimingFromJson(root, s.randomizeTiming);
     channelsFromJson(root, s.channels);
+}
+
+void knobRandomizeToJson(json_t* root, const KnobRandomizeSettings& r) noexcept {
+    knobsToJson(root, "rndSlew", "", r.slews, kChannelCount);
+    knobsToJson(root, "rndOffset", "Periods", r.offsets, kChannelCount);
+    knobsToJson(root, "rndShape", "", r.shapes, kShapeCount);
+}
+
+void knobRandomizeFromJson(const json_t* root, KnobRandomizeSettings& r) noexcept {
+    knobsFromJson(root, "rndSlew", "", r.slews, kChannelCount);
+    knobsFromJson(root, "rndOffset", "Periods", r.offsets, kChannelCount);
+    knobsFromJson(root, "rndShape", "", r.shapes, kShapeCount);
 }
 
 void tuningToJson(json_t* root, const TuningSettings& t) noexcept {

@@ -7,6 +7,7 @@
 #include "TuningSettings.hpp"
 #include "TuningTable.hpp"
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,13 @@ public:
     TuningModel();
 
     const TuningSettings& settings() const { return s; }
+
+    // Called by changeTuning and changeToUnequal, and so by playScala, once the new table is published, when the
+    // period changes, with the periods before and after in octaves, so a module keeps what it holds as a share of the
+    // period, such as its offset knobs (Offsets in steps in docs/design.md). load never calls it, since a patch
+    // holds its knobs as they were saved, and Rack loads a patch's params before its data (Module::fromJson in
+    // https://github.com/VCVRack/Rack/blob/v2.6.6/src/engine/Module.cpp).
+    std::function<void(float fromPeriodOct, float toPeriodOct)> onPeriodChange;
 
     // Writers. Each rebuilds and publishes the table, which process() picks up on its next call and which resets
     // the latches.
@@ -68,6 +76,8 @@ private:
     void carryScaleTo(const hi::music::mask::TuningShape& to);
     // After every write: clears the caches and publishes the settings' table.
     void changed();
+    // After a tuning change: calls onPeriodChange if the period differs from `fromPeriodOct`.
+    void periodChanged(float fromPeriodOct);
 
     TuningSettings s;
     TablePublisher tables;    // declared after the settings, whose table it starts with

@@ -1,11 +1,12 @@
 #pragma once
 // QuantaSettings: a module's settings other than its tuning, as plain data the module and its menus read and write
 // directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
-// copyChannelSettings gives one channel's every setting to another, wherever the settings keep it.
+// copyChannelSettings gives one channel's ChannelSettings to another; its knobs' Randomize sections are the
+// randomizer's (Randomizer.hpp).
 // Jansson-free, so headers that only use the settings don't bring in Jansson.
 // Menus write them on the UI thread while the engine reads them. The module's process() writes only the copies of
 // knobs and switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and
-// offset), and RandomizeSettings' amount, autoOn, sync, timeFree and timeSync.
+// offset), and RandomizeTiming's autoOn, sync, timeFree and timeSync.
 
 namespace hi { namespace dsp {
 
@@ -89,22 +90,8 @@ struct GlobalKnobSettings {
     bool rangeOffsetAlwaysOn = true;  // "rangeOffsetAlwaysOn"
 };
 
-// Randomize: which knobs it moves and by how much, and its Auto timing.
-struct RandomizeSettings {
-    // Its scope: while a kind is on, each knob of that kind randomizes unless locked; while it's off, only allowed
-    // knobs do
-    bool slews = true;                // "randSlew"
-    bool offsets = true;              // "randOffset"
-    bool shapes = true;               // "randShapes"
-    bool lockSlew[kChannelCount] = {};           // "lockSlew1" to "lockSlew16"
-    bool lockOffset[kChannelCount] = {};         // "lockOffset1" to "lockOffset16"
-    bool allowSlew[kChannelCount] = {};          // "allowSlew1" to "allowSlew16"
-    bool allowOffset[kChannelCount] = {};        // "allowOffset1" to "allowOffset16"
-    bool lockRiseShape = false;       // "lockRiseShape"
-    bool lockFallShape = false;       // "lockFallShape"
-    bool allowRiseShape = false;      // "allowRiseShape"
-    bool allowFallShape = false;      // "allowFallShape"
-    float amount = 1.f;               // "randMaxPct": the Amount knob, 0 to 1, which process() copies here
+// Randomize's Auto timing; each knob's Randomize section is the randomizer's (KnobRandomizeSettings).
+struct RandomizeTiming {
     bool autoOn = false;              // "rndAutoEnabled": the Auto switch, which process() copies here
     bool sync = false;                // "rndSyncMode": the Sync switch, which process() copies here
     float timeFree = 0.5f;            // "rndTimeRawFree": the Time knob in free mode, which process() copies here
@@ -117,20 +104,15 @@ struct QuantaSettings {
     StrumSettings strum;
     OutputSettings output;
     GlobalKnobSettings globals;
-    RandomizeSettings randomize;
+    RandomizeTiming randomizeTiming;
     ChannelSettings channels[kChannelCount];
 };
 
-// Gives channel `from`'s every setting to channel `to`, both counted from 0: its whole ChannelSettings, so a setting
-// added to it later is copied too, and its slew and offset knobs' randomize lock and allow (Copy a channel in
-// docs/design.md). The knobs themselves are the module's to copy.
+// Gives channel `from`'s settings to channel `to`, both counted from 0: its whole ChannelSettings, so a setting added
+// to it later is copied too (Copy a channel in docs/design.md). Its knobs' Randomize sections are copied by
+// copyChannelRandomize, and the knobs themselves are the module's to copy.
 inline void copyChannelSettings(QuantaSettings& s, int from, int to) {
     s.channels[to] = s.channels[from];
-    RandomizeSettings& r = s.randomize;
-    r.lockSlew[to] = r.lockSlew[from];
-    r.allowSlew[to] = r.allowSlew[from];
-    r.lockOffset[to] = r.lockOffset[from];
-    r.allowOffset[to] = r.allowOffset[from];
 }
 
 }} // namespace hi::dsp

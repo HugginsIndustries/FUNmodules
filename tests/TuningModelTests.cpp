@@ -5,6 +5,7 @@
 #include "../src/core/PolyQuantaCore.hpp"
 #include "TableCompare.hpp"
 #include "TuningLookups.hpp"
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -118,6 +119,31 @@ void testFailedScalaChangesNothing() {
           "a rejected file leaves the tuning, root, scale and table as they were");
 }
 
+// A tuning change that moves the period calls onPeriodChange once, with the periods before and after, after the new
+// table is published, so a module can keep its offsets' shares of the period (Offsets in steps): 12-EDO to
+// Bohlen-Pierce, Bohlen-Pierce to an imported octave tuning, and back to 12-EDO. A change within one period, such as
+// 12-EDO to 19-EDO or to Werckmeister III, and a patch's load call nothing.
+void testPeriodChanges() {
+    hi::dsp::TuningModel model;
+    struct Call { float from, to, published; };
+    std::vector<Call> calls;
+    model.onPeriodChange = [&calls, &model](float from, float to) { calls.push_back({from, to, model.latest().periodOct}); };
+    const hi::music::NonOctavePreset& bp = pqtests::nonOctavePreset("Bohlen-Pierce");
+    model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    model.changeToUnequal(pqtests::builtIn("Werckmeister III"));
+    check(calls.empty(), "a tuning change within the octave calls nothing");
+    model.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
+    check(calls.size() == 1 && calls[0].from == 1.f && calls[0].to == model.periodOct() && calls[0].published == calls[0].to &&
+              std::fabs(calls[0].to - bp.periodOct) < 1e-6f,
+          "Werckmeister III to Bohlen-Pierce calls once, from 1 octave to the tritave, with the tritave's table published");
+    check(model.playScala("! a test\nThirds\n2\n5/4\n2/1\n", "fallback").empty() && calls.size() == 2 && calls[1].to == 1.f,
+          "an imported octave tuning calls once, back to 1 octave");
+    hi::dsp::TuningSettings t;
+    t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = bp.steps; t.nonOctavePeriodOct = bp.periodOct;
+    model.load(t);
+    check(calls.size() == 2, "a patch's load calls nothing, whatever its period");
+}
+
 } // namespace
 
 namespace pqtests {
@@ -127,6 +153,7 @@ int run_tuning_model_tests() {
     testEveryWriterPublishes();
     testPickedPresetNamesTheScale();
     testFailedScalaChangesNothing();
+    testPeriodChanges();
     if (failures) std::fprintf(stderr, "Tuning model tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

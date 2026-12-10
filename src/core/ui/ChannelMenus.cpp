@@ -114,12 +114,14 @@ void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int coun
         [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; })->withStepName("Apply vibrato to"));
 }
 
-void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
-                            std::function<void(int, int)> copyKnobs) {
+void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, hi::dsp::KnobRandomizeSettings& randomize,
+                            int count, int c, std::function<void(int, int)> copyKnobs) {
     hi::dsp::QuantaSettings* s = &settings;
+    hi::dsp::KnobRandomizeSettings* r = &randomize;
     hi::ui::menu::addSection(menu, "Copy Channel");
-    menu->addChild(applyToItem("Apply all settings to", count, c, [s, c, copyKnobs](int other){
+    menu->addChild(applyToItem("Apply all settings to", count, c, [s, r, c, copyKnobs](int other){
         hi::dsp::copyChannelSettings(*s, c, other);
+        hi::dsp::copyChannelRandomize(*r, c, other);
         copyKnobs(c, other);
     }));
 }

@@ -200,11 +200,10 @@ void globalKnobs(std::vector<Scenario>& s) {
                          playChord(m, {E4, -3.5f});
                      }});
     s.push_back({"knobCopies/Post",
-                 "Randomize's Amount, Time, Auto and Sync and the Global knobs move with Auto on and no clock: each is copied into its setting, Sync brings back each mode's time, Time isn't copied with Auto off, and nothing randomizes",
+                 "Randomize's Time, Auto and Sync and the Global knobs move with Auto on and no clock: each is copied into its setting, Sync brings back each mode's time, Time isn't copied with Auto off, and nothing randomizes",
                  Post, 1, 1500,
                  [](PolyQuanta& m) { m.params[PolyQuanta::RND_AUTO_PARAM].setValue(1.f); },
                  [](PolyQuanta& m, int i) {
-                     if (i == 100) m.params[PolyQuanta::RND_AMT_PARAM].setValue(0.4f);
                      if (i == 200) m.params[PolyQuanta::RND_TIME_PARAM].setValue(0.3f);
                      if (i == 400) m.params[PolyQuanta::RND_SYNC_PARAM].setValue(1.f);
                      if (i == 500) m.params[PolyQuanta::RND_TIME_PARAM].setValue(0.7f);
@@ -403,11 +402,11 @@ void runScenario(const Scenario& sc) {
     std::printf("\nV");
     for (int c = 0; c < hi::dsp::kChannelCount; ++c) std::printf(" %.9g", m->engine.lastOut(c));
     const hi::dsp::GlobalKnobSettings& g = m->settings.globals;
-    const hi::dsp::RandomizeSettings& r = m->settings.randomize;
-    std::printf("\nK %.9g %.9g %.9g %d %.9g %.9g %.9g %d %.9g %d %d %.9g %.9g %.9g\n",
+    const hi::dsp::RandomizeTiming& r = m->settings.randomizeTiming;
+    std::printf("\nK %.9g %.9g %.9g %d %.9g %.9g %.9g %d %d %d %.9g %.9g %.9g\n",
                 m->params[PolyQuanta::GLOBAL_SLEW_PARAM].getValue(), g.slew.a, g.slew.b, (int)g.slew.mode,
                 m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].getValue(), g.offset.a, g.offset.b, (int)g.offset.mode,
-                r.amount, (int)r.autoOn, (int)r.sync, r.timeFree, r.timeSync, m->params[PolyQuanta::RND_TIME_PARAM].getValue());
+                (int)r.autoOn, (int)r.sync, r.timeFree, r.timeSync, m->params[PolyQuanta::RND_TIME_PARAM].getValue());
     std::printf("E\n");
     delete m;
 }
@@ -424,8 +423,8 @@ int main() {
     std::printf("# count and each channel's voltage, after the poly-width ramp, for sample 0 and every sample\n");
     std::printf("# where any of them changes. After the last sample: \"L\" with each light's brightness, green and red\n");
     std::printf("# for channel 1 first; \"V\" with each channel's last output, before the ramp; \"K\" with the Global slew\n");
-    std::printf("# knob, its banks a and b and its mode, the same for the Global offset knob, then Randomize's amount,\n");
-    std::printf("# Auto, Sync, free time and sync time settings and its Time knob; then \"E\".\n");
+    std::printf("# knob, its banks a and b and its mode, the same for the Global offset knob, then Randomize's Auto,\n");
+    std::printf("# Sync, free time and sync time settings and its Time knob; then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     return 0;
 }

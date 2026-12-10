@@ -43,6 +43,9 @@ An agent verifies these from the repo, its docs, or the release workflow's runs 
 
 These need a person, real devices, or a VM.
 
+- [ ] In VCV Rack, a new PolyQuanta's PUSH ME changes nothing, and ticking an offset knob, setting a narrow range on it and applying it to all offsets keeps randomized notes in that range.
+- [ ] In VCV Rack, switching from 12-EDO to Bohlen-Pierce turns an offset of +7 st to +8 st, and Undo brings back 12-EDO with +7 st.
+
 ## Release Flow
 
 - [x] The dev build from main, installed over the earlier build, shows its dev version in PolyQuanta's right-click menu.

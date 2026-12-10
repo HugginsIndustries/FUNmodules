@@ -16,8 +16,8 @@
 #                                 its Quantization section's menus, each knob's menu and the batch
 #                                 menus, its offsets' steps and detune, the Range offset and the period
 #                                 shift through process(), every knob's display and typing, the
-#                                 switches' choices, patch save and load, menu changes' undo steps,
-#                                 and menus whose module is gone
+#                                 switches' choices, the Randomize sections and randomizing, patch save
+#                                 and load, menu changes' undo steps, and menus whose module is gone
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is

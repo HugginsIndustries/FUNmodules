@@ -21,6 +21,7 @@
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
+#include "core/Randomizer.hpp" // Each knob's Randomize section, its step and chance, and the generator they draw from
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
 #include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
@@ -29,6 +30,7 @@
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the batch menus
+#include "core/ui/RandomizeMenus.hpp" // The knobs' Randomize sections and the module menu's Randomize submenu
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 
  using namespace rack;

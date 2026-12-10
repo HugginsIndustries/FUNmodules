@@ -64,26 +64,11 @@ inline std::vector<PatchKey> patchKeys() {
     add("strumMode", [](M m) { return json_integer(m.settings.strum.direction); });
     add("strumMs", [](M m) { return json_real(m.settings.strum.spreadMs); });
 
-    // Randomize: its scope, its locks, which apply while the scope is on, and allows, which apply while it is off, its
-    // amount, Auto and Sync, and the time knob's value in each mode
-    add("randSlew", [](M m) { return json_boolean(m.settings.randomize.slews); });
-    add("randOffset", [](M m) { return json_boolean(m.settings.randomize.offsets); });
-    add("randShapes", [](M m) { return json_boolean(m.settings.randomize.shapes); });
-    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
-        add(channel("lockSlew", i), [i](M m) { return json_boolean(m.settings.randomize.lockSlew[i]); });
-        add(channel("lockOffset", i), [i](M m) { return json_boolean(m.settings.randomize.lockOffset[i]); });
-        add(channel("allowSlew", i), [i](M m) { return json_boolean(m.settings.randomize.allowSlew[i]); });
-        add(channel("allowOffset", i), [i](M m) { return json_boolean(m.settings.randomize.allowOffset[i]); });
-    }
-    add("lockRiseShape", [](M m) { return json_boolean(m.settings.randomize.lockRiseShape); });
-    add("lockFallShape", [](M m) { return json_boolean(m.settings.randomize.lockFallShape); });
-    add("allowRiseShape", [](M m) { return json_boolean(m.settings.randomize.allowRiseShape); });
-    add("allowFallShape", [](M m) { return json_boolean(m.settings.randomize.allowFallShape); });
-    add("randMaxPct", [](M m) { return json_real(m.settings.randomize.amount); });
-    add("rndAutoEnabled", [](M m) { return json_boolean(m.settings.randomize.autoOn); });
-    add("rndSyncMode", [](M m) { return json_boolean(m.settings.randomize.sync); });
-    add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomize.timeFree); });
-    add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomize.timeSync); });
+    // Randomize's Auto and Sync, and the time knob's value in each mode
+    add("rndAutoEnabled", [](M m) { return json_boolean(m.settings.randomizeTiming.autoOn); });
+    add("rndSyncMode", [](M m) { return json_boolean(m.settings.randomizeTiming.sync); });
+    add("rndTimeRawFree", [](M m) { return json_real(m.settings.randomizeTiming.timeFree); });
+    add("rndTimeRawSync", [](M m) { return json_real(m.settings.randomizeTiming.timeSync); });
 
     // Each channel: its quantize strength, period shift, detune, vibrato and slew options under their own keys, its scale
     // in an array, and its slew as a mask with the channel's bit set when it's off
@@ -104,6 +89,29 @@ inline std::vector<PatchKey> patchKeys() {
         for (int i = 0; i < hi::dsp::kChannelCount; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
         return json_integer(mask);
     });
+
+    // Each knob's Randomize section, each field of each kind an array with an entry per knob: the slews' and the
+    // offsets' 16, an offset's range in periods of the tuning, and the shapes' rise then fall
+    struct Kind { const char* name; const char* unit; const hi::dsp::KnobRandomize* (*knobs)(M); int count; };
+    const Kind kinds[] = {
+        {"rndSlew", "", [](M m) -> const hi::dsp::KnobRandomize* { return m.knobRandomize.slews; }, hi::dsp::kChannelCount},
+        {"rndOffset", "Periods", [](M m) -> const hi::dsp::KnobRandomize* { return m.knobRandomize.offsets; }, hi::dsp::kChannelCount},
+        {"rndShape", "", [](M m) -> const hi::dsp::KnobRandomize* { return m.knobRandomize.shapes; }, hi::dsp::kShapeCount},
+    };
+    for (const Kind& k : kinds) {
+        auto field = [&add, k](const std::string& name, json_t* (*value)(const hi::dsp::KnobRandomize&)) {
+            add(name, [k, value](M m) {
+                json_t* a = json_array();
+                for (int i = 0; i < k.count; ++i) json_array_append_new(a, value(k.knobs(m)[i]));
+                return a;
+            });
+        };
+        field(std::string(k.name) + "On", [](const hi::dsp::KnobRandomize& r) { return json_boolean(r.on); });
+        field(std::string(k.name) + "Amount", [](const hi::dsp::KnobRandomize& r) { return json_real(r.amount); });
+        field(std::string(k.name) + "Chance", [](const hi::dsp::KnobRandomize& r) { return json_real(r.chance); });
+        field(std::string(k.name) + "Min" + k.unit, [](const hi::dsp::KnobRandomize& r) { return json_real(r.min); });
+        field(std::string(k.name) + "Max" + k.unit, [](const hi::dsp::KnobRandomize& r) { return json_real(r.max); });
+    }
 
     // The tuning; an unequal tuning's notes, period and name only while one plays, and the scale only once one is set
     // (Patches hold their tunings)

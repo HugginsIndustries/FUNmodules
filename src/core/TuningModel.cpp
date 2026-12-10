@@ -13,6 +13,11 @@ void TuningModel::changed() {
     tables.publish(tableForSettings(s));
 }
 
+void TuningModel::periodChanged(float fromPeriodOct) {
+    const float to = periodOct();
+    if (to != fromPeriodOct && onPeriodChange) onPeriodChange(fromPeriodOct, to);
+}
+
 void TuningModel::load(const TuningSettings& settings) {
     s = settings;
     changed();
@@ -26,6 +31,7 @@ void TuningModel::carryScaleTo(const hi::music::mask::TuningShape& to) {
 }
 
 void TuningModel::changeTuning(int mode, int steps, float periodOct) {
+    const float from = this->periodOct();
     carryScaleTo(hi::music::mask::shapeOf(tableForSettings(mode, steps, steps, periodOct, {}, 0, {}), false));
     s.tuningMode = mode;
     if (mode == kTuningEdo) {
@@ -35,13 +41,16 @@ void TuningModel::changeTuning(int mode, int steps, float periodOct) {
         s.nonOctavePeriodOct = periodOct;
     }
     changed();
+    periodChanged(from);
 }
 
 void TuningModel::changeToUnequal(const UnequalTuning& tuning) {
+    const float from = periodOct();
     carryScaleTo(hi::music::mask::shapeOf(unequalTable(tuning, 0, nullptr, 0), true));
     s.tuningMode = kTuningUnequal;
     s.unequal = tuning;
     changed();
+    periodChanged(from);
 }
 
 std::string TuningModel::playScala(const std::string& text, const std::string& fallbackName) {

@@ -8,11 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Randomize settings per knob**: Each PolyQuanta slew, offset and shape knob's menu has a Randomize section: "Please randomize me :)", its own Amount and Chance, and the range it randomizes within, an offset's in the tuning's steps, two octaves or periods of the tuning either way by default, with "Apply to" to give them to other channels or both shapes. A trigger at TRIG, the clock and the Auto timer skip a knob by its Chance, while PUSH ME always moves every ticked knob. Every knob starts unticked, so randomizing changes nothing until you tick the knobs you want.
+
 ### Changed
+
+- **Randomize stays in range**: Randomizing moves each knob within its range and bounces off the range's ends, so knobs spread evenly over it instead of half of them piling up at their ends at 100% Amount.
+- **Randomize menu**: The main menu's "Randomize Scope" is now "Randomize", whose Slews, Offsets and Shapes menus turn randomizing on or off for all, the odd or the even channels' knobs of their kind, or both shapes, as the slews' batch menu does. Each shows "On", "Some" or "Off", and the Randomize item shows which kinds have every knob on.
+- **Rack's Randomize**: Rack's own Randomize (Ctrl+R) now gives each ticked knob a fresh value within its range and leaves every other control alone, where it used to randomize every knob and switch, the Auto switch and the Time knob included.
+- **Offsets across tuning changes**: When a tuning change changes the period, each channel's offset and the Global offset keep their share of the period, so +7 steps in 12-EDO become +8 in Bohlen-Pierce, where they used to keep their pitch and become +5. The Range offset stays in volts, and Undo brings the offsets back with the tuning.
 
 ### Deprecated
 
 ### Removed
+
+- **Randomize locks**: Each knob's "Don't randomize me :(" lock gives way to its "Please randomize me :)" tick, which the main menu's Randomize turns on or off for many knobs at once.
+- **Randomize settings in older patches**: A patch saved with an earlier version loses its Randomize Scope and each knob's lock or allow, so every knob loads unticked and nothing randomizes until you tick the knobs you want again.
 
 ### Fixed
 

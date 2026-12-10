@@ -42,7 +42,8 @@
  * **Params (groups)**
  * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — each move's time with the channel's Constant time on, or an
  *   octave's with it off (exp mapping).
- * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts.
+ * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts, which keeps its
+ *   share of the period across a tuning change.
  * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
  *   later params' ids, so knobs saved in patches keep their places; each channel's quantize strength is in its menu.
  * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — the slew's shape while rising and falling (log/lin/exp).
@@ -80,7 +81,9 @@
  * - **Manual**: front-panel button or `RND_TRIG_INPUT` gate.
  * - **Auto (free)**: logarithmic time (≈1 ms → 10,000 s).
  * - **Auto (sync)**: ratio grid ÷64..×64 from measured clock with smoothing.
- * - **Scope**: toggles for Slews, Offsets, Shapes; **Amount** 0..100%.
+ * - **Per knob**: each slew, offset and shape knob's tick, Amount, Chance and range (src/core/Randomizer.hpp); a step
+ *   bounces off its range's ends, up to the **Amount** knob × the knob's Amount. PUSH ME skips the Chance, and Rack's
+ *   Randomize gives each ticked knob a fresh pick within its range and leaves every other param alone.
  * - **Per-mode knob memory** preserves your time setting when switching Free/Sync.
  *
  * # Strum
@@ -100,7 +103,7 @@
  *
  * **UI/Menu thread**
  * - Context menus for batch operations, dual-mode globals, quantization, range/safety,
- *   randomization scope, strum, vibrato, and status readouts, and in a dev build the panel layout export.
+ *   the Randomize batch menus, strum, vibrato, and status readouts, and in a dev build the panel layout export.
  *
  * # State & Persistence (JSON)
  * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
@@ -117,15 +120,16 @@
  *   just intonation and historical temperaments, and the Scala .scl import), custom masks, and strum; submenu
  *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file
  *   dialog here.
- * - **Randomize Scope**: Slews / Offsets / Shapes.
+ * - **Randomize**: batch menus for the Slews, Offsets and Shapes. Built in core (src/core/ui/RandomizeMenus.hpp).
  * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
- *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", and
- *   "Apply all settings to ▸", which copies the channel to others; the Global knobs' always-on overrides and the
- *   slew's batch menu over All, Odd and Even channels.
- *   Built in core (src/core/ui/ChannelMenus.hpp), with the knob resets and the randomize lock and allow here.
+ *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", each
+ *   slew, offset and shape knob's Randomize section, and "Apply all settings to ▸", which copies the channel to
+ *   others; the Global knobs' always-on overrides and the slew's batch menu over All, Odd and Even channels.
+ *   Built in core (src/core/ui/ChannelMenus.hpp and RandomizeMenus.hpp), with the knob resets here.
  *
  * # Failure Modes / Notes
- * - Scope-locked targets are not randomized.
+ * - Unticked knobs are not randomized.
+ * - A tuning change that moves the period keeps each offset knob's share of it (Offsets in steps in docs/design.md).
  * - In POST with strength < 100%, glide can pull off-scale (set 100% for strict post-slew quant).
  * - Range mode **Scale** compresses toward 0 V; **Clip** limits (or soft-clips if enabled).
  *
@@ -198,28 +202,6 @@ static inline void setBipolar(rack::engine::Light& g, rack::engine::Light& r, fl
 }
 }}} // namespace hi::ui::led
 
-// Random number utilities for parameter randomization
-namespace hi { namespace util { namespace rnd {
-// Generate a random delta value within a symmetric range
-// width: maximum absolute deviation from zero
-// Returns: random value in range [-width, +width]
-static inline float delta(float width) { 
-    return (2.f * rack::random::uniform() - 1.f) * width; 
-}
-
-// Apply random change to a value within specified bounds
-// v: reference to value to be randomized (modified in place)
-// lo: minimum allowed value after randomization
-// hi: maximum allowed value after randomization  
-// maxPct: maximum change as percentage of total range (0.0 to 1.0)
-static inline void randSpanClamp(float& v, float lo, float hi, float maxPct) { 
-    float span = hi - lo;  // Calculate total parameter range
-    if (span <= 0.f) return;  // Skip if invalid range
-    float dv = delta(maxPct * span);  // Generate random change
-    v = rack::clamp(v + dv, lo, hi);  // Apply change and clamp to bounds
-}
-}}} // namespace hi::util::rnd
-
 // Import VCV Rack namespaces for convenience
 using namespace rack;                    // Core VCV Rack types and functions
 using namespace rack::componentlibrary;  // Standard UI components (knobs, ports, etc.)
@@ -285,10 +267,10 @@ for all DSP processing, user interface, and persistence operations.
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ COMPREHENSIVE RANDOMIZATION SYSTEM ─────────────────────────────────────────┐
-│ • Flexible scope control: per-parameter-type inclusion/exclusion             │
+│ • Per-knob settings in core: each knob's tick, Amount, Chance and range      │
 │ • Advanced timing: free-running logarithmic scale and clock synchronization  │
 │ • Clock sync features: division/multiplication ratios with precise timing    │
-│ • Fine-grained control: per-parameter locks and allows for surgical control  │
+│ • Batch menus: a kind's knobs on or off by All, Odd or Even at once          │
 │ • Auto-randomization: sophisticated engine with external clock integration   │
 └──────────────────────────────────────────────────────────────────────────────┘
 
@@ -402,6 +384,12 @@ struct PolyQuanta : Module {
     // The tuning, root and scale: every writer publishes the quantizer's table, which process() acquires once per
     // call, and the menus read the newest.
     hi::dsp::TuningModel tuning;
+    // Each slew, offset and shape knob's Randomize section, which the menus write on the UI thread while process()
+    // reads them (src/core/Randomizer.hpp).
+    hi::dsp::KnobRandomizeSettings knobRandomize;
+    // The generator every randomize draws from, seeded from Rack's random numbers: process() draws from it, and so does
+    // onRandomize, never at once, since Rack runs onRandomize under the engine's exclusive lock.
+    hi::dsp::Randomizer randomizer;
 
     // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any tuning
     // change does, named after its description, or after the file's name without its extension when the description
@@ -522,6 +510,9 @@ struct PolyQuanta : Module {
         // Configure VCV Rack module with total counts of each component type
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         lightDivider.setDivision(kLightDivision);
+        randomizer.seed(rack::random::u64(), rack::random::u64());
+        // A tuning change that moves the period keeps each offset's share of it (Offsets in steps in docs/design.md)
+        tuning.onPeriodChange = [this](float fromPeriodOct, float toPeriodOct) { keepOffsetShares(fromPeriodOct, toPeriodOct); };
 
         // Configure per-channel parameter controls (16 channels total)
         for (int i = 0; i < 16; ++i) {
@@ -599,7 +590,7 @@ struct PolyQuanta : Module {
         struct RandomTimeQuantity : rack::engine::ParamQuantity {
             bool sync() {
                 auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->settings.randomize.sync;
+                return m && m->settings.randomizeTiming.sync;
             }
             float sec() { return hi::dsp::rndtime::rawToSec(getValue()); }
             float getDisplayValue() override { return hi::ui::shownTime(sec()); }
@@ -652,17 +643,22 @@ struct PolyQuanta : Module {
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         hi::dsp::settingsToJson(rootJ, settings);
+        hi::dsp::knobRandomizeToJson(rootJ, knobRandomize);
         hi::dsp::tuningToJson(rootJ, tuning.settings());
         return rootJ;
     }
 
     // Loads every setting from the patch, a key it lacks keeping its default (Old patches in docs/design.md), then
-    // sets the Global slew and offset knobs to their modes' banks, their mode switches, and the Randomize controls to
-    // the loaded settings, since process() reads those settings back from them.
+    // sets the Global slew and offset knobs to their modes' banks, their mode switches, and the Randomize time knob
+    // and switches to the loaded settings, since process() reads those settings back from them. A load changes no
+    // knob for its tuning's period: the patch holds its knobs as they were saved.
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
         hi::dsp::settingsFromJson(rootJ, loaded);
         settings = loaded;
+        hi::dsp::KnobRandomizeSettings loadedKnobs;
+        hi::dsp::knobRandomizeFromJson(rootJ, loadedKnobs);
+        knobRandomize = loadedKnobs;
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table, which resets the latches
@@ -672,9 +668,8 @@ struct PolyQuanta : Module {
         params[GLOBAL_SLEW_MODE_PARAM].setValue(g.slew.mode ? 1.f : 0.f);
         params[GLOBAL_OFFSET_PARAM].setValue(g.offset.mode ? g.offset.b : g.offset.a);
         params[GLOBAL_OFFSET_MODE_PARAM].setValue(g.offset.mode ? 1.f : 0.f);
-        const hi::dsp::RandomizeSettings& r = settings.randomize;
+        const hi::dsp::RandomizeTiming& r = settings.randomizeTiming;
         params[RND_TIME_PARAM].setValue(r.sync ? r.timeSync : r.timeFree);
-        params[RND_AMT_PARAM].setValue(r.amount);
         params[RND_AUTO_PARAM].setValue(r.autoOn ? 1.f : 0.f);
         params[RND_SYNC_PARAM].setValue(r.sync ? 1.f : 0.f);
     }
@@ -717,55 +712,69 @@ struct PolyQuanta : Module {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Randomization: doRandomize() - Apply Scoped Parameter Randomization
+    // Randomization: doRandomize() and onRandomize() - The Knobs Through the Core's Randomizer
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Applies scoped random changes to slews, offsets, and shape knobs. Honors per-control locks 
-    // (when scope ON) or allows (when scope OFF). Magnitude is bounded by the Max percentage option.
-    void doRandomize() {
-        using hi::util::rnd::randSpanClamp;
-        const hi::dsp::RandomizeSettings& r = settings.randomize;
-        float maxPct = clamp(r.amount, 0.f, 1.f);                     // Clamp randomization strength to valid range
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Slew and Offset Randomization
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        for (int i = 0; i < 16; ++i) {
-            // Determine if slew rate should be randomized based on scope and lock/allow state
-            bool doSlew = r.slews ? (!r.lockSlew[i]) : r.allowSlew[i];     // Scope ON: respect locks, Scope OFF: respect allows
-            if (doSlew) {
-                float v = params[SL_PARAM[i]].getValue();               // Get current slew rate [0,1]
-                randSpanClamp(v, 0.f, 1.f, maxPct);                    // Apply bounded randomization
-                params[SL_PARAM[i]].setValue(v);                       // Update parameter value
-            }
-            
-            // Determine if offset should be randomized based on scope and lock/allow state
-            bool doOff = r.offsets ? (!r.lockOffset[i]) : r.allowOffset[i]; // Scope ON: respect locks, Scope OFF: respect allows
-            if (doOff) {
-                float v = params[OFF_PARAM[i]].getValue();              // Get current offset [-10,10]
-                randSpanClamp(v, -10.f, 10.f, maxPct);                 // Apply bounded randomization
-                params[OFF_PARAM[i]].setValue(v);                      // Update parameter value
-            }
+    // The knobs a randomize moves, as the core's randomizer reads them.
+    hi::dsp::RandomizedKnobs randomizedKnobs() {
+        hi::dsp::RandomizedKnobs k;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            k.slews[c] = params[SL_PARAM[c]].getValue();
+            k.offsets[c] = params[OFF_PARAM[c]].getValue();
         }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Global Curve Shape Randomization (Rise/Fall)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        {
-            // Determine if rise shape should be randomized based on scope and lock/allow state
-            bool doRise = r.shapes ? (!r.lockRiseShape) : r.allowRiseShape; // Scope ON: respect locks, Scope OFF: respect allows
-            if (doRise) {
-                float v = params[RISE_SHAPE_PARAM].getValue();          // Get current rise shape [-1,1]
-                randSpanClamp(v, -1.f, 1.f, maxPct);                   // Apply bounded randomization
-                params[RISE_SHAPE_PARAM].setValue(v);                  // Update parameter value
-            }
-            
-            // Determine if fall shape should be randomized based on scope and lock/allow state
-            bool doFall = r.shapes ? (!r.lockFallShape) : r.allowFallShape; // Scope ON: respect locks, Scope OFF: respect allows
-            if (doFall) {
-                float v = params[FALL_SHAPE_PARAM].getValue();          // Get current fall shape [-1,1]
-                randSpanClamp(v, -1.f, 1.f, maxPct);                   // Apply bounded randomization
-                params[FALL_SHAPE_PARAM].setValue(v);                  // Update parameter value
-            }
+        k.shapes[hi::dsp::kRiseShape] = params[RISE_SHAPE_PARAM].getValue();
+        k.shapes[hi::dsp::kFallShape] = params[FALL_SHAPE_PARAM].getValue();
+        return k;
+    }
+    // Writes back each knob the randomizer moved, leaving the rest alone, so a knob the user turns meanwhile keeps its
+    // turn.
+    void writeRandomizedKnobs(const hi::dsp::RandomizedKnobs& was, const hi::dsp::RandomizedKnobs& now) {
+        auto write = [this](int id, float before, float after) { if (after != before) params[id].setValue(after); };
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            write(SL_PARAM[c], was.slews[c], now.slews[c]);
+            write(OFF_PARAM[c], was.offsets[c], now.offsets[c]);
+        }
+        write(RISE_SHAPE_PARAM, was.shapes[hi::dsp::kRiseShape], now.shapes[hi::dsp::kRiseShape]);
+        write(FALL_SHAPE_PARAM, was.shapes[hi::dsp::kFallShape], now.shapes[hi::dsp::kFallShape]);
+    }
+
+    // One randomize event, on the audio thread: every ticked knob takes its step within its range, up to the Amount
+    // knob × its own Amount, an offset's in whole steps of the playing table `t`, each first through its own chance
+    // unless `chance` skips it, as PUSH ME does (Steps bounce off the range and PUSH ME always randomizes in
+    // docs/design.md).
+    void doRandomize(const hi::dsp::TuningTable& t, hi::dsp::Randomizer::Chance chance) {
+        const hi::dsp::RandomizedKnobs was = randomizedKnobs();
+        hi::dsp::RandomizedKnobs knobs = was;
+        randomizer.randomize(knobs, knobRandomize, rack::clamp(params[RND_AMT_PARAM].getValue(), 0.f, 1.f), chance, t);
+        writeRandomizedKnobs(was, knobs);
+    }
+
+    // Rack's Randomize: a fresh pick within its range for every ticked knob, and every other param left alone, so it
+    // doesn't call Module::onRandomize, which would randomize them all (Rack's Randomize follows the ticks in
+    // docs/design.md). Rack runs it under the engine's exclusive lock and records it as its own undo step.
+    void onRandomize(const RandomizeEvent& e) override {
+        const hi::dsp::RandomizedKnobs was = randomizedKnobs();
+        hi::dsp::RandomizedKnobs knobs = was;
+        randomizer.pick(knobs, knobRandomize, tuning.latest());
+        writeRandomizedKnobs(was, knobs);
+    }
+
+    // After a tuning change from `fromPeriodOct` to `toPeriodOct` octaves: each channel's offset knob and the Global
+    // offset, from its knob in Global offset mode or its bank in Range offset mode, keep their shares of the period,
+    // within their knobs' travel, as the scale stretches across the new tuning (Offsets in steps in docs/design.md).
+    // The Range offset stays in volts (Range in volts). On the UI thread, within the tuning change's undo step.
+    void keepOffsetShares(float fromPeriodOct, float toPeriodOct) {
+        auto kept = [this, fromPeriodOct, toPeriodOct](int id, float volts) {
+            rack::engine::ParamQuantity* q = paramQuantities[id];
+            return rack::clamp(hi::dsp::offsetKeepingShare(volts, fromPeriodOct, toPeriodOct), q->getMinValue(), q->getMaxValue());
+        };
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+            params[OFF_PARAM[c]].setValue(kept(OFF_PARAM[c], params[OFF_PARAM[c]].getValue()));
+        hi::dsp::DualBank& global = settings.globals.offset;
+        if (global.mode) {
+            global.a = kept(GLOBAL_OFFSET_PARAM, global.a);
+        } else {
+            global.a = kept(GLOBAL_OFFSET_PARAM, params[GLOBAL_OFFSET_PARAM].getValue());
+            params[GLOBAL_OFFSET_PARAM].setValue(global.a);
         }
     }
 
@@ -789,14 +798,11 @@ struct PolyQuanta : Module {
     void process(const ProcessArgs& args) override {
         // The newest tuning tables, the only tuning state the engine reads; they stay valid until the next call
         const hi::dsp::QuantizerTables& tables = tuning.acquire();
-        hi::dsp::RandomizeSettings& rnd = settings.randomize;       // process() copies the Randomize controls here
+        hi::dsp::RandomizeTiming& rnd = settings.randomizeTiming;       // process() copies the Randomize controls here
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Randomization System: Handle Manual Triggers and Auto-Randomization Timing
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-            // Update randomization parameters from front-panel controls
-        rnd.amount = rack::clamp(params[RND_AMT_PARAM].getValue(), 0.f, 1.f); // Clamp randomization strength
-        
         // Cache toggle states for randomization system
         rnd.autoOn = params[RND_AUTO_PARAM].getValue() > 0.5f;
         rnd.sync = params[RND_SYNC_PARAM].getValue() > 0.5f;
@@ -808,14 +814,13 @@ struct PolyQuanta : Module {
             prevRndSyncMode = rnd.sync;                                 // Update previous state
         }
         
-        // Manual randomization button always fires immediately
+        // PUSH ME always randomizes, skipping each knob's chance; a trigger, when not in sync mode, where triggers are
+        // the clock, draws each knob's chance (PUSH ME always randomizes in docs/design.md)
+        const hi::dsp::TuningTable& table = tables.scale;
         bool manualFire = rndBtnTrig.process(params[RND_PARAM].getValue() > 0.5f);
-        
-        // External trigger immediate fire only when NOT in sync mode (in sync mode, triggers are used for timing)
         bool extFire = (!rnd.sync) && rndGateTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
-        if (manualFire || extFire) {
-            doRandomize();                                              // Execute randomization immediately
-        }
+        if (manualFire) doRandomize(table, hi::dsp::Randomizer::SkipChance);
+        else if (extFire) doRandomize(table, hi::dsp::Randomizer::DrawChance);
         
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // Auto-Randomization Clock Measurement and Timing (Sync Mode)
@@ -876,15 +881,15 @@ struct PolyQuanta : Module {
                     // ───────────────────────────────────────────────────────────────────────────
                     if (div > 1 && mul == 1) {
                         // Pure division: emit randomization only on qualifying edges (every Nth clock)
-                        if (edgeThisBlock && (rndDivCounter % div) == 0) doRandomize();
+                        if (edgeThisBlock && (rndDivCounter % div) == 0) doRandomize(table, hi::dsp::Randomizer::DrawChance);
                     } else if (div == 1 && mul == 1) {
                         // 1× ratio: fire randomization on every clock edge
-                        if (edgeThisBlock) doRandomize();
+                        if (edgeThisBlock) doRandomize(table, hi::dsp::Randomizer::DrawChance);
                     } else if (mul > 1 && div == 1) {
                         // Clock multiplication: 1 pulse AT the edge, then (mul-1) evenly spaced subdivisions
                         // Re-anchor timing on clock edge (best alignment) or when ratio changes
                         if (edgeThisBlock) {
-                            doRandomize();                              // Execute randomization at clock edge
+                            doRandomize(table, hi::dsp::Randomizer::DrawChance); // Execute randomization at clock edge
                             rndMulBaseTime = rndClockLastEdge;          // Align exactly to measured edge timestamp
                             rndMulIndex = 0;                            // Reset subdivision counter
                             if (rndClockPeriodSec > 0.0) {
@@ -909,7 +914,7 @@ struct PolyQuanta : Module {
                         if (rndMulNextTime >= 0.0 && rndClockPeriodSec > 0.0) {
                             double subdiv = rndClockPeriodSec / (double)mul;  // Subdivision interval maintained in double
                             while (rndMulNextTime >= 0.0 && rndMulNextTime <= rndAbsTimeSec + 1e-9) {
-                                doRandomize();                              // Execute randomization at subdivision
+                                doRandomize(table, hi::dsp::Randomizer::DrawChance); // Execute randomization at subdivision
                                 rndMulIndex++;                              // Advance subdivision counter
                                 if (rndMulIndex >= mul - 1) {               // All subdivisions completed?
                                     rndMulNextTime = -1.0;                  // Disable further subdivisions until next edge
@@ -929,7 +934,7 @@ struct PolyQuanta : Module {
                 if (intervalSec < 0.001f) intervalSec = 0.001f;            // Enforce minimum interval (1ms)
                 rndTimerSec += dt;                                          // Accumulate elapsed time in double precision
                 if (rndTimerSec >= intervalSec) {                           // Time to randomize?
-                    doRandomize();                                          // Execute randomization
+                    doRandomize(table, hi::dsp::Randomizer::DrawChance);    // Execute randomization
                     while (rndTimerSec >= intervalSec) rndTimerSec -= intervalSec; // Handle multiple intervals per block
                 }
             }
@@ -1051,73 +1056,48 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
 }
 
 // Each knob's own menu items, after Rack's: the Global knobs' controls, batch menu and always-on items, a channel's
-// slew or offset settings, its quantize strength, detune and vibrato, each slew, offset and shape knob's randomize
-// lock or allow, and last, on an offset knob, "Apply all settings to ▸". The knob resets and the copy write the
-// knobs, so they're the module's callbacks. Each change is one undo step (Menu changes undo in docs/design.md). A
-// free function, so the module harness can build any knob's menu and drive its items without a window.
+// slew or offset settings, its quantize strength, detune and vibrato, each slew, offset and shape knob's Randomize
+// section, and last, on an offset knob, "Apply all settings to ▸". The knob resets and the copy write the knobs, so
+// they're the module's callbacks. Each change is one undo step (Menu changes undo in docs/design.md). A free function,
+// so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
+    hi::dsp::KnobRandomizeSettings& r = m->knobRandomize;
+    const int count = hi::dsp::kChannelCount;
     if (paramId == PolyQuanta::GLOBAL_SLEW_PARAM) {
-        hi::ui::appendGlobalSlewItems(menu, s.globals, s.channels, hi::dsp::kChannelCount, [m]{
+        hi::ui::appendGlobalSlewItems(menu, s.globals, s.channels, count, [m]{
             hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
                                     [m](int c){ m->params[PolyQuanta::SL_PARAM[c]].setValue(0.f); });
         });
     }
     if (paramId == PolyQuanta::GLOBAL_OFFSET_PARAM) {
-        hi::ui::appendGlobalOffsetItems(menu, s.globals, s.channels, hi::dsp::kChannelCount, m->tuning, [m]{
+        hi::ui::appendGlobalOffsetItems(menu, s.globals, s.channels, count, m->tuning, [m]{
             hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
                                     [m](int c){ m->params[PolyQuanta::OFF_PARAM[c]].setValue(0.f); });
         });
     }
-
-    // The knob's randomize lock and allow, and whether its kind randomizes (Randomize Scope)
-    bool* lockPtr = nullptr;
-    bool* allowPtr = nullptr;
-    bool scopeOn = false;
-    int offsetChannel = -1;                                            // The channel of an offset knob's menu
-    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
+    for (int i = 0; i < count; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
-            hi::ui::appendChannelSlewItems(menu, s.channels, hi::dsp::kChannelCount, i, s.quantizer);
-            lockPtr = &s.randomize.lockSlew[i];
-            allowPtr = &s.randomize.allowSlew[i];
-            scopeOn = s.randomize.slews;
+            hi::ui::appendChannelSlewItems(menu, s.channels, count, i, s.quantizer);
+            hi::ui::appendSlewRandomizeItems(menu, r.slews, count, i, &s.channels[i].constantTime);
         }
         if (paramId == PolyQuanta::OFF_PARAM[i]) {
             hi::ui::appendChannelOffsetItems(menu, s.channels[i], m->tuning);
-            hi::ui::appendStrengthItems(menu, s.channels, hi::dsp::kChannelCount, i);
-            hi::ui::appendDetuneItems(menu, s.channels, hi::dsp::kChannelCount, i);
-            hi::ui::appendVibratoItems(menu, s.channels, hi::dsp::kChannelCount, i);
-            lockPtr = &s.randomize.lockOffset[i];
-            allowPtr = &s.randomize.allowOffset[i];
-            scopeOn = s.randomize.offsets;
-            offsetChannel = i;
+            hi::ui::appendStrengthItems(menu, s.channels, count, i);
+            hi::ui::appendDetuneItems(menu, s.channels, count, i);
+            hi::ui::appendVibratoItems(menu, s.channels, count, i);
+            hi::ui::appendOffsetRandomizeItems(menu, r.offsets, count, i, m->tuning);
+            // A copy takes the offset and slew knobs too, through their params, so the panel's knobs move (Copy a
+            // channel)
+            hi::ui::appendCopyChannelItems(menu, s, r, count, i, [m](int from, int to){
+                m->params[PolyQuanta::OFF_PARAM[to]].setValue(m->params[PolyQuanta::OFF_PARAM[from]].getValue());
+                m->params[PolyQuanta::SL_PARAM[to]].setValue(m->params[PolyQuanta::SL_PARAM[from]].getValue());
+            });
         }
     }
-    if (paramId == PolyQuanta::RISE_SHAPE_PARAM) {
-        lockPtr = &s.randomize.lockRiseShape;
-        allowPtr = &s.randomize.allowRiseShape;
-        scopeOn = s.randomize.shapes;
-    }
-    if (paramId == PolyQuanta::FALL_SHAPE_PARAM) {
-        lockPtr = &s.randomize.lockFallShape;
-        allowPtr = &s.randomize.allowFallShape;
-        scopeOn = s.randomize.shapes;
-    }
-    if (!lockPtr) return;                                              // No randomize item for this knob
-
-    // While the knob's kind randomizes it can be locked out, and otherwise allowed in
-    hi::ui::menu::addSection(menu, "Randomize");
-    if (scopeOn) menu->addChild(hi::ui::menu::createBoolPtrItem("Don't randomize me :(", lockPtr));
-    else menu->addChild(hi::ui::menu::createBoolPtrItem("Please randomize me :)", allowPtr));
-
-    // A copy takes the offset and slew knobs too, through their params, so the panel's knobs move (Copy a channel)
-    if (offsetChannel >= 0) {
-        hi::ui::appendCopyChannelItems(menu, s, hi::dsp::kChannelCount, offsetChannel, [m](int from, int to){
-            m->params[PolyQuanta::OFF_PARAM[to]].setValue(m->params[PolyQuanta::OFF_PARAM[from]].getValue());
-            m->params[PolyQuanta::SL_PARAM[to]].setValue(m->params[PolyQuanta::SL_PARAM[from]].getValue());
-        });
-    }
+    if (paramId == PolyQuanta::RISE_SHAPE_PARAM) hi::ui::appendShapeRandomizeItems(menu, r.shapes, hi::dsp::kRiseShape);
+    if (paramId == PolyQuanta::FALL_SHAPE_PARAM) hi::ui::appendShapeRandomizeItems(menu, r.shapes, hi::dsp::kFallShape);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1136,7 +1116,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
 // - Symmetrical positioning from panel center for visual balance
 //
 // CUSTOM WIDGET CLASSES:
-// - LockableTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
+// - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
 // - CentsDisplay: Real-time voltage readout in cents relative to 0V = middle C
 //
 // PER-CHANNEL CONTROL GRID (8×2 LAYOUT):
@@ -1156,7 +1136,7 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
 // CONTEXT MENU INTEGRATION:
 // - Comprehensive per-parameter menus with parameter-specific options
 // - Global vs per-channel control distinction
-// - Randomization scope and lock/allow system
+// - Each slew, offset and shape knob's Randomize section
 // - Batch menus over All, Odd and Even channels
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
@@ -1242,7 +1222,7 @@ struct PolyQuantaWidget : ModuleWidget {
         // ───────────────────────────────────────────────────────────────────────────────────────
         
         // A Trimpot whose menu adds the knob's own items after Rack's (appendKnobMenu)
-        struct LockableTrimpot : Trimpot {
+        struct KnobMenuTrimpot : Trimpot {
             void appendContextMenu(Menu* menu) override {
                 Trimpot::appendContextMenu(menu);                               // Rack's own knob items first
                 auto* pq = getParamQuantity();
@@ -1257,8 +1237,8 @@ struct PolyQuantaWidget : ModuleWidget {
         // These controls affect the slew curve shape for all channels, positioned symmetrically
         // from panel center for visual balance
         {
-            addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM - dxColShapesMM, yShapeMM)), module, PolyQuanta::RISE_SHAPE_PARAM));  // Left: Rise shape
-            addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM + dxColShapesMM, yShapeMM)), module, PolyQuanta::FALL_SHAPE_PARAM)); // Right: Fall shape
+            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - dxColShapesMM, yShapeMM)), module, PolyQuanta::RISE_SHAPE_PARAM));  // Left: Rise shape
+            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + dxColShapesMM, yShapeMM)), module, PolyQuanta::FALL_SHAPE_PARAM)); // Right: Fall shape
         }
         
         // ───────────────────────────────────────────────────────────────────────────────────────
@@ -1267,8 +1247,8 @@ struct PolyQuantaWidget : ModuleWidget {
         // Main global controls positioned below the shape controls, with mode toggle switches
         // inset to provide dual-mode functionality (knob vs CV control)
         {
-            addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM - dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_SLEW_PARAM));   // Left: Global slew
-            addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM + dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_OFFSET_PARAM)); // Right: Global offset
+            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_SLEW_PARAM));   // Left: Global slew
+            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_OFFSET_PARAM)); // Right: Global offset
             
             // Dual-mode toggle switches (inset from main knobs)
             addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM - dxColGlobalsMM - dxToggleMM, yGlobalMM)), module, PolyQuanta::GLOBAL_SLEW_MODE_PARAM));   // Slew mode toggle
@@ -1359,8 +1339,8 @@ struct PolyQuantaWidget : ModuleWidget {
                 // LED indicator for odd channels (green/red for positive/negative)
                 addChild(createLightCentered<SmallLight<GreenRedLight>>(mm2px(Vec(cxMM - ledDxMM, y)), module, PolyQuanta::CH_LIGHT + 2*chL));
                 // Slew controls: far-left knob for odd channels, inner-left knob for even channels
-                addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx2MM, y)), module, PolyQuanta::SL_PARAM[chL])); // Far-left slew
-                addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx1MM, y)), module, PolyQuanta::SL_PARAM[chR])); // Inner-left slew
+                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx2MM, y)), module, PolyQuanta::SL_PARAM[chL])); // Far-left slew
+                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx1MM, y)), module, PolyQuanta::SL_PARAM[chR])); // Inner-left slew
                 // Cents display for odd channels output
                 addChild(new CentsDisplay(mm2px(Vec(cxMM + dxCentsLeftMM, y + dyCentsMM)), Vec(28.f, 12.f), module, chL));
 
@@ -1368,8 +1348,8 @@ struct PolyQuantaWidget : ModuleWidget {
                 // Right Side Components - LED Indicator, Cents Display, and Two Offset Controls
                 // ───────────────────────────────────────────────────────────────────────────────────────
                 // Offset controls: inner-right knob for odd channels, far-right knob for even channels
-                addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx1MM, y)), module, PolyQuanta::OFF_PARAM[chL])); // Inner-right offset
-                addParam(createParamCentered<LockableTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx2MM, y)), module, PolyQuanta::OFF_PARAM[chR])); // Far-right offset
+                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx1MM, y)), module, PolyQuanta::OFF_PARAM[chL])); // Inner-right offset
+                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx2MM, y)), module, PolyQuanta::OFF_PARAM[chR])); // Far-right offset
                 // LED indicator for even channels (green/red for positive/negative)
                 addChild(createLightCentered<SmallLight<GreenRedLight>>(mm2px(Vec(cxMM + ledDxMM, y)), module, PolyQuanta::CH_LIGHT + 2*chR));
                 // Cents display for even channels output
@@ -1420,7 +1400,7 @@ struct PolyQuantaWidget : ModuleWidget {
     //
     // CONTROLS SECTION:
     // - Panel layout SVG export utility, in a dev build
-    // - Randomization scope controls (slews, offsets, shapes)
+    // - Randomize: the batch menus of the slews, offsets and shapes
     //
     // QUANTIZATION SECTION: the core's menus, in src/core/ui/QuantizerMenus.hpp
     // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1532,14 +1512,9 @@ struct PolyQuantaWidget : ModuleWidget {
             }
             
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Randomization Scope Controls
+            // Randomize: a batch menu for each kind of knob, from the core (RandomizeMenus.hpp)
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // These toggles determine which parameter types are affected by randomization
-            menu->addChild(hi::ui::menu::createSubmenuItem("Randomize Scope", [m](rack::ui::Menu* sm){
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Slews", &m->settings.randomize.slews));
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Offsets", &m->settings.randomize.offsets));
-                sm->addChild(hi::ui::menu::createBoolPtrItem("Shapes", &m->settings.randomize.shapes));
-            }));
+            hi::ui::appendRandomizeMenu(menu, m->knobRandomize);
 
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Quantization Section - Musical Scale Processing Configuration

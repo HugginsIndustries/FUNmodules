@@ -133,13 +133,22 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
 }
 
 // The tuning's notes per octave, its note count over its period in octaves, which the offset knobs count their
-// steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step, so an offset keeps its pitch
-// across a tuning change as near as the new tuning's steps allow (Offsets in steps in docs/design.md).
+// steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step, so an offset kept as its
+// share of the period across a tuning change (offsetKeepingShare) plays the new tuning's nearest step (Offsets in
+// steps in docs/design.md).
 inline float stepsPerOctave(const TuningTable& t) { return (float)t.size() / t.periodOct; }
 
 // The whole steps an offset knob at `volts` plays and reads, in a tuning of `stepsPerOct` (stepsPerOctave): the
 // step nearest it.
 inline int offsetSteps(float volts, float stepsPerOct) { return (int)std::round(volts * stepsPerOct); }
+
+// An offset of `volts` kept as its share of the period when the tuning's period goes from `fromPeriodOct` to
+// `toPeriodOct` octaves, so it plays the same share of the new period, on the new tuning's nearest step, as the scale
+// stretches across the new tuning (Offsets in steps in docs/design.md): +7 steps of 12-EDO play +8 of Bohlen-Pierce.
+// Between tunings with the same period it's the same pitch. A module keeps the result within its knob's travel.
+inline float offsetKeepingShare(float volts, float fromPeriodOct, float toPeriodOct) {
+    return (float)((double)volts * toPeriodOct / fromPeriodOct);
+}
 
 // moveBySteps's move in a table that isn't equal: the input's place among the notes, and the same place `steps`
 // notes away.

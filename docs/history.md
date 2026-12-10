@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### M3a - Randomize Settings per Knob
+
+- Each slew, offset and shape knob randomizes within its own range, by its own Amount and Chance, set in a Randomize section of its menu with "Apply to ▸", through a core randomizer whose step bounces off the range's ends so values spread evenly. Its generator is Rack's xoroshiro128+. Rack's Randomize follows the ticks, and the knobs' old locks and allows are gone.
+- Every knob's tick starts off, so nothing randomizes until a knob is chosen (the developer's: "everything should be disabled by default so a randomize does nothing unless you purposefully enable it. currently the randomize is just complete chaos by default.").
+- The main menu's Randomize holds batch rows per kind, All, Odd and Even on or off, each showing On, Some or Off (the developer's: "the main menu randomize was supposed to be a batch action. kind of like the batch for slew processing.").
+- Offset ranges are set in steps but kept as a share of the period, ±2 periods by default. The offset knobs and the Global offset now keep their share of the period on a tuning change, as scales stretch, so +7 st in 12-EDO becomes +8 st in Bohlen-Pierce, while the Range offset stays in volts (the developer's: "it should still show in steps since that's how you set it. but it scales by the period when changing tuning", then "the offset knobs should change to match that since that seems like the most intuitive way to handle tuning changes").
+- "Shapes follow channel 1" moved to New Panel with Chance and Poly Inputs, since it does nothing without per-channel CV, and the architecture doc's test detail moved to `tests/README.md`.
+- The benchmark ran 2–12 ns a sample faster than main (2026-12-09, Ryzen 9 7950X). The developer tested v2.3.0-dev.1 in VCV Rack (the developer's: "works pretty good overall", then "test passed, land it").
+
 ### Docs: Keep -dev.1 for the first branch tested in a release
 
 - `CLAUDE.md`'s Testing a branch rule has the first branch tested in a release keep the `-dev.1` that Part 3 set, since no tested build has used it, so the first build the developer installs isn't numbered dev.2 (the developer's: "why did it bump the dev version?", then "Yes, keep dev.1").

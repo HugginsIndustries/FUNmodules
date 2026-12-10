@@ -11,6 +11,7 @@
 #include "../KnobMaps.hpp" // the attenuverter gain and the Range offset's volts
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
 #include "../TuningModel.hpp" // the playing table, whose steps the offset knobs count
+#include "../Randomizer.hpp" // the knobs' Randomize ranges, which the range sliders set
 #include <string>
 namespace hi { namespace ui {
     // A knob's time as it shows it: in milliseconds below 1 s and in seconds from 1 s. A number typed into the knob is
@@ -18,6 +19,11 @@ namespace hi { namespace ui {
     float shownTime(float sec);
     float typedTime(float shown, float sec);
     std::string timeUnit(float sec);
+    // A slew time's unit as a channel's slew knob shows it: timeUnit's, per octave, since the knob sets an octave's
+    // move, unless the channel's Constant time is on, when its time is every move's (Slew options in docs/design.md).
+    std::string slewTimeUnit(float sec, bool constantTime);
+    // The playing tuning's steps per octave, which an offset counts, or 12 without a tuning.
+    float stepsPerOctaveOf(const hi::dsp::TuningModel* tuning);
 
     // Slew-time quantity: the knob's hi::dsp::glide::knobToSec time, 0 at the knob's minimum and exponential from
     // hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says, per octave, since it's the time an
@@ -37,7 +43,7 @@ namespace hi { namespace ui {
     struct StepOffsetQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
         // The playing tuning's steps per octave, 12 without a module
-        float stepsPerOctave() const { return tuning ? hi::dsp::stepsPerOctave(tuning->latest()) : 12.f; }
+        float stepsPerOctave() const { return stepsPerOctaveOf(tuning); }
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;
@@ -68,5 +74,65 @@ namespace hi { namespace ui {
         std::string getUnit() override;
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
+    };
+
+    // A menu slider for one end of a knob's Randomize range (Randomize ranges in docs/design.md), "Min" or "Max", in
+    // the knob's stored unit over the knob's whole travel. It stops at the other end's value, so a min never passes
+    // its max, and its default is its end of the travel.
+    struct RangeEndQuantity : rack::Quantity {
+        hi::dsp::KnobRandomize* knob;
+        bool isMax;                              // the range's max, or its min
+        hi::dsp::KnobTravel travel;
+        RangeEndQuantity(hi::dsp::KnobRandomize* knob, bool isMax, hi::dsp::KnobTravel travel)
+            : knob(knob), isMax(isMax), travel(travel) {}
+        float& end() { return isMax ? knob->max : knob->min; }
+        // The values this end can take: from the travel's end to the other end's value.
+        float lowest() { return isMax ? knob->min : travel.min; }
+        float highest() { return isMax ? travel.max : knob->max; }
+        void setValue(float v) override { end() = hi::dsp::clamp(v, lowest(), highest()); }
+        float getValue() override { return end(); }
+        float getMinValue() override { return travel.min; }
+        float getMaxValue() override { return travel.max; }
+        float getDefaultValue() override { return isMax ? travel.max : travel.min; }
+        std::string getLabel() override { return isMax ? "Max" : "Min"; }
+    };
+
+    // A slew knob's range end, shown as the knob shows its time: in ms below 1 s and s from 1 s, per octave unless its
+    // channel's Constant time is on, which it reads through the pointer it's given.
+    struct SlewRangeQuantity : RangeEndQuantity {
+        const bool* constantTime;
+        SlewRangeQuantity(hi::dsp::KnobRandomize* knob, bool isMax, const bool* constantTime)
+            : RangeEndQuantity(knob, isMax, hi::dsp::kSlewTravel), constantTime(constantTime) {}
+        float getDisplayValue() override;
+        std::string getUnit() override;
+    };
+
+    // An offset knob's range end in whole steps of the playing tuning, as the knob shows its value (StepOffsetQuantity),
+    // kept in periods of the tuning, so a tuning change keeps its share of the period, as the knob keeps its own
+    // (Randomize ranges in docs/design.md). A drag snaps it to whole steps, at most one step a pixel, since Rack's
+    // Slider moves 0.001 of the range a pixel with no finer mode and a ±10 V range is 2,400 steps in 120-EDO, and it
+    // keeps the drag's fraction between pixels, so a drag lands on every step. Its default is ±2 periods (Randomize
+    // defaults), and its travel the whole steps the knob plays within its ±10 V.
+    struct OffsetRangeQuantity : RangeEndQuantity {
+        const hi::dsp::TuningModel* tuning;      // the module's, which a menu always has
+        float dragSteps = 0.f;                   // the drag's place in steps, whose nearest whole step the end holds
+        OffsetRangeQuantity(hi::dsp::KnobRandomize* knob, bool isMax, const hi::dsp::TuningModel* tuning)
+            : RangeEndQuantity(knob, isMax, hi::dsp::kOffsetTravel), tuning(tuning) {}
+        int wholeSteps();                        // the whole step the end plays
+        // The drag's place while its nearest whole step is the end's, otherwise the end's whole step.
+        float getValue() override;
+        // A drag's move: Rack's Slider sets the value moved by 0.001 of the range a pixel, through Quantity's
+        // moveScaledValue, which isn't virtual, so this slows the move to at most one step a pixel.
+        void setValue(float steps) override;
+        float getMinValue() override;
+        float getMaxValue() override;
+        float getDefaultValue() override;
+        float getDisplayValue() override { return (float)wholeSteps(); }
+        // Places the end at `shown` steps, as a reset does.
+        void setDisplayValue(float shown) override { place(shown); }
+        void reset() override { place(getDefaultValue()); }
+        std::string getUnit() override { return " st"; }
+        // Places the end on the whole step nearest `steps`, stopping at the other end's whole step and the travel's.
+        void place(float steps);
     };
 }} // namespace hi::ui

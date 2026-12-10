@@ -6,111 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 Randomizing that stays musical: each knob's own range, amount and chance, driven per channel by poly triggers and CV.
 
-### M3a - Randomize Settings per Knob
-
-- **Status**: ⏳ Planned
-- **Goal**: Each slew, offset and shape knob randomizes within its own range, by its own amount and chance, set in its menu, and Rack's Randomize follows those settings.
-- **Design**: **Randomize per knob**, **Apply to**, **Randomize defaults**, **Batch ticks**, **Randomize ranges**, **Steps bounce off the range**, **PUSH ME always randomizes**, **Rack's Randomize follows the ticks** and **Features shared through the core** in `docs/design.md`.
-
-#### Decisions
-
-- The randomizer lives in `src/core/Randomizer.hpp` and `.cpp`, as **Features shared through the core** asks, so PolyQuantaXL and PolyFlux can use it with their own knobs.
-- It holds each knob's settings as plain data, the bouncing step, each knob's chance draw, and its own xoroshiro128+ generator (https://prng.di.unimi.it/), the one Rack uses, since core code can't include Rack.
-- The module seeds the generator from Rack's random numbers, and the core tests from a fixed seed.
-- The module keeps the Rack side: reading the knobs into the randomizer and writing back the knobs it moved, as `doRandomize`'s param writes stay in the module.
-- The randomizer's header is Jansson-free, with its JSON in its own to and from pair beside the settings groups' in `src/core/SettingsJson.*`.
-- The randomizer's per-knob settings and "Shapes follow channel 1" replace `RandomizeSettings`' scope flags, locks, allows and `amount` in `src/core/QuantaSettings.hpp`, and their keys, `randSlew`, `randOffset`, `randShapes`, `randMaxPct` and the lock and allow keys, leave `SettingsJson`'s randomize pair. The randomizer's own JSON pair saves its keys, and the module's `dataToJson` and `dataFromJson` call it beside `settingsToJson` and `settingsFromJson`. `RandomizeSettings` keeps Auto, Sync and the Time knob's values, with their keys, until New Panel with Chance and Poly Inputs removes them.
-- The Randomize menus are built in `src/core/ui/` beside the core's other menus, taking the randomizer's settings, and their "Apply to ▸" is the core's batch item `createApplyToItem`.
-- Patches save each kind's settings as arrays with one entry per knob, and "Shapes follow channel 1" as one value.
-
-#### Slices
-
-| Slice | Status | Delivers |
-| --- | --- | --- |
-| Randomizer core | ⏳ Planned | Each knob's settings, the bouncing step, the chance draw and the generator in `src/core`, with core tests |
-| Knob menus and patches | ⏳ Planned | Each knob's Randomize section, Apply to, the batch ticks, the module randomizing through the core, its patch keys, and Rack's Randomize |
-
-#### Randomizer core slice
-
-**Scope**
-
-- Add `src/core/Randomizer.hpp` and `.cpp`, with the settings of 16 slew, 16 offset and 2 shape knobs: the tick, Amount, Chance, and the range's min and max in each knob's stored unit, plus "Shapes follow channel 1". An offset's range is stored in volts, as Offsets in Steps keeps the offset knobs, and its step and range work in whole steps of the tuning playing.
-- Give the settings the values of **Randomize defaults**; an offset range's default is ±2 periods in steps of the tuning playing when the setting takes it.
-- Add the step of **Steps bounce off the range**, taking the knob's value, its range, and the product of the amounts it's given.
-- Add each knob's chance draw, its Chance times the chance it's given, which counts as 100% until New Panel with Chance and Poly Inputs passes the channel's CV.
-- Add the settings' JSON in a separate file beside the core settings' JSON, giving the defaults for missing keys.
-- Add the new source to `tests/Makefile`'s list of core sources, and its tests as `tests/RandomizerTests.cpp`.
-
-**Traps**
-
-- Today's step is clamped at the knob's ends, which at the default 100% Amount leaves 50.0% of the offsets on ±10 V, 50.1% of the slews at an end and 50.5% of the shapes on ±1 (measured, 4,000 presses per Amount on the real module).
-- Bouncing a step of up to ± the range's width spreads values evenly at every Amount: 1.0% of values within 0.5% of an end at both 100% and 10% Amount, against 50.4% and 8.2% for clamping, with median steps of 0.29 and 0.047 of the range (measured on the formulas, 200,000 events per row).
-- A step is never wider than its range, so one bounce always lands inside it (inferred).
-- Rounding an even pick to whole steps gives the two end steps half the chance of the others; bouncing within half a step past each end before rounding keeps every step equally likely (inferred).
-- An offset knob keeps its value in volts and plays the whole step nearest it, counting an unequal tuning's steps by their average, the period over its number of notes, as **Offsets in steps** in `docs/design.md` says.
-- Core code compiles as C++11 without Rack, and `core_tests` builds as C++17 without the plugin's `-funsafe-math-optimizations`.
-- Rack's `Xoroshiro128Plus::seed` runs the generator once after seeding, since a bad seed gives a bad first result (read in the Rack SDK's `random.hpp`).
-
-**Acceptance**
-
-- With a fixed seed, values spread evenly over the range at 100%, 50% and 10% Amount within a tolerance, and no step is wider than the amounts × the range's width: core tests in `tests/RandomizerTests.cpp`.
-- A knob outside its range lands inside it after one step, and a range whose min equals its max holds the knob there: core tests.
-- At 100% Amount every whole step of an offset range comes up equally often within a tolerance: core tests.
-- A knob's chance passes at its rate within a tolerance, and an unticked knob never changes: core tests.
-- The settings round-trip through JSON, and missing keys give the defaults: core tests.
-- `make quick` and `make core_tests` pass.
-
-#### Knob menus and patches slice
-
-**Scope**
-
-- Replace each slew, offset and shape knob's lock or allow item with the Randomize section of **Randomize per knob** and **Apply to**, built in `src/core/ui/` from the shared `hi::ui::menu` items and slider quantities in `MenuHelpers.hpp`, with "Apply to ▸" from the core's batch item `createApplyToItem`.
-- Show each range in its knob's unit: an offset's in tuning steps, as `StepOffsetQuantity` shows the knob, snapping to whole steps; a slew's as times per octave, " ms/oct" and " s/oct", as `SlewTimeQuantity` shows the knobs, since the shared `timeUnit` doesn't add "/oct"; and a shape's from -1 to 1.
-- Stop each range slider at the other's value, as **Randomize ranges** says.
-- Have "Apply all settings to ▸" copy the channel's slew and offset knobs' Randomize settings in place of their lock and allow, since it copies every setting a channel has, as **Copy a channel** says.
-- Replace the module menu's "Randomize Scope" with a "Randomize" submenu holding the batch ticks and "Shapes follow channel 1".
-- Make `doRandomize()` call the core for each event: PUSH ME skips each knob's chance, and TRIG/CLK's and the Auto timer's events pass through it.
-- Override `onRandomize` so Rack's Randomize gives each ticked knob a fresh pick within its range and changes nothing else.
-- Save and load the settings through the core's helpers in `dataToJson` and `dataFromJson`, and drop the keys `randSlew`, `randOffset`, `randShapes`, `randMaxPct`, `lockSlew1` to `lockSlew16`, `lockOffset1` to `lockOffset16`, `allowSlew1` to `allowSlew16`, `allowOffset1` to `allowOffset16`, and the shapes' lock and allow keys.
-- Remove the scope flags, the lock and allow arrays, `randSpanClamp`, and `RandomizeSettings::amount`, saved as `randMaxPct`, which repeats the Amount knob.
-- Update `README.md`, `docs/architecture.md` and `src/PolyQuanta.cpp`'s header comment, and add the change to `CHANGELOG.md`'s `[Unreleased]`.
-
-**Traps**
-
-- Rack's Randomize ignores today's locks: with all 34 locks set it changed all 34 knobs, plus Time, Amount, both randomize switches, both global knobs and their mode switches, and the 16 quantize-button placeholders (measured, 200 runs in the harness).
-- Rack's default `Module::onRandomize` randomizes every param, so an override that doesn't call it leaves the rest alone (read in the Rack SDK's `engine/Module.hpp`).
-- Rack's menu sliders, `rack::ui::Slider`, can only be dragged or double-clicked to reset, never typed into, so snapping is what makes exact offset ranges reachable.
-- An offset range can span the offset knob's whole ±10 V, which is hundreds of steps in a large EDO, so a drag must still be able to land on one step (inferred).
-- The knobs' menus are built in their widgets' `appendContextMenu`, which today shows the lock or the allow item by the kind's scope.
-- `doRandomize()` runs on the audio thread and writes the knobs itself, and `process()` allocates nothing and takes no locks.
-- The harness programs never call `rack::random::init()`: without it, 10 TRIG pulses moved no slew knob in a throwaway harness driver, and with it each pulse did (measured), so `module-check` seeds Rack's random numbers before the module seeds the core's generator from them.
-- `module-check`'s save-and-load case covers every key the module writes, the randomize scope, lock and allow keys included, so it changes with the keys this slice replaces.
-
-**Acceptance**
-
-- Each slew, offset and shape knob's menu offers the tick, Amount, Chance, the range's min and max, and Apply to with All, Odd, Even and each other channel, or Apply to both shapes on a shape knob: `module-check`.
-- Apply to copies the tick, Amount, Chance and range to the chosen knobs of the same kind and to no other knob: `module-check`.
-- A batch tick ticks or unticks every knob of its kind, and shows ticked only while all of them are: `module-check`.
-- A range's min slider can't pass its max, nor its max its min: `module-check`.
-- PUSH ME moves every ticked knob within its range even at a knob Chance of 0%, and no unticked knob: `module-check`.
-- Rack's Randomize puts every ticked knob within its range and leaves every other param unchanged: `module-check`.
-- The settings survive a patch save and load, in the round-trip case: `module-check`.
-- `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass, and the benchmark, with old and new builds run alternately, shows no change beyond run-to-run noise.
-- Spot check: with an offset range of 0 to +7 steps, a few presses of PUSH ME keep every offset within it.
-
-#### Release checks
-
-- Manual: in VCV Rack, setting a narrow range on an offset knob and applying it to all offsets keeps randomized notes in that range.
-
-#### Not included
-
-- Poly triggers, the panel's Chance knob and the Amount and Chance CV inputs, which is New Panel with Chance and Poly Inputs.
-
 ### M3b - New Panel with Chance and Poly Inputs
 
 - **Status**: ⏳ Planned
 - **Goal**: A new panel keeps each channel's controls together, and poly triggers, the panel's Chance knob, and Amount and Chance CV choose for each channel whether its knobs randomize and how far, in place of the built-in timer and clock sync.
-- **Depends on**: Randomize Settings per Knob, whose core draws each knob's chance and step.
 - **Design**: **Two chance gates**, **Poly trigger and CV**, **Trigger thresholds**, **Shapes ride channel 1**, **PUSH ME always randomizes**, **No built-in clock**, **Channels grouped on the panel**, **The panel keeps its art** and **The randomize panel** in `docs/design.md`, and the layout approved in this milestone's first slice.
 
 #### Decisions
@@ -169,8 +68,9 @@ Randomizing that stays musical: each knob's own range, amount and chance, driven
 - Read every channel of TRIG: a mono cable is one trigger with one first-gate draw for every channel, and a poly cable's channel N triggers channel N's slew and offset knobs through its own draw.
 - Read TRIG with a low threshold of 0.1 V and a high one of 1 V, as **Trigger thresholds** says, which fixes TRIG stops firing when its low sits above 0 V.
 - Randomize the shapes on channel 1's trigger, as **Shapes ride channel 1** says.
+- Add "Shapes follow channel 1" to the module menu's Randomize submenu, off by default, with its field in the randomizer's settings and one key of its own beside their arrays, so the shapes take channel 1's Amount and Chance CV only while it's on, as **Shapes ride channel 1** and **Batch ticks** say.
 - Read channel N's Amount and Chance CV, from the inputs the Panel layout slice placed, only at a trigger that fires channel N, with `getNormalPolyVoltage(10.f, N)`, 0–10 V as 0–100%, clamped, and pass them to the core's step and chance draw.
-- Remove the free timer, the clock measurement, its ratios and their scheduler from `process()`, `hi::dsp::rndtime` from `src/core/KnobMaps.hpp` with its core tests, and the keys `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree` and `rndTimeRawSync` with their `RandomizeSettings` fields.
+- Remove the free timer, the clock measurement, its ratios and their scheduler from `process()`, `hi::dsp::rndtime` from `src/core/KnobMaps.hpp` with its core tests, and the keys `rndAutoEnabled`, `rndSyncMode`, `rndTimeRawFree` and `rndTimeRawSync` with `RandomizeTiming`, which holds them.
 - Delete with the clock code `rndPrevRatioIdx` and `rndNextFireTime`, which nothing reads.
 - Add a poly-trigger scenario to the harness's benchmark, and update `docs/performance.md`.
 - Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md` where it names the benchmark's scenarios, and `src/PolyQuanta.cpp`'s header comment, and add the change to `CHANGELOG.md`'s `[Unreleased]`.
@@ -530,7 +430,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's routing can be randomized on a trigger, through the core randomizer.
-- **Depends on**: Randomize Settings per Knob, whose core randomizer this draws from, and Mixing Inputs to Outputs, whose channel maps this randomizes.
+- **Depends on**: Mixing Inputs to Outputs, whose channel maps this randomizes.
 - **Design**: **Randomized routing** in `docs/design.md`.
 
 #### Open questions
@@ -742,7 +642,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: Each of PolyFlux's channels passes each pulse by its Probability knob, and PUSH ME, TRIG, Amount and Chance re-roll its ratio and Probability knobs within their ranges, through the core randomizer.
-- **Depends on**: Clocks and Gates, whose pulses this thins, and Randomize Settings per Knob, whose core randomizer, menus and chance draw this reuses.
+- **Depends on**: Clocks and Gates, whose pulses this thins.
 - **Design**: **Probability per pulse**, **Randomize per knob**, **Two chance gates**, **PUSH ME always randomizes** and **Rack's Randomize follows the ticks** in `docs/design.md`.
 
 #### Scope

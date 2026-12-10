@@ -9,6 +9,7 @@
  */
 #include "MenuHelpers.hpp"
 #include "../QuantaSettings.hpp"
+#include "../Randomizer.hpp"
 #include "../TuningModel.hpp"
 #include <functional>
 
@@ -32,10 +33,11 @@ namespace hi { namespace ui {
     // all four to the channels of the set or the channel picked (Vibrato in docs/design.md).
     void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s last section of `count` channels: "Apply all settings to ▸", which gives the channel's every setting
-    // to the channels of the set or the channel picked through copyChannelSettings, and calls copyKnobs(c, other) for
-    // each, so the module copies the knobs it owns (Copy a channel in docs/design.md).
-    void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
-                                std::function<void(int, int)> copyKnobs);
+    // to the channels of the set or the channel picked, its settings through copyChannelSettings and its knobs'
+    // Randomize sections through copyChannelRandomize, and calls copyKnobs(c, other) for each, so the module copies
+    // the knobs it owns (Copy a channel in docs/design.md).
+    void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, hi::dsp::KnobRandomizeSettings& randomize,
+                                int count, int c, std::function<void(int, int)> copyKnobs);
     // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
     // shift" as the playing tuning's period is, every frame, so they follow an undo (Period shift in docs/design.md).
     void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
