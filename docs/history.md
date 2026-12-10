@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Tell the generated goldens from their hand-written sources in CLAUDE.md
+
+- `CLAUDE.md`'s Worktrees rule says the `.txt` files in `tests/golden/` are generated and any other file there is hand-written source, merged like code before the goldens are regenerated, without naming or counting the files, so a new golden needs no rule change (the developer's: "not with that wording. i specifically removed naming/counting them so i wouldn't have to change the rule every time a new one is added.", then "Yes, apply it").
+
 ### Chore: Start v2.3.0 at v2.3.0-dev.1
 
 - v2.2.0 "Expressive Voices" is published with its four packages, and v2.3.0 — Chance starts at v2.3.0-dev.1. The testing checklist drops v2.2.0's release checks, and its milestone checker runs from the fetched `v2.2.0` tag (the developer's: "published, start Part 3", then "Yes, fetch it").
