@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Keep -dev.1 for the first branch tested in a release
+
+- `CLAUDE.md`'s Testing a branch rule has the first branch tested in a release keep the `-dev.1` that Part 3 set, since no tested build has used it, so the first build the developer installs isn't numbered dev.2 (the developer's: "why did it bump the dev version?", then "Yes, keep dev.1").
+
 ### Docs: Mark New Panel with Chance and Poly Inputs for a design pass before it starts
 
 - M3b gets an open question: its full scope is settled with the developer before it starts, since it grows into a larger redesign of the module, panel and menus, while Randomize Settings per Knob stands as written (the developer's: "i expect the milestone to grow into a larger redesign of the module, panel, and menus (likely with more slices), removing/adding more than the milestone currently describes. we'll settle all the details before starting the milestone. M3a should still be fine as written.").

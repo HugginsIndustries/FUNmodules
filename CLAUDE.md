@@ -56,7 +56,7 @@ Checks for a change:
 
 ## Testing a branch
 
-- Before the developer's test, the branch sets the next dev version, one above main's, with the version command, so each installed build shows its own version in PolyQuanta's right-click menu. Branches tested together share one number, set on their testing branch. When branches tested apart are out at once, the advisor gives each its number.
+- Before the developer's test, the branch sets the next dev version, one above main's, with the version command, so each installed build shows its own version in PolyQuanta's right-click menu. The first branch tested in a release keeps the `-dev.1` that the last release's Part 3 set, since no tested build has used it. Branches tested together share one number, set on their testing branch. When branches tested apart are out at once, the advisor gives each its number.
 - The developer installs the branch's build over their own and restarts VCV Rack: `make -C /home/christian/dev/FUNmodules/.claude/worktrees/<name> install`.
 - After the merge, main's build is the tree that was tested. If the branch doesn't merge, the developer reinstalls main's: `make -C /home/christian/dev/FUNmodules install`.
 
