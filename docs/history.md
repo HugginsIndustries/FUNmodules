@@ -4,6 +4,17 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-09
 
+### Docs: Plan PolyQuanta's new 8-channel panel as v2.3.0's milestones
+
+- A design pass grew New Panel with Chance and Poly Inputs into a redesign of PolyQuanta, planned as v2.3.0 — New Panel & Chance's eight milestones, New Panel Layout to New Panel Art, with the decisions in `docs/design.md`. Patches saved by v2.2.0 will lose PolyQuanta's channel settings, channels 9–16 and the global knobs' values, as **Old patches** allows, and PolyQuantaXL gains an open question on how it differs now.
+- PolyQuanta plays up to 8 channels on a 32 HP panel of framed channel blocks in 4 columns of 2 rows (the developer's: "limit to 8 channels max (i usually only use about 4-7)", "likely laid out in 4 columns and 2 rows.", then "we can try 32 HP to start.").
+- Each channel's quantize strength, detune and vibrato move onto knobs in its block, each knob's "Apply to ▸" giving only its own value, and a vibrato Rate of 0 Hz is off (the developer's: "remove "vibrato on" and make the rate at 0Hz be disabled, 0Hz becomes default").
+- A global section holds five knobs, each always playing one value, replacing the dual-mode knobs and their switches (the developer's: "definitely a global section on the panel so the controls you'd reach for most or want to automate would be available.", and "move global quant strength to a knob").
+- A randomize Amount of 0% replaces the "Please randomize me :)" tick, and a batch "on" row raises only the Amounts at 0%, while the randomize settings stay in the menus until the developer has seen the layout (the developer's: "remove "Please randomize.." and make amount at 0% = off", then "probably leave them as-is in the menus for now and i'll think about it once i see the initial redesigned panel.").
+- MOD 1–4 come in this release as its CV milestone, with their jacks reserved in the layout, built in the core for PolyQuantaXL and PolyFlux to reuse, so **Quantizer features take no CV** gives way to **CV through the MOD inputs** (the developer's: "if there's room, potentially some mappable poly CV input jacks.", then "probably b").
+- The vibrato's fade in and out is its own milestone, its form left open (the developer's: "i was thinking b for a smooth fade in and out", then "let's hold off on this for now, and add it as a later milestone with the details to be decided then.").
+- The layout has faint frames, Rack's small trimpots throughout, and a choice of three label fonts to compare (the developer's: "i do want faint frames to separate sections and i want to keep the small knobs. could add the font options, though.").
+
 ### Docs: List the tests README in CLAUDE.md
 
 - `CLAUDE.md`'s Docs list names `tests/README.md`, which holds what the core tests, goldens and module harness check since M3a moved that detail out of the architecture doc (the developer's: "Yes, add and push").
