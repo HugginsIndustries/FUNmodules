@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-11
 
+### Docs: Ask whether Rack's Randomize picks the tuning, root and scale
+
+- `docs/design.md` gains the open question **Randomizing the strip**, whether Rack's Randomize also picks PolyQuanta's tuning, root and scale so it moves everything the panel shows but the PRESET box, and Presets' design pass takes it up, since both draw from each strip box's list of choices (the developer's: "we might want to think about making it work for randomizing the tuning/root/scale too, then it would randomize everything you see on the panel besides preset which wouldn't make sense.", then "Yes, add it").
+
 ### Docs: Drop removed features from CLAUDE.md
 
 - `CLAUDE.md` no longer describes PolyQuanta's randomizing, the Range offset that `module-check` drove, or the `dataFromJson` code that set knobs from a patch, all removed with the global settings and randomize section (the developer's: "1 - a" and "2 - a", then "Yes, drop it").

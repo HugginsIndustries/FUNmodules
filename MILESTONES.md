@@ -283,21 +283,23 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
 - **Depends on**: Eight Channels, Channel Names, Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
-- **Design**: **Presets of its own** and **Global strip** in `docs/design.md`.
+- **Design**: **Presets of its own**, **Global strip** and **Rack's Randomize on PolyQuanta** in `docs/design.md`.
 
 #### Decisions
 
-- It starts with a design pass with the developer that settles **Presets** in `docs/design.md`, before any code.
+- It starts with a design pass with the developer that settles **Presets** and **Randomizing the strip** in `docs/design.md`, before any code.
 
 #### Open questions
 
 - Where the user's presets are stored, what a preset holds, how the shipped presets are grouped, and what each box's arrows step through, as **Presets** in `docs/design.md` asks.
+- Whether Rack's Randomize also picks the tuning, root and scale from the lists the arrows step through, as **Randomizing the strip** in `docs/design.md` asks.
 
 #### Scope
 
 - The PRESET box's menu of the user's and the shipped presets, saving the module as a preset and recalling one, as the design pass settles, with the box showing the preset picked.
 - The ◀ and ▶ arrows on all four boxes, each a widget stepping through its box's choices.
 - The shipped presets.
+- Rack's Randomize picking the tuning, root and scale, if the design pass keeps it.
 - Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `src/core/ui/README.md` if the presets' items are shared, and `CHANGELOG.md`'s `[Unreleased]`.
 
 #### Traps

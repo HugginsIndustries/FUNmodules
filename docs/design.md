@@ -209,6 +209,7 @@ The product's lasting design decisions: what it does and why. How the code does 
 ## Open questions
 
 - **Presets.** How PolyQuanta's presets work (**Presets of its own**): where the user's presets are stored, what a preset holds, how the shipped presets are grouped, and what each global strip box's ◀ and ▶ step through, such as the presets, or the tunings, roots and scales in their menus' order (**Global strip**).
+- **Randomizing the strip.** Whether Rack's Randomize also picks PolyQuanta's tuning, root and scale (**Rack's Randomize on PolyQuanta**), so it moves everything the panel shows but the PRESET box: whether it picks a tuning or keeps the one playing, whether a scale comes only from the tuning's named scales, and whether Rack's undo step for Randomize puts them back.
 - **Auto with per-channel inputs.** What the Channels menu's Auto counts with IN 1–8 and POLY IN (**Eight channels**): such as the highest plugged IN, or POLY IN's channel count, whichever is more.
 - **Poly cables in IN 1–8.** What IN 1–8 do with a poly cable (**Eight channels**): such as play its first channel, as a mono input does.
 - **POLY IN with fewer voices.** What a channel plays when POLY IN's cable has fewer voices than the channels playing (**Eight channels**): 0 V, as a channel a poly cable lacks reads in Rack's polyphony standard, or the next rule down, the nearest plugged IN above it with spreading on.
