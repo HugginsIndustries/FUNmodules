@@ -5,24 +5,24 @@
 # sample where the recorded channel's output, before the poly-width fade, changes, then "E".
 # Typed entries: "Q <field>", then "T <typed> <knob> <menu line>" from a knob at 0.5, and
 # "K <knob> <menu line>" near 0, then "E".
-S knobs0/Post 250 every slew knob at 0: each note lands on its first sample
+S knobs0/Post 250 every TIME knob at 0: each note lands on its first sample
 0 0
 50 0.333333343
 100 0.583333313
 150 1
 200 -0.25
 E
-S knobs0/Pre 250 every slew knob at 0: each note lands on its first sample
+S knobs0/Pre 250 every TIME knob at 0: each note lands on its first sample
 0 0
 50 0.333333343
 100 0.583333313
 150 1
 200 -0.25
 E
-S load/Post 200 a fresh module's first call, as when a patch loads, with a slew knob above 0: the output starts on its note
+S load/Post 200 a fresh module's first call, as when a patch loads, with the TIME knobs above 0: the output starts on its note
 0 0.583333313
 E
-S load/Pre 200 a fresh module's first call, as when a patch loads, with a slew knob above 0: the output starts on its note
+S load/Pre 200 a fresh module's first call, as when a patch loads, with the TIME knobs above 0: the output starts on its note
 0 0.583333313
 E
 S held50/Post 3360 a 1 ms/oct slew to a held A3, then 50% strength: the output stays on A3
@@ -30,12 +30,12 @@ S held50/Post 3360 a 1 ms/oct slew to a held A3, then 50% strength: the output s
 482 -0.0833333358
 488 -0.25
 E
-S offOn/Post 1500 slew off, then on with the note held: no jump, then a glide from the held note
+S zeroThenUp/Post 1500 the TIME knobs at 0, then raised to 1 ms/oct with the note held: no jump, then a glide from the held note
 0 0
 100 0.583333313
 504 0.416666657
 E
-S offOn/Pre 1500 slew off, then on with the note held: no jump, then a glide from the held note
+S zeroThenUp/Pre 1500 the TIME knobs at 0, then raised to 1 ms/oct with the note held: no jump, then a glide from the held note
 0 0
 100 0.583333313
 500 0.5625
@@ -51,7 +51,7 @@ S width0ms/Post 1200 1 to 2 channels: the new channel starts on its note
 0 0
 200 0.583333313
 E
-S width0ms/Pre 1200 1 to 2 channels, octave shift +1: the new channel starts on its shifted note
+S width0ms/Pre 1200 1 to 2 channels, OCTAVE +1: the new channel starts on its shifted note
 0 0
 200 1.58333337
 E
@@ -59,7 +59,7 @@ S widthFade/Post 11000 1 to 2 channels: the new channel starts on its note
 0 0
 5001 0.583333313
 E
-S widthFade/Pre 11000 1 to 2 channels, octave shift +1: the new channel starts on its shifted note
+S widthFade/Pre 11000 1 to 2 channels, OCTAVE +1: the new channel starts on its shifted note
 0 0
 5001 1.58333337
 E
@@ -469,7 +469,7 @@ S widthStrumReadded/Post 900 start-delay strum, 3 to 2 to 3 channels with no fad
 0 0.583333313
 600 1
 E
-S widthStrumRamp/Pre 600 start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel, unquantized on a slow ramp, rejoins on it and follows it at once
+S widthStrumRamp/Pre 600 start-delay strum, OCTAVE +1, 3 to 2 to 3 channels with no fade: the re-added channel, unquantized on a slow ramp, rejoins on it and follows it at once
 0 1.58333325
 300 2.00500011
 301 2.00504994
@@ -772,7 +772,7 @@ S widthStrumRamp/Pre 600 start-delay strum, octave shift +1, 3 to 2 to 3 channel
 598 2.01989985
 599 2.01994991
 E
-S widthStrumReadded/Pre 900 start-delay strum, octave shift +1, 3 to 2 to 3 channels with no fade: the re-added channel holds its shifted note through its delay
+S widthStrumReadded/Pre 900 start-delay strum, OCTAVE +1, 3 to 2 to 3 channels with no fade: the re-added channel holds its shifted note through its delay
 0 1.58333337
 600 2
 E
@@ -1380,7 +1380,7 @@ S strumRamp/Pre 700 start-delay strum: a settled channel, unquantized, whose inp
 698 1.01489997
 699 1.01495004
 E
-S strumOctave/Pre 600 start-delay strum, octave shift +1: a glide that passes its unshifted target keeps gliding
+S strumOctave/Pre 600 start-delay strum, OCTAVE +1: a glide that passes its unshifted target keeps gliding
 0 0
 198 0.0208333321
 199 0.0416666642
@@ -1460,7 +1460,7 @@ S strumOctave/Pre 600 start-delay strum, octave shift +1: a glide that passes it
 273 1.58333325
 274 1.58333337
 E
-S everyNote/Post 1000 Every note: C4 to C5 plays every semitone; C#4 from C5 plays every semitone down to D4 and lands there; from 110 cents, which plays D4, G4 plays every semitone from D4 up
+S everyNote/Post 1000 Every note both ways: C4 to C5 plays every semitone; C#4 from C5 plays every semitone down to D4 and lands there; from 110 cents, which plays D4, G4 plays every semitone from D4 up
 0 0
 206 0.0833333358
 219 0.166666672
@@ -1490,7 +1490,7 @@ S everyNote/Post 1000 Every note: C4 to C5 plays every semitone; C#4 from C5 pla
 856 0.5
 868 0.583333313
 E
-S constantTime/Post 1000 Constant time, rise shape 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise and fall curves; E4 midway through the glide to A3 starts a new glide from the output, which takes 152 samples too
+S constantTime/Post 1000 Constant time both ways, rise curve 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise and fall curves; E4 midway through the glide to A3 starts a new glide from the output, which takes 152 samples too
 0 0
 89 0.166666672
 130 0.333333343
@@ -1509,7 +1509,7 @@ S constantTime/Post 1000 Constant time, rise shape 0.6 and fall -0.6: C4 to C5 a
 566 0.166666672
 652 0.333333343
 E
-S constantTime/Pre 1000 Constant time, rise shape 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise and fall curves; E4 midway through the glide to A3 starts a new glide from the output, which takes 152 samples too
+S constantTime/Pre 1000 Constant time both ways, rise curve 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise and fall curves; E4 midway through the glide to A3 starts a new glide from the output, which takes 152 samples too
 0 0
 50 0.00159001979
 51 0.0032053797
@@ -2038,7 +2038,7 @@ S constantTime/Pre 1000 Constant time, rise shape 0.6 and fall -0.6: C4 to C5 an
 670 0.329575062
 671 0.333333343
 E
-S constantTimeRamps/Post 900 Constant time at 0% strength: a ramp at 30 V/s passes straight through; one at 50 V/s glides behind it, and catches up once it stops
+S constantTimeRamps/Post 900 Constant time both ways at 0% strength: a ramp at 30 V/s passes straight through; one at 50 V/s glides behind it, and catches up once it stops
 0 0
 51 0.000624999986
 52 0.00124999997
@@ -2792,7 +2792,7 @@ S constantTimeRamps/Post 900 Constant time at 0% strength: a ramp at 30 V/s pass
 850 0.499290973
 851 0.5
 E
-S everyNoteConstantTime/Post 600 Every note and Constant time: C4 to E4 and E4 to C5 each play every semitone over 152 samples
+S everyNoteConstantTime/Post 600 Every note and Constant time both ways: C4 to E4 and E4 to C5 each play every semitone over 152 samples
 0 0
 220 0.0833333358
 258 0.166666672
@@ -2807,13 +2807,23 @@ S everyNoteConstantTime/Post 600 Every note and Constant time: C4 to E4 and E4 t
 524 0.916666687
 543 1
 E
-Q channel
-T "5 ms" 0.5 "CHANNEL 01 slew (rise & fall): 31.623 ms"
-T "250ms" 0.5 "CHANNEL 01 slew (rise & fall): 31.623 ms"
-T "0.5" 0.139794 "CHANNEL 01 slew (rise & fall): 0.5 ms"
-T "5" 0.339794 "CHANNEL 01 slew (rise & fall): 5 ms"
-T "0" 0 "CHANNEL 01 slew (rise & fall): 0 ms"
-K 0 "CHANNEL 01 slew (rise & fall): 0 ms"
-K 0.001 "CHANNEL 01 slew (rise & fall): 0.10116 ms"
-K 0.06 "CHANNEL 01 slew (rise & fall): 0.19953 ms"
+Q rise
+T "5 ms" 0.5 "CHANNEL 01 slew rise time: 31.623 ms"
+T "250ms" 0.5 "CHANNEL 01 slew rise time: 31.623 ms"
+T "0.5" 0.139794 "CHANNEL 01 slew rise time: 0.5 ms"
+T "5" 0.339794 "CHANNEL 01 slew rise time: 5 ms"
+T "0" 0 "CHANNEL 01 slew rise time: 0 ms"
+K 0 "CHANNEL 01 slew rise time: 0 ms"
+K 0.001 "CHANNEL 01 slew rise time: 0.10116 ms"
+K 0.06 "CHANNEL 01 slew rise time: 0.19953 ms"
+E
+Q fall
+T "5 ms" 0.5 "CHANNEL 01 slew fall time: 31.623 ms"
+T "250ms" 0.5 "CHANNEL 01 slew fall time: 31.623 ms"
+T "0.5" 0.139794 "CHANNEL 01 slew fall time: 0.5 ms"
+T "5" 0.339794 "CHANNEL 01 slew fall time: 5 ms"
+T "0" 0 "CHANNEL 01 slew fall time: 0 ms"
+K 0 "CHANNEL 01 slew fall time: 0 ms"
+K 0.001 "CHANNEL 01 slew fall time: 0.10116 ms"
+K 0.06 "CHANNEL 01 slew fall time: 0.19953 ms"
 E

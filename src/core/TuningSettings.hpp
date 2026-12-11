@@ -22,6 +22,13 @@ struct TuningSettings {
     std::vector<uint8_t> mask;      // "customMaskGeneric", saved once set: the scale, root-relative, one entry per step
     int   scaleIndex = 0;           // "scaleIndex": the preset last picked, which names the scale when two hold it
 };
+// Whether two settings hold the same tuning, root and scale, every field alike.
+inline bool operator==(const TuningSettings& a, const TuningSettings& b) {
+    return a.tuningMode == b.tuningMode && a.edo == b.edo && a.nonOctaveSteps == b.nonOctaveSteps &&
+           a.nonOctavePeriodOct == b.nonOctavePeriodOct && a.unequal == b.unequal && a.rootNote == b.rootNote &&
+           a.mask == b.mask && a.scaleIndex == b.scaleIndex;
+}
+inline bool operator!=(const TuningSettings& a, const TuningSettings& b) { return !(a == b); }
 
 // The table the settings play.
 inline TuningTable tableForSettings(const TuningSettings& t) {

@@ -1,15 +1,17 @@
 #pragma once
 /*
- * Quantities.hpp — the knobs' ParamQuantity subclasses. Each gives Rack the knob's label, number and unit, and leaves
+ * Quantities.hpp — the knobs' ParamQuantity subclasses, and a menu slider's quantity for a time. Each gives Rack the knob's label, number and unit, and leaves
  * formatting the number, to Rack's 5 significant digits, and reading typed text to Rack's ParamQuantity, so the knobs
  * read as Rack's own do (Knobs read like Rack's and Knobs take plain numbers in docs/design.md). Rack formats
- * getDisplayValue to 5 significant digits and reads typed text with tinyexpr before calling setDisplayValue, as
- * https://github.com/VCVRack/Rack/blob/v2.6.6/src/Quantity.cpp shows. The slew-time taper they show is
+ * getDisplayValue to 5 significant digits and reads typed text with tinyexpr before calling setDisplayValue, so text
+ * it can't read changes nothing, as https://github.com/VCVRack/Rack/blob/v2.6.6/src/Quantity.cpp shows, and a knob's
+ * menu's first line and its tooltip show getString, and its field getDisplayValueString, as
+ * https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/ParamWidget.cpp shows. The slew-time taper they show is
  * hi::dsp::glide::knobToSec in core (Slew.hpp).
  */
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
-#include "../TuningModel.hpp" // the playing table, whose steps the offset knobs count
+#include "../TuningModel.hpp" // the playing table, whose steps the STEP knobs count
 #include <string>
 namespace hi { namespace ui {
     // A knob's time as it shows it: in milliseconds below 1 s and in seconds from 1 s. A number typed into the knob is
@@ -17,31 +19,31 @@ namespace hi { namespace ui {
     float shownTime(float sec);
     float typedTime(float shown, float sec);
     std::string timeUnit(float sec);
-    // A slew time's unit as a channel's slew knob shows it: timeUnit's, per octave, since the knob sets an octave's
-    // move, unless the channel's Constant time is on, when its time is every move's (Slew options in docs/design.md).
+    // A slew time's unit as a TIME knob shows it: timeUnit's, per octave, since the knob sets an octave's move, unless
+    // its direction's Constant time is on, when its time is every move's (Slew options in docs/design.md).
     std::string slewTimeUnit(float sec, bool constantTime);
-    // The playing tuning's steps per octave, which an offset counts, or 12 without a tuning.
-    float stepsPerOctaveOf(const hi::dsp::TuningModel* tuning);
+    // The playing tuning's notes per period, which a STEP knob counts, or 12 without a tuning.
+    int notesPerPeriodOf(const hi::dsp::TuningModel* tuning);
 
-    // Slew-time quantity: the knob's hi::dsp::glide::knobToSec time, 0 at the knob's minimum and exponential from
-    // hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says, per octave, since it's the time an
-    // octave's move takes (glide::Slew), or with its channel's Constant time on its plain time, the time every move
-    // takes (Slew options in docs/design.md).
+    // Slew-time quantity, a RISE TIME or FALL TIME knob: the knob's hi::dsp::glide::knobToSec time, 0 at the knob's
+    // minimum and exponential from hi::consts::MIN_SEC to MAX_SEC above it, shown and typed as shownTime says, per
+    // octave, since it's the time an octave's move takes (glide::Slew), or with its direction's Constant time on its
+    // plain time, the time every move takes (Slew options in docs/design.md).
     struct SlewTimeQuantity : rack::engine::ParamQuantity {
-        const bool* constantTime = nullptr; // its channel's ChannelSettings::constantTime, which the module sets; read
-                                            // on the UI thread
+        const bool* constantTime = nullptr; // its direction's ChannelSettings::constantTime, which the module sets;
+                                            // read on the UI thread
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;
     };
 
-    // An offset knob: its value in volts plays and reads as the whole steps of the playing tuning nearest it, counted
-    // in the table's steps per octave as the engine counts them (hi::dsp::offsetSteps), so the field shows what plays
-    // in every tuning (Offsets in steps in docs/design.md). A typed number is read in steps.
+    // A STEP knob: its value in periods of the tuning plays and reads as the whole step of the playing tuning nearest
+    // it, counted in the table's notes per period as the engine counts them (hi::dsp::offsetSteps), so the field shows
+    // what plays in every tuning (Offsets in steps in docs/design.md). A typed number is read in steps.
     struct StepOffsetQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
-        // The playing tuning's steps per octave, 12 without a module
-        float stepsPerOctave() const { return stepsPerOctaveOf(tuning); }
+        // The playing tuning's notes per period, 12 without a module
+        int notesPerPeriod() const { return notesPerPeriodOf(tuning); }
         float getDisplayValue() override;
         void setDisplayValue(float shown) override;
         std::string getUnit() override;
@@ -63,8 +65,7 @@ namespace hi { namespace ui {
     };
 
     // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, in " oct" in a tuning whose period is
-    // an octave, and " period" or " periods" in others, as its channel's shift items do (Period shift in
-    // docs/design.md). The module names it after its channel with nameWords(), such as "CHANNEL 01 period shift"
+    // an octave, and " period" or " periods" in others (Period shift in docs/design.md). The module names it after its channel with nameWords(), such as "CHANNEL 01 period shift"
     // (Channel names), and its label, which its tooltip shows, is that name.
     struct PeriodShiftQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
@@ -74,5 +75,30 @@ namespace hi { namespace ui {
         // "period shift" in other tunings
         const char* nameWords() const;
         std::string getUnit() override;
+    };
+
+    // A menu slider's quantity for a time in seconds, bound to a float, on a log taper from minSec to maxSec, so each
+    // tenfold of time gets the same share of the slider, as a channel's Change gate Length does (Change gates in
+    // docs/design.md). Rack's Slider draws and drags Quantity::getScaledValue, which isn't virtual, so its value is the
+    // slider's position, 0 to 1, and it reads and writes the time itself, shown as shownTime says. A reset, as a
+    // double-click gives, writes the default time exactly, which the position's round trip might not.
+    struct LogTimeMenuQuantity : rack::Quantity {
+        float* sec;                         // the time it sets, in seconds
+        float minSec, maxSec, defaultSec;
+        std::string label;
+        LogTimeMenuQuantity(float* sec, float minSec, float maxSec, float defaultSec, std::string label);
+        // The slider's position for a time, and the time at a position
+        float positionOf(float s) const;
+        float timeAt(float position) const;
+        void setValue(float position) override;
+        float getValue() override;
+        float getDefaultValue() override;
+        float getMinValue() override { return 0.f; }
+        float getMaxValue() override { return 1.f; }
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
+        std::string getLabel() override { return label; }
+        std::string getUnit() override;
+        void reset() override;
     };
 }} // namespace hi::ui

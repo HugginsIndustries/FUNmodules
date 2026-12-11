@@ -29,8 +29,16 @@ struct H {
     void step() { m->process(args); args.frame++; }
     // Configure tuning + scale. mask is root-relative (index 0 = root), as stored by the module.
     void cfgEDO(int edo, int root, const std::vector<uint8_t>& mask);
-    // Every channel's "Slew processing enabled" menu option off, so no knob setting glides.
-    void noSlew() { for (int c = 0; c < PolyQuanta::kChannels; ++c) m->settings.channels[c].slew = false; }
+    // Knob k of channel c's block (hi::dsp::ChannelKnob) set to v, and its value.
+    void knob(int c, int k, float v) { m->params[(size_t)PolyQuanta::blockParam(c, k)].setValue(v); }
+    float knob(int c, int k) const { return m->params[(size_t)PolyQuanta::blockParam(c, k)].getValue(); }
+    // Every channel's rise and fall TIME knobs at 0, so no channel glides (Zero slew).
+    void noSlew() {
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+            knob(c, hi::dsp::ChannelKnob::RiseTime, 0.f);
+            knob(c, hi::dsp::ChannelKnob::FallTime, 0.f);
+        }
+    }
     // Channel c's own IN patched with a cable of `channels` voices, 0 to pull it, as Rack's engine marks a port
     void plugIn(int c, int channels = 1) { m->inputs[PolyQuanta::CH_INPUT + c].channels = channels; }
     void playIn(int c, float v, int voice = 0) { m->inputs[PolyQuanta::CH_INPUT + c].setVoltage(v, voice); }

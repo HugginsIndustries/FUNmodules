@@ -1,10 +1,12 @@
-// Unit tests for hi::dsp::glide::Slew, the per-channel slew stage, the shape knobs' powers and the slew-time knob taper:
+// Unit tests for hi::dsp::glide::Slew, the per-channel slew stage, the CURVE knobs' powers and the TIME knobs' taper:
 // knobs at 0 don't glide; the slew follows its target by Bogaudio's shaped law, so an octave takes the slew's time at
 // every shape and a smaller move less; the shapes start fast or slow; a ramp slower than the slew passes through and a
-// faster one is rate-limited; knobs that move mid-move, a reversal and slew off then on; a glide lands on its target
+// faster one is rate-limited; knobs that move mid-move, a reversal and a time of 0 then back; a glide lands on its target
 // in both signal chains. Constant time's curves and glides: every move takes the slew's time, a jump starts a new
-// glide, slower movement passes through, a glide keeps its curve, and switching it on or off mid-move never jumps. How
-// process() wires the stage is pinned by the slew goldens, tests/golden/slew_goldens.txt.
+// glide, slower movement passes through, a glide keeps its curve, and switching it on or off mid-move never jumps.
+// The rise and the fall apart: each takes its own time, with Constant time on one and off on the other, a turn hands
+// over between them without a jump, and a time of 0 in one direction leaves the other gliding. How process() wires the
+// stage is pinned by the slew goldens, tests/golden/slew_goldens.txt.
 #include "../src/core/Slew.hpp"
 #include "../src/core/QuantLatch.hpp"
 #include <cmath>
@@ -22,10 +24,38 @@ void check(bool ok, const std::string& what) {
 
 const float kDt = 1.f / 48000.f;
 
+using hi::dsp::glide::Curve;
+using hi::dsp::glide::Direction;
+using hi::dsp::glide::Slew;
+
+// A direction with Constant time off, the follower, at its time and power.
+Direction followerDir(float sec, float power = 1.f) {
+    Direction d;
+    d.sec = sec; d.constant = false; d.power = power;
+    return d;
+}
+
+// A direction with Constant time on, at its time and along its curve.
+Direction constantDir(float sec, const Curve& curve = Curve()) {
+    Direction d;
+    d.sec = sec; d.constant = true; d.curve = curve;
+    return d;
+}
+
+// One sample of the follower with one time for both directions, and the rise and fall powers.
+float followStep(Slew& s, float target, float sec, float risePower, float fallPower, float dt) {
+    return s.process(target, followerDir(sec, risePower), followerDir(sec, fallPower), dt);
+}
+
+// One sample of Constant time with one time for both directions, and the rise and fall curves.
+float constantStep(Slew& s, float target, float sec, const Curve& rise, const Curve& fall, float dt) {
+    return s.process(target, constantDir(sec, rise), constantDir(sec, fall), dt);
+}
+
 // Runs the slew toward target for n samples with the given time and power, rising and falling; returns the last value.
 float run(hi::dsp::glide::Slew& s, float target, float sec, int n, float power = 1.f) {
     float y = 0.f;
-    for (int i = 0; i < n; ++i) y = s.process(target, sec, power, power, kDt);
+    for (int i = 0; i < n; ++i) y = followStep(s, target, sec, power, power, kDt);
     return y;
 }
 
@@ -34,15 +64,21 @@ float run(hi::dsp::glide::Slew& s, float target, float sec, int n, float power =
 // move to 0 V keeps its last tiny distances, so the timing tests time moves that end on 0 V.
 bool landed(const hi::dsp::glide::Slew& s, float target) { return s.out == (double)target; }
 
-// Moves a slew settled at from to target and counts the samples until it lands, up to limit; -1 if it doesn't.
-int samplesToLand(float from, float target, float sec, float power, int limit = 1000000) {
-    hi::dsp::glide::Slew s;
+// Moves a slew settled at from to target with the given rise and fall and counts the samples until it lands, up to
+// limit; -1 if it doesn't.
+int samplesToLand(float from, float target, const Direction& rise, const Direction& fall, int limit = 1000000) {
+    Slew s;
     s.reset(from);
     for (int i = 1; i <= limit; ++i) {
-        s.process(target, sec, power, power, kDt);
+        s.process(target, rise, fall, kDt);
         if (landed(s, target)) return i;
     }
     return -1;
+}
+
+// The same for the follower with one time and power for both directions.
+int samplesToLand(float from, float target, float sec, float power) {
+    return samplesToLand(from, target, followerDir(sec, power), followerDir(sec, power));
 }
 
 // A knob at 0 is no glide, and the taper above it runs from MIN_SEC to MAX_SEC.
@@ -68,21 +104,21 @@ void testKnobTimeCache() {
     check(hi::dsp::glide::KnobTime().get(0.f) == 0.f, "a fresh cache gives 0 s for a knob at 0");
 }
 
-// With the channel's slew knob at 0 a step lands on its target on its first sample; above 0 it glides.
+// With the channel's TIME knob at 0 a step lands on its target on its first sample; above 0 it glides.
 void testKnobsAtZero() {
     using namespace hi::dsp::glide;
     Slew s;
     s.reset(0.f);
-    check(s.process(1.f, knobToSec(0.f), 1.f, 1.f, kDt) == 1.f,
-          "with the slew knob at 0 a 0 -> 1 V step lands on the first sample");
-    check(s.process(-0.25f, knobToSec(0.f), 1.f, 1.f, kDt) == -0.25f,
-          "with the slew knob at 0 a step down lands on the first sample");
+    check(followStep(s, 1.f, knobToSec(0.f), 1.f, 1.f, kDt) == 1.f,
+          "with the TIME knob at 0 a 0 -> 1 V step lands on the first sample");
+    check(followStep(s, -0.25f, knobToSec(0.f), 1.f, 1.f, kDt) == -0.25f,
+          "with the TIME knob at 0 a step down lands on the first sample");
 
     Slew a; a.reset(0.f);
-    check(a.process(1.f, knobToSec(0.2f), 1.f, 1.f, kDt) < 1.f, "the slew knob above 0 glides");
+    check(followStep(a, 1.f, knobToSec(0.2f), 1.f, 1.f, kDt) < 1.f, "the TIME knob above 0 glides");
 }
 
-// The shape knobs' powers, as Bogaudio maps its shapes: 0.1 fully left, 1 at 0 and 2 fully right, rising between.
+// The CURVE knobs' powers, as Bogaudio maps its shapes: 0.1 fully left, 1 at 0 and 2 fully right, rising between.
 void testShapePower() {
     using hi::dsp::glide::shapePower;
     check(std::fabs(shapePower(-1.f) - 0.1f) < 1e-6f, "a shape fully left is a power of 0.1");
@@ -136,7 +172,7 @@ void testShapeZeroConstantRate() {
     s.reset(0.f);
     double prev = 0.0, worst = 0.0;
     for (int i = 0; i < 4799; ++i) {
-        const double y = s.process(1.f, 0.1f, 1.f, 1.f, kDt);
+        const double y = followStep(s, 1.f, 0.1f, 1.f, 1.f, kDt);
         worst = std::fmax(worst, std::fabs((y - prev) - (double)kDt / 0.1));
         prev = y;
     }
@@ -152,8 +188,8 @@ void testLeftFastRightSlow() {
     double l = 0.0, r = 0.0, lStep = 1.0, rStep = 0.0;
     bool shrinking = true, growing = true;
     for (int i = 0; i < 2400; ++i) {
-        left.process(1.f, 0.1f, shapePower(-1.f), shapePower(-1.f), kDt);
-        right.process(1.f, 0.1f, shapePower(1.f), shapePower(1.f), kDt);
+        followStep(left, 1.f, 0.1f, shapePower(-1.f), shapePower(-1.f), kDt);
+        followStep(right, 1.f, 0.1f, shapePower(1.f), shapePower(1.f), kDt);
         const double nl = left.out, nr = right.out;
         shrinking = shrinking && nl - l < lStep;
         growing = growing && nr - r > rStep;
@@ -192,7 +228,7 @@ template <typename F> double followGap(F input, float sec, float shape, float dt
     bool same = true;
     for (int i = 1; i <= n; ++i) {
         const float t = input(i * (double)dt);
-        const float y = s.process(t, sec, power, power, dt);
+        const float y = followStep(s, t, sec, power, power, dt);
         if (i > n / 2) { worst = std::fmax(worst, std::fabs((double)t - y) * 1200.0); same = same && y == t; }
     }
     if (exact) *exact = same;
@@ -235,7 +271,7 @@ void testKnobsMoveMidMove() {
     for (int i = 0; i < 400000 && !done; ++i) {
         const float shape = i < 5000 ? -1.f : i < 15000 ? 1.f : i < 25000 ? -0.3f : -1.f;
         const float sec = i < 10000 ? 1.f : i < 20000 ? 0.5f : 2.f;
-        s.process(2.f, sec, shapePower(shape), shapePower(shape), kDt);
+        followStep(s, 2.f, sec, shapePower(shape), shapePower(shape), kDt);
         if (i == 5000 || i == 10000 || i == 15000 || i == 20000 || i == 25000) biggest = std::fmax(biggest, std::fabs(s.out - prev));
         if (i == 25000) atLastChange = s.out;
         prev = s.out;
@@ -253,15 +289,15 @@ void testReversal() {
     hi::dsp::glide::Slew s;
     s.reset(0.f);
     float y = 0.f;
-    for (int i = 0; i < 1200; ++i) y = s.process(1.f, 0.1f, rise, fall, kDt);
+    for (int i = 0; i < 1200; ++i) y = followStep(s, 1.f, 0.1f, rise, fall, kDt);
     const double up = 1.0 - std::sqrt(0.75);                    // a quarter of an octave's time at a power of 2
     check(std::fabs(y - up) < 1e-5, "rising, it follows the rise shape's power");
     const double f = (double)y;
     const double first = f - std::pow(std::pow(f, 0.1) - (double)kDt / 0.1, 10.0);
-    const float down = s.process(0.f, 0.1f, rise, fall, kDt);
+    const float down = followStep(s, 0.f, 0.1f, rise, fall, kDt);
     check(std::fabs((f - down) - first) < 1e-6, "falling, its first step follows the fall shape's power");
     int n = 1;
-    while (!landed(s, 0.f) && n < 10000) { s.process(0.f, 0.1f, rise, fall, kDt); ++n; }
+    while (!landed(s, 0.f) && n < 10000) { followStep(s, 0.f, 0.1f, rise, fall, kDt); ++n; }
     check(std::fabs(n - 4800.0 * std::pow(f, 0.1)) <= 1.0, "falling, it lands at the slew's time times the distance to the fall power");
 }
 
@@ -275,19 +311,19 @@ void testTimeChangeMidMove() {
     check(n >= 4800 && n <= 4801, "the rest of a move takes its distance at the new time");
 }
 
-// Slew off mid-move, or a time at or below 0.1 ms, lands on the target at once; turned on again, the next move starts
-// from there.
-void testSlewOffOnMidMove() {
+// A time dropped to 0 mid-move, or to one at or below 0.1 ms, lands on the target at once; with the time back, the next
+// move starts from there.
+void testZeroTimeMidMove() {
     hi::dsp::glide::Slew s;
     s.reset(0.f);
     check(run(s, 1.f, 0.1f, 1000) < 1.f, "the move is under way");
-    check(run(s, 1.f, 0.f, 1) == 1.f, "slew off mid-move lands on the target at once");
+    check(run(s, 1.f, 0.f, 1) == 1.f, "a time dropped to 0 mid-move lands on the target at once");
     hi::dsp::glide::Slew shortest;
     shortest.reset(0.f);
     run(shortest, 1.f, 0.1f, 1000);
     check(run(shortest, 1.f, hi::consts::MIN_SEC, 1) == 1.f, "a slew time of 0.1 ms mid-move lands on the target at once");
     const float first = run(s, 2.f, 0.1f, 1);
-    check(std::fabs(first - (1.f + kDt / 0.1f)) < 1e-6f, "turned on again, the next move starts from where it landed");
+    check(std::fabs(first - (1.f + kDt / 0.1f)) < 1e-6f, "with the time back, the next move starts from where it landed");
 }
 
 // In Post the slew feeds the quantizer latch, as process() does: after a jump from C4 to a held
@@ -305,12 +341,12 @@ void testPostLandsOnHeldNote() {
     float slewed = 0.f, quantized = 0.f;
     for (int i = 0; i < 48000; ++i) {                          // 1 s on C4
         latch.beginCall(ls);
-        slewed = s.process(0.f, 0.05f, 1.f, 1.f, kDt);
+        slewed = followStep(s, 0.f, 0.05f, 1.f, 1.f, kDt);
         quantized = latch.processPost(0, slewed);
     }
     for (int i = 0; i < 2 * 48000; ++i) {                      // 2 s on A3
         latch.beginCall(ls);
-        slewed = s.process(-0.25f, 0.05f, 1.f, 1.f, kDt);
+        slewed = followStep(s, -0.25f, 0.05f, 1.f, 1.f, kDt);
         quantized = latch.processPost(0, slewed);
     }
     check(quantized == -0.25f, "Post plays the held A3");
@@ -332,7 +368,7 @@ void testPostLandsOnHeldNote() {
 void testOffThenOnKeepsValue() {
     hi::dsp::glide::Slew s;
     s.reset(0.f);
-    run(s, 2.f, 0.f, 100);                                     // slew off, holding 2 V
+    run(s, 2.f, 0.f, 100);                                     // a time of 0, holding 2 V
     check(run(s, 2.f, 0.1f, 1) == 2.f, "turning the glide on with the target held keeps the output");
     check(run(s, 2.5f, 0.1f, 1) > 2.f, "the glide then starts from the held value");
 }
@@ -341,7 +377,7 @@ void testOffThenOnKeepsValue() {
 float runConstant(hi::dsp::glide::Slew& s, float target, float sec, int n, const hi::dsp::glide::Curve& rise,
                   const hi::dsp::glide::Curve& fall, float dt = kDt) {
     float y = 0.f;
-    for (int i = 0; i < n; ++i) y = s.processConstant(target, sec, rise, fall, dt);
+    for (int i = 0; i < n; ++i) y = constantStep(s, target, sec, rise, fall, dt);
     return y;
 }
 float runConstant(hi::dsp::glide::Slew& s, float target, float sec, int n) {
@@ -377,21 +413,26 @@ void testCurve() {
           "the further the knob from 0, the stronger the curve");
 }
 
-// A cached curve equals Curve::forShape() for every knob position, as the knob moves and when it stops, and a fresh
-// cache holds the straight line of a knob at 0.
-void testShapeCurveCache() {
+// A cached power and curve equal shapePower() and Curve::forShape() for every knob position, as the knob moves and
+// when it stops, and a fresh cache holds a knob at 0's power of 1 and straight line.
+void testKnobCurveCache() {
     using hi::dsp::glide::Curve;
-    hi::dsp::glide::ShapeCurve fresh;
-    check(fresh.get(0.f).k == 0.0 && fresh.get(0.f).invSpan == 0.0, "a fresh cache gives a knob at 0 its straight line");
-    hi::dsp::glide::ShapeCurve cached;
+    using hi::dsp::glide::shapePower;
+    hi::dsp::glide::KnobCurve fresh;
+    const hi::dsp::glide::KnobCurve& zero = fresh.get(0.f);
+    check(zero.power == 1.f && zero.curve.k == 0.0 && zero.curve.invSpan == 0.0,
+          "a fresh cache gives a knob at 0 a power of 1 and its straight line");
+    hi::dsp::glide::KnobCurve cached;
     bool same = true;
     for (int i = 0; i <= 1000; ++i) {
         const float shape = (float)((i * 37) % 1001) / 500.f - 1.f;   // jumps around -1 to 1
         const Curve want = Curve::forShape(shape);
-        same = same && cached.get(shape).k == want.k && cached.get(shape).invSpan == want.invSpan &&
-               cached.get(shape).k == want.k;
+        for (int held = 0; held < 2; ++held) {
+            const hi::dsp::glide::KnobCurve& got = cached.get(shape);
+            same = same && got.power == shapePower(shape) && got.curve.k == want.k && got.curve.invSpan == want.invSpan;
+        }
     }
-    check(same, "a cached curve equals forShape at every position, moved or held");
+    check(same, "a cached power and curve equal shapePower and forShape at every position, moved or held");
 }
 
 // Progress's per-sample value follows its curve over a 10 s glide whose time shortens a quarter in, and ends at 1; a new
@@ -440,7 +481,7 @@ void testConstantTimes() {
             int halfway = -1, landed = -1;
             float atHalfTime = 0.f;
             for (int i = 1; i <= 6000; ++i) {
-                const float y = s.processConstant(to, 0.1f, c, c, kDt);
+                const float y = constantStep(s, to, 0.1f, c, c, kDt);
                 if (halfway < 0 && std::fabs(y - 2.f) >= std::fabs(distance) * 0.5f) halfway = i;
                 if (landed < 0 && y == to) landed = i;
                 if (i == 2400) atHalfTime = y;
@@ -454,18 +495,18 @@ void testConstantTimes() {
     }
 }
 
-// An upward glide follows the rise shape's curve and a downward one the fall shape's.
+// An upward glide follows the rise CURVE knob's curve and a downward one the fall's.
 void testConstantRiseAndFall() {
     using hi::dsp::glide::Curve;
     const Curve rise = Curve::forShape(0.8f), fall = Curve::forShape(-0.5f);
     hi::dsp::glide::Slew up; up.reset(0.f);
     hi::dsp::glide::Slew down; down.reset(1.f);
     const float u = runConstant(up, 1.f, 0.1f, 1200, rise, fall), d = runConstant(down, 0.f, 0.1f, 1200, rise, fall);
-    check(std::fabs(u - (float)rise.at(0.25)) < 1e-6f, "an upward glide follows the rise shape's curve");
-    check(std::fabs(d - (float)(1.0 - fall.at(0.25))) < 1e-6f, "a downward glide follows the fall shape's curve");
+    check(std::fabs(u - (float)rise.at(0.25)) < 1e-6f, "an upward glide follows the rise CURVE knob's curve");
+    check(std::fabs(d - (float)(1.0 - fall.at(0.25))) < 1e-6f, "a downward glide follows the fall CURVE knob's curve");
 }
 
-// A glide keeps the curve it started with: a shape knob moved mid-glide leaves the rest of it on its curve, and the
+// A glide keeps the curve it started with: a CURVE knob moved mid-glide leaves the rest of it on its curve, and the
 // next glide takes the knob's new curve.
 void testConstantKeepsItsCurve() {
     using hi::dsp::glide::Curve;
@@ -562,6 +603,132 @@ void testConstantSwitching() {
     check(std::fabs(again - (atReturn + (1.f - atReturn) / 4800.f)) < 1e-6f, "turned on again, a glide starts afresh from the value");
 }
 
+// Each direction takes its own time: with Constant time off an octave up lands at the rise time and an octave down at
+// the fall time, and with it on every move up, an octave or a quarter of one, lands at the rise time and every move
+// down at the fall time.
+void testDirectionTimes() {
+    const Direction riseF = followerDir(0.1f), fallF = followerDir(0.2f);
+    const int up = samplesToLand(-1.f, 0.f, riseF, fallF), down = samplesToLand(1.f, 0.f, riseF, fallF);
+    check(up >= 4800 && up <= 4801, "with Constant time off, an octave up lands at the rise time");
+    check(down >= 9600 && down <= 9601, "with Constant time off, an octave down lands at the fall time");
+    const Direction riseC = constantDir(0.1f, Curve::forShape(0.5f)), fallC = constantDir(0.2f, Curve::forShape(-0.5f));
+    for (float distance : {1.f, 0.25f}) {
+        const std::string what = " by " + std::to_string(distance) + " V";
+        check(samplesToLand(2.f, 2.f + distance, riseC, fallC) == 4800, "with Constant time on, a move up lands at the rise time" + what);
+        check(samplesToLand(2.f, 2.f - distance, riseC, fallC) == 9600, "with Constant time on, a move down lands at the fall time" + what);
+    }
+}
+
+// Constant time on the rise and off on the fall: moves up of 1 V and 0.25 V both land at the rise time, while a 1 V
+// fall lands at the fall time and a 0.25 V fall at the fall time times 0.25 to the fall's power, a quarter of it at a
+// curve of 0.
+void testMixedRiseAndFall() {
+    using hi::dsp::glide::shapePower;
+    for (float shape : {0.f, 0.5f}) {
+        const float power = shapePower(shape);
+        const std::string at = " at a fall curve of " + std::to_string(shape);
+        const Direction rise = constantDir(0.1f), fall = followerDir(0.2f, power);
+        check(samplesToLand(-1.f, 0.f, rise, fall) == 4800 && samplesToLand(-0.25f, 0.f, rise, fall) == 4800,
+              "a constant rise lands every move up at the rise time" + at);
+        const int octave = samplesToLand(1.f, 0.f, rise, fall), quarter = samplesToLand(0.25f, 0.f, rise, fall);
+        check(octave >= 9600 && octave <= 9601, "a follower's fall lands an octave at the fall time" + at);
+        check(std::fabs(quarter - 9600.0 * std::pow(0.25, (double)power)) <= 1.0,
+              "a follower's fall lands a quarter octave at the fall time times 0.25 to its power" + at);
+    }
+}
+
+// A turn hands over between Constant time and the follower without a jump: a constant rise whose target jumps below
+// the value carries on as the follower from the value, landing at the fall time times its distance, and a follower's
+// fall whose target jumps above the value starts a constant glide from the value that lands at the rise time.
+void testTurnsHandOver() {
+    const Direction rise = constantDir(0.1f), fall = followerDir(0.1f);
+    Slew s;
+    s.reset(0.f);
+    float y = 0.f;
+    for (int i = 0; i < 1200; ++i) y = s.process(1.f, rise, fall, kDt);   // a quarter of the way up
+    const float first = s.process(0.f, rise, fall, kDt);
+    check(std::fabs(first - (y - kDt / 0.1f)) < 1e-6f, "a constant rise turned downward carries on as the follower from the value");
+    int n = 1;
+    while (!landed(s, 0.f) && n < 10000) { s.process(0.f, rise, fall, kDt); ++n; }
+    check(n >= 1200 && n <= 1201, "the follower then lands at the fall time times its distance");
+
+    const Direction slowFall = followerDir(0.2f);
+    Slew t;
+    t.reset(1.f);
+    for (int i = 0; i < 2400; ++i) y = t.process(0.f, rise, slowFall, kDt);   // a quarter of the way down
+    const float turned = t.process(2.f, rise, slowFall, kDt);
+    check(std::fabs(turned - (y + (2.f - y) / 4800.f)) < 1e-6f, "a follower's fall turned upward starts a constant glide from the value");
+    int m = 1;
+    for (float v = turned; v != 2.f && m < 10000; ++m) v = t.process(2.f, rise, slowFall, kDt);
+    check(m == 4800, "that glide lands at the rise time from the turn");
+}
+
+// The times that glide not at all: 0, a TIME knob at 0, and up to MIN_SEC, its shortest time above 0, which would
+// otherwise take a few samples. Each guard, removed, fails a test at MIN_SEC, where a time of 0 lands at once anyway.
+const float kNoGlideTimes[] = {0.f, hi::consts::MIN_SEC};
+std::string atTime(float sec) { return sec == 0.f ? " at 0" : " at MIN_SEC"; }
+
+// A time that glides not at all in one direction leaves the other gliding: with the rise at 0 or MIN_SEC and the fall at
+// 300 ms, a move up lands at once and a move down glides over the fall's time, with Constant time on and off.
+void testZeroTimeOneDirection() {
+    for (float none : kNoGlideTimes)
+        for (bool constant : {true, false}) {
+            const std::string mode = (constant ? " with Constant time on" : " with Constant time off") + atTime(none);
+            const Direction rise = constant ? constantDir(none) : followerDir(none);
+            const Direction fall = constant ? constantDir(0.3f) : followerDir(0.3f);
+            Slew s;
+            s.reset(0.f);
+            check(s.process(1.f, rise, fall, kDt) == 1.f, "a rise time that glides not at all moves up at once" + mode);
+            const float first = s.process(0.f, rise, fall, kDt);
+            check(first > 0.99f && first < 1.f, "a fall time of 300 ms glides down" + mode);
+            int n = 1;
+            while (!landed(s, 0.f) && n < 100000) { s.process(0.f, rise, fall, kDt); ++n; }
+            check(n >= 14400 && n <= 14401, "the fall lands at its time" + mode);
+        }
+}
+
+// A constant glide keeps its direction's curve: a rise on a curved rise, with a straight fall, follows the rise's curve
+// on every sample to its landing at the rise time.
+void testConstantGlideKeepsDirectionCurve() {
+    const Curve curved = Curve::forShape(0.8f);
+    const Direction rise = constantDir(0.1f, curved), fall = constantDir(0.1f);
+    Slew s;
+    s.reset(0.f);
+    double worst = 0.0;
+    int landedAt = -1;
+    for (int i = 1; i <= 6000; ++i) {
+        const float y = s.process(1.f, rise, fall, kDt);
+        if (i < 4800) worst = std::fmax(worst, std::fabs(y - curved.at(i / 4800.0)));
+        if (landedAt < 0 && y == 1.f) landedAt = i;
+    }
+    check(worst < 1e-6, "a rise glide follows the rise's curve, not the fall's, to its landing");
+    check(landedAt == 4800, "the rise glide lands at the rise time");
+}
+
+// A rise's Constant time turned off mid-glide, with the fall's still on, hands the rise over to the follower, which
+// carries on from the value.
+void testRiseConstantOffMidGlide() {
+    const Direction fall = constantDir(0.1f);
+    Slew s;
+    s.reset(0.f);
+    float y = 0.f;
+    for (int i = 0; i < 1200; ++i) y = s.process(2.f, constantDir(0.1f), fall, kDt);   // two octaves, twice the follower's rate
+    const float next = s.process(2.f, followerDir(0.1f), fall, kDt);
+    check(std::fabs(next - (y + kDt / 0.1f)) < 1e-6f, "a rise's Constant time turned off mid-glide hands it to the follower from the value");
+}
+
+// A rise time dropped to 0 or MIN_SEC mid-glide lands the glide at once, whatever the fall's time.
+void testRiseTimeDroppedMidGlide() {
+    for (float none : kNoGlideTimes) {
+        const Direction fall = constantDir(0.3f);
+        Slew s;
+        s.reset(0.f);
+        for (int i = 0; i < 100; ++i) s.process(1.f, constantDir(0.1f), fall, kDt);
+        check(s.out < 1.0, "the rise glide is under way" + atTime(none));
+        check(s.process(1.f, constantDir(none), fall, kDt) == 1.f, "a rise time dropped mid-glide lands at once" + atTime(none));
+    }
+}
+
 } // namespace
 
 namespace pqtests {
@@ -581,11 +748,11 @@ int run_slew_tests() {
     testKnobsMoveMidMove();
     testReversal();
     testTimeChangeMidMove();
-    testSlewOffOnMidMove();
+    testZeroTimeMidMove();
     testPostLandsOnHeldNote();
     testOffThenOnKeepsValue();
     testCurve();
-    testShapeCurveCache();
+    testKnobCurveCache();
     testProgressFollowsCurve();
     testConstantTimes();
     testConstantRiseAndFall();
@@ -593,6 +760,13 @@ int run_slew_tests() {
     testConstantChangesDuringGlide();
     testConstantMovingTarget();
     testConstantSwitching();
+    testDirectionTimes();
+    testMixedRiseAndFall();
+    testTurnsHandOver();
+    testZeroTimeOneDirection();
+    testConstantGlideKeepsDirectionCurve();
+    testRiseTimeDroppedMidGlide();
+    testRiseConstantOffMidGlide();
     if (failures) std::fprintf(stderr, "Slew tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

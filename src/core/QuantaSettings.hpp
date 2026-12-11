@@ -1,6 +1,6 @@
 #pragma once
-// QuantaSettings: a module's settings other than its tuning, as plain data the module and its menus read and write
-// directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
+// QuantaSettings: a module's settings other than its tuning and its knobs, which Rack saves as params, as plain data
+// the module and its menus read and write directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
 // copyChannelSettings gives one channel's ChannelSettings to another.
 // Jansson-free, so headers that only use the settings don't bring in Jansson.
 // Menus write them on the UI thread while the engine reads them, and the module's process() writes none.
@@ -11,31 +11,26 @@ namespace hi { namespace dsp {
 // with fewer, such as PolyQuanta with 8, uses the first ones, and its engine and patches take its own count.
 const int kChannelCount = 16;
 
-// One channel's vibrato, after the quantizer (Vibrato in docs/design.md). Its keys end in the channel's number, such
-// as "vibratoOn1" to "vibratoOn8" for a module of 8 channels.
-struct VibratoSettings {
-    bool  on = false;                 // "vibratoOn"
-    float rateHz = 5.f;               // "vibratoRateHz": 0.1 to 20 Hz
-    float depthCents = 20.f;          // "vibratoDepthCents": how far it moves the pitch each way, 0 to 100 cents
-    float delaySec = 0.f;             // "vibratoDelaySec": its onset after each note change, 0 to 2 s
-};
+// A slew's two directions, which index each channel's slew options: the rise, while its target is above its output,
+// and the fall, while it's below (Rise and fall per channel in docs/design.md).
+enum SlewDirection { kRise = 0, kFall = 1, kSlewDirections = 2 };
 
-// One channel's settings.
+// A CHANGE gate's length, in seconds: 200 ms in a new channel, from 1 ms, a trigger's length, to 2 s (Change gates in
+// docs/design.md).
+static constexpr float kDefaultChangeGateSec = 0.2f;
+static constexpr float kMinChangeGateSec = 1e-3f;
+static constexpr float kMaxChangeGateSec = 2.f;
+
+// One channel's settings: its slew options for each direction, kRise and kFall (Slew options in docs/design.md), and
+// its CHANGE gate's length. Its keys end in the channel's number, such as "everyNoteRise1" to "everyNoteRise8" for a
+// module of 8 channels.
 struct ChannelSettings {
-    float quantizeStrength = 1.f; // "quantStrength1" and on, one per channel: 0 to 1 (Quantize strength in
-                               // docs/design.md); at 0 the channel plays its input (Raw voices at 0%)
-    bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
-    // The slew options (Slew options in docs/design.md): Every note, a glide through every note of the tuning in
-    // Slew → Quantize, off by default, and Constant time, each move taking the slew's time whatever its distance, on
-    bool  everyNote = false;   // "everyNote1" and on
-    bool  constantTime = true; // "constantTime1" and on
-    int   periodShift = 0;     // "periodShift1" and on: whole periods of the tuning, -5 to +5, before the
-                               // quantizer (Period shift in docs/design.md)
-    float preScale = 1.f;      // "preScale": the input's scale before the offsets, -10 to 10 (Channel scale before
-                               // the offsets in docs/design.md)
-    float detuneCents = 0.f;   // "detuneCents1" and on: cents added to the output after every other stage,
-                               // -100 to 100 (Detune in docs/design.md)
-    VibratoSettings vibrato;   // "vibratoOn1" and on, and the same for its rate, depth and delay
+    // Every note: a glide in its direction through every note of the tuning in Slew → Quantize, off by default
+    bool everyNote[kSlewDirections] = {false, false};    // "everyNoteRise1" and "everyNoteFall1", and on
+    // Constant time: each move in its direction taking its TIME knob's time whatever its distance, on by default
+    bool constantTime[kSlewDirections] = {true, true};   // "constantTimeRise1" and "constantTimeFall1", and on
+    // The length of the gate the channel's CHANGE sends at each of its note changes
+    float changeGateSec = kDefaultChangeGateSec;         // "changeGateSec1", and on
 };
 
 // The quantizer: where it sits in the signal chain, its round mode and its stickiness.

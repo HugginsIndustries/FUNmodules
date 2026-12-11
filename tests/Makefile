@@ -21,7 +21,9 @@ SRCS := main.cpp \
 	StepLatch.cpp \
 	SlewTests.cpp \
 	SlewOptionsTests.cpp \
+	ChannelKnobTests.cpp \
 	VibratoTests.cpp \
+	ChangeGateTests.cpp \
 	TuningTableTests.cpp \
 	TuningPresetsTests.cpp \
 	TableDifferentialTests.cpp \

@@ -2,9 +2,10 @@
 // QuantaEngine: a quantizer module's per-sample chain for up to 16 channels, its own count given at construction, with
 // no Rack dependency, so any module can run it (Features shared through the core in docs/design.md) and core_tests
 // builds it. The module reads its ports and knobs into Inputs, picking each channel's input with ChannelInputs, calls
-// process() once per sample, and writes Outputs to its ports and lights. The
+// process() once per sample, and writes Outputs to its ports, its lights and its gates (Gate). The
 // trajectory, slew and output goldens in tests/golden/ pin what it plays through PolyQuanta, and docs/architecture.md's
 // signal path section gives each channel's order.
+#include "ChannelKnobs.hpp"
 #include "PolyQuantaCore.hpp"
 #include "QuantaSettings.hpp"
 #include "QuantLatch.hpp"
@@ -41,12 +42,16 @@ struct QuantaEngine {
                                             // engine's count; by default every channel (routeChannelInputs)
         float in[kChannelCount] = {};       // each channel's input in volts, as the module picked it from its jacks
                                             // (routeChannelInputs)
-        float offsetKnob[kChannelCount] = {};  // each channel's offset knob, in volts, which plays its steps (offsetSteps)
-        float slewKnob[kChannelCount] = {};    // each channel's slew knob, 0 to 1 (glide::knobToSec)
-        float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapePower and glide::Curve)
-        float fallShape = 0.f;
+        // Each channel's 16 knobs, knob[c][k] in its block's reading order (ChannelKnob), each a new module's by
+        // default
+        float knob[kChannelCount][ChannelKnob::Count];
         float sampleTime = 1.f / 48000.f;   // seconds
         float sampleRate = 48000.f;         // Hz
+
+        Inputs() {
+            for (int c = 0; c < kChannelCount; ++c)
+                for (int k = 0; k < ChannelKnob::Count; ++k) knob[c][k] = ChannelKnob::defaultValue(k);
+        }
     };
 
     // What one sample plays. The module sets POLY OUT's channel count to width, writes volts[0] to volts[width - 1],
@@ -60,6 +65,10 @@ struct QuantaEngine {
         int playing = 0;                    // the channels whose own jacks carry their lastOut(): the width, but during a
                                             // fade-out to fewer channels the new count, so a channel leaving stops at once
                                             // while one joining waits for the switch (Eight channels in docs/design.md)
+        // Whether each channel's note changed on this sample, or it joined the count, which fires its gate (Change
+        // gates in docs/design.md): written on every call for every channel up to the module's count, false past
+        // the width. A module fires only the playing channels', as their own jacks carry only theirs.
+        bool noteChanged[kChannelCount] = {};
     };
 
     // uniform is the module's random generator, which Random strum draws its delays from (strum::assign), such as
@@ -72,8 +81,9 @@ struct QuantaEngine {
     // stay as they are: the engine never writes them.
     void process(const QuantaSettings& settings, const QuantizerTables& tables, const Inputs& inputs, Outputs& outputs);
 
-    // Rack's Initialize: clears each channel's last output and chain value, strum's delays and change detector, and
-    // the latches, and restarts each channel's vibrato. The width and its fade, the slews and the knob times carry on.
+    // Rack's Initialize: clears each channel's last output and chain value, strum's delays and change detector, the
+    // latches and the note each channel last played, so no note change fires, and restarts each channel's vibrato. The
+    // width and its fade, the slews and the knob times carry on.
     void initialize();
 
     // Channel c's output on its last pass, its vibrato included, before the width fade's gain, which the per-channel
@@ -88,11 +98,12 @@ private:
     strum::Uniform uniform;                     // the module's random generator, for Random strum
     const int channelCount;                     // the module's count of channels, the most the width can be
     glide::Slew slews[kChannelCount];          // each channel's slew stage
-    // Each slew knob's slew time, recomputed only when the knob moves
-    glide::KnobTime slewKnobTime[kChannelCount];
-    // The rise and fall shape knobs' Constant time curves, recomputed only when the knob moves
-    glide::ShapeCurve riseShapeCurve;
-    glide::ShapeCurve fallShapeCurve;
+    // Each channel's rise and fall TIME knobs' times, and their CURVE knobs' powers and Constant time curves, each
+    // recomputed only when its knob moves
+    glide::KnobTime riseKnobTime[kChannelCount];
+    glide::KnobTime fallKnobTime[kChannelCount];
+    glide::KnobCurve riseCurve[kChannelCount];
+    glide::KnobCurve fallCurve[kChannelCount];
     QuantLatch quantLatch;                      // each channel's latch and the config-change detector they share
     float lastOuts[kChannelCount] = {0};        // each channel's last output
     // Each channel's value from its chain on its last pass, before its detune, its vibrato and the output limit, which
@@ -100,11 +111,19 @@ private:
     // holds or not (Strum holds the note in docs/design.md)
     float chainOuts[kChannelCount] = {0};
     Vibrato vibrato;                            // each channel's vibrato
-    // Whether each channel's vibrato was on on its last pass, so turning it on restarts it
+    // Whether each channel's vibrato Rate was above 0 on its last pass, so raising it from 0 restarts it
     bool vibratoWasOn[kChannelCount] = {};
-    // Set when a channel starts playing: its next pass starts its last output, strum change detector and slew from its
-    // target instead of from stale values, and restarts its vibrato
+    // The note change detector, which fires each channel's gate and restarts its vibrato (Change gates and
+    // Vibrato in docs/design.md): the note the latch played on the channel's last pass that a start delay didn't hold,
+    // and whether it holds one since the channel started playing
+    float lastNote[kChannelCount] = {};
+    bool hasNote[kChannelCount] = {};
+    // Set when a channel starts playing: its next pass starts its last output, strum change detector, slew and note
+    // change detector from its target instead of from stale values, and restarts its vibrato
     bool seedFromTarget[kChannelCount] = {false};
+    // Set with seedFromTarget when the channel joins the count at a width change, rather than as the module starts:
+    // its seeded pass is a note change (Change gates)
+    bool joining[kChannelCount] = {false};
 
     // Strum's state, which patches don't save
     float strumDelayLeft[kChannelCount] = {0};      // the start delay each channel has left, s
@@ -114,9 +133,13 @@ private:
 
     polytrans::State polyTrans;                 // the width and its fade
 
-    // A width change switched the channel count: channels from..to-1 start from their targets on their next pass
-    void seedChannelsFromTargets(int from, int to) {
-        for (int c = std::max(from, 0); c < std::min(to, channelCount); ++c) seedFromTarget[c] = true;
+    // Channels from..to-1 start playing: they start from their targets on their next pass, and fire a note change there
+    // when `join`, as at a width change, rather than as the module starts
+    void seedChannelsFromTargets(int from, int to, bool join) {
+        for (int c = std::max(from, 0); c < std::min(to, channelCount); ++c) {
+            seedFromTarget[c] = true;
+            joining[c] = join;
+        }
     }
 };
 

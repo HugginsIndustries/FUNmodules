@@ -89,7 +89,7 @@ namespace hi { namespace ui { namespace menu {
     // hovered.
     // Its action runs as one undo step for the module of the ModuleScope it was built in, named its step
     // name: its scope's path, then its text, or its own name where its text says nothing without its
-    // section, such as the vibrato's "On". Once its module is gone it reads nothing, keeps showing what
+    // section, such as a TIME knob's "Constant time". Once its module is gone it reads nothing, keeps showing what
     // it last showed, disabled, and opens no submenu.
     struct StayOpenItem : rack::ui::MenuItem {
         std::function<std::string()> getText;
@@ -114,8 +114,8 @@ namespace hi { namespace ui { namespace menu {
         // submenu picks, in the short form its ticked row shows, or "" when no row is ticked.
         StayOpenItem* withValue(std::function<std::string()> value);
         // Names its undo step `text`, after its path, in place of its own text, which says nothing
-        // without its section, such as "Vibrato On" for the vibrato's "On" or "Apply detune to" for the
-        // Detune section's "Apply to ▸", whose rows then read "Apply detune to Odd".
+        // without its knob, such as "Rise Constant time" for RISE TIME's "Constant time" or "Apply slew
+        // rise time to" for its "Apply to ▸", whose rows then read "Apply slew rise time to Odd".
         StayOpenItem* withStepName(std::string text);
         // Builds its submenu again, while it's open, once what `key` returns changes: for a submenu
         // whose rows are built from state that can change while it's open, such as the tuning's steps,
@@ -265,8 +265,7 @@ struct FloatMenuQuantity : rack::Quantity {
 //───────────────────────────────────────────────────────────────────────────────
 
 // A slider in cents bound to a float, which reads with two decimals, as every cents value in the menus does, such as
-// "Detune: 25.00¢" or "Depth: 20.00¢" (Cents to two decimals in docs/design.md), where Rack would show significant
-// digits.
+// "25.00¢" (Cents to two decimals in docs/design.md), where Rack would show significant digits.
 struct CentsMenuQuantity : FloatMenuQuantity {
     CentsMenuQuantity(float* r, float mn, float mx, float df, std::string lab)
         : FloatMenuQuantity(r, mn, mx, df, std::move(lab)) {}

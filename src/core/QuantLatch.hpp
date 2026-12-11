@@ -65,8 +65,8 @@ struct QuantChannel {
     TableNote everyLatched;                // the every-note latch, on the every-note table, while gliding
     TableNote played;                      // the note played on the last call, which a glide moves on from
     bool   playedInit = false;             // false = start from the scale's note on the next call
-    // The call Every note last ran on, or a start delay held it (QuantLatch::calls): a call it missed, as when Every
-    // note was off, or the chain was Quantize → Slew, starts it from the note playing, not from one long gone
+    // The call Every note last ran on, or a start delay held its unbroken glide (QuantLatch::calls): a call it missed,
+    // as when Every note was off, or the chain was Quantize → Slew, starts it from the note playing, not one long gone
     uint32_t everyNoteCall = 0;
     bool   gliding = false;                // whether the last call glided
     // The glide's landing, worked out again only when the scale latch's note or the target's latch input it was worked
@@ -111,9 +111,10 @@ struct QuantLatch {
     // is quantized again.
     void release(int c) { ch[c].reseed(); }
 
-    // Channel c's Every note is on through a start delay, which holds the note: its glide carries on after the delay
-    // from the note held, as though processPostEveryNote had run.
-    void holdEveryNote(int c) { ch[c].everyNoteCall = calls; }
+    // Channel c's Every note is on through a start delay, which holds the note: a glide Every note ran up to the delay
+    // carries on after it from the note held, as though processPostEveryNote had run, and one it missed a call of
+    // before the delay, as when the glide ran the other way with that direction's off, starts from the note playing.
+    void holdEveryNote(int c) { if (ch[c].everyNoteCall + 1 == calls) ch[c].everyNoteCall = calls; }
 
     // Updates channel c's direction of travel from its input, in cents, and returns it: +1 rising,
     // -1 falling, 0 still. The direction is set once the input has moved more than sizes.moveCents from

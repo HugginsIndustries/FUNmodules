@@ -18,18 +18,9 @@ struct PatchKey {
     std::function<json_t*(const PolyQuanta&)> value;
 };
 
-// Each channel's value of one of its settings, as an array of the module's 8.
-template <typename Value>
-json_t* perChannel(const PolyQuanta& m, Value (*value)(const hi::dsp::ChannelSettings&)) {
-    json_t* a = json_array();
-    for (int i = 0; i < PolyQuanta::kChannels; ++i) json_array_append_new(a, value(m.settings.channels[i]));
-    return a;
-}
-
 // The keys in the order dataToJson writes them.
 inline std::vector<PatchKey> patchKeys() {
     typedef const PolyQuanta& M;
-    typedef const hi::dsp::ChannelSettings& C;
     std::vector<PatchKey> keys;
     auto add = [&keys](const std::string& name, std::function<json_t*(M)> value) { keys.push_back(PatchKey{name, value}); };
     auto channel = [](const char* name, int i) { return std::string(name) + std::to_string(i + 1); };
@@ -49,25 +40,15 @@ inline std::vector<PatchKey> patchKeys() {
     add("strumMode", [](M m) { return json_integer(m.settings.strum.direction); });
     add("strumMs", [](M m) { return json_real(m.settings.strum.spreadMs); });
 
-    // Each channel: its quantize strength, period shift, detune, vibrato and slew options under their own keys, its scale
-    // in an array, and its slew as a mask with the channel's bit set when it's off
+    // Each channel's slew options, each direction's under its own key, and its CHANGE gate's length; its knobs are
+    // params, which Rack saves
     for (int i = 0; i < PolyQuanta::kChannels; ++i) {
-        add(channel("quantStrength", i), [i](M m) { return json_real(m.settings.channels[i].quantizeStrength); });
-        add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
-        add(channel("detuneCents", i), [i](M m) { return json_real(m.settings.channels[i].detuneCents); });
-        add(channel("vibratoOn", i), [i](M m) { return json_boolean(m.settings.channels[i].vibrato.on); });
-        add(channel("vibratoRateHz", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.rateHz); });
-        add(channel("vibratoDepthCents", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.depthCents); });
-        add(channel("vibratoDelaySec", i), [i](M m) { return json_real(m.settings.channels[i].vibrato.delaySec); });
-        add(channel("everyNote", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote); });
-        add(channel("constantTime", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime); });
+        add(channel("everyNoteRise", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote[hi::dsp::kRise]); });
+        add(channel("everyNoteFall", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote[hi::dsp::kFall]); });
+        add(channel("constantTimeRise", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime[hi::dsp::kRise]); });
+        add(channel("constantTimeFall", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime[hi::dsp::kFall]); });
+        add(channel("changeGateSec", i), [i](M m) { return json_real(m.settings.channels[i].changeGateSec); });
     }
-    add("preScale", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preScale); }); });
-    add("slewDisabledMask", [](M m) -> json_t* {
-        int mask = 0;
-        for (int i = 0; i < PolyQuanta::kChannels; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
-        return json_integer(mask);
-    });
 
     // The channels' names, as an array (Channel names)
     add("channelNames", [](M m) {

@@ -17,7 +17,7 @@ namespace hi { namespace consts {
 // Constants the module and its helpers share
 static constexpr float MAX_VOLT_CLAMP = 10.f;   // the output limit, ±10 V (Output limit in docs/design.md)
 static constexpr float LED_SCALE_V    = 10.f;   // LED normalization divisor
-static constexpr float MIN_SEC        = 1e-4f;  // shortest slew knob time, 0.1 ms an octave; a slew time at or below it is no glide
+static constexpr float MIN_SEC        = 1e-4f;  // shortest TIME knob time above 0, 0.1 ms an octave; a slew time at or below it is no glide
 static constexpr float MAX_SEC        = 10.f;   // 10 s max
 static constexpr float EPS_ERR        = 1e-4f;  // tiny error epsilon for early-out and guards
 }} // namespace hi::consts

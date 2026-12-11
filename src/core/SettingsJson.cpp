@@ -9,7 +9,7 @@ namespace hi { namespace dsp {
 
 namespace {
 
-// Channel i's key, such as "quantStrength1" for channel 0.
+// Channel i's key, such as "everyNoteRise1" for channel 0.
 std::string channelKey(const char* name, int i) { return std::string(name) + std::to_string(i + 1); }
 
 void setBool(json_t* root, const std::string& key, bool value) { json_object_set_new(root, key.c_str(), json_boolean(value)); }
@@ -34,10 +34,6 @@ void getFloat(const json_t* root, const std::string& key, float& dst) {
 const json_t* entry(const json_t* root, const std::string& key, int i) {
     const json_t* a = json_object_get(root, key.c_str());
     return (a && json_is_array(a) && (size_t)i < json_array_size(a)) ? json_array_get(a, (size_t)i) : nullptr;
-}
-void getFloatEntry(const json_t* root, const std::string& key, int i, float& dst) {
-    const json_t* j = entry(root, key, i);
-    if (j && json_is_number(j)) dst = (float)json_number_value(j);
 }
 
 } // namespace
@@ -79,42 +75,24 @@ void outputFromJson(const json_t* root, OutputSettings& out) noexcept {
 }
 
 void channelsToJson(json_t* root, const ChannelSettings* channels, int count) noexcept {
-    json_t* scales = json_array();
-    int slewDisabledMask = 0;
     for (int i = 0; i < count; ++i) {
         const ChannelSettings& c = channels[i];
-        setReal(root, channelKey("quantStrength", i), c.quantizeStrength);
-        setInt(root, channelKey("periodShift", i), c.periodShift);
-        setReal(root, channelKey("detuneCents", i), c.detuneCents);
-        setBool(root, channelKey("vibratoOn", i), c.vibrato.on);
-        setReal(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
-        setReal(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
-        setReal(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
-        setBool(root, channelKey("everyNote", i), c.everyNote);
-        setBool(root, channelKey("constantTime", i), c.constantTime);
-        json_array_append_new(scales, json_real(c.preScale));
-        if (!c.slew) slewDisabledMask |= 1 << i;
+        setBool(root, channelKey("everyNoteRise", i), c.everyNote[kRise]);
+        setBool(root, channelKey("everyNoteFall", i), c.everyNote[kFall]);
+        setBool(root, channelKey("constantTimeRise", i), c.constantTime[kRise]);
+        setBool(root, channelKey("constantTimeFall", i), c.constantTime[kFall]);
+        setReal(root, channelKey("changeGateSec", i), c.changeGateSec);
     }
-    json_object_set_new(root, "preScale", scales);
-    setInt(root, "slewDisabledMask", slewDisabledMask);
 }
 
-// An array's entries load in channel order.
 void channelsFromJson(const json_t* root, ChannelSettings* channels, int count) noexcept {
-    const json_t* slewMask = json_object_get(root, "slewDisabledMask");
     for (int i = 0; i < count; ++i) {
         ChannelSettings& c = channels[i];
-        getFloat(root, channelKey("quantStrength", i), c.quantizeStrength);
-        getInt(root, channelKey("periodShift", i), c.periodShift);
-        getFloat(root, channelKey("detuneCents", i), c.detuneCents);
-        getBool(root, channelKey("vibratoOn", i), c.vibrato.on);
-        getFloat(root, channelKey("vibratoRateHz", i), c.vibrato.rateHz);
-        getFloat(root, channelKey("vibratoDepthCents", i), c.vibrato.depthCents);
-        getFloat(root, channelKey("vibratoDelaySec", i), c.vibrato.delaySec);
-        getBool(root, channelKey("everyNote", i), c.everyNote);
-        getBool(root, channelKey("constantTime", i), c.constantTime);
-        getFloatEntry(root, "preScale", i, c.preScale);
-        if (slewMask && json_is_integer(slewMask)) c.slew = !((json_integer_value(slewMask) >> i) & 1);
+        getBool(root, channelKey("everyNoteRise", i), c.everyNote[kRise]);
+        getBool(root, channelKey("everyNoteFall", i), c.everyNote[kFall]);
+        getBool(root, channelKey("constantTimeRise", i), c.constantTime[kRise]);
+        getBool(root, channelKey("constantTimeFall", i), c.constantTime[kFall]);
+        getFloat(root, channelKey("changeGateSec", i), c.changeGateSec);
     }
 }
 

@@ -14,8 +14,8 @@
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
 #                                 the module menu's sections, its Quantization section's menus, each
-#                                 knob's menu and its Apply to rows, its offsets' steps and detune and the
-#                                 period shift through process(), every knob's display and typing, the
+#                                 knob's menu, its Apply to rows and the TIME knobs' slew options, its
+#                                 knobs through process(), every knob's display and typing, the
 #                                 switches' choices, Rack's Randomize, patch save and load, menu changes'
 #                                 undo steps, and menus whose module is gone
 #   make -C tests/harness clean   remove build/harness only
@@ -105,8 +105,8 @@ golden-check: golden
 	@echo "All four goldens match tests/golden/."
 
 # The real module's tuning switches, Scala import, the module menu's sections, the Quantization section's menus, each
-# knob's menu and its Apply to rows, the offsets' steps and the detune and the period shift through process(), patch save
-# and load, and menu changes' steps in Rack's undo history, which the core tests can't reach.
+# knob's menu, its Apply to rows and the TIME knobs' slew options, the knobs through process(), patch save and load, and
+# menu changes' steps in Rack's undo history, which the core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check
 

@@ -14,15 +14,15 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  Channel sets test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// Turns slew off through forEachChannel on 16 channels that all have it on, and checks that exactly the channels
-// `panel` lists, numbered from 1 as on the panel, turned off.
+// Turns the rise's Constant time off through forEachChannel on 16 channels that all have it on, and checks that exactly
+// the channels `panel` lists, numbered from 1 as on the panel, turned off.
 void checkChanges(const char* name, hi::dsp::ChannelMask set, int count, std::initializer_list<int> panel) {
     hi::dsp::ChannelSettings channels[16];
-    hi::dsp::forEachChannel(set, count, [&channels](int c) { channels[c].slew = false; });
+    hi::dsp::forEachChannel(set, count, [&channels](int c) { channels[c].constantTime[hi::dsp::kRise] = false; });
     bool expected[16] = {};
     for (int n : panel) expected[n - 1] = true;
     for (int c = 0; c < 16; ++c)
-        check(channels[c].slew == !expected[c],
+        check(channels[c].constantTime[hi::dsp::kRise] == !expected[c],
               std::string(name) + ": channel " + std::to_string(c + 1) + (expected[c] ? " changes" : " stays as it was"));
 }
 

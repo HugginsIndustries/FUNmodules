@@ -4,109 +4,12 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a trigger on each note change, and its randomize section removed.
-
-### M3e1 - Change Triggers
-
-- **Status**: ⏳ Planned
-- **Goal**: CHANGE 1–8 each send a trigger when their channel's note changes, and CHANGES sends all 8 on one poly cable.
-- **Design**: **Change triggers**, **Glissando and portamento**, **Strum delays the start** and **Vibrato** in `docs/design.md`.
-
-#### Decisions
-
-- The pulses are a core piece, without Rack, holding each channel's pulse as Rack's `dsp::PulseGenerator` does, so PolyQuantaXL's trigger out and PolyFlux's GATE reuse it.
-- The engine reports each channel's note change through its per-call struct at the sample its output starts moving, after any strum delay, the sample its vibrato restarts.
-- Each note a Slew → Quantize glide steps through fires a trigger, as **Change triggers** says.
-
-#### Scope
-
-- The core's pulses and the engine's report of each channel's note changes.
-- CHANGE 1–8 and CHANGES written in `process()`, CHANGES with 8 channels, and their descriptions no longer saying they do nothing.
-- Add a scenario with notes changing on every channel to the benchmark, and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- Rack's voltage standards give a trigger's level and length (https://vcvrack.com/manual/VoltageStandards).
-- Rack's `dsp::PulseGenerator` holds one float of state, the pulse's time left (read in the Rack SDK's `include/dsp/digital.hpp`), and core code can't include Rack.
-- Strum delays a channel's output after its input changes note, as **Strum on note changes** says, so the note change and the output's move apart while a strum delay runs.
-- The core's `Vibrato` restarts a channel when the note it's given changes (read in `src/core/Vibrato.hpp`), so the engine already finds the sample a trigger fires at (inferred).
-- A channel at 0% strength skips the latch, as **Raw voices at 0%** says, so it has no note to change (inferred).
-
-#### Acceptance
-
-- A note change gives one trigger on its channel, 10 V for 1 ms, when its output starts moving, after any strum delay, each note of a Slew → Quantize glide gives one, and a held note none: core tests of the engine's report and the pulses.
-- CHANGE 1–8 and CHANGES carry each channel's triggers: `module-check`.
-- The goldens stay unchanged: `golden-check`.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: CHANGE 1 into an envelope plays on each new note of channel 1.
-
-### M3e2 - Channel Knobs
-
-- **Status**: ⏳ Planned
-- **Goal**: Each channel's Octave, Strength, Detune and vibrato Rate, Depth and Delay knobs set what its offset knob's menu set before, those items leave the menu, its own rise and fall times and curves replace its slew knob and the global shapes, and its STEP knob spans ±1 period.
-- **Design**: **Quantize strength**, **Detune**, **Vibrato**, **Period shift**, **Offsets in steps**, **Rise and fall per channel**, **Shape curves**, **Batch menus**, **Channel menu sections**, **Copy a channel** and **The panel's sections** in `docs/design.md`.
-
-#### Open questions
-
-- Which knob's menu holds a channel's slew on or off, Every note and Constant time, which its slew knob's menu holds today, and whether the slew's on or off is needed at all, as **The slew's on or off and its options' menu** in `docs/design.md` asks.
-- Whether Constant time off makes both the rise and the fall time per octave, as it does the slew knob's today, as **Constant time off with a rise and a fall** in `docs/design.md` asks.
-
-#### Scope
-
-- Each channel's knobs, read into the engine's per-call struct each sample:
-  - Strength, 0–100%, with a default of 100%;
-  - Detune, ±100¢, with a default of 0;
-  - Rate, 0–20 Hz, with a default of 0, reading "Off" at 0;
-  - Depth, 0–100¢, with a default of 20¢;
-  - Delay, 0–2 s, with a default of 0.
-- The OCTAVE knob, -5 to +5 periods with a default of 0, sets the channel's shift, whose items leave the offset knob's menu, as **Period shift** says.
-- The STEP knob spans ±1 period in every tuning, counted in periods as OCTAVE is, and plays the nearest whole step, as **Offsets in steps** says, in place of its ±10 V.
-- Each channel's rise time and curve and fall time and curve, the slew row's knobs, set its slew, as **Rise and fall per channel** and **Shape curves** say, in place of its slew knob, `SL_PARAM`, and the global `RISE_SHAPE_PARAM` and `FALL_SHAPE_PARAM`, so the interim mapping that puts the slew knob at the rise TIME place ends, and the knob there is named its channel's name followed by "slew rise time", such as "CHANNEL 01 slew rise time", as **Channel names** says.
-- Each slew row knob's menu has "Apply to ▸", as the other new knobs' do, with no Randomize section, as **No randomizing on PolyQuanta** says.
-- Remove `ChannelSettings`' quantize strength, detune, vibrato and period shift, with their keys, from `quantStrength1`, `detuneCents1` and `periodShift1` to the vibrato's `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`, since Rack saves the params.
-- "Vibrato On" goes: a Rate of 0 Hz is off, and raising it from 0 restarts the vibrato, as turning it on did (**Vibrato**).
-- The offset knob's menu loses its Quantization, Detune and Vibrato sections, as **Channel menu sections** says.
-- Each of the 11 knobs it wires, STEP, OCTAVE, STRENGTH, DETUNE, the slew row's four and the vibrato's RATE, DEPTH and DELAY, has its own "Apply to ▸" in its menu, which gives that knob's value alone to the chosen channels as one undo step, as **Batch menus** and **Vibrato** say; Vibrato Shapes gives the block's other 5 theirs.
-- Remove `CentsMenuQuantity`, which only the Detune and Depth sliders use.
-- Group `ParamId`, `InputId`, `OutputId` and `LightId` by section, each channel's together in channel order, as **The panel's sections** says, once its params are removed, since it's the last milestone that removes params, so the ids shift only once.
-- Measure again what a v2.2.0 patch loads on the regrouped ids, and update `CHANGELOG.md`'s **Patches from v2.2.0** to match.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets on the vibrato's items and turning it on, each channel's quantize strength, its shift and its slew, `src/core/ui/README.md`'s `CentsMenuQuantity` and its "Vibrato On" and "Apply detune to" step names, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- The engine reads strength, detune and vibrato from `settings.channels`, and the knobs through its per-call struct (read in `src/core/QuantaEngine.hpp`).
-- The vibrato restarts when it's turned on, through `vibratoWasOn` (read in `src/core/QuantaEngine.hpp`), which becomes the Rate rising from 0.
-- The engine reads each channel's strength without limiting it, so the knob's range is what keeps it within 0–1.
-- `copyChannelSettings` copies the whole `ChannelSettings`, and the module's callback copies every knob of the block through `blockKnob` (read in `src/core/QuantaSettings.hpp` and `src/PolyQuanta.cpp`).
-- A quantity that shows "Off" at 0 still has to read a typed "0" as 0, as **Knobs take plain numbers** says.
-- The output goldens set detune, strength and vibrato through the settings (inferred), so those scenarios set the knobs instead.
-- Rack saves params apart from `dataToJson`, while the patch goldens hold only what `dataToJson` writes (read in `tests/harness/patch_saves.hpp`), so they don't record the knobs' defaults.
-- `CentsMenuQuantity` is used only by the Detune and Depth sliders (read in `src/core/ui/ChannelMenus.cpp`).
-- New Panel Layout registered the OCTAVE knob, `CH_OCTAVE_PARAM`, with `PeriodShiftQuantity`, whose label and unit follow the tuning's period, and the slew row's rise curve, fall time and fall curve, `CH_RISE_SHAPE_PARAM`, `CH_FALL_TIME_PARAM` and `CH_FALL_SHAPE_PARAM`, while the rise time's place holds `SL_PARAM` (read in `src/PolyQuanta.cpp`).
-- The engine takes one rise shape and one fall shape for every channel through its per-call struct, `riseShape` and `fallShape`, and caches each one's curve (read in `src/core/QuantaEngine.hpp`).
-- STEP is registered as ±10 V and plays `offsetSteps`, round(volts × steps per octave), so its ±10 V is ±10 octaves in every tuning, which is ±10 periods only when the period is an octave (read in `src/PolyQuanta.cpp` and `src/core/TuningTable.hpp`).
-- `keepOffsetShares` rescales each STEP knob's volts at a tuning change that moves the period (read in `src/PolyQuanta.cpp`), while a knob in periods already holds its share of the period, so only its nearest step changes (inferred).
-
-#### Acceptance
-
-- Each knob sets only its own channel's value: the output goldens, re-recorded, and `golden-check`.
-- A Rate of 0 is off, and raising it restarts the vibrato: core tests and the output goldens.
-- Each of the 11 knobs' "Apply to ▸" gives only its own value to exactly its set as one undo step: `module-check`.
-- The OCTAVE knob shifts only its channel by whole periods, and each channel's rise and fall times and curves shape only its own glides: the output goldens and the slew goldens, re-recorded.
-- STEP spans ±1 period, ±12 steps in 12-EDO and ±13 in Bohlen-Pierce, playing the nearest whole step: `module-check` and the output goldens.
-- Each knob reads its label, number and unit, and the Rate reads "Off" at 0 and takes a typed 0, as **Knobs read like Rack's** and **Knobs take plain numbers** say: `module-check`.
-- The knobs come back from a patch, a new module's knobs start at their defaults, and the removed keys are gone: `module-check` and the patch goldens.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer detunes two voices, gives them vibrato and an octave apart from their knobs, and sets each one's rise and fall.
+PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a gate on each note change, and its randomize section removed.
 
 ### M3f - Vibrato Shapes
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel's vibrato OFFSET, SWELL, WAVE, WIDTH and DRIFT knobs shape its wobble, as **Vibrato** says.
-- **Depends on**: Channel Knobs, which wires the vibrato's Rate, Depth and Delay knobs the shapes work with.
 - **Design**: **Vibrato** in `docs/design.md`.
 
 #### Decisions
@@ -141,7 +44,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's MOD 1–8 add CV to their channel's 16 knobs, poly channel k to knob k, MOD ALL adds to every channel's, and each knob's ring shows where CV moves it.
-- **Depends on**: Channel Knobs and Vibrato Shapes, which wire the knobs the inputs move.
+- **Depends on**: Vibrato Shapes, which wires the last knobs the inputs move.
 - **Design**: **MOD inputs**, **CV through the MOD inputs** and **Knob rings** in `docs/design.md`.
 
 #### Decisions
@@ -189,7 +92,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
-- **Depends on**: Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
+- **Depends on**: Vibrato Shapes, which settles the last knobs a preset holds.
 - **Design**: **Presets of its own**, **Global strip** and **Rack's Randomize on PolyQuanta** in `docs/design.md`.
 
 #### Decisions
@@ -353,12 +256,12 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL plays as PolyQuanta does, through the core's settings, menus and engine, and its trigger out fires on each channel's note change.
-- **Depends on**: PolyQuantaXL Layout Module, which registers XL and places its controls, and Change Triggers, whose core pulses and note-change report XL's trigger out reuses.
+- **Depends on**: PolyQuantaXL Layout Module, which registers XL and places its controls.
 - **Design**: **PolyQuantaXL** and **Features shared through the core** in `docs/design.md`.
 
 #### Open questions
 
-- Whether XL's trigger out fires as PolyQuanta's CHANGES does (**Change triggers**).
+- Whether XL's trigger out fires as PolyQuanta's CHANGES does (**Change gates**).
 
 #### Slices
 
@@ -398,11 +301,11 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 **Scope**
 
-- The trigger out sends a trigger on each channel for each note change the engine reports, through the core's pulses, both of which Change Triggers builds.
+- The trigger out sends a trigger on each channel for each note change the engine reports, through the core's gates, both of which Change Gates builds.
 
 **Traps**
 
-- Change Triggers reports the note changes and holds the pulses for every channel the core has, `kChannelCount`, 16, while PolyQuanta plays 8 (inferred).
+- Change Gates reports the note changes and holds the gates for every channel the core has, `kChannelCount`, 16, while PolyQuanta plays 8 (inferred).
 
 **Acceptance**
 
@@ -422,7 +325,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 #### Scope
 
-- Each channel's menu picks its signal chain, Slew → Quantize or Quantize → Slew, and turns its strum on or off, beside the slew switch every channel has.
+- Each channel's menu picks its signal chain, Slew → Quantize or Quantize → Slew, and turns its strum on or off.
 - XL's "Apply to ▸" submenus, from the core's batch helper, offer 1–8, 9–16 and Ticked channels besides All, Odd, Even and each other channel, and a Channels submenu in XL's main menu ticks the channels, as **Channel sets** says. PolyQuanta's keep All, Odd, Even and each other channel.
 - The engine branches per channel where it now branches once, and PolyQuanta passes its one chain to every channel.
 - XL's patches save each channel's chain and strum switch, and the ticked channels.
@@ -430,7 +333,6 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 #### Traps
 
 - PolyQuanta's signal chain is module-wide, saved as `quantizerPos`.
-- Each channel already has a slew switch, saved as `slewDisabledMask`.
 - The core's batch helper applies a per-channel setting to All, Odd, Even or a chosen set, and its "Apply to ▸" submenu offers All, Odd, Even and each channel but the menu's own.
 - Each `hi::ui::menu::ChannelSet` holds a mask fixed when its submenu is built, so a Ticked set's rows must read the ticked channels when clicked, or ticks changed while the menu stays open apply to the old channels.
 - PolyQuanta's latch goldens pin channel 0 in 120 scenarios and its slew goldens one channel, so channels in different chains need goldens of their own.
@@ -704,7 +606,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: Each of PolyFlux's channels pulses at its own ratio of one master clock, from the Tempo knob or CLOCK, on the poly GATE out, with RUN, RESET, and the CLOCK and RESET outs.
-- **Depends on**: PolyFlux Layout Module, which registers PolyFlux and places its controls, and Change Triggers, whose core per-channel pulses GATE uses.
+- **Depends on**: PolyFlux Layout Module, which registers PolyFlux and places its controls.
 - **Design**: **One clock, three outputs**, **Clock and reset per channel**, **Trigger thresholds** and **Features shared through the core** in `docs/design.md`.
 
 #### Decisions
@@ -751,7 +653,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 **Scope**
 
 - PolyFlux's `process()` reads CLOCK, RESET and RUN into the core clock.
-- GATE carries each channel's pulses, through the core's per-channel pulses, as 10 V gates whose length is Length's share of the channel's period, down to 1 ms triggers.
+- GATE carries each channel's pulses, through the core's per-channel gates, as 10 V gates whose length is Length's share of the channel's period, down to 1 ms triggers.
 - The CLOCK and RESET outs carry the master's pulses and resets.
 - Each channel's ratio knob shows and takes "÷4", "1×" and "×3", as `RandomTimeQuantity` did at 1ed1334, lines 1140–1182 of `src/PolyQuanta.cpp`.
 - The lights show each channel's gate, and the readouts its ratio.

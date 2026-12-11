@@ -3,8 +3,9 @@
 // note it leaves and the scale note it lands on, never stepping back or past it, and its landing follows the target, the
 // scale latch, the round mode and the stickiness; once caught up a channel plays exactly what it plays with Every note
 // off, Directional's 10 ms neighbour included; a slow LFO the slew follows exactly plays scale notes only; a start-delay
-// strum holds the note and then glides; turned on again mid-glide it starts from the note playing; and Quantize → Slew
-// ignores it.
+// strum holds the note and then glides; turned on again mid-glide it starts from the note playing; each direction's sets
+// only its own direction's glides, and a glide that turns back into a direction with it on picks up from the note
+// playing; and Quantize → Slew ignores it.
 // Constant time: a move of any distance takes the slew's time in both signal chains at every shape, across a strum
 // delay too, a channel a width change adds starts on its note, a slow ramp passes straight through, and with Every note
 // a glide passes every note in that time. The slew stage's own tests are in tests/SlewTests.cpp.
@@ -25,13 +26,14 @@ void check(bool ok, const std::string& what) {
 }
 
 const int kRate = 48000;
+using Knob = hi::dsp::ChannelKnob;
 const std::vector<uint8_t> kMajor = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
 
 float noRandom() { return 0.f; }
 
 // An engine on 12-EDO C major, or the table given, Nearest, stickiness 5 cents, in Slew → Quantize, with each
-// channel's slew knob at 100 ms an octave, Constant time off, so the slew is the follower unless a test turns it on, and
-// the shapes at 0, on `channels` channels.
+// channel's rise and fall TIME knobs at 100 ms an octave, Constant time off, so the slew is the follower unless a test
+// turns it on, and the CURVE knobs at 0, on `channels` channels.
 struct Rig {
     hi::dsp::QuantaSettings s;
     hi::dsp::QuantizerTables tables;
@@ -44,13 +46,23 @@ struct Rig {
         s.quantizer.roundMode = 1;
         constantTime(false);
         in.autoWidth = channels;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) in.slewKnob[c] = hi::dsp::glide::secToKnob(0.1f);
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+            in.knob[c][Knob::RiseTime] = in.knob[c][Knob::FallTime] = hi::dsp::glide::secToKnob(0.1f);
         in.sampleTime = 1.f / (float)kRate;
         in.sampleRate = (float)kRate;
     }
-    void everyNote(bool on) { for (hi::dsp::ChannelSettings& c : s.channels) c.everyNote = on; }
-    void constantTime(bool on) { for (hi::dsp::ChannelSettings& c : s.channels) c.constantTime = on; }
-    void shape(float shape) { in.riseShape = shape; in.fallShape = shape; }
+    // Every note or Constant time for both directions, or for the rise and the fall apart, on every channel
+    void everyNote(bool on) { everyNote(on, on); }
+    void everyNote(bool rise, bool fall) {
+        for (hi::dsp::ChannelSettings& c : s.channels) { c.everyNote[hi::dsp::kRise] = rise; c.everyNote[hi::dsp::kFall] = fall; }
+    }
+    void constantTime(bool on) {
+        for (hi::dsp::ChannelSettings& c : s.channels) c.constantTime[hi::dsp::kRise] = c.constantTime[hi::dsp::kFall] = on;
+    }
+    // Both CURVE knobs of every channel
+    void shape(float shape) {
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) in.knob[c][Knob::RiseCurve] = in.knob[c][Knob::FallCurve] = shape;
+    }
     // One sample with every channel's input at v; returns channel c's output.
     float step(float v, int c = 0) {
         for (int k = 0; k < hi::dsp::kChannelCount; ++k) in.in[k] = v;
@@ -244,6 +256,72 @@ void testSlowLfo() {
     }
 }
 
+// Each direction's Every note sets only its own direction's glides: with only the rise's on, C4 to C5 plays every
+// semitone while C5 to C4 plays C major, and with only the fall's on, the other way round, at shapes -1, 0 and 1.
+void testEveryNotePerDirection() {
+    const std::vector<float> majorUp = semitones({0, 2, 4, 5, 7, 9, 11, 12});
+    const std::vector<float> majorDown(majorUp.rbegin(), majorUp.rend());
+    for (float shape : {-1.f, 0.f, 1.f}) {
+        Rig riseUp; riseUp.everyNote(true, false); riseUp.shape(shape);
+        check(sameNotes(notesOf(riseUp, 0.f, 1.f), semitoneRange(0, 12)), "with the rise's on, C4 to C5 plays every semitone" + shapeName(shape));
+        Rig riseDown; riseDown.everyNote(true, false); riseDown.shape(shape);
+        check(sameNotes(notesOf(riseDown, 1.f, 0.f), majorDown), "with only the rise's on, C5 to C4 plays C major" + shapeName(shape));
+        Rig fallDown; fallDown.everyNote(false, true); fallDown.shape(shape);
+        check(sameNotes(notesOf(fallDown, 1.f, 0.f), semitoneRange(12, 0)), "with the fall's on, C5 to C4 plays every semitone" + shapeName(shape));
+        Rig fallUp; fallUp.everyNote(false, true); fallUp.shape(shape);
+        check(sameNotes(notesOf(fallUp, 0.f, 1.f), majorUp), "with only the fall's on, C4 to C5 plays C major" + shapeName(shape));
+    }
+}
+
+// A glide that turns into a direction with Every note off plays the scale's notes, and turning back picks up from the
+// note playing: with only the rise's on, a glide from C4 to C5 turned down to C3 once it plays E4 plays E4 D4 C4 B3 A3,
+// and turned up to G4 once it plays A3 plays every semitone from A3 to G4, where a glide kept from E4 would jump to it.
+void testEveryNoteTurnsAround() {
+    Rig r; r.everyNote(true, false);
+    for (int i = 0; i < kRate / 5; ++i) r.step(0.f);
+    int n = 0;
+    while (r.step(1.f) != 4.f / 12.f && n < kRate) ++n;
+    std::vector<float> down{4.f / 12.f};
+    int m = 0;
+    while (down.back() != -3.f / 12.f && m < kRate) {
+        const float y = r.step(-1.f);
+        if (y != down.back()) down.push_back(y);
+        ++m;
+    }
+    check(n < kRate && sameNotes(down, semitones({4, 2, 0, -1, -3})), "turned down with the fall's off, the glide plays E4 D4 C4 B3 A3");
+    std::vector<float> up{-3.f / 12.f};
+    for (int i = 0; i < kRate * 3 / 10; ++i) {
+        const float y = r.step(7.f / 12.f);
+        if (y != up.back()) up.push_back(y);
+    }
+    check(sameNotes(up, semitoneRange(-3, 7)), "turned back up, the glide plays every semitone from A3 to G4");
+}
+
+// A start delay holds an Every note glide only while it's unbroken: with only the rise's on and a 50 ms Up strum, channel
+// 2 glides from C4 to C5, falls through the scale with the fall's off, and gets G4 while playing E4; after its delay it
+// plays E4 F4 F#4 G4, each note a note change, where a hold that revived the rise's glide would jump to G4 once.
+void testStrumHoldAfterBrokenGlide() {
+    Rig r(hi::dsp::makeEqualTable(12, 1200.0, kMajor.data(), 12, 0), 2);
+    r.everyNote(true, false);
+    r.s.strum.enabled = true;
+    r.s.strum.direction = 0;
+    r.s.strum.spreadMs = 50.f;
+    for (int i = 0; i < kRate / 5; ++i) r.step(0.f, 1);
+    for (int i = 0; i < kRate / 2; ++i) r.step(1.f, 1);                  // up to C5 and settled
+    int n = 0;
+    while (r.step(0.f, 1) != 4.f / 12.f && n < kRate) ++n;               // falling, until it plays E4
+    std::vector<float> notes{4.f / 12.f};
+    int changes = 0;
+    for (int i = 0; i < kRate / 5; ++i) {
+        const float y = r.step(7.f / 12.f, 1);
+        changes += r.out.noteChanged[1] ? 1 : 0;
+        if (y != notes.back()) notes.push_back(y);
+    }
+    check(n < kRate && sameNotes(notes, semitoneRange(4, 7)),
+          "G4 while falling through E4 with the fall's off plays E4 F4 F#4 G4 after channel 2's delay");
+    check(changes == 3, "and each of F4, F#4 and G4 is a note change: " + std::to_string(changes));
+}
+
 // Every note turned on mid-glide starts from the note playing, however it was off: with Every note on, C6 held, then
 // Every note off, or the chain switched to Quantize → Slew, while the input moves to C4 and the slew catches up, then
 // back on while a glide from C4 to G4 plays E4, plays E4 F4 F#4 G4, where a note kept from C6 would jump to G4.
@@ -380,7 +458,7 @@ void testConstantTimeInBothChains() {
                 r.constantTime(true);
                 r.shape(shape);
                 r.s.quantizer.position = pos;
-                if (pos == (int)hi::dsp::QuantizerSettings::Post) r.s.channels[0].quantizeStrength = 0.f;
+                if (pos == (int)hi::dsp::QuantizerSettings::Post) r.in.knob[0][Knob::Strength] = 0.f;
                 for (int i = 0; i < kRate / 5; ++i) r.step(0.f);
                 int landed = -1;
                 for (int i = 1; i <= 6000 && landed < 0; ++i) if (r.step(to) == to) landed = i;
@@ -395,7 +473,7 @@ void testConstantTimeRamps() {
     for (float rate : {30.f, 50.f}) {
         Rig r;
         r.constantTime(true);
-        r.s.channels[0].quantizeStrength = 0.f;
+        r.in.knob[0][Knob::Strength] = 0.f;
         for (int i = 0; i < kRate / 5; ++i) r.step(0.f);
         bool exact = true;
         for (int i = 1; i <= kRate / 20; ++i) {
@@ -443,6 +521,9 @@ int run_slew_options_tests() {
     testSlowLfo();
     testStrumHoldsThenGlides();
     testEveryNoteTurnedOnMidGlide();
+    testEveryNotePerDirection();
+    testEveryNoteTurnsAround();
+    testStrumHoldAfterBrokenGlide();
     testPreIgnoresEveryNote();
     testConstantTimeInBothChains();
     testConstantTimeStrumAndWidth();

@@ -252,6 +252,20 @@ void testUnequalTableOrigin() {
 // the next note lands a quarter of the way between the two it moves to. The EDO and non-octave tables are flagged
 // equal, and the move adds exactly the steps' volts there; unequal tables, a Scala file of even steps included, aren't
 // flagged. 0 steps returns the input in every tuning.
+// A STEP knob plays and reads the step nearest its share of the period (Offsets in steps in docs/design.md): its ends,
+// 1 period either way, are 12 steps of 12-EDO and 13 of Bohlen-Pierce, 7/12 of the period plays +7 steps of 12-EDO and
+// +8 of Bohlen-Pierce, and every whole step of a tuning, set as its share of the period, reads back as itself.
+void testOffsetStepsInPeriods() {
+    using hi::dsp::offsetSteps;
+    check(offsetSteps(1.f, 12) == 12 && offsetSteps(-1.f, 12) == -12, "1 period either way is 12 steps of 12-EDO");
+    check(offsetSteps(1.f, 13) == 13 && offsetSteps(-1.f, 13) == -13, "1 period either way is 13 steps of Bohlen-Pierce");
+    check(offsetSteps(7.f / 12.f, 12) == 7 && offsetSteps(7.f / 12.f, 13) == 8, "7/12 of the period plays +7 steps of 12-EDO and +8 of Bohlen-Pierce");
+    bool readsBack = true;
+    for (int notes : {5, 9, 12, 13, 19, 31, 72})
+        for (int steps = -notes; steps <= notes; ++steps) readsBack = readsBack && offsetSteps((float)steps / (float)notes, notes) == steps;
+    check(readsBack, "every whole step, set as its share of the period, reads back as itself");
+}
+
 void testMoveBySteps() {
     using hi::dsp::noteOfNumber;
     using hi::dsp::noteCents;
@@ -353,6 +367,7 @@ int run_tuning_table_tests() {
     testNearestAllowedNote();
     testUnequalTableOrigin();
     testMoveBySteps();
+    testOffsetStepsInPeriods();
     testPublisher();
     testPublisherAcrossThreads();
     if (failures) std::fprintf(stderr, "Tuning table tests: %d failed\n", failures);

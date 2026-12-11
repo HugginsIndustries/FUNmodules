@@ -1,42 +1,40 @@
 #pragma once
 /*
  * ChannelMenus.hpp — the menus for the channels' settings, as free functions taking the settings they show and set: a
- * channel's own items in its knobs' menus, and the copy in its name box's, from its ChannelSettings, whose "Apply to ▸"
- * items go through the channel sets of MenuHelpers.hpp. A module adds Rack's own knob items before a knob's and passes what writes its knobs, such
- * as copying a channel's knobs, as a callback, so the knobs stay the module's. The module harness builds them and
- * drives their items without a window.
+ * channel's knobs' "Apply to ▸" and its slew options in its TIME knobs' menus, and its Change gate length and the copy
+ * in its name box's, from its ChannelSettings, whose "Apply to ▸" items go through the channel sets of MenuHelpers.hpp. A module adds Rack's own
+ * knob items before a knob's and passes what writes its knobs, such as giving a knob's value to another channel, as a
+ * callback, so the knobs stay the module's. The module harness builds them and drives their items without a window.
  */
 #include "MenuHelpers.hpp"
 #include "../QuantaSettings.hpp"
-#include "../TuningModel.hpp"
 #include <functional>
+#include <string>
 
 namespace hi { namespace ui {
     using Menu = rack::ui::Menu;
 
-    // Channel `c`'s slew knob of `count` channels: its "Slew processing enabled" item, and its slew options, "Every
-    // note", greyed with its reason outside Slew → Quantize, which `quantizer` sets, and "Constant time", with "Apply
-    // to ▸", which gives all three to the channels of the set or the channel picked (Slew options in docs/design.md).
-    void appendChannelSlewItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c,
-                                const hi::dsp::QuantizerSettings& quantizer);
-    // A channel's offset knob: its Scale slider and its period shift items.
-    void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
-    // Channel `c`'s quantize strength of `count` channels: its slider, 0 to 100%, and "Apply to ▸", which gives the
-    // strength to the channels of the set or the channel picked (Quantize strength in docs/design.md).
-    void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
-    // Channel `c`'s detune of `count` channels: its slider in cents and "Apply to ▸", which gives the detune to the
-    // channels of the set or the channel picked (Detune in docs/design.md).
-    void appendDetuneItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
-    // Channel `c`'s vibrato of `count` channels: On, its Rate, Depth and Delay sliders, and "Apply to ▸", which gives
-    // all four to the channels of the set or the channel picked (Vibrato in docs/design.md).
-    void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
+    // Channel `c`'s "Apply to ▸" for one of its knobs, of `count` channels: each row calls give(other) for each channel
+    // of its set, which gives the knob's value to that channel, and its undo steps read "Apply ", the knob's `words`
+    // and " to", then the set, such as "Apply slew rise time to Odd" (Batch menus in docs/design.md).
+    hi::ui::menu::StayOpenItem* createKnobApplyToItem(const std::string& words, int count, int c,
+                                                      std::function<void(int)> give);
+    // Channel `c`'s slew options in its `direction` TIME knob's menu, of `count` channels: a "Slew options" section with
+    // the direction's "Every note", greyed with its reason outside Slew → Quantize, which `quantizer` sets, and its
+    // "Constant time", then "Apply to ▸", which gives both to the channels of the set or the channel picked. Each
+    // undo step takes the direction, such as "Rise Constant time" or "Apply rise slew options to Odd" (Slew options in
+    // docs/design.md).
+    void appendSlewOptionItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c,
+                               hi::dsp::SlewDirection direction, const hi::dsp::QuantizerSettings& quantizer);
+    // Channel `c`'s Change gate section in its name box's menu, of `count` channels: the "Length" slider of the gate its
+    // CHANGE sends, 1 ms to 2 s on a log taper (LogTimeMenuQuantity), each drag one undo step, "Change gate length",
+    // then "Apply to ▸", which gives the length to the channels of the set or the channel picked, its steps such as
+    // "Apply change gate length to Odd" (Change gates in docs/design.md).
+    void appendChangeGateItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s "Copy settings to ▸" of `count` channels, for its name box's menu: gives the channel's every setting
     // to the channels of the set or the channel picked, its settings through copyChannelSettings, and calls
     // copyKnobs(c, other) for each, so the module copies the knobs it owns (Copy a channel in docs/design.md). Its
     // rows' undo steps read such as "Copy settings to Ch. 2".
     hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, int count, int c,
                                                        std::function<void(int, int)> copyKnobs);
-    // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
-    // shift" as the playing tuning's period is, every frame, so they follow an undo (Period shift in docs/design.md).
-    void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
 }} // namespace hi::ui

@@ -1,7 +1,7 @@
 // Unit tests for hi::dsp::Vibrato and the oscillator it runs on (Vibrato in docs/design.md): the sine against
-// std::sin, the vibrato's rate, depth each way and onset delay, its restart when the note it follows changes, and
-// that a delay set while it plays doesn't stop it. How the engine wires it, with strum holding the note, is checked
-// through the real module by module_check.
+// std::sin, the vibrato's rate, depth each way and onset delay, a restart of one channel's, and that a delay set while
+// it plays doesn't stop it. The engine's note changes that restart it are checked in tests/ChangeGateTests.cpp,
+// and how the engine wires it, with strum holding the note, through the real module by module_check.
 #include "../src/core/Vibrato.hpp"
 #include <algorithm>
 #include <cmath>
@@ -20,26 +20,26 @@ void check(bool ok, const std::string& what) {
 const float kDt = 1.f / 48000.f;
 const double kTwoPi = 6.283185307179586;
 
-hi::dsp::VibratoSettings settings(float rateHz, float depthCents, float delaySec) {
-    hi::dsp::VibratoSettings s;
-    s.on = true; s.rateHz = rateHz; s.depthCents = depthCents; s.delaySec = delaySec;
+hi::dsp::VibratoKnobs settings(float rateHz, float depthCents, float delaySec) {
+    hi::dsp::VibratoKnobs s;
+    s.rateHz = rateHz; s.depthCents = depthCents; s.delaySec = delaySec;
     return s;
 }
 
 // Channel c's next n samples of vibrato, in volts.
-std::vector<float> run(hi::dsp::Vibrato& v, int c, const hi::dsp::VibratoSettings& s, int n) {
+std::vector<float> run(hi::dsp::Vibrato& v, int c, const hi::dsp::VibratoKnobs& s, int n) {
     std::vector<float> out((size_t)n);
     for (int i = 0; i < n; ++i) out[(size_t)i] = v.process(c, s, kDt);
     return out;
 }
 
 // The vibrato `samples` after its cycle started, as the depth times sin(2π × rate × time).
-double expected(const hi::dsp::VibratoSettings& s, int samples) {
+double expected(const hi::dsp::VibratoKnobs& s, int samples) {
     return s.depthCents / 1200.0 * std::sin(kTwoPi * s.rateHz * samples * (double)kDt);
 }
 
 // The largest difference between `out` from sample `from` on and the vibrato whose cycle started at `from`.
-double worstFromStart(const std::vector<float>& out, const hi::dsp::VibratoSettings& s, int from) {
+double worstFromStart(const std::vector<float>& out, const hi::dsp::VibratoKnobs& s, int from) {
     double worst = 0.0;
     for (size_t i = (size_t)from; i < out.size(); ++i) worst = std::max(worst, std::fabs(out[i] - expected(s, (int)i - from)));
     return worst;
@@ -69,13 +69,13 @@ void testSine() {
 // more, so at 5 Hz it peaks 2,400 samples in, a quarter of its 9,600-sample cycle.
 void testRate() {
     for (float hz : {0.1f, 5.f, 20.f}) {
-        const hi::dsp::VibratoSettings s = settings(hz, 100.f, 0.f);
+        const hi::dsp::VibratoKnobs s = settings(hz, 100.f, 0.f);
         hi::dsp::Vibrato v;
         v.restart(0);
         const std::vector<float> out = run(v, 0, s, (int)(48000.f / hz * 1.5f));
         check(worstFromStart(out, s, 0) < 1e-6, std::to_string(hz) + " Hz: the vibrato is the depth times sin(2π × rate × time)");
     }
-    const hi::dsp::VibratoSettings s = settings(5.f, 100.f, 0.f);
+    const hi::dsp::VibratoKnobs s = settings(5.f, 100.f, 0.f);
     hi::dsp::Vibrato v;
     v.restart(0);
     const std::vector<float> out = run(v, 0, s, 9600);
@@ -101,7 +101,7 @@ void testDepth() {
 // The vibrato starts its delay after a restart: 0 for 0.25 s, 12,000 samples give or take one, then its cycle from
 // its start, whose first sample is 0.
 void testDelay() {
-    const hi::dsp::VibratoSettings s = settings(5.f, 50.f, 0.25f);
+    const hi::dsp::VibratoKnobs s = settings(5.f, 50.f, 0.25f);
     hi::dsp::Vibrato v;
     v.restart(0);
     const std::vector<float> out = run(v, 0, s, 30000);
@@ -111,33 +111,31 @@ void testDelay() {
     check(moving > 0 && worstFromStart(out, s, moving - 1) < 1e-6, "after the delay the vibrato runs its cycle from its start");
 }
 
-// A new note restarts the vibrato's delay and cycle, on its channel only, and the same note again doesn't.
-void testRestartAtNoteChange() {
-    const hi::dsp::VibratoSettings s = settings(5.f, 50.f, 0.1f);
+// A restart starts the vibrato's delay and cycle again, on its channel only.
+void testRestart() {
+    const hi::dsp::VibratoKnobs s = settings(5.f, 50.f, 0.1f);
     hi::dsp::Vibrato v;
-    const float c4 = 0.f, e4 = 4.f / 12.f;
     v.restart(0); v.restart(1);
     std::vector<float> ch0, ch1;
-    for (int i = 0; i < 20000; ++i) {                  // C4 on both, past the delay
-        v.follow(0, c4); v.follow(1, c4);
+    for (int i = 0; i < 20000; ++i) {                  // both channels, past the delay
         ch0.push_back(v.process(0, s, kDt)); ch1.push_back(v.process(1, s, kDt));
     }
     const int onset = firstMoving(ch0) - 1;
-    check(onset >= 4800 && onset <= 4801 && ch0.back() != 0.f, "C4's vibrato starts after its delay and runs");
-    for (int i = 0; i < 20000; ++i) {                  // E4 on channel 0, C4 still on channel 1
-        v.follow(0, e4); v.follow(1, c4);
+    check(onset >= 4800 && onset <= 4801 && ch0.back() != 0.f, "the vibrato starts after its delay and runs");
+    v.restart(0);                                      // channel 0 restarted, as at a new note
+    for (int i = 0; i < 20000; ++i) {
         ch0.push_back(v.process(0, s, kDt)); ch1.push_back(v.process(1, s, kDt));
     }
     const std::vector<float> afterChange(ch0.begin() + 20000, ch0.end());
     const int restartOnset = firstMoving(afterChange) - 1;
-    check(restartOnset >= 4800 && restartOnset <= 4801, "E4 restarts channel 0's delay: 0 for 0.1 s from the change");
+    check(restartOnset >= 4800 && restartOnset <= 4801, "a restart holds channel 0's vibrato at 0 for its 0.1 s delay");
     check(worstFromStart(afterChange, s, restartOnset) < 1e-6, "then channel 0 runs its cycle from its start");
-    check(worstFromStart(ch1, s, onset) < 1e-6, "channel 1, on the same note, runs on without a restart");
+    check(worstFromStart(ch1, s, onset) < 1e-6, "channel 1 runs on without a restart");
 }
 
 // A vibrato that has started keeps running when a longer delay is set while it plays, and the next note waits for it.
 void testDelayChangeWhilePlaying() {
-    hi::dsp::VibratoSettings s = settings(5.f, 50.f, 0.f);
+    hi::dsp::VibratoKnobs s = settings(5.f, 50.f, 0.f);
     hi::dsp::Vibrato v;
     v.restart(0);
     std::vector<float> out = run(v, 0, s, 4800);
@@ -145,8 +143,7 @@ void testDelayChangeWhilePlaying() {
     const std::vector<float> more = run(v, 0, s, 4800);
     out.insert(out.end(), more.begin(), more.end());
     check(worstFromStart(out, s, 0) < 1e-6, "a delay set while the vibrato plays doesn't stop it");
-    v.follow(0, 0.f);
-    v.follow(0, 1.f);
+    v.restart(0);                                      // the next note
     const std::vector<float> next = run(v, 0, s, 48100);
     const int moving = firstMoving(next);
     check(moving >= 48000 && moving <= 48002, "the next note waits for the new delay, 1 s");
@@ -162,7 +159,7 @@ int run_vibrato_tests() {
     testRate();
     testDepth();
     testDelay();
-    testRestartAtNoteChange();
+    testRestart();
     testDelayChangeWhilePlaying();
     if (failures) std::fprintf(stderr, "Vibrato tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;

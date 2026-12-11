@@ -103,7 +103,7 @@ std::string firstWord(const std::string& s) {
 }
 
 // Reads the digits from s[i] on into `value`, which carries on from the digits before them, as a double,
-// so no number of digits overflows. Returns how many there were.
+// so no number of digits overflows and the process's locale doesn't change it. Returns how many there were.
 int readDigits(const std::string& s, size_t& i, double& value) {
     int count = 0;
     for (; i < s.size() && isDigit(s[i]); ++i, ++count) value = value * 10.0 + (double)(s[i] - '0');

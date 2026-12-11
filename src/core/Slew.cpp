@@ -47,24 +47,25 @@ double Progress::advance(double d) {
     return grown * curve.invSpan;
 }
 
-float Slew::process(float target, float sec, float risePower, float fallPower, float dt) {
-    if (sec <= consts::MIN_SEC) {                          // no glide: follow the target
+float Slew::follow(float target, const Direction& rise, const Direction& fall, float dt) {
+    const double gap = (double)target - out;
+    const Direction& d = gap > 0.0 ? rise : fall;           // the direction the move goes
+    if (d.sec <= consts::MIN_SEC) {                         // no glide: follow the target
         out = target;
         return target;
     }
-    const double gap = (double)target - out;
-    if (gap == 0.0) return target;                         // landed: nothing to do
-    const double power = gap > 0.0 ? risePower : fallPower;
+    if (gap == 0.0) return target;                          // landed: nothing to do
+    const double power = d.power;
     const double f = std::fabs(gap) / kSlewReferenceVolts;
-    const double share = (double)dt / (double)sec;         // the share of the slew's time one sample lasts
-    double left;                                           // the distance left after this sample, over the reference
+    const double share = (double)dt / (double)d.sec;        // the share of the slew's time one sample lasts
+    double left;                                            // the distance left after this sample, over the reference
     if (power == 1.0) {
-        left = f - share;                                  // a constant rate, without the powers
+        left = f - share;                                   // a constant rate, without the powers
     } else {
         const double g = std::pow(f, power) - share;
         left = g > 0.0 ? std::pow(g, 1.0 / power) : 0.0;
     }
-    if (left <= 0.0) {                                     // the move ends on its target, never past it
+    if (left <= 0.0) {                                      // the move ends on its target, never past it
         out = target;
         return target;
     }
@@ -75,28 +76,49 @@ float Slew::process(float target, float sec, float risePower, float fallPower, f
     return (float)out;
 }
 
-float Slew::processConstant(float t, float sec, const Curve& rise, const Curve& fall, float dt) {
+float Slew::process(float t, const Direction& rise, const Direction& fall, float dt) {
+    if (!rise.constant && !fall.constant) return follow(t, rise, fall, dt);
+
     // A jump, or the follower having moved the value since Constant time last left it
     const bool jump = out != lastOut || std::fabs(t - lastTarget) > kJumpVoltsPerSec * dt;
     lastTarget = t;
-    if (sec <= consts::MIN_SEC) {                          // no glide: follow the target
-        progress.finish();
-        out = lastOut = t;
-        return t;
-    }
-    // A jump starts a glide from the value over the whole time, along the curve of its direction, which it keeps
+    // A jump in a constant direction starts a glide from the value over that direction's whole time, along its curve,
+    // which it keeps; one in the follower's direction ends any glide
     if (jump) {
-        gap = (double)t - out;
-        if (gap != 0.0) progress.start(gap > 0.0 ? rise : fall);
-        else progress.finish();
+        const double g = (double)t - out;
+        const Direction& d = g > 0.0 ? rise : fall;
+        if (d.constant) {
+            gap = g;
+            if (g != 0.0) progress.start(d.curve);
+            else progress.finish();
+        } else {
+            progress.finish();
+        }
     }
-    if (progress.done()) {                                 // landed: follow the target
+    // A glide keeps its own direction, reading that direction's time every sample
+    if (!progress.done()) {
+        const Direction& d = gap > 0.0 ? rise : fall;
+        if (d.constant) {
+            // No glide time, from the jump or dropped mid-glide: land at once
+            if (d.sec <= consts::MIN_SEC) {
+                progress.finish();
+                out = lastOut = t;
+                return t;
+            }
+            const double share = progress.advance((double)dt / (double)d.sec);
+            out = lastOut = (double)t - gap * (1.0 - share);
+            return (float)out;
+        }
+        progress.finish();                                  // its Constant time turned off: the follower carries on
+    }
+    // No glide: on the target, or in a constant direction, follow the target; in the follower's direction, follow it
+    // by the follower's law
+    const double g = (double)t - out;
+    if (g == 0.0 || (g > 0.0 ? rise : fall).constant) {
         out = lastOut = t;
         return t;
     }
-    const double share = progress.advance((double)dt / (double)sec);
-    out = lastOut = (double)t - gap * (1.0 - share);
-    return (float)out;
+    return follow(t, rise, fall, dt);
 }
 
 }}} // namespace hi::dsp::glide

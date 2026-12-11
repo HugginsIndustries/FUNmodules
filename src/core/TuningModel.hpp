@@ -1,7 +1,7 @@
 #pragma once
 // TuningModel: a module's tuning, root and scale, and the tables the quantizer plays them from. Its settings are
-// private, and every writer rebuilds and publishes the quantizer's table, so no write can leave process()
-// quantizing with an old one. UI thread only, but for acquire(), which process() calls. Jansson-free.
+// private, and every writer that changes them rebuilds and publishes the quantizer's table, so no write can leave
+// process() quantizing with an old one. UI thread only, but for acquire(), which process() calls. Jansson-free.
 #include "ScaleMask.hpp"
 #include "TablePublisher.hpp"
 #include "TuningSettings.hpp"
@@ -21,19 +21,20 @@ public:
     const TuningSettings& settings() const { return s; }
 
     // Called by changeTuning and changeToUnequal, and so by playScala, once the new table is published, when the
-    // period changes, with the periods before and after in octaves, so a module keeps what it holds as a share of the
-    // period, such as its offset knobs (Offsets in steps in docs/design.md). load never calls it, since a patch
-    // holds its knobs as they were saved, and Rack loads a patch's params before its data (Module::fromJson in
-    // https://github.com/VCVRack/Rack/blob/v2.6.6/src/engine/Module.cpp).
-    std::function<void(float fromPeriodOct, float toPeriodOct)> onPeriodChange;
+    // period changes, so a module can rename what follows the period's word, such as its OCTAVE knobs (Period shift in
+    // docs/design.md). load never calls it: a module names its controls after a load itself.
+    std::function<void()> onPeriodChange;
 
-    // Writers. Each rebuilds and publishes the table, which process() picks up on its next call and which resets
-    // the latches.
+    // Writers. Each rebuilds and publishes the table, load only when the settings change, and process() picks a new
+    // table up on its next call, which resets the latches.
 
-    // Every setting at once, as a patch loads them.
+    // Every setting at once, as a patch loads them. Settings the same as those playing write and publish nothing, so
+    // an undo or redo that leaves the tuning, root and scale as they were, which loads them all again, leaves the
+    // latches as they are.
     void load(const TuningSettings& settings);
     // Switches to an EDO of `steps` steps (kTuningEdo) or a non-octave tuning of `steps` steps per period of
-    // `periodOct` octaves (kTuningNonOctave), from any tuning, carrying the root and the scale over.
+    // `periodOct` octaves (kTuningNonOctave), from any tuning, carrying the root and the scale over and keeping none of
+    // an unequal tuning it leaves.
     void changeTuning(int mode, int steps, float periodOct);
     // Switches to an unequal tuning, built in or imported, from any tuning, carrying the root and the scale over;
     // leaving an unequal tuning is a tuning change like any other (Imported tunings can be left in

@@ -3,6 +3,7 @@
 // tuning; a Scala file that fails to parse changes nothing.
 #include "../src/core/TuningModel.hpp"
 #include "../src/core/PolyQuantaCore.hpp"
+#include "../src/core/SettingsJson.hpp"
 #include "TableCompare.hpp"
 #include "TuningLookups.hpp"
 #include <cmath>
@@ -83,6 +84,63 @@ void testEveryWriterPublishes() {
           "load replaces every setting, the unequal tuning included");
 }
 
+// A load publishes a table only when it changes the tuning, root or scale, so an undo that loads them unchanged leaves
+// the latches as they are: the first load after construction publishes its tuning, the same settings again publish
+// nothing, and a load with another scale publishes again; a new model loading a new model's settings publishes nothing.
+void testLoadPublishesOnlyAChange() {
+    hi::dsp::TuningModel model;
+    const hi::dsp::TuningTable* first = &model.latest();
+    hi::dsp::TuningSettings t;
+    t.edo = 19; t.rootNote = 5; t.mask = maskOf(19, {0, 3, 6, 8, 11, 14, 17});
+    model.load(t);
+    const hi::dsp::TuningTable* loaded = &model.latest();
+    check(loaded != first && pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(t)),
+          "the first load after construction publishes its tuning");
+    model.load(t);
+    check(&model.latest() == loaded, "loading the same settings again publishes nothing");
+    t.mask = maskOf(19, {0, 3, 6, 8, 11, 14});
+    model.load(t);
+    check(&model.latest() != loaded && pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(t)),
+          "a load with another scale publishes it");
+    checkFollows(model, "a load with another scale");
+    hi::dsp::TuningModel fresh;
+    const hi::dsp::TuningTable* freshFirst = &fresh.latest();
+    fresh.load(hi::dsp::TuningSettings());
+    check(&fresh.latest() == freshFirst, "a new model loading a new model's settings publishes nothing");
+}
+
+// Leaving an unequal tuning keeps none of it, as a patch keeps none: after 5-limit just, then 19-EDO, loading the
+// settings a patch saves and loads back, as an Undo or Redo of a later change does, publishes nothing, so it resets
+// no latch; loading the settings saved while 5-limit just played, as an Undo of the change to 19-EDO does, plays it
+// again, and so does picking it.
+void testLeftUnequalLoadsUnchanged() {
+    // The settings a patch saves of `t` and loads back
+    auto saveAndLoad = [](const hi::dsp::TuningSettings& t) {
+        json_t* root = json_object();
+        hi::dsp::tuningToJson(root, t);
+        hi::dsp::TuningSettings loaded;
+        hi::dsp::tuningFromJson(root, loaded);
+        json_decref(root);
+        return loaded;
+    };
+    hi::dsp::TuningModel model;
+    model.changeToUnequal(pqtests::builtIn("5-limit just"));
+    const hi::dsp::TuningSettings justSaved = saveAndLoad(model.settings());
+    model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    check(model.settings().unequal == hi::dsp::UnequalTuning(), "19-EDO after 5-limit just keeps none of 5-limit just");
+    const hi::dsp::TuningTable* before = &model.latest();
+    model.load(saveAndLoad(model.settings()));
+    check(&model.latest() == before, "loading 19-EDO's saved settings back publishes nothing");
+    model.load(justSaved);
+    check(model.settings().unequal == pqtests::builtIn("5-limit just") &&
+          pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(model.settings())),
+          "loading the settings saved while 5-limit just played plays it again");
+    model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    model.changeToUnequal(pqtests::builtIn("5-limit just"));
+    check(model.settings().unequal == pqtests::builtIn("5-limit just") &&
+          pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(model.settings())), "5-limit just plays again once picked");
+}
+
 // Picking one of two presets that hold the same notes names that one (The picked preset names the scale).
 void testPickedPresetNamesTheScale() {
     hi::dsp::TuningModel model;
@@ -119,25 +177,23 @@ void testFailedScalaChangesNothing() {
           "a rejected file leaves the tuning, root, scale and table as they were");
 }
 
-// A tuning change that moves the period calls onPeriodChange once, with the periods before and after, after the new
-// table is published, so a module can keep its offsets' shares of the period (Offsets in steps): 12-EDO to
-// Bohlen-Pierce, Bohlen-Pierce to an imported octave tuning, and back to 12-EDO. A change within one period, such as
-// 12-EDO to 19-EDO or to Werckmeister III, and a patch's load call nothing.
+// A tuning change that moves the period calls onPeriodChange once, after the new table is published, so a module can
+// rename what follows the period's word (Period shift): 12-EDO to Bohlen-Pierce, and Bohlen-Pierce to an imported
+// octave tuning. A change within one period, such as 12-EDO to 19-EDO or to Werckmeister III, and a patch's load call
+// nothing.
 void testPeriodChanges() {
     hi::dsp::TuningModel model;
-    struct Call { float from, to, published; };
-    std::vector<Call> calls;
-    model.onPeriodChange = [&calls, &model](float from, float to) { calls.push_back({from, to, model.latest().periodOct}); };
+    std::vector<float> calls;                      // the published table's period at each call
+    model.onPeriodChange = [&calls, &model]{ calls.push_back(model.latest().periodOct); };
     const hi::music::NonOctavePreset& bp = pqtests::nonOctavePreset("Bohlen-Pierce");
     model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
     model.changeToUnequal(pqtests::builtIn("Werckmeister III"));
     check(calls.empty(), "a tuning change within the octave calls nothing");
     model.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
-    check(calls.size() == 1 && calls[0].from == 1.f && calls[0].to == model.periodOct() && calls[0].published == calls[0].to &&
-              std::fabs(calls[0].to - bp.periodOct) < 1e-6f,
-          "Werckmeister III to Bohlen-Pierce calls once, from 1 octave to the tritave, with the tritave's table published");
-    check(model.playScala("! a test\nThirds\n2\n5/4\n2/1\n", "fallback").empty() && calls.size() == 2 && calls[1].to == 1.f,
-          "an imported octave tuning calls once, back to 1 octave");
+    check(calls.size() == 1 && std::fabs(calls[0] - bp.periodOct) < 1e-6f,
+          "Werckmeister III to Bohlen-Pierce calls once, with the tritave's table published");
+    check(model.playScala("! a test\nThirds\n2\n5/4\n2/1\n", "fallback").empty() && calls.size() == 2 && calls[1] == 1.f,
+          "an imported octave tuning calls once, with its octave's table published");
     hi::dsp::TuningSettings t;
     t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = bp.steps; t.nonOctavePeriodOct = bp.periodOct;
     model.load(t);
@@ -151,6 +207,8 @@ namespace pqtests {
 int run_tuning_model_tests() {
     failures = 0;
     testEveryWriterPublishes();
+    testLoadPublishesOnlyAChange();
+    testLeftUnequalLoadsUnchanged();
     testPickedPresetNamesTheScale();
     testFailedScalaChangesNothing();
     testPeriodChanges();

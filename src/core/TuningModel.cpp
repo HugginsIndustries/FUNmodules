@@ -15,10 +15,11 @@ void TuningModel::changed() {
 
 void TuningModel::periodChanged(float fromPeriodOct) {
     const float to = periodOct();
-    if (to != fromPeriodOct && onPeriodChange) onPeriodChange(fromPeriodOct, to);
+    if (to != fromPeriodOct && onPeriodChange) onPeriodChange();
 }
 
 void TuningModel::load(const TuningSettings& settings) {
+    if (settings == s) return;
     s = settings;
     changed();
 }
@@ -34,6 +35,7 @@ void TuningModel::changeTuning(int mode, int steps, float periodOct) {
     const float from = this->periodOct();
     carryScaleTo(hi::music::mask::shapeOf(tableForSettings(mode, steps, steps, periodOct, {}, 0, {}), false));
     s.tuningMode = mode;
+    s.unequal = UnequalTuning();                  // as a patch saves none, so loading the settings back changes nothing
     if (mode == kTuningEdo) {
         s.edo = steps;
     } else {

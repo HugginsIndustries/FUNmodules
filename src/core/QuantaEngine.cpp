@@ -1,6 +1,6 @@
 // A quantizer module's per-sample chain (QuantaEngine.hpp). Each sample's loop stays in the one function, process():
 // under the plugin's -O3 -funsafe-math-optimizations, moving part of it into a helper of its own, or inlining the
-// latch's calls into it, can change outputs by an ulp, which the goldens in tests/golden/ catch. The slew options'
+// latch's calls into it, can change outputs by an ulp, which the goldens in tests/golden/ catch. Every note's
 // branches are hinted cold with __builtin_expect, which GCC and Clang, the plugin's compilers, both have, so their
 // code sits outside the loop's hot path, where its layout slowed channels with both options off (docs/performance.md).
 #include "QuantaEngine.hpp"
@@ -31,6 +31,7 @@ void QuantaEngine::initialize() {
         strumPrevTarget[i] = 0.f;
         strumPrevInit[i] = false;
         quantLatch.ch[i] = QuantChannel();                          // fresh latch and direction tracker
+        hasNote[i] = false;                                         // no note change from the note it plays next
     }
     vibrato.restartAll();
 }
@@ -47,9 +48,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     const int desiredProcN = clamp(out.forcedChannels > 0 ? out.forcedChannels : inputs.autoWidth, 1, channelCount);
 
     // The first call: as at a width change, the channels start from their targets, so a patch loads without gliding
-    // up from 0 V
+    // up from 0 V, but none of them joins, so a patch's load fires no note change
     if (polyTrans.curProcN <= 0) {
-        seedChannelsFromTargets(0, desiredProcN);
+        seedChannelsFromTargets(0, desiredProcN, false);
         polyTrans.curProcN = desiredProcN;
         polyTrans.transPhase = TRANS_STABLE;
         polyTrans.polyRamp = 1.f;
@@ -62,9 +63,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         if (out.fadeSec > 0.f) {
             polyTrans.transPhase = TRANS_FADE_OUT;
         } else {
-            // Only the channels it adds start from their targets: the playing ones carry on, since no fade hides a
-            // jump
-            seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN);
+            // Only the channels it adds start from their targets, joining: the playing ones carry on, since no fade
+            // hides a jump
+            seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN, true);
             polyTrans.curProcN = polyTrans.pendingProcN;
             polyTrans.transPhase = TRANS_STABLE;
             polyTrans.polyRamp = 1.f;
@@ -76,15 +77,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     outputs.width = polyTrans.curProcN;
     outputs.playing = polyTrans.transPhase == TRANS_FADE_OUT ? std::min(polyTrans.curProcN, polyTrans.pendingProcN) : polyTrans.curProcN;
 
-    // ───────────────────────────────────────────────────────────────────────────────────────────────
-    // What every channel shares this sample
-    // ───────────────────────────────────────────────────────────────────────────────────────────────
-    // Rise and fall shape knobs: the slew law's power while the target is above the output and while it's below
-    const float risePower = glide::shapePower(inputs.riseShape);
-    const float fallPower = glide::shapePower(inputs.fallShape);
-
-    // The offsets play whole steps of the tuning, each knob the steps it reads (Offsets in steps in docs/design.md)
-    const float stepsPerOct = stepsPerOctave(table);
+    // The STEP knobs play whole steps of the tuning, each the steps it reads (Offsets in steps in docs/design.md)
+    const int notesPerPeriod = table.size();
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // Pass 1: each channel's target, and whether it changed, for strum
@@ -100,10 +94,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             strumTickNeeded = true;
         }
 
-        // The channel's scale (Channel scale before the offsets), then its offset, which moves the input through the
-        // tuning's notes
-        const float in = inputs.in[c] * settings.channels[c].preScale;
-        targetArr[c] = moveBySteps(in, offsetSteps(inputs.offsetKnob[c], stepsPerOct), table);
+        // The channel's STEP knob, which moves its input through the tuning's notes
+        targetArr[c] = moveBySteps(inputs.in[c], offsetSteps(inputs.knob[c][ChannelKnob::Step], notesPerPeriod), table);
         float targetProcessed = targetArr[c];
 
         // A channel that starts playing isn't a target change: start the strum change detector here
@@ -151,22 +143,23 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     quantLatch.beginCall(latchCfg);                                // resets every latch once when the table changed
     for (int c = 0; c < polyTrans.curProcN; ++c) {
         const ChannelSettings& ch = settings.channels[c];
+        const float* knob = inputs.knob[c];
         float target = targetArr[c];
 
-        // The slew time, an octave's, from the channel's knob
-        const float sec = slewKnobTime[c].get(inputs.slewKnob[c]);
-
-        // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
-        const float slewSec = ch.slew ? sec : 0.f;
-
-        // The slew follows its target, or with Constant time on glides over the whole time along the shape knobs'
-        // curves for upward and downward glides, which only it reads (Slew options in docs/design.md)
-        auto slew = [&](float to) {
-            if (__builtin_expect(!ch.constantTime, 1))
-                return slews[c].process(to, slewSec, risePower, fallPower, inputs.sampleTime);
-            return slews[c].processConstant(to, slewSec, riseShapeCurve.get(inputs.riseShape),
-                                            fallShapeCurve.get(inputs.fallShape), inputs.sampleTime);
-        };
+        // The slew's rise and fall, each with its own TIME and CURVE knobs and its own Constant time: a time at or
+        // below MIN_SEC doesn't glide (Rise and fall per channel, Zero slew and Slew options in docs/design.md)
+        glide::Direction rise, fall;
+        const glide::KnobCurve& riseCurveKnob = riseCurve[c].get(knob[ChannelKnob::RiseCurve]);
+        const glide::KnobCurve& fallCurveKnob = fallCurve[c].get(knob[ChannelKnob::FallCurve]);
+        rise.sec = riseKnobTime[c].get(knob[ChannelKnob::RiseTime]);
+        rise.constant = ch.constantTime[kRise];
+        rise.power = riseCurveKnob.power;
+        rise.curve = riseCurveKnob.curve;
+        fall.sec = fallKnobTime[c].get(knob[ChannelKnob::FallTime]);
+        fall.constant = ch.constantTime[kFall];
+        fall.power = fallCurveKnob.power;
+        fall.curve = fallCurveKnob.curve;
+        auto slew = [&](float to) { return slews[c].process(to, rise, fall, inputs.sampleTime); };
 
         // Slew → Quantize slews before the quantizer, except while a start delay holds the channel
         float yRaw = target;
@@ -176,14 +169,15 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             if (!inStartDelay) yRaw = slew(target);
         }
 
-        // The period shift moves the channel by whole periods of the tuning before the quantizer, so a value past
-        // the output limit that it brings back plays its real note (Period shift and Output limit in docs/design.md)
-        const float yIn = yRaw + (float)ch.periodShift * table.periodOct;
+        // The OCTAVE knob moves the channel by whole periods of the tuning before the quantizer, so a value past the
+        // output limit that it brings back plays its real note (Period shift and Output limit in docs/design.md)
+        const float shift = std::round(knob[ChannelKnob::Octave]) * table.periodOct;
+        const float yIn = yRaw + shift;
 
-        // The channel's quantize strength, 0 to 1 as its slider sets it (Quantize strength in docs/design.md). At 0
-        // the channel skips the latch and plays its input (Raw voices at 0%), releasing its latch so it re-seeds from
-        // the input when raised.
-        const float strength = ch.quantizeStrength;
+        // The channel's quantize strength, 0 to 1 as its knob sets it (Quantize strength in docs/design.md). At 0 the
+        // channel skips the latch and plays its input (Raw voices at 0%), releasing its latch so it re-seeds from the
+        // input when raised.
+        const float strength = knob[ChannelKnob::Strength];
         const bool quantized = strength > 0.f;
         if (!quantized) quantLatch.release(c);
 
@@ -203,16 +197,21 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
                 yFinal = slew(yMix);
             }
         } else if (quantized) {
-            // Slew → Quantize: the input is already slewed, so the latch and the strength blend. With Every note on,
-            // while the slew is behind its target the glide plays every note of the tuning on its way to the scale
-            // note the target quantizes to, which the latch works out from the target after the same stages. A start
-            // delay, which holds the note, plays the scale's, and holds Every note's glide where it is, so the glide
-            // after the delay starts from the note held (Slew options in docs/design.md)
-            if (__builtin_expect(ch.everyNote && !inStartDelay, 0)) {
-                const float landingIn = target + (float)ch.periodShift * table.periodOct;
+            // Slew → Quantize: the input is already slewed, so the latch and the strength blend. With Every note on in
+            // the slew's direction, the rise's while its target is above it and the fall's while below, or either once
+            // it has caught up, while the slew is behind its target the glide plays every note of the tuning on its
+            // way to the scale note the target quantizes to, which the latch works out from the target after the same
+            // stages. A glide that turns into a direction with it off plays the scale's notes, so turning back starts
+            // from the note playing. A start delay, which holds the note, plays the scale's, and holds Every note's
+            // glide where it is, so the glide after the delay starts from the note held (Slew options in
+            // docs/design.md)
+            const bool anyEveryNote = ch.everyNote[kRise] || ch.everyNote[kFall];
+            if (__builtin_expect(anyEveryNote && !inStartDelay, 0)
+                && (target > yRaw ? ch.everyNote[kRise] : target < yRaw ? ch.everyNote[kFall] : true)) {
+                const float landingIn = target + shift;
                 playedNote = quantLatch.processPostEveryNote(c, yIn, landingIn, yRaw != target);
             } else {
-                if (__builtin_expect(ch.everyNote, 0)) quantLatch.holdEveryNote(c);
+                if (__builtin_expect(anyEveryNote && inStartDelay, 0)) quantLatch.holdEveryNote(c);
                 playedNote = quantLatch.processPost(c, yIn);
             }
             yFinal = strengthBlend(playedNote, yIn, strength);
@@ -226,25 +225,42 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         chainOuts[c] = yOut;
 
         // The channel's detune, after every other stage (Detune in docs/design.md)
-        yOut += ch.detuneCents / 1200.f;
+        yOut += knob[ChannelKnob::Detune] / 1200.f;
 
-        // The vibrato, on top of the note (Vibrato in docs/design.md): a change of the note the latch plays restarts
-        // it, but not while a start delay holds the old note, so a strummed channel's restarts when its new note is
-        // heard. A channel at 0% plays no note, so its input moving doesn't restart it. A channel that starts playing,
-        // or whose vibrato is turned on, starts its delay.
-        const VibratoSettings& vib = ch.vibrato;
-        if (vib.on) {
-            if (seedFromTarget[c] || !vibratoWasOn[c]) vibrato.restart(c);
-            if (quantized && !holding) vibrato.follow(c, playedNote);
+        // The note change, which fires the channel's gate and restarts its vibrato (Change gates and Vibrato in
+        // docs/design.md): a change of the note the latch plays, its round mode's neighbour included, but not while a
+        // start delay holds the old note, so a strummed channel's fires when its new note is heard. A channel at 0%
+        // plays no note, so its input moving changes none, and raised again it compares with the note it played
+        // before. A channel that starts playing starts over from its note, firing only when it joins the count.
+        if (seedFromTarget[c]) hasNote[c] = false;
+        bool noteChanged = false;
+        if (quantized && !holding) {
+            noteChanged = hasNote[c] ? playedNote != lastNote[c] : joining[c];
+            lastNote[c] = playedNote;
+            hasNote[c] = true;
+        }
+        outputs.noteChanged[c] = noteChanged;
+
+        // The vibrato, on top of the note (Vibrato in docs/design.md): it's on while its Rate is above 0, and a note
+        // change restarts it, and so does the channel starting to play or its Rate rising from 0, each starting its
+        // delay.
+        const bool vibratoOn = knob[ChannelKnob::Rate] > 0.f;
+        if (vibratoOn) {
+            if (seedFromTarget[c] || !vibratoWasOn[c] || noteChanged) vibrato.restart(c);
+            VibratoKnobs vib;
+            vib.rateHz = knob[ChannelKnob::Rate];
+            vib.depthCents = knob[ChannelKnob::Depth];
+            vib.delaySec = knob[ChannelKnob::Delay];
             yOut += vibrato.process(c, vib, inputs.sampleTime);
         }
-        vibratoWasOn[c] = vib.on;
+        vibratoWasOn[c] = vibratoOn;
 
         // The output limit (Output limit in docs/design.md)
         yOut = clamp(yOut, -consts::MAX_VOLT_CLAMP, consts::MAX_VOLT_CLAMP);
 
         lastOuts[c] = yOut;
         seedFromTarget[c] = false;                                 // seeded on this pass, if it was due
+        joining[c] = false;
     }
 
     // Count the start delays down after the pass, while any is still counting
@@ -260,9 +276,10 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         outputs.volts[c] = lastOuts[c] * ramp;
 
     // The channels past the width release their latches, so one that comes back after a width change re-seeds from
-    // its input
+    // its input, and change no note
     for (int c = polyTrans.curProcN; c < channelCount; ++c) {
         quantLatch.release(c);
+        outputs.noteChanged[c] = false;
     }
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -276,9 +293,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         }
         if (polyTrans.polyRamp <= 0.f + 1e-6f) {
             // The fade-out ended: switch the width while POLY OUT is silent. Only the channels it adds start from
-            // their targets: the playing ones carry on, since each channel's own jack never faded (Eight channels in
-            // docs/design.md)
-            seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN);
+            // their targets, joining: the playing ones carry on, since each channel's own jack never faded (Eight
+            // channels in docs/design.md)
+            seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN, true);
             polyTrans.curProcN = polyTrans.pendingProcN;
             polyTrans.polyRamp = 0.f;                              // fade in from silence
             polyTrans.transPhase = TRANS_FADE_IN;

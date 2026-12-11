@@ -1,8 +1,9 @@
 // Writes the output goldens to stdout from the real PolyQuanta module: POLY OUT, its channel count and every
 // channel's voltage, and in a scenario that patches them, OUT 1-8, through process() in scenarios that exercise what
 // the latch trajectory and slew goldens leave out: the poly-width ramp, the channel count and inputs, each channel's own
-// IN and OUT and channel spreading, the output limit, each channel's offset in steps, in an
-// unequal tuning too, its period shift, scale and detune, the quantize strength, 0% included, the glide shapes, strum's directions, the hold of a
+// IN and OUT and channel spreading, the output limit, each channel's STEP knob in steps, in an unequal tuning and across
+// a tuning change too, its OCTAVE and DETUNE knobs, the quantize strength, 0% included, each direction's time, curve,
+// Constant time and Every note, the vibrato's Rate turned up from 0 and back, strum's directions, the hold of a
 // detuned note and the vibrato under a start-delay strum, Initialize, the lights and each channel's last output.
 // `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
 // committed copy is tests/golden/output_goldens.txt.
@@ -20,9 +21,10 @@ namespace {
 const float C3 = -1.f, A3 = -0.25f, C4 = 0.f, D4 = 2.f / 12.f, E4 = 4.f / 12.f, F4 = 5.f / 12.f, G4 = 7.f / 12.f,
             A4 = 9.f / 12.f, C5 = 1.f, D5 = 1.f + 2.f / 12.f;
 const float C5Plus30c = 1.f + 30.f / 1200.f;  // off the scale
-const float kKnob1ms = 0.2f;  // a slew-time knob at 0.2 is 1 ms an octave
+const float kKnob1ms = 0.2f;  // a TIME knob at 0.2 is 1 ms an octave
 const float kKnob3ms = 0.3f;  // and at 0.3 3.16 ms an octave
 const int Post = (int)hi::dsp::QuantizerSettings::Post, Pre = (int)hi::dsp::QuantizerSettings::Pre;
+typedef hi::dsp::ChannelKnob K;
 
 struct Scenario {
     std::string name;
@@ -55,13 +57,24 @@ void playAll(PolyQuanta& m, int channels, float v) {
     for (int c = 0; c < channels; ++c) m.inputs[PolyQuanta::POLY_INPUT].setVoltage(v, c);
 }
 
+// Knob k of channel c's block set to v.
+void setKnob(PolyQuanta& m, int c, int k, float v) { m.params[(size_t)PolyQuanta::blockParam(c, k)].setValue(v); }
+
+// Every channel's rise and fall TIME knobs at `knob`.
 void slewAll(PolyQuanta& m, float knob) {
-    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(knob);
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) { setKnob(m, c, K::RiseTime, knob); setKnob(m, c, K::FallTime, knob); }
 }
 
 // Every channel at 0% quantize strength, playing its input (Raw voices at 0%).
 void rawVoices(PolyQuanta& m) {
-    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.settings.channels[c].quantizeStrength = 0.f;
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) setKnob(m, c, K::Strength, 0.f);
+}
+
+// Channel c's slew options for the rise and the fall.
+void slewOptions(PolyQuanta& m, int c, bool everyRise, bool everyFall, bool constantRise, bool constantFall) {
+    hi::dsp::ChannelSettings& ch = m.settings.channels[c];
+    ch.everyNote[hi::dsp::kRise] = everyRise; ch.everyNote[hi::dsp::kFall] = everyFall;
+    ch.constantTime[hi::dsp::kRise] = constantRise; ch.constantTime[hi::dsp::kFall] = constantFall;
 }
 
 // Channel c's own IN patched with a cable of `voices` voices, 0 to pull it, as Rack's engine marks a port.
@@ -73,9 +86,9 @@ void patchOuts(PolyQuanta& m, int n) {
     for (int c = 0; c < n; ++c) m.outputs[PolyQuanta::CH_OUTPUT + c].channels = 1;
 }
 
-// Each channel's offset knob c semitones up, so each channel plays a note of its own.
+// Each channel's STEP knob c semitones up, so each channel plays a note of its own.
 void semitoneOffsets(PolyQuanta& m) {
-    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue((float)c / 12.f);
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) setKnob(m, c, K::Step, (float)c / 12.f);
 }
 
 void otonalEveryNote(PolyQuanta& m) {
@@ -83,6 +96,7 @@ void otonalEveryNote(PolyQuanta& m) {
     m.tuning.setScaleMask(allOn(8));
 }
 
+// Bohlen-Pierce with every note, 13 steps to the tritave.
 void bohlenPierce(PolyQuanta& m) {
     const hi::music::NonOctavePreset& p = pqtests::nonOctavePreset("Bohlen-Pierce");
     setTuning(m, [&p](hi::dsp::TuningSettings& t) {
@@ -108,7 +122,7 @@ void outputStage(std::vector<Scenario>& s) {
                  Post, 2, 600,
                  [](PolyQuanta& m) {
                      m.settings.output.forcedChannels = 2; m.settings.output.fadeSec = 0.005f;
-                     m.params[PolyQuanta::OFF_PARAM[2]].setValue(E4); m.params[PolyQuanta::OFF_PARAM[3]].setValue(G4);
+                     setKnob(m, 2, K::Step, 4.f / 12.f); setKnob(m, 3, K::Step, 7.f / 12.f);
                  },
                  [](PolyQuanta& m, int i) {
                      if (i == 100) m.settings.output.forcedChannels = 4;
@@ -134,40 +148,49 @@ void outputStage(std::vector<Scenario>& s) {
     s.push_back({"monoInput/Post", "a mono input to 3 forced channels: each channel plays it plus its own offset", Post, 1, 300,
                  [](PolyQuanta& m) {
                      m.settings.output.forcedChannels = 3;
-                     m.params[PolyQuanta::OFF_PARAM[1]].setValue(E4); m.params[PolyQuanta::OFF_PARAM[2]].setValue(G4);
+                     setKnob(m, 1, K::Step, 4.f / 12.f); setKnob(m, 2, K::Step, 7.f / 12.f);
                  },
                  [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 150 ? C4 : F4, 0); }});
     s.push_back({"unplugged/Post", "no input cable: 8 channels, each playing its own offset's note", Post, 0, 50,
                  [](PolyQuanta& m) {
-                     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(0.1f * (float)c - 0.75f);
+                     for (int c = 0; c < PolyQuanta::kChannels; ++c) setKnob(m, c, K::Step, 0.1f * (float)c - 0.75f);
                  },
                  [](PolyQuanta&, int) {}});
-    s.push_back({"outClip/Post", "strength 0%, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
-                 [](PolyQuanta& m) { rawVoices(m); m.settings.channels[0].periodShift = 1; },
+    s.push_back({"outClip/Post", "strength 0%, OCTAVE +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
+                 [](PolyQuanta& m) { rawVoices(m); setKnob(m, 0, K::Octave, 1.f); },
                  [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(rampAt(8.5f, 9.5f, 200, i), 0); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("pastTen", pos),
-                     "both channels at scale x2 on a ramp from 4.5 V to 5.5 V, channel 1 with its period shift at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)",
+                     "both channels on a ramp from 9 V to 11 V, channel 1 with its OCTAVE at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)",
                      pos, 2, 620,
-                     [](PolyQuanta& m) {
-                         m.settings.channels[0].preScale = 2.f; m.settings.channels[1].preScale = 2.f;
-                         m.settings.channels[0].periodShift = -1;
-                     },
-                     [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(4.5f, 5.5f, 600, i)); }});
+                     [](PolyQuanta& m) { setKnob(m, 0, K::Octave, -1.f); },
+                     [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(9.f, 11.f, 600, i)); }});
 }
 
 void channels(std::vector<Scenario>& s) {
     s.push_back({"channelOffsets/Post",
-                 "Bohlen-Pierce, strength 0%: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V: each plays its whole steps",
+                 "Bohlen-Pierce, strength 0%: STEP knobs at 3, 2 and -5 steps of 13, then -5, 11 and 0: each plays its whole steps",
                  Post, 3, 300,
                  [](PolyQuanta& m) {
                      bohlenPierce(m); rawVoices(m);
-                     const float knobs[] = {0.373f, 0.21f, -0.6137f};
-                     for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(knobs[c]);
+                     const float steps[] = {3.f, 2.f, -5.f};
+                     for (int c = 0; c < 3; ++c) setKnob(m, c, K::Step, steps[c] / 13.f);
                  },
                  [](PolyQuanta& m, int i) {
-                     const float knobs[] = {-0.6137f, 1.3f, 0.05f};
-                     if (i == 150) for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(knobs[c]);
+                     const float steps[] = {-5.f, 11.f, 0.f};
+                     if (i == 150) for (int c = 0; c < 3; ++c) setKnob(m, c, K::Step, steps[c] / 13.f);
+                     playAll(m, 3, 0.f);
+                 }});
+    s.push_back({"stepPeriods/Post",
+                 "strength 0%, STEP knobs at +1 and -1 period and 0.3 of one, in 12-EDO, then Bohlen-Pierce from sample 100: each knob stays where it is and plays its share of the new period, +12, -12 and +4 steps of 12-EDO, then +13, -13 and +4 of 13",
+                 Post, 3, 200,
+                 [](PolyQuanta& m) {
+                     rawVoices(m);
+                     const float periods[] = {1.f, -1.f, 0.3f};
+                     for (int c = 0; c < 3; ++c) setKnob(m, c, K::Step, periods[c]);
+                 },
+                 [](PolyQuanta& m, int i) {
+                     if (i == 100) bohlenPierce(m);
                      playAll(m, 3, 0.f);
                  }});
     s.push_back({"unequalOffsets/Post",
@@ -176,42 +199,31 @@ void channels(std::vector<Scenario>& s) {
                  [](PolyQuanta& m) {
                      otonalEveryNote(m);
                      const float steps[] = {4.f, -3.f, 1.f};
-                     for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(steps[c] / 8.f);
+                     for (int c = 0; c < 3; ++c) setKnob(m, c, K::Step, steps[c] / 8.f);
                  },
                  [](PolyQuanta& m, int i) { playAll(m, 3, rampAt(-0.5f, 1.5f, 600, i)); }});
     for (int pos : {Post, Pre})
-        s.push_back({chained("periodShift", pos), "Bohlen-Pierce, period shifts of -2, 0 and +1 on a ramp from -0.5 V to 0.5 V: each channel plays its note whole tritaves away",
+        s.push_back({chained("periodShift", pos), "Bohlen-Pierce, OCTAVE knobs at -2, 0 and +1 on a ramp from -0.5 V to 0.5 V: each channel plays its note whole tritaves away",
                      pos, 3, 620,
                      [](PolyQuanta& m) {
                          bohlenPierce(m);
-                         m.settings.channels[0].periodShift = -2; m.settings.channels[2].periodShift = 1;
+                         setKnob(m, 0, K::Octave, -2.f); setKnob(m, 2, K::Octave, 1.f);
                      },
                      [](PolyQuanta& m, int i) { playAll(m, 3, rampAt(-0.5f, 0.5f, 600, i)); }});
     for (int pos : {Post, Pre})
-        s.push_back({chained("scaleBeforeOffset", pos), "each channel's scale before its offset, x2 with +6 steps, x-1, and x0.5 with -12 steps, on a ramp from -1 V to 1 V",
-                     pos, 3, 620,
-                     [](PolyQuanta& m) {
-                         hi::dsp::ChannelSettings* ch = m.settings.channels;
-                         ch[0].preScale = 2.f; ch[1].preScale = -1.f; ch[2].preScale = 0.5f;
-                         m.params[PolyQuanta::OFF_PARAM[0]].setValue(0.5f); m.params[PolyQuanta::OFF_PARAM[2]].setValue(-1.f);
-                     },
-                     [](PolyQuanta& m, int i) { playAll(m, 3, rampAt(-1.f, 1.f, 600, i)); }});
-    for (int pos : {Post, Pre})
         s.push_back({chained("chainArithmetic", pos),
-                     "Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2",
+                     "Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 at 0% strength with STEP at 1 step and OCTAVE +1, channel 2 at 30% strength with OCTAVE -2",
                      pos, 2, 220,
                      [](PolyQuanta& m) {
                          bohlenPierce(m);
-                         hi::dsp::ChannelSettings* ch = m.settings.channels;
-                         ch[0].quantizeStrength = 0.f; ch[0].periodShift = 1; ch[0].preScale = 1.7f;
-                         ch[1].quantizeStrength = 0.3f; ch[1].periodShift = -2; ch[1].preScale = -0.6f;
-                         m.params[PolyQuanta::OFF_PARAM[0]].setValue(0.123f);
+                         setKnob(m, 0, K::Strength, 0.f); setKnob(m, 0, K::Octave, 1.f); setKnob(m, 0, K::Step, 1.f / 13.f);
+                         setKnob(m, 1, K::Strength, 0.3f); setKnob(m, 1, K::Octave, -2.f);
                      },
                      [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(-3.f, 3.f, 200, i)); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("strength", pos), "30% strength with a 1 ms/oct slew, through notes on and off the scale: the output is 30% of the way from the input to its note",
                      pos, 1, 600,
-                     [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.3f; slewAll(m, kKnob1ms); },
+                     [](PolyQuanta& m) { setKnob(m, 0, K::Strength, 0.3f); slewAll(m, kKnob1ms); },
                      [](PolyQuanta& m, int i) {
                          m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, C5Plus30c, E4 + 0.04f, A3, G4 - 0.03f}, 120, i), 0);
                      }});
@@ -220,18 +232,49 @@ void channels(std::vector<Scenario>& s) {
                      "20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4",
                      pos, 1, 600, [](PolyQuanta& m) { m.settings.quantizer.stickinessCents = 20.f; },
                      [](PolyQuanta& m, int i) {
-                         if (i == 150) m.settings.channels[0].quantizeStrength = 0.f;
-                         if (i == 400) m.settings.channels[0].quantizeStrength = 1.f;
+                         if (i == 150) setKnob(m, 0, K::Strength, 0.f);
+                         if (i == 400) setKnob(m, 0, K::Strength, 1.f);
                          m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 150 ? D4 : rampAt(0.26f, 0.5f, 200, std::max(i - 400, 0)), 0);
                      }});
     for (int pos : {Post, Pre})
-        s.push_back({chained("shapes", pos), "rise shape 0.6 and fall shape -0.6 with a 3.16 ms/oct slew, an octave up and back: the rise starts slow and speeds up, the fall starts fast and slows, and each takes the slew's time",
+        s.push_back({chained("shapes", pos), "rise curve 0.6 and fall curve -0.6 with 3.16 ms/oct rise and fall times, an octave up and back: the rise starts slow and speeds up, the fall starts fast and slows, and each takes the slew's time",
                      pos, 1, 800,
                      [](PolyQuanta& m) {
                          slewAll(m, kKnob3ms);
-                         m.params[PolyQuanta::RISE_SHAPE_PARAM].setValue(0.6f); m.params[PolyQuanta::FALL_SHAPE_PARAM].setValue(-0.6f);
+                         setKnob(m, 0, K::RiseCurve, 0.6f); setKnob(m, 0, K::FallCurve, -0.6f);
                      },
                      [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, C5, C4}, 300, i) , 0); }});
+    for (int pos : {Post, Pre})
+        s.push_back({chained("riseAndFall", pos),
+                     "an octave up and back on 3 channels: channel 1 rises at 3.16 ms/oct and falls at once, channel 2 rises at once and falls at 3.16 ms/oct with a fall curve of -0.6, and channel 3 rises at 1 ms/oct with a rise curve of 0.6 and falls at 3.16 ms/oct: each channel's knobs shape only its own glides",
+                     pos, 3, 800,
+                     [](PolyQuanta& m) {
+                         setKnob(m, 0, K::RiseTime, kKnob3ms);
+                         setKnob(m, 1, K::FallTime, kKnob3ms); setKnob(m, 1, K::FallCurve, -0.6f);
+                         setKnob(m, 2, K::RiseTime, kKnob1ms); setKnob(m, 2, K::RiseCurve, 0.6f); setKnob(m, 2, K::FallTime, kKnob3ms);
+                     },
+                     [](PolyQuanta& m, int i) { playAll(m, 3, noteAt({C4, C5, C4}, 300, i)); }});
+    for (int pos : {Post, Pre})
+        s.push_back({chained("constantPerDirection", pos),
+                     "3.16 ms/oct rise and fall on 3 channels, an octave up, back down, then up to G4 and turned down to C4 halfway: channel 1's rise has Constant time and its fall follows, channel 2 the other way round, and channel 3 both: each constant move takes the time whatever its distance, and a glide that turns between a constant direction and a following one carries on from where it is",
+                     pos, 3, 1000,
+                     [](PolyQuanta& m) {
+                         slewAll(m, kKnob3ms);
+                         slewOptions(m, 0, false, false, true, false);
+                         slewOptions(m, 1, false, false, false, true);
+                         slewOptions(m, 2, false, false, true, true);
+                     },
+                     [](PolyQuanta& m, int i) { playAll(m, 3, i < 600 ? noteAt({C4, C5, C4}, 200, i) : i < 680 ? G4 : C4); }});
+    s.push_back({"everyNotePerDirection/Post",
+                 "3.16 ms/oct rise and fall on 3 channels, an octave up, back down, then up to C5 and turned down to C4 when about halfway: channel 1 has Every note on its rise, channel 2 on its fall and channel 3 on both: each glide plays every note only in a direction with it on, and a glide that turns into one picks up from the note playing",
+                 Post, 3, 1000,
+                 [](PolyQuanta& m) {
+                     slewAll(m, kKnob3ms);
+                     slewOptions(m, 0, true, false, false, false);
+                     slewOptions(m, 1, false, true, false, false);
+                     slewOptions(m, 2, true, true, false, false);
+                 },
+                 [](PolyQuanta& m, int i) { playAll(m, 3, i < 600 ? noteAt({C4, C5, C4}, 200, i) : i < 680 ? C5 : C4); }});
 }
 
 void jacks(std::vector<Scenario>& s) {
@@ -268,7 +311,7 @@ void jacks(std::vector<Scenario>& s) {
                  Post, 2, 1100,
                  [](PolyQuanta& m) {
                      m.settings.output.fadeSec = 0.005f; patchOuts(m, 3);
-                     m.params[PolyQuanta::SL_PARAM[0]].setValue(0.46f);  // 20 ms an octave
+                     setKnob(m, 0, K::RiseTime, 0.46f); setKnob(m, 0, K::FallTime, 0.46f);  // 20 ms an octave
                  },
                  [](PolyQuanta& m, int i) {
                      if (i == 100) plugIn(m, 2);
@@ -289,7 +332,7 @@ void strums(std::vector<Scenario>& s) {
                      [](PolyQuanta& m) {
                          strum(m, 0); slewAll(m, kKnob1ms);
                          const float cents[] = {25.f, -40.f, 100.f};
-                         for (int c = 0; c < 3; ++c) m.settings.channels[c].detuneCents = cents[c];
+                         for (int c = 0; c < 3; ++c) setKnob(m, c, K::Detune, cents[c]);
                      },
                      [](PolyQuanta& m, int i) { if (i < 100) playChord(m, {C4, E4, G4}); else playChord(m, {D4, F4, A4}); }});
     s.push_back({"strumRandom/Post", "start-delay strum, Random, 2 ms apart, 4 channels with 1 ms/oct slews, from a seeded generator: each channel waits its drawn delay",
@@ -302,11 +345,11 @@ void strums(std::vector<Scenario>& s) {
                  }});
     for (int pos : {Post, Pre})
         s.push_back({chained("initialize", pos),
-                     "start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2 at half scale, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: every knob and setting returns to a new module's, with the strum off and 12-EDO's every note in the scale, so channel 1's latch starts again on D#4, its nearest note, and the channels carry on from there",
+                     "start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2's STEP at +2 steps, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: every knob and setting returns to a new module's, with the strum off and 12-EDO's every note in the scale, so channel 1's latch starts again on D#4, its nearest note, and the channels carry on from there",
                      pos, 3, 500,
                      [](PolyQuanta& m) {
                          strum(m, 0); slewAll(m, kKnob1ms); m.settings.quantizer.stickinessCents = 20.f;
-                         m.settings.channels[1].preScale = 0.5f;
+                         setKnob(m, 1, K::Step, 2.f / 12.f);
                      },
                      [](PolyQuanta& m, int i) {
                          if (i == 150) initialize(m);
@@ -319,11 +362,22 @@ void strums(std::vector<Scenario>& s) {
                      [](PolyQuanta& m) {
                          strum(m, 0); slewAll(m, kKnob1ms);
                          for (int c = 0; c < 3; ++c) {
-                             hi::dsp::VibratoSettings& v = m.settings.channels[c].vibrato;
-                             v.on = true; v.rateHz = 20.f; v.depthCents = 100.f; v.delaySec = 0.001f;
+                             setKnob(m, c, K::Rate, 20.f); setKnob(m, c, K::Depth, 100.f); setKnob(m, c, K::Delay, 0.001f);
                          }
                      },
                      [](PolyQuanta& m, int i) { if (i < 200) playChord(m, {C4, E4, G4}); else playChord(m, {D4, F4, A4}); }});
+    for (int pos : {Post, Pre})
+        s.push_back({chained("vibratoRate", pos),
+                     "2 channels on E4, each with a 100-cent depth and a 1 ms delay: channel 1's Rate raised from 0 to 20 Hz at sample 100, dropped to 0 at 300 and raised again at 350, and channel 2's left at 0: at 0 a channel plays its note, and each raise from 0 starts the vibrato's delay and cycle again",
+                     pos, 2, 600,
+                     [](PolyQuanta& m) {
+                         for (int c = 0; c < 2; ++c) { setKnob(m, c, K::Depth, 100.f); setKnob(m, c, K::Delay, 0.001f); }
+                     },
+                     [](PolyQuanta& m, int i) {
+                         if (i == 100 || i == 350) setKnob(m, 0, K::Rate, 20.f);
+                         if (i == 300) setKnob(m, 0, K::Rate, 0.f);
+                         playAll(m, 2, E4);
+                     }});
 }
 
 std::vector<Scenario> scenarios() {
@@ -348,7 +402,7 @@ void runScenario(const Scenario& sc) {
     hi::dsp::QuantizerSettings& q = m->settings.quantizer;
     q.position = sc.pos; q.roundMode = 1; q.stickinessCents = 5.f;
     // The follower, which the scenarios record; a scenario of the slew options turns Constant time on itself
-    for (hi::dsp::ChannelSettings& c : m->settings.channels) c.constantTime = false;
+    for (hi::dsp::ChannelSettings& c : m->settings.channels) c.constantTime[hi::dsp::kRise] = c.constantTime[hi::dsp::kFall] = false;
     sc.setup(*m);
     rack::random::local().seed(1, 2);
     std::printf("S %s %d %s\n", sc.name.c_str(), sc.samples, sc.behavior.c_str());

@@ -23,9 +23,8 @@ void strumFromJson(const json_t* root, StrumSettings& strum) noexcept;
 void outputToJson(json_t* root, const OutputSettings& out) noexcept;
 void outputFromJson(const json_t* root, OutputSettings& out) noexcept;
 
-// The first `count` channels' settings, `count` at most kChannelCount: each quantize strength, period shift, detune,
-// vibrato setting and slew option under its own key, each scale in an array of `count`, and the slews as one mask with
-// a channel's bit set when its slew is off. A load leaves the channels past `count` as they were.
+// The first `count` channels' settings, `count` at most kChannelCount: each direction's slew options under their own
+// keys, such as "everyNoteRise1" and "constantTimeFall1". A load leaves the channels past `count` as they were.
 void channelsToJson(json_t* root, const ChannelSettings* channels, int count) noexcept;
 void channelsFromJson(const json_t* root, ChannelSettings* channels, int count) noexcept;
 

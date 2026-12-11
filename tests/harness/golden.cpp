@@ -2,7 +2,7 @@
 // tests/golden/latch_scenarios.hpp. `make -C tests/harness golden` writes
 // build/harness/latch_trajectories.txt; the committed copy is tests/golden/latch_trajectories.txt.
 //
-// Each scenario runs on a fresh module with one input channel, per-channel slew off and
+// Each scenario runs on a fresh module with one input channel, every TIME knob at 0 and
 // strength 1, configured before its first process() call, so the quantizer input equals the
 // module input and the output is the latch's output.
 #include "harness_common.hpp"
@@ -25,7 +25,6 @@ int main() {
         // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
         m->inputs[PolyQuanta::POLY_INPUT].channels = 1;
         m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
-        m->settings.channels[0].slew = false;
         setTuning(*m, [&s](hi::dsp::TuningSettings& t) {
             t.tuningMode = s.tuningMode; t.edo = s.edo; t.nonOctaveSteps = s.nonOctaveSteps;
             t.nonOctavePeriodOct = s.nonOctavePeriodOct; t.rootNote = s.root; t.mask = s.mask;

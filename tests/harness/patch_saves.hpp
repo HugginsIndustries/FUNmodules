@@ -45,23 +45,14 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     out.spreading = on(15);
     q.position = on(25) ? 1 : 0;
     for (int i = 0; i < PolyQuanta::kChannels; ++i) {
-        const int c = 26 + 8 * i;     // the channel's eight codes, of which c + 1 and c + 3 to c + 6 are free
+        // The slew options: each channel's four have codes of their own, Every note's from 170 and 202 on and Constant
+        // time's from 186 and 218 on
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
-        ch.slew = on(c + 2);
-        ch.periodShift = (on(c + 7) ? -1 : 1) * (1 + i % 5);
-        ch.preScale = 2.f + 0.25f * (float)i;
-        ch.detuneCents = (on(c) ? -1.f : 1.f) * (3.5f + 6.25f * (float)i);
-        // The quantize strength: odd sixty-fourths, which no other setting holds
-        ch.quantizeStrength = 0.046875f + 0.0625f * (float)i;
-        // The vibrato: each channel's On has its own code after the channels' eight, and its numbers are eighths,
-        // quarters and odd sixteenths no other setting holds
-        ch.vibrato.on = on(154 + i);
-        ch.vibrato.rateHz = 6.125f + 0.5f * (float)i;
-        ch.vibrato.depthCents = 37.5f + 1.25f * (float)i;
-        ch.vibrato.delaySec = 0.03125f + 0.125f * (float)i;
-        // The slew options: each channel's two have their own codes after the vibrato's
-        ch.everyNote = on(170 + i);
-        ch.constantTime = on(186 + i);
+        ch.everyNote[hi::dsp::kRise] = on(170 + i);
+        ch.constantTime[hi::dsp::kRise] = on(186 + i);
+        ch.everyNote[hi::dsp::kFall] = on(202 + i);
+        ch.constantTime[hi::dsp::kFall] = on(218 + i);
+        ch.changeGateSec = 0.28125f + 0.015625f * (float)i;     // 281.25 ms to 390.625 ms, exact in binary
     }
     // The channels' names, each different in every channel and run, and from every tuning's name
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.names.names[c] = "R" + std::to_string(run + 1) + " CH" + std::to_string(c + 1);

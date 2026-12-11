@@ -1,12 +1,13 @@
 #include "Quantities.hpp"
 #include <cmath>
+#include <utility>
 namespace hi { namespace ui {
     static bool showsMs(float sec) { return sec < 1.f; }
     float shownTime(float sec) { return showsMs(sec) ? sec * 1000.f : sec; }
     float typedTime(float shown, float sec) { return showsMs(sec) ? shown / 1000.f : shown; }
     std::string timeUnit(float sec) { return showsMs(sec) ? " ms" : " s"; }
     std::string slewTimeUnit(float sec, bool constantTime) { return timeUnit(sec) + (constantTime ? "" : "/oct"); }
-    float stepsPerOctaveOf(const hi::dsp::TuningModel* tuning) { return tuning ? hi::dsp::stepsPerOctave(tuning->latest()) : 12.f; }
+    int notesPerPeriodOf(const hi::dsp::TuningModel* tuning) { return tuning ? tuning->latest().size() : 12; }
 
     float SlewTimeQuantity::getDisplayValue() { return shownTime(hi::dsp::glide::knobToSec(getValue())); }
     void SlewTimeQuantity::setDisplayValue(float shown) {
@@ -16,8 +17,8 @@ namespace hi { namespace ui {
         return slewTimeUnit(hi::dsp::glide::knobToSec(getValue()), constantTime && *constantTime);
     }
 
-    float StepOffsetQuantity::getDisplayValue() { return (float)hi::dsp::offsetSteps(getValue(), stepsPerOctave()); }
-    void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / stepsPerOctave()); }
+    float StepOffsetQuantity::getDisplayValue() { return (float)hi::dsp::offsetSteps(getValue(), notesPerPeriod()); }
+    void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / (float)notesPerPeriod()); }
     std::string StepOffsetQuantity::getUnit() { return " st"; }
 
     float TimeQuantity::getDisplayValue() { return shownTime(getValue()); }
@@ -35,4 +36,18 @@ namespace hi { namespace ui {
         if (byOctave()) return " oct";
         return std::fabs(getValue()) == 1.f ? " period" : " periods";
     }
+
+    LogTimeMenuQuantity::LogTimeMenuQuantity(float* s, float mn, float mx, float df, std::string lab)
+        : sec(s), minSec(mn), maxSec(mx), defaultSec(df), label(std::move(lab)) {}
+    float LogTimeMenuQuantity::positionOf(float s) const { return std::log(s / minSec) / std::log(maxSec / minSec); }
+    float LogTimeMenuQuantity::timeAt(float position) const { return minSec * std::pow(maxSec / minSec, position); }
+    void LogTimeMenuQuantity::setValue(float position) {
+        *sec = rack::math::clamp(timeAt(rack::math::clamp(position, 0.f, 1.f)), minSec, maxSec);
+    }
+    float LogTimeMenuQuantity::getValue() { return positionOf(*sec); }
+    float LogTimeMenuQuantity::getDefaultValue() { return positionOf(defaultSec); }
+    float LogTimeMenuQuantity::getDisplayValue() { return shownTime(*sec); }
+    void LogTimeMenuQuantity::setDisplayValue(float shown) { setValue(positionOf(typedTime(shown, *sec))); }
+    std::string LogTimeMenuQuantity::getUnit() { return timeUnit(*sec); }
+    void LogTimeMenuQuantity::reset() { *sec = defaultSec; }
 }} // namespace hi::ui

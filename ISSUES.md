@@ -15,3 +15,16 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **How much it matters**: Any slow LFO into Directional, the default rounding, gets a burst of audible note changes at each peak and trough: a short one at 0.05 Hz and a long one at 0.01 Hz. Faster sources pass through that speed too quickly to trigger it.
 - **Since**: v2.0.0, where Directional took its direction from one sample's change and flickered below about 58¢ per second at 48 kHz (inferred).
 - **Where**: `QuantLatch::trackDirection` in `src/core/QuantLatch.cpp`: the direction lapses when the input moves less than `kDirectionMoveVolts` (1e-5 V) within `kDirectionHoldSec` (10 ms).
+
+## Strum
+
+### Strum holds a fast-moving input
+
+- **What goes wrong**: A strummed channel whose input moves faster than 1e-4 V a sample, 4.8 V/s at 48 kHz, gets its start delay assigned again on every such sample, so it holds its note while the input moves, and plays far fewer of the notes it passes. **Strum on note changes** in `docs/design.md` says a slow LFO on a strummed chord keeps playing. Its CHANGE gate waits with it, since a gate rises when the output moves.
+- **How to make it happen**: Strum on with a spread, and a 1 Hz sine of ±1 V into a channel that isn't the first to play. Channel 3 of a 50 ms Up strum, whose delay is 100 ms, in 12-EDO chromatic, Nearest, both TIME knobs at 0 (measured 2026-12-11, in a probe of the core's engine):
+  - at ±1 V, 20 note changes in 2 s against 96 without strum, holding up to 337 ms;
+  - at ±2 V, 8 against 192, holding up to 481 ms;
+  - at ±0.5 V and ±0.25 V, which never move 1e-4 V in a sample, exactly as without strum.
+- **How much it matters**: Any LFO or ramp of a few volts a second on a strummed chord freezes every channel with a delay while it moves fastest. A sequencer's steps, which jump once, are unaffected. Telling a jump from movement for strum needs a design call on what counts as a change for a moving input.
+- **Since**: v2.1.0, where strum started assigning a delay only when a channel's target moves more than 1e-4 V in one sample.
+- **Where**: pass 1 of `QuantaEngine::process` in `src/core/QuantaEngine.cpp`, its target change test against `STRUM_TARGET_TOL` in `src/core/QuantaEngine.hpp`.

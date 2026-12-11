@@ -79,6 +79,10 @@ struct UnequalTuning {
     double periodCents = 1200.0;
     std::string name;
 };
+inline bool operator==(const UnequalTuning& a, const UnequalTuning& b) {
+    return a.offsets == b.offsets && a.periodCents == b.periodCents && a.name == b.name;
+}
+inline bool operator!=(const UnequalTuning& a, const UnequalTuning& b) { return !(a == b); }
 
 // The table for an unequal tuning, moved so its first note sounds at Root's 12-EDO pitch, rootNote mod 12
 // semitones above middle C, with the root-relative scale `mask` applied from its first note, or every note
@@ -132,23 +136,14 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
     return k;
 }
 
-// The tuning's notes per octave, its note count over its period in octaves, which the offset knobs count their
-// steps by: a step of an EDO or non-octave tuning, and an unequal tuning's average step, so an offset kept as its
-// share of the period across a tuning change (offsetKeepingShare) plays the new tuning's nearest step (Offsets in
-// steps in docs/design.md).
+// The tuning's notes per octave, its note count over its period in octaves: a step of an EDO or non-octave tuning in
+// octaves is its inverse, which moveBySteps adds in an equal table.
 inline float stepsPerOctave(const TuningTable& t) { return (float)t.size() / t.periodOct; }
 
-// The whole steps an offset knob at `volts` plays and reads, in a tuning of `stepsPerOct` (stepsPerOctave): the
-// step nearest it.
-inline int offsetSteps(float volts, float stepsPerOct) { return (int)std::round(volts * stepsPerOct); }
-
-// An offset of `volts` kept as its share of the period when the tuning's period goes from `fromPeriodOct` to
-// `toPeriodOct` octaves, so it plays the same share of the new period, on the new tuning's nearest step, as the scale
-// stretches across the new tuning (Offsets in steps in docs/design.md): +7 steps of 12-EDO play +8 of Bohlen-Pierce.
-// Between tunings with the same period it's the same pitch. A module keeps the result within its knob's travel.
-inline float offsetKeepingShare(float volts, float fromPeriodOct, float toPeriodOct) {
-    return (float)((double)volts * toPeriodOct / fromPeriodOct);
-}
+// The whole steps a STEP knob at `periods` of the tuning plays and reads, in a tuning of `notesPerPeriod` notes: the
+// step nearest its share of the period, so a knob keeps its share across a tuning change as it is, and plays the new
+// tuning's nearest step (Offsets in steps in docs/design.md): +7 steps of 12-EDO play +8 of Bohlen-Pierce.
+inline int offsetSteps(float periods, int notesPerPeriod) { return (int)std::round(periods * (float)notesPerPeriod); }
 
 // moveBySteps's move in a table that isn't equal: the input's place among the notes, and the same place `steps`
 // notes away.

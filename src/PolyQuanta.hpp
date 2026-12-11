@@ -24,6 +24,7 @@
 #include "core/ChannelNames.hpp" // Each channel's name, which its name box shows and its knobs and jacks are named after
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
+#include "core/Gate.hpp" // Each CHANGE jack's gate
 #include "core/ChannelInputs.hpp" // Each channel's input from its own IN, POLY IN or spreading, and Auto's width
 #include "core/CentsText.hpp" // Cents shown to two decimals
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing

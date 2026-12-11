@@ -15,21 +15,27 @@ hi::dsp::TableNote __wrap__ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE(f
 }
 #endif
 
-struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; float strength; bool slew; const char* unequal; bool offsets; float slewSec; float riseShape; float fallShape; };
+struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; float strength; bool setTimes; const char* unequal; bool offsets; float slewSec; float riseCurve; float fallCurve; };
 // A setting a scenario changes before its warm-up, beyond what Scn sets, or nullptr.
 typedef void (*Setup)(PolyQuanta&);
 static const int kCh = PolyQuanta::kChannels;
-static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].vibrato.on = true; }
-static void everyNoteOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].everyNote = true; }
-static void constantTimeOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].constantTime = true; }
+typedef hi::dsp::ChannelKnob K;
+// Knob k of every channel's block set to v.
+static void setKnobs(PolyQuanta& m, int k, float v) { for (int c = 0; c < kCh; ++c) m.params[(size_t)PolyQuanta::blockParam(c, k)].setValue(v); }
+// A channel's Every note or Constant time, for the rise and the fall alike.
+static void bothWays(bool (&option)[hi::dsp::kSlewDirections], bool on) { option[hi::dsp::kRise] = option[hi::dsp::kFall] = on; }
+static void vibratoOn(PolyQuanta& m) { setKnobs(m, K::Rate, 5.f); }
+static void everyNoteOn(PolyQuanta& m) { for (hi::dsp::ChannelSettings& c : m.settings.channels) bothWays(c.everyNote, true); }
+static void constantTimeOn(PolyQuanta& m) { for (hi::dsp::ChannelSettings& c : m.settings.channels) bothWays(c.constantTime, true); }
 static void bothSlewOptionsOn(PolyQuanta& m) { everyNoteOn(m); constantTimeOn(m); }
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
-// input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
+// input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms),
+// 3 fast sequencer (new random scale note every 5 ms, each raising its channel's CHANGE gate)
 // strength: every channel's quantize strength, 0 skipping the quantizer
-// unequal: the built-in unequal tuning of N notes to play instead of N-EDO, or none; offsets: every channel's offset
+// unequal: the built-in unequal tuning of N notes to play instead of N-EDO, or none; offsets: every channel's STEP
 // knob at 1 to 4 steps up or down
-// slewSec: each channel's slew time, an octave's, with slew on, 0.2 ms when left out; riseShape and fallShape: the
-// shape knobs, 0 when left out
+// setTimes: every channel's TIME knobs set to slewSec, an octave's time, 0.2 ms when left out, rather than left at 0;
+// riseCurve and fallCurve: every channel's rise and fall CURVE knobs, 0 when left out
 
 static std::vector<uint8_t> makeMask(int N, int kind) {
     if (kind == 0) return allOn(N);
@@ -49,7 +55,11 @@ static std::vector<float> makeInputs(int kind, int nS, int N, const std::vector<
         float v;
         if (kind == 0) v = 1.2f * std::sin(2.f * 3.14159265f * (0.3f + 0.05f * c) * s / SR + 0.4f * c) + 0.1f * c - 0.8f;
         else if (kind == 1) v = held[c];
-        else { if (s % (SR / 4) == 0) held[c] = (allowed[rng() % allowed.size()] + N * (int)(rng() % 3 - 1)) / (float)N; v = held[c]; }
+        else {
+            const int every = (kind == 2) ? SR / 4 : SR / 200;
+            if (s % every == 0) held[c] = (allowed[rng() % allowed.size()] + N * (int)(rng() % 3 - 1)) / (float)N;
+            v = held[c];
+        }
         in[(size_t)s * kCh + c] = v;
     }
     return in;
@@ -68,20 +78,24 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup =
     H h(feed == kPolyIn ? kCh : 0); std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
     if (feed == kOwnIns) for (int c = 0; c < kCh; ++c) h.plugIn(c);
     // Constant time off, so a row's slew is the follower unless its setup turns Constant time on
-    for (hi::dsp::ChannelSettings& c : h.m->settings.channels) c.constantTime = false;
+    for (hi::dsp::ChannelSettings& c : h.m->settings.channels) bothWays(c.constantTime, false);
     if (k.unequal) setTuning(*h.m, [&](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningUnequal; t.unequal = pqtests::builtIn(k.unequal); t.rootNote = 0; t.mask = mk;
     });
     else h.cfgEDO(k.N, 0, mk);
     h.mode(k.pos, k.rm, 5.f);
-    const float stepsPerOct = hi::dsp::stepsPerOctave(h.m->tuning.latest());
-    if (k.offsets) for (int c = 0; c < kCh; ++c) h.m->params[PolyQuanta::OFF_PARAM[c]].setValue((c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / stepsPerOct);
-    for (int c = 0; c < kCh; ++c) h.m->settings.channels[c].quantizeStrength = k.strength;
-    // Slew on: each channel's knob at the row's slew time, or 0.2 ms an octave, which every knob at 0 gave before a knob
+    const float notesPerPeriod = (float)h.m->tuning.latest().size();
+    if (k.offsets) for (int c = 0; c < kCh; ++c)
+        h.knob(c, K::Step, (c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / notesPerPeriod);
+    setKnobs(*h.m, K::Strength, k.strength);
+    // Each channel's TIME knobs at the row's slew time, or 0.2 ms an octave, which every knob at 0 gave before a knob
     // at 0 meant no slew, so builds from before and after that do the same work.
-    if (k.slew) for (int c = 0; c < kCh; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f));
+    if (k.setTimes) {
+        const float knob = hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f);
+        setKnobs(*h.m, K::RiseTime, knob); setKnobs(*h.m, K::FallTime, knob);
+    }
     else h.noSlew();
-    h.m->params[PolyQuanta::RISE_SHAPE_PARAM].setValue(k.riseShape); h.m->params[PolyQuanta::FALL_SHAPE_PARAM].setValue(k.fallShape);
+    setKnobs(*h.m, K::RiseCurve, k.riseCurve); setKnobs(*h.m, K::FallCurve, k.fallCurve);
     if (setup) setup(*h.m);
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     // warm-up 0.25 s
@@ -159,6 +173,8 @@ int main(int argc, char** argv) {
         // Every channel moving most of the time, at 200 ms an octave: the shapes at ±0.5, and fully left, the costliest
         {"Post Dir 12 major seq slew +-0.5", 1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f},
         {"Post Dir 12 major seq slew -1",    1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, -1.f, -1.f},
+        // A note change on every channel every 5 ms, each starting a gate on its CHANGE jack and CHANGES
+        {"Post Dir 12 major fast seq",       1, 0, 12, 1, 3, 1.f, true},
     };
     // Scenarios with a setting the rows above leave at its default
     struct SetScn { Scn scn; Setup setup; };
