@@ -48,7 +48,7 @@
  * **Params**
  * - `BLOCK_PARAM` — each channel's 16 knobs together, in its block's reading order (hi::dsp::ChannelKnob), knob k of
  *   channel c at 16c + k (blockParam): STEP, OCTAVE, STRENGTH and DETUNE, the slew's rise and fall TIME and CURVE,
- *   and the vibrato's RATE, DEPTH, OFFSET, DELAY, SWELL, WAVE, WIDTH and DRIFT, whose shape knobs do nothing yet.
+ *   and the vibrato's RATE, DEPTH, OFFSET, DELAY, SWELL, WAVE, WIDTH and DRIFT.
  *
  * **Lights**
  * - 8 × bipolar channel indicators (activity/polarity).
@@ -63,7 +63,8 @@
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
  * - **Strum**: up/down/random start delays.
  * - **Detune**: each channel's own, in cents, after the quantizer.
- * - **Vibrato**: each channel's own, after the quantizer, with a rate, a depth in cents and an onset delay.
+ * - **Vibrato**: each channel's own, after the quantizer, with a rate up to 1 kHz, a depth in cents or the tuning's
+ *   steps, an onset delay and its shape.
  * - **Output limit**: a hard clamp at ±10 V, and nothing limits a channel before it (Output limit in docs/design.md).
  *
  * ## Invariants
@@ -81,8 +82,12 @@
  *   **Spread** presets in ms. Sensible defaults when enabling.
  *
  * # Vibrato
- * - Each channel's **Rate** knob in Hz, off at 0, **Depth** in cents each way and **Delay** after each note change; a
+ * - Each channel's **Rate** knob, 0.1 Hz to 1 kHz on a log taper, off at 0, **Depth**, the farthest from the note, in
+ *   cents up to 300 or with its menu's Depth in steps in the tuning's steps, and **Delay** after each note change; a
  *   start delay holds the note with the vibrato running on top.
+ * - Its shape: **Offset** moves the wobble below, around or above the note, Depth staying its farthest from the note,
+ *   **Swell** grows it in after the delay, **Wave** picks a sine, a triangle or a square, **Width** sets each cycle's
+ *   climb's share, and **Drift** varies each cycle's length at random.
  *
  * # Timing & Threading
  * **Audio thread**
@@ -125,8 +130,7 @@
  * - 48 HP: a plain background, res/PolyQuanta.svg or res/PolyQuanta-orange.svg, under the title, dark sections, the
  *   global strip's arrows, the knobs' rings and labels drawn in code (src/core/ui/PanelLayout.hpp), with every
  *   position from one table in mm (polyQuantaLayout).
- * - Knobs and inputs that do nothing yet: each channel's vibrato OFFSET, SWELL, WAVE, WIDTH and DRIFT, and MOD 1-8
- *   and MOD ALL.
+ * - Inputs that do nothing yet: MOD 1-8 and MOD ALL.
  *
  * # Failure Modes / Notes
  * - A STEP knob in periods keeps its share of the period across a tuning change (Offsets in steps in docs/design.md).
@@ -145,7 +149,7 @@
  * - InputId / OutputId / LightId enums
  * - Constructor
  * - process(const ProcessArgs&)
- * - onReset()
+ * - onReset(const ResetEvent&)
  * - dataToJson() / dataFromJson()
  * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`), the name box's menu
  *   (`appendNameBoxMenu`) and the global strip's items (`globalStripItem`), which the module harness drives
@@ -480,9 +484,11 @@ struct PolyQuanta : Module {
             configParam<hi::ui::SlewTimeQuantity>(id(K::FallTime), 0.f, 1.f, def(K::FallTime), "")->constantTime =
                 &settings.channels[c].constantTime[hi::dsp::kFall];
             configParam(id(K::FallCurve), -1.f, 1.f, def(K::FallCurve), "");
-            // The vibrato: off at a Rate of 0 (Vibrato)
-            configParam<hi::ui::OffAtZeroQuantity>(id(K::Rate), 0.f, 20.f, def(K::Rate), "", " Hz");
-            configParam(id(K::Depth), 0.f, 100.f, def(K::Depth), "", "¢");
+            // RATE: its turn, off at 0 and in Hz on its log taper (Vibrato)
+            configParam<hi::ui::RateQuantity>(id(K::Rate), 0.f, 1.f, def(K::Rate), "", " Hz");
+            // DEPTH: its turn, in cents on its taper or in the tuning's steps (Vibrato)
+            configParam<hi::ui::DepthQuantity>(id(K::Depth), 0.f, 1.f, def(K::Depth), "")->inSteps =
+                &settings.channels[c].depthInSteps;
             configParam(id(K::Offset), -1.f, 1.f, def(K::Offset), "");
             configParam<hi::ui::TimeQuantity>(id(K::Delay), 0.f, 2.f, def(K::Delay), "");
             configParam<hi::ui::TimeQuantity>(id(K::Swell), 0.f, 2.f, def(K::Swell), "");
@@ -554,22 +560,23 @@ struct PolyQuanta : Module {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Module Lifecycle: onReset() - Initialize
+    // Module Lifecycle: onReset(const ResetEvent&) - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): Rack resets every
-    // knob just before this (Module::onReset), and this resets every setting the patch holds, the names and the tuning,
-    // root and scale as a new module has them, the outputs, the latches, strum's delays and the vibrato, the CHANGE
-    // gates and the lights.
-    void onReset() override {
+    // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): every setting the
+    // patch holds, the names and the tuning, root and scale as a new module has them, then every knob, which
+    // Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and the
+    // lights. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in steps.
+    void onReset(const ResetEvent& e) override {
+        settings = hi::dsp::QuantaSettings();
+        names = hi::dsp::ChannelNames();
+        tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
+        Module::onReset(e);                                             // every knob to its default
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
         for (hi::dsp::Gate& gate : changeGates) gate.reset();           // A gate in progress ends
         for (int i = 0; i < kChannels; ++i) {
             lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
         }
-        settings = hi::dsp::QuantaSettings();
-        names = hi::dsp::ChannelNames();
-        tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
         nameChannelControls();                                          // after the tuning, whose period OCTAVE's name follows
     }
 
@@ -667,21 +674,28 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
 }
 
 // Each knob's own menu items, after Rack's (Channel menu sections in docs/design.md): its "Apply to ▸", which gives its
-// value alone to the channels picked, and in a TIME knob's menu its direction's slew options. Each change is one undo
+// value alone to the channels picked, DEPTH's with its mode, in a TIME knob's menu its direction's slew options, and in
+// DEPTH's its Depth in steps and Steps stay in scale (Vibrato). Each change is one undo
 // step (Menu changes undo in docs/design.md). Copying a channel is its name box's (appendNameBoxMenu).
 // A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     typedef hi::dsp::ChannelKnob K;
     const int c = (paramId - PolyQuanta::BLOCK_PARAM) / PolyQuanta::kBlockKnobs;
     const int k = (paramId - PolyQuanta::BLOCK_PARAM) % PolyQuanta::kBlockKnobs;
-    if (paramId < PolyQuanta::BLOCK_PARAM || c >= PolyQuanta::kChannels || !hi::dsp::ChannelKnob::plays(k)) return;
+    if (paramId < PolyQuanta::BLOCK_PARAM || c >= PolyQuanta::kChannels) return;
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
     const int count = PolyQuanta::kChannels;
     menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(hi::ui::createKnobApplyToItem(m->knobWords(c, k), count, c, [m, c, k](int other){
+    const std::function<void(int)> giveKnob = [m, c, k](int other){
         m->params[(size_t)PolyQuanta::blockParam(other, k)].setValue(m->params[(size_t)PolyQuanta::blockParam(c, k)].getValue());
-    }));
+    };
+    menu->addChild(k == K::Depth ? hi::ui::createDepthApplyToItem(m->knobWords(c, k), s.channels, count, c, giveKnob)
+                                 : hi::ui::createKnobApplyToItem(m->knobWords(c, k), count, c, giveKnob));
+    if (k == K::Depth) hi::ui::appendDepthItems(menu, s.channels, c, [m, c](bool toSteps){
+        rack::engine::Param& depth = m->params[(size_t)PolyQuanta::blockParam(c, K::Depth)];
+        depth.setValue(hi::dsp::depthTurnSwitched(depth.getValue(), toSteps, hi::dsp::averageStepCents(m->tuning.latest())));
+    });
     if (k == K::RiseTime) hi::ui::appendSlewOptionItems(menu, s.channels, count, c, hi::dsp::kRise, s.quantizer);
     if (k == K::FallTime) hi::ui::appendSlewOptionItems(menu, s.channels, count, c, hi::dsp::kFall, s.quantizer);
 }
@@ -737,7 +751,7 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
 // The Panel's Layout - One Table of Positions and Sizes
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The panel is a plain background, res/PolyQuanta-orange.svg's orange or res/PolyQuanta.svg's dark grey, under dark
-// sections and labels drawn in code, whose vibrato shape knobs and MOD jacks do nothing yet (Layout modules instead of sketches
+// sections and labels drawn in code, whose MOD jacks do nothing yet (Layout modules instead of sketches
 // in CLAUDE.md): the title between the top screws; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD ALL
 // beside them, and OUT 1-8 and POLY OUT down the right with CHANGE 1-8 and CHANGES beside them, on black, so their
 // cables hang clear of the knobs; the global strip along the top, its preset, tuning, root and scale boxes each

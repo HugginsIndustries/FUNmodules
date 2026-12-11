@@ -110,8 +110,7 @@ void strum(PolyQuanta& m, int direction) {
     s.enabled = true; s.direction = direction; s.spreadMs = 2.f;  // 2 ms apart
 }
 
-// Rack's Initialize: its params to their defaults, then the module's own onReset(), which returns every setting to a
-// new module's.
+// Rack's Initialize, the module's onReset(ResetEvent): every setting and every param to a new module's.
 void initialize(PolyQuanta& m) {
     rack::engine::Module::ResetEvent e;
     static_cast<rack::engine::Module&>(m).onReset(e);
@@ -362,7 +361,7 @@ void strums(std::vector<Scenario>& s) {
                      [](PolyQuanta& m) {
                          strum(m, 0); slewAll(m, kKnob1ms);
                          for (int c = 0; c < 3; ++c) {
-                             setKnob(m, c, K::Rate, 20.f); setKnob(m, c, K::Depth, 100.f); setKnob(m, c, K::Delay, 0.001f);
+                             setKnob(m, c, K::Rate, hi::dsp::rateHzTurn(20.f)); setKnob(m, c, K::Depth, hi::dsp::depthCentsTurn(100.f)); setKnob(m, c, K::Delay, 0.001f);
                          }
                      },
                      [](PolyQuanta& m, int i) { if (i < 200) playChord(m, {C4, E4, G4}); else playChord(m, {D4, F4, A4}); }});
@@ -371,10 +370,10 @@ void strums(std::vector<Scenario>& s) {
                      "2 channels on E4, each with a 100-cent depth and a 1 ms delay: channel 1's Rate raised from 0 to 20 Hz at sample 100, dropped to 0 at 300 and raised again at 350, and channel 2's left at 0: at 0 a channel plays its note, and each raise from 0 starts the vibrato's delay and cycle again",
                      pos, 2, 600,
                      [](PolyQuanta& m) {
-                         for (int c = 0; c < 2; ++c) { setKnob(m, c, K::Depth, 100.f); setKnob(m, c, K::Delay, 0.001f); }
+                         for (int c = 0; c < 2; ++c) { setKnob(m, c, K::Depth, hi::dsp::depthCentsTurn(100.f)); setKnob(m, c, K::Delay, 0.001f); }
                      },
                      [](PolyQuanta& m, int i) {
-                         if (i == 100 || i == 350) setKnob(m, 0, K::Rate, 20.f);
+                         if (i == 100 || i == 350) setKnob(m, 0, K::Rate, hi::dsp::rateHzTurn(20.f));
                          if (i == 300) setKnob(m, 0, K::Rate, 0.f);
                          playAll(m, 2, E4);
                      }});

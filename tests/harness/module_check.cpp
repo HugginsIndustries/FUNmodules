@@ -841,8 +841,8 @@ H* vibratoModule(int channels, int pos, float delaySec) {
     h->cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     h->noSlew(); h->mode(pos, 1, 0.f);
     for (int c = 0; c < PolyQuanta::kChannels; ++c) {
-        h->knob(c, K::Rate, 5.f);
-        h->knob(c, K::Depth, 50.f);
+        h->knob(c, K::Rate, hi::dsp::rateHzTurn(5.f));
+        h->knob(c, K::Depth, hi::dsp::depthCentsTurn(50.f));
         h->knob(c, K::Delay, delaySec);
     }
     return h;
@@ -964,7 +964,7 @@ void checkVibratoRestarts() {
         outputsOver(*h, 0, 24000);
         h->knob(0, K::Rate, 0.f);
         outputsOver(*h, 0, 100);
-        h->knob(0, K::Rate, 5.f);
+        h->knob(0, K::Rate, hi::dsp::rateHzTurn(5.f));
         check(restarted(*h, 0, c4), chainName(pos) + "turning RATE to 0 and back up mid-note restarts the vibrato's delay");
         delete h;
 
@@ -990,8 +990,8 @@ void checkVibratoPerChannel() {
     const float c4 = 0.f, e4 = 4.f / 12.f, g4 = 7.f / 12.f;
     for (int pos : {kPost, kPre}) {
         H* h = vibratoModule(3, pos, 0.f);
-        h->knob(1, K::Rate, 7.f);
-        h->knob(1, K::Depth, 20.f);
+        h->knob(1, K::Rate, hi::dsp::rateHzTurn(7.f));
+        h->knob(1, K::Depth, hi::dsp::depthCentsTurn(20.f));
         h->knob(2, K::Rate, 0.f);
         h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
         h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 1);
@@ -1055,19 +1055,22 @@ void checkDetuneAndVibrato() {
     }
 }
 
-// Whether two channels hold the same settings, every field of ChannelSettings: each direction's slew options.
+// Whether two channels hold the same settings, every field of ChannelSettings: each direction's slew options, the
+// CHANGE gate's length, and DEPTH's Depth in steps and Steps stay in scale.
 bool sameChannel(const hi::dsp::ChannelSettings& a, const hi::dsp::ChannelSettings& b) {
-    if (a.changeGateSec != b.changeGateSec) return false;
+    if (a.changeGateSec != b.changeGateSec || a.depthInSteps != b.depthInSteps || a.stepsInScale != b.stepsInScale) return false;
     for (int d = 0; d < hi::dsp::kSlewDirections; ++d)
         if (a.everyNote[d] != b.everyNote[d] || a.constantTime[d] != b.constantTime[d]) return false;
     return true;
 }
 
 // Sets every setting of channel c, counted from 0, off its default: each direction's Every note on and its Constant
-// time off, and its CHANGE gate 50 ms long.
+// time off, its CHANGE gate 50 ms long, and its DEPTH's Depth in steps and Steps stay in scale on.
 void setChannelOffDefaults(PolyQuanta* m, int c) {
     hi::dsp::ChannelSettings& s = m->settings.channels[c];
     s.changeGateSec = 0.05f;
+    s.depthInSteps = true;
+    s.stepsInScale = true;
     for (int d = 0; d < hi::dsp::kSlewDirections; ++d) {
         s.everyNote[d] = true;
         s.constantTime[d] = false;
@@ -1090,14 +1093,18 @@ std::vector<float> knobValues(PolyQuanta* m) {
 }
 
 // Sets every knob of every channel's block to a value of its own, which a knob that snaps to whole values holds as one,
-// as a patch loads it, so a knob given another's value can be told from one left alone.
-void setDistinctKnobs(PolyQuanta* m) {
+// as a patch loads it, so a knob given channel `from`'s value can be told from one left alone. A knob that snaps to
+// fewer values than there are channels, such as WAVE, gives channel `from` its top value alone, and the other channels
+// the rest in turn.
+void setDistinctKnobs(PolyQuanta* m, int from) {
     for (int c = 0; c < PolyQuanta::kChannels; ++c) {
         for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k) {
             const int id = knobId(c, k);
             const rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)id];
-            m->params[(size_t)id].setValue(q->snapEnabled ? q->minValue + (float)(c % (int)(q->maxValue - q->minValue + 1.f))
-                                                          : q->minValue + (q->maxValue - q->minValue) * (0.1f + 0.05f * (float)k + 0.003f * (float)c));
+            const int values = (int)(q->maxValue - q->minValue + 1.f);
+            m->params[(size_t)id].setValue(!q->snapEnabled ? q->minValue + (q->maxValue - q->minValue) * (0.1f + 0.05f * (float)k + 0.003f * (float)c)
+                                           : values >= PolyQuanta::kChannels ? q->minValue + (float)(c % values)
+                                           : c == from ? q->maxValue : q->minValue + (float)(c % (values - 1)));
         }
     }
 }
@@ -1108,7 +1115,7 @@ PolyQuanta* copyModule(int from) {
     PolyQuanta* m = addedModule();
     setChannelOffDefaults(m, from);
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m->names.names[c] = "VOICE " + std::to_string(c + 1);
-    setDistinctKnobs(m);
+    setDistinctKnobs(m, from);
     return m;
 }
 
@@ -1152,14 +1159,15 @@ void checkCopyChannel() {
 }
 
 // A copy plays the same (Copy a channel), in both signal chains: channel 1, with every setting off its default and
-// every knob of its block moved, copied to channel 2, whose knobs stay a new module's, through its name box's "Copy
-// settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every sample,
-// through each note's glide and vibrato.
+// every knob of its block moved but DRIFT, copied to channel 2, whose knobs stay a new module's, through its name box's
+// "Copy settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every
+// sample, through each note's glide and vibrato. DRIFT stays at 0, since it draws each channel's cycles at random, so
+// copies with it drift apart (Vibrato), and checkCopyChannel checks its value is copied.
 void checkCopyPlaysTheSame() {
     // Channel 1's knobs: two steps up, an octave up, 80% strength, a detune, a glide each way with its own curve, and
-    // the vibrato, then its shape
+    // the vibrato, then its shape but DRIFT
     const float moved[PolyQuanta::kBlockKnobs] = {2.f / 12.f, 1.f, 0.8f, 12.5f, 0.3f, 0.4f, 0.35f, -0.3f,
-                                                  7.5f, 35.25f, 0.25f, 0.01f, 0.5f, 1.f, 0.3f, 0.2f};
+                                                  7.5f, 35.25f, 0.25f, 0.01f, 0.5f, 1.f, 0.3f, 0.f};
     for (int pos : {kPost, kPre}) {
         H h(2);
         h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
@@ -1199,6 +1207,8 @@ void fallConstantOff(PolyQuanta& m) { m.settings.channels[0].constantTime[hi::ds
 void bohlenPierce(PolyQuanta& m) { m.tuning.changeTuning(hi::dsp::kTuningNonOctave, 13, std::log2(3.f)); }
 // The steps a STEP knob plays in 12-EDO
 float playsSteps(float periods) { return (float)hi::dsp::offsetSteps(periods, 12); }
+// Channel 1's Depth in steps on
+void depthInSteps(PolyQuanta& m) { m.settings.channels[0].depthInSteps = true; }
 } // namespace knobs
 
 // Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and
@@ -1233,8 +1243,17 @@ void checkKnobDisplays() {
         {"a STRENGTH knob", knobId(0, K::Strength), none, 0.5f, "CHANNEL 01 quantize strength", "50", "%"},
         {"a DETUNE knob", knobId(1, K::Detune), none, -25.f, "CHANNEL 02 detune", "-25", "¢"},
         {"a RATE knob at 0", knobId(0, K::Rate), none, 0.f, "CHANNEL 01 vibrato rate", "Off", ""},
-        {"a RATE knob", knobId(0, K::Rate), none, 5.5f, "CHANNEL 01 vibrato rate", "5.5", " Hz"},
-        {"a DEPTH knob", knobId(0, K::Depth), none, 20.f, "CHANNEL 01 vibrato depth", "20", "¢"},
+        {"a RATE knob", knobId(0, K::Rate), none, hi::dsp::rateHzTurn(5.5f), "CHANNEL 01 vibrato rate", "5.5", " Hz"},
+        {"a RATE knob a quarter turned, on its taper", knobId(0, K::Rate), none, 0.25f, "CHANNEL 01 vibrato rate", "1", " Hz"},
+        {"a RATE knob at its end", knobId(0, K::Rate), none, 1.f, "CHANNEL 01 vibrato rate", "1000", " Hz"},
+        {"a RATE knob just above 0", knobId(0, K::Rate), none, 1e-6f, "CHANNEL 01 vibrato rate", "0.1", " Hz"},
+        {"a DEPTH knob at 20 cents", knobId(0, K::Depth), none, hi::dsp::depthCentsTurn(20.f), "CHANNEL 01 vibrato depth", "20", "¢"},
+        {"a DEPTH knob at its top", knobId(0, K::Depth), none, 1.f, "CHANNEL 01 vibrato depth", "300", "¢"},
+        {"a DEPTH knob halfway, on its taper", knobId(0, K::Depth), none, 0.5f, "CHANNEL 01 vibrato depth", "75", "¢"},
+        {"a DEPTH knob in steps", knobId(0, K::Depth), depthInSteps, hi::dsp::depthStepsTurn(1.5f), "CHANNEL 01 vibrato depth", "1.5", " st"},
+        {"a DEPTH knob in steps between eighths", knobId(0, K::Depth), depthInSteps, 0.05f, "CHANNEL 01 vibrato depth", "0.125", " st"},
+        {"a DEPTH knob in steps at its top", knobId(0, K::Depth), depthInSteps, 1.f, "CHANNEL 01 vibrato depth", "3", " st"},
+        {"another channel's DEPTH with channel 1's in steps", knobId(1, K::Depth), depthInSteps, 0.5f, "CHANNEL 02 vibrato depth", "75", "¢"},
         {"a DELAY knob below 1 s", knobId(0, K::Delay), none, 0.25f, "CHANNEL 01 vibrato delay", "250", " ms"},
         {"a DELAY knob from 1 s", knobId(0, K::Delay), none, 1.5f, "CHANNEL 01 vibrato delay", "1.5", " s"},
         {"an OFFSET knob", knobId(0, K::Offset), none, -0.5f, "CHANNEL 01 vibrato offset", "-0.5", ""},
@@ -1291,8 +1310,8 @@ void checkNewKnobDefaults() {
         {K::RiseCurve, "rise CURVE", -1.f, 1.f, 0.f},
         {K::FallTime, "fall TIME", 0.f, 1.f, 0.f},
         {K::FallCurve, "fall CURVE", -1.f, 1.f, 0.f},
-        {K::Rate, "vibrato RATE, in Hz", 0.f, 20.f, 0.f},
-        {K::Depth, "vibrato DEPTH, in cents", 0.f, 100.f, 20.f},
+        {K::Rate, "vibrato RATE, its turn, off", 0.f, 1.f, 0.f},
+        {K::Depth, "vibrato DEPTH, its turn, 20 cents", 0.f, 1.f, hi::dsp::depthCentsTurn(20.f)},
         {K::Offset, "vibrato OFFSET", -1.f, 1.f, 0.f},
         {K::Delay, "vibrato DELAY, in seconds", 0.f, 2.f, 0.f},
         {K::Swell, "vibrato SWELL, in seconds", 0.f, 2.f, 0.f},
@@ -1315,8 +1334,8 @@ void checkNewKnobDefaults() {
     }
 }
 
-// A number typed into a knob is read in the unit its menu line shows: a STEP knob's steps, and a time's milliseconds or
-// seconds as the knob shows them at that moment. Rack reads the typed text, so a number with a unit after it changes
+// A number typed into a knob is read in the unit its menu line shows: a STEP knob's steps, a time's milliseconds or
+// seconds as the knob shows them at that moment, a RATE knob's Hz and a DEPTH knob's cents or steps. Rack reads the typed text, so a number with a unit after it changes
 // nothing, as on Rack's own knobs (Knobs take plain numbers, Knob fields keep their value). In 12-EDO, where a step is
 // 100 cents.
 void checkKnobTyping() {
@@ -1331,9 +1350,14 @@ void checkKnobTyping() {
         {"RISE TIME showing ms per octave with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"FALL TIME showing s per octave with the fall's Constant time off", knobId(0, K::FallTime), fallConstantOff, secToKnob(2.5f), "2", secToKnob(2.f)},
         {"a rise CURVE", knobId(0, K::RiseCurve), none, 0.f, "-0.25", -0.25f},
-        {"a RATE knob, \"0\"", knobId(0, K::Rate), none, 5.f, "0", 0.f},
+        {"a RATE knob, \"0\"", knobId(0, K::Rate), none, hi::dsp::rateHzTurn(5.f), "0", 0.f},
+        {"a RATE knob, in Hz", knobId(0, K::Rate), none, 0.f, "5", hi::dsp::rateHzTurn(5.f)},
+        {"a RATE knob past its end", knobId(0, K::Rate), none, 0.f, "2000", 1.f},
         {"a DELAY knob showing ms", knobId(0, K::Delay), none, 0.25f, "500", 0.5f},
         {"a DELAY knob showing s", knobId(0, K::Delay), none, 1.5f, "2", 2.f},
+        {"a DEPTH knob, in cents", knobId(0, K::Depth), none, 0.f, "100", hi::dsp::depthCentsTurn(100.f)},
+        {"a DEPTH knob in steps", knobId(0, K::Depth), depthInSteps, 0.f, "1.5", 0.5f},
+        {"a DEPTH knob past its top", knobId(0, K::Depth), none, 0.f, "400", 1.f},
         // A number with a unit after it isn't read
         {"a STEP knob, \"2 st\"", knobId(0, K::Step), none, 0.25f, "2 st", 0.25f},
         {"RISE TIME, \"5 ms\"", knobId(0, K::RiseTime), none, secToKnob(2.5f), "5 ms", secToKnob(2.5f)},
@@ -1347,6 +1371,13 @@ void checkKnobTyping() {
         check(std::fabs(value - t.value) < 1e-5f,
               std::string(t.where) + ": typing \"" + t.text + "\" sets " + std::to_string(value) + ", not " + std::to_string(t.value));
     }
+    // A rate above 0 up to RATE's lowest, 0.1 Hz, types the smallest turn above 0, which plays 0.1 Hz, so only "0"
+    // turns the vibrato off
+    H h(1);
+    rack::engine::ParamQuantity* rate = h.m->paramQuantities[(size_t)knobId(0, K::Rate)];
+    rate->setDisplayValueString("0.05");
+    check(h.m->params[(size_t)knobId(0, K::Rate)].getValue() > 0.f && rate->getDisplayValueString() == "0.1",
+          "a RATE knob: typing \"0.05\" plays 0.1 Hz, reading \"" + rate->getDisplayValueString() + "\"");
 }
 
 // Every knob's own field text, entered unchanged, keeps what the knob plays, in each of the knob's modes, and text
@@ -1370,8 +1401,10 @@ void checkKnobFields() {
         {"RISE TIME with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, slews},
         {"a rise CURVE", knobId(0, K::RiseCurve), none, {0.f, 0.5f, -0.3f}},
         {"a fall CURVE", knobId(0, K::FallCurve), none, {0.f, 0.5f, -0.3f}},
-        {"a RATE knob", knobId(0, K::Rate), none, {0.f, 5.5f, 20.f}},
+        {"a RATE knob", knobId(0, K::Rate), none, {0.f, hi::dsp::rateHzTurn(5.5f), 0.5f, 1.f}},
         {"a DELAY knob", knobId(0, K::Delay), none, {0.f, 0.25f, 1.5f}},
+        {"a DEPTH knob", knobId(0, K::Depth), none, {0.f, hi::dsp::depthCentsTurn(20.f), 0.5f, 1.f}, hi::dsp::depthKnobCents},
+        {"a DEPTH knob in steps", knobId(0, K::Depth), depthInSteps, {0.f, 0.05f, hi::dsp::depthStepsTurn(1.5f), 1.f}, hi::dsp::depthKnobSteps},
     };
     for (const Field& f : fields) {
         f.mode(*h.m);
@@ -1498,7 +1531,7 @@ void checkMissingKeysLoadDefaults() {
     // module loaded into in some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "stickinessCents", "strumMs", "strumEnabled",
                                               "everyNoteRise2", "everyNoteFall5", "constantTimeRise4", "constantTimeFall7",
-                                              "changeGateSec3", "channelNames"};
+                                              "changeGateSec3", "depthInSteps6", "stepsInScale2", "channelNames"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -1732,31 +1765,37 @@ hi::ui::menu::StayOpenItem* knobApplyTo(rack::ui::Menu* menu) {
     return nullptr;
 }
 
-// The knobs that play, each with the words after its channel's name in its own name, which its "Apply to ▸" names its
-// undo steps with: every knob of a block but the vibrato's shape, which does nothing yet.
-struct PlayingKnob { int k; const char* words; };
-const std::vector<PlayingKnob>& playingKnobs() {
-    static const std::vector<PlayingKnob> knobs = {
+// Every knob of a block, each with the words after its channel's name in its own name, which its "Apply to ▸" names
+// its undo steps with.
+struct BlockKnobWords { int k; const char* words; };
+const std::vector<BlockKnobWords>& blockKnobWords() {
+    static const std::vector<BlockKnobWords> knobs = {
         {K::Step, "step"}, {K::Octave, "octave shift"}, {K::Strength, "quantize strength"}, {K::Detune, "detune"},
         {K::RiseTime, "slew rise time"}, {K::RiseCurve, "slew rise curve"}, {K::FallTime, "slew fall time"},
-        {K::FallCurve, "slew fall curve"}, {K::Rate, "vibrato rate"}, {K::Depth, "vibrato depth"}, {K::Delay, "vibrato delay"}};
+        {K::FallCurve, "slew fall curve"}, {K::Rate, "vibrato rate"}, {K::Depth, "vibrato depth"},
+        {K::Offset, "vibrato offset"}, {K::Delay, "vibrato delay"}, {K::Swell, "vibrato swell"}, {K::Wave, "vibrato wave"},
+        {K::Width, "vibrato width"}, {K::Drift, "vibrato drift"}};
     return knobs;
 }
 
-// Each knob that plays has its own "Apply to ▸" after Rack's items (Batch menus): in channel 3's menu of each of STEP,
-// OCTAVE, STRENGTH, DETUNE, the slew's rise and fall TIME and CURVE, and the vibrato's RATE, DEPTH and DELAY, it offers
-// All, Odd and Even, then each other channel from Ch. 1 up, in that order, and each row, picked while every knob of
-// every channel holds a value of its own, gives that knob's value to exactly its set's channels, changing no other knob
-// and no setting, as one undo step named after the knob's words and the row, such as "Apply slew rise time to Odd",
-// which Undo takes back and Redo gives again. The vibrato's shape knobs, OFFSET, SWELL, WAVE, WIDTH and DRIFT, which do
-// nothing yet, offer no "Apply to ▸".
+// Every knob of a block has its own "Apply to ▸" after Rack's items (Batch menus): in channel 3's menu of each of STEP,
+// OCTAVE, STRENGTH, DETUNE, the slew's rise and fall TIME and CURVE, and the vibrato's RATE, DEPTH, OFFSET, DELAY,
+// SWELL, WAVE, WIDTH and DRIFT, it offers All, Odd and Even, then each other channel from Ch. 1 up, in that order, and
+// each row, picked while every knob of every channel holds a value of its own, gives that knob's value to exactly its
+// set's channels, changing no other knob and no setting but DEPTH's, whose Depth in steps and Steps stay in scale go
+// with it, as one undo step named after the knob's words and the row, such as "Apply slew rise time to Odd", which Undo
+// takes back and Redo gives again.
 void checkApplyTo() {
     const int from = 2;
-    for (const PlayingKnob& p : playingKnobs()) {
+    check(blockKnobWords().size() == (size_t)PolyQuanta::kBlockKnobs, "every knob of a block is checked");
+    for (const BlockKnobWords& p : blockKnobWords()) {
         const std::string knob = std::string("channel 3's ") + p.words;
         for (const PanelSet& row : applyToRows(from)) {
             PolyQuanta* m = addedModule();
-            setDistinctKnobs(m);
+            setDistinctKnobs(m, from);
+            // DEPTH's number is another depth in the other mode, so its Apply to gives its two settings with it
+            const bool depth = p.k == K::Depth;
+            if (depth) m->settings.channels[from].depthInSteps = m->settings.channels[from].stepsInScale = true;
             const std::vector<float> before = knobValues(m);
             std::vector<float> expected = before;
             for (int c = 0; c < PolyQuanta::kChannels; ++c)
@@ -1777,17 +1816,20 @@ void checkApplyTo() {
                             std::to_string(after[(size_t)id]) + ", not " + std::to_string(expected[(size_t)id]);
             check(item && wrong == 0, knob + "'s Apply to \"" + row.name + "\" gives its value to exactly the set's channels and moves no other knob, but " +
                                           std::to_string(wrong) + " params differ: " + first);
+            if (depth) {
+                bool given = true;
+                for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+                    hi::dsp::ChannelSettings& s = m->settings.channels[c];
+                    given = given && s.depthInSteps == (c == from || inSet(row, c)) && s.stepsInScale == s.depthInSteps;
+                    if (c != from) s.depthInSteps = s.stepsInScale = false;   // so the check below sees every other setting
+                }
+                check(item && given, knob + "'s Apply to \"" + row.name + "\" gives its Depth in steps and Steps stay in scale to exactly the set's channels");
+            }
             json_t* settingsAfter = m->dataToJson();
-            check(json_equal(settingsBefore, settingsAfter), knob + "'s Apply to \"" + row.name + "\" changes no setting");
+            check(json_equal(settingsBefore, settingsAfter), knob + "'s Apply to \"" + row.name + "\" changes no " + (depth ? "other " : "") + "setting");
             json_decref(settingsBefore); json_decref(settingsAfter);
             delete sub; delete menu; removeModule(m);
         }
-    }
-    for (int k : {K::Offset, K::Swell, K::Wave, K::Width, K::Drift}) {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = knobMenu(m, knobId(from, k));
-        check(!itemNamed(menu, "Apply to"), std::string("channel 3's ") + PolyQuanta::blockKnob(from, k).label + " offers no Apply to");
-        delete menu; removeModule(m);
     }
 }
 
@@ -2019,6 +2061,82 @@ void checkSlewSectionApplyTo() {
             delete sub; delete menu; removeModule(m);
         }
     }
+}
+
+// DEPTH's depth items (Vibrato): a new module has every channel's Depth in steps and Steps stay in scale off, and
+// channel 6's DEPTH menu shows them right after its "Apply to ▸", Steps stay in scale greyed with its reason. Turning
+// Depth in steps on is one undo step, "Depth in steps", that ticks it, converts the knob's 20 cents to the 12-EDO step's
+// nearest eighth, 0.25 steps, and leaves every other channel as it was, so Undo puts back both; it un-greys Steps stay
+// in scale, whose flip is one step of its own on channel 6 alone. DEPTH's reset, a double-click's or its Initialize's,
+// gives 0.25 steps while Depth in steps is on, and 20 cents while it's off. Off again, 0.25 steps read 25 cents. The
+// module's Initialize gives 20 cents whatever the mode (checkInitialize). In Bohlen-Pierce,
+// whose average step is 146.3 cents, 1 step converts to that. No other knob's menu holds the items.
+void checkDepthItems() {
+    const int ch = 5;
+    const int id = knobId(ch, K::Depth);
+    PolyQuanta* m = addedModule();
+    bool off = true;
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) off = off && !m->settings.channels[c].depthInSteps && !m->settings.channels[c].stepsInScale;
+    check(off, "a new module has every channel's Depth in steps and Steps stay in scale off");
+    rack::ui::Menu* menu = knobMenu(m, id);
+    std::vector<std::string> texts;
+    for (rack::widget::Widget* w : menu->children)
+        if (auto* item = dynamic_cast<hi::ui::menu::StayOpenItem*>(w)) texts.push_back(item->getText());
+    check(texts == std::vector<std::string>({"Apply to", "Depth in steps", "Steps stay in scale"}),
+          "channel 6's DEPTH menu shows Apply to, then Depth in steps and Steps stay in scale");
+    hi::ui::menu::StayOpenItem* steps = itemNamed(menu, "Depth in steps");
+    hi::ui::menu::StayOpenItem* scale = itemNamed(menu, "Steps stay in scale");
+    if (steps && scale) {
+        steps->refresh(); scale->refresh();
+        check(!steps->isChecked() && !steps->disabled, "Depth in steps shows unticked");
+        check(scale->disabled && scale->rightText == "Needs Depth in steps" && !scale->isChecked(),
+              "Steps stay in scale is greyed with its reason while Depth in steps is off");
+        rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)id];
+        const std::vector<float> knobsBefore = knobValues(m);
+        checkOneStep(m, "Depth in steps", [steps]{ click(steps); }, "turning on channel 6's Depth in steps");
+        steps->refresh(); scale->refresh();
+        std::vector<float> expected = knobsBefore;
+        expected[(size_t)id] = hi::dsp::depthStepsTurn(0.25f);
+        bool others = true;
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
+            if (c != ch) others = others && !m->settings.channels[c].depthInSteps;
+        check(steps->isChecked() && m->settings.channels[ch].depthInSteps && others, "Depth in steps ticks and turns on channel 6's alone");
+        check(knobValues(m) == expected && q->getDisplayValueString() == "0.25" && q->getUnit() == " st",
+              "and converts its 20 cents to 0.25 steps, moving no other knob: reads \"" + q->getDisplayValueString() + q->getUnit() + "\"");
+        check(!scale->disabled && scale->rightText.empty(), "Depth in steps on un-greys Steps stay in scale");
+        m->params[(size_t)id].setValue(1.f);
+        q->reset();                                                 // what a double-click and its Initialize do
+        check(m->params[(size_t)id].getValue() == hi::dsp::depthStepsTurn(hi::dsp::kDefaultDepthSteps) && q->getDisplayValueString() == "0.25",
+              "with Depth in steps on, DEPTH's reset gives 0.25 steps: reads \"" + q->getDisplayValueString() + q->getUnit() + "\"");
+        m->params[(size_t)id].setValue(hi::dsp::depthStepsTurn(0.25f));
+        checkOneStep(m, "Steps stay in scale", [scale]{ click(scale); }, "turning on channel 6's Steps stay in scale");
+        bool scaleOnly = true;
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) scaleOnly = scaleOnly && m->settings.channels[c].stepsInScale == (c == ch);
+        check(scaleOnly, "Steps stay in scale turns on channel 6's alone");
+        click(steps);
+        check(!m->settings.channels[ch].depthInSteps && q->getDisplayValueString() == "25" && q->getUnit() == "¢",
+              "Depth in steps off again reads 0.25 steps as \"" + q->getDisplayValueString() + q->getUnit() + "\", 25 cents");
+        q->reset();
+        check(m->params[(size_t)id].getValue() == q->defaultValue && q->getDisplayValueString() == "20",
+              "with Depth in steps off, DEPTH's reset gives 20 cents: reads \"" + q->getDisplayValueString() + q->getUnit() + "\"");
+        knobs::bohlenPierce(*m);
+        m->params[(size_t)id].setValue(hi::dsp::depthCentsTurn(0.f));
+        click(steps);
+        m->params[(size_t)id].setValue(hi::dsp::depthStepsTurn(1.f));
+        click(steps);
+        check(q->getDisplayValueString() == "146.3" && q->getUnit() == "¢",
+              "in Bohlen-Pierce, 1 step converts to its average step, 146.3 cents: reads \"" + q->getDisplayValueString() + q->getUnit() + "\"");
+    }
+    check(steps && scale, "channel 6's DEPTH menu has Depth in steps and Steps stay in scale");
+    delete menu;
+    for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k) {
+        if (k == K::Depth) continue;
+        rack::ui::Menu* other = knobMenu(m, knobId(ch, k));
+        check(!itemNamed(other, "Depth in steps") && !itemNamed(other, "Steps stay in scale"),
+              std::string("channel 6's ") + PolyQuanta::blockKnob(ch, k).label + " holds no depth items");
+        delete other;
+    }
+    removeModule(m);
 }
 
 // addSlider's slider deletes its quantity with itself, once.
@@ -3302,8 +3420,8 @@ void checkJacksDuringFade() {
             h->knob(c, K::RiseTime, 0.46f);                         // 20 ms an octave
             h->knob(c, K::FallTime, 0.46f);
         }
-        h->knob(0, K::Rate, 5.f);
-        h->knob(0, K::Depth, 50.f);
+        h->knob(0, K::Rate, hi::dsp::rateHzTurn(5.f));
+        h->knob(0, K::Depth, hi::dsp::depthCentsTurn(50.f));
         h->m->inputs[P::POLY_INPUT].setVoltage(0.f, 0);
         h->m->inputs[P::POLY_INPUT].setVoltage(0.5f, 1);
         for (int i = 0; i < 2000; ++i) h->step();                  // past any fade a new module starts with
@@ -3633,6 +3751,7 @@ int main() {
     checkApplyTo();
     checkSlewOptionItems();
     checkSlewSectionApplyTo();
+    checkDepthItems();
     checkDetune();
     checkQuantizeStrength();
     checkQuantizationMenus();

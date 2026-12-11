@@ -24,7 +24,21 @@ typedef hi::dsp::ChannelKnob K;
 static void setKnobs(PolyQuanta& m, int k, float v) { for (int c = 0; c < kCh; ++c) m.params[(size_t)PolyQuanta::blockParam(c, k)].setValue(v); }
 // A channel's Every note or Constant time, for the rise and the fall alike.
 static void bothWays(bool (&option)[hi::dsp::kSlewDirections], bool on) { option[hi::dsp::kRise] = option[hi::dsp::kFall] = on; }
-static void vibratoOn(PolyQuanta& m) { setKnobs(m, K::Rate, 5.f); }
+static void vibratoOn(PolyQuanta& m) { setKnobs(m, K::Rate, hi::dsp::rateHzTurn(5.f)); }
+// The vibrato at 5 Hz with every shape knob off its default: a triangle with a 30% climb, half a depth above the note,
+// a 0.5 s swell and 20% drift
+static void vibratoShaped(PolyQuanta& m) {
+    vibratoOn(m);
+    setKnobs(m, K::Offset, 0.5f); setKnobs(m, K::Swell, 0.5f); setKnobs(m, K::Wave, 1.f); setKnobs(m, K::Width, 0.3f);
+    setKnobs(m, K::Drift, 0.2f);
+}
+// The vibrato at 5 Hz with every channel's DEPTH at 1 step of the scale (Depth in steps, Steps stay in scale), whose
+// cents the engine works out again at each of the LFOs' note changes
+static void vibratoInSteps(PolyQuanta& m) {
+    vibratoOn(m);
+    setKnobs(m, K::Depth, hi::dsp::depthStepsTurn(1.f));
+    for (hi::dsp::ChannelSettings& c : m.settings.channels) c.depthInSteps = c.stepsInScale = true;
+}
 static void everyNoteOn(PolyQuanta& m) { for (hi::dsp::ChannelSettings& c : m.settings.channels) bothWays(c.everyNote, true); }
 static void constantTimeOn(PolyQuanta& m) { for (hi::dsp::ChannelSettings& c : m.settings.channels) bothWays(c.constantTime, true); }
 static void bothSlewOptionsOn(PolyQuanta& m) { everyNoteOn(m); constantTimeOn(m); }
@@ -181,6 +195,8 @@ int main(int argc, char** argv) {
     std::vector<SetScn> setSc = {
         {{"Post Dir 12 major LFO vibrato",   1, 0, 12, 1, 0, 1.f, true}, vibratoOn},
         {{"Pre Dir 12 major LFO vibrato",    0, 0, 12, 1, 0, 1.f, true}, vibratoOn},
+        {{"Post Dir 12 major LFO vib. shaped", 1, 0, 12, 1, 0, 1.f, true}, vibratoShaped},
+        {{"Post Dir 12 major LFO vib. steps", 1, 0, 12, 1, 0, 1.f, true}, vibratoInSteps},
         // A new module's slew, Constant time on, with the LFOs, which move slower than its jump and pass straight through
         {{"Post Dir 12 major LFO constant",      1, 0, 12, 1, 0, 1.f, true}, constantTimeOn},
         // The slew options, every channel gliding most of the time as in the shaped rows above

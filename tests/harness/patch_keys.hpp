@@ -40,14 +40,16 @@ inline std::vector<PatchKey> patchKeys() {
     add("strumMode", [](M m) { return json_integer(m.settings.strum.direction); });
     add("strumMs", [](M m) { return json_real(m.settings.strum.spreadMs); });
 
-    // Each channel's slew options, each direction's under its own key, and its CHANGE gate's length; its knobs are
-    // params, which Rack saves
+    // Each channel's slew options, each direction's under its own key, its CHANGE gate's length, and its DEPTH's
+    // Depth in steps and Steps stay in scale; its knobs are params, which Rack saves
     for (int i = 0; i < PolyQuanta::kChannels; ++i) {
         add(channel("everyNoteRise", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote[hi::dsp::kRise]); });
         add(channel("everyNoteFall", i), [i](M m) { return json_boolean(m.settings.channels[i].everyNote[hi::dsp::kFall]); });
         add(channel("constantTimeRise", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime[hi::dsp::kRise]); });
         add(channel("constantTimeFall", i), [i](M m) { return json_boolean(m.settings.channels[i].constantTime[hi::dsp::kFall]); });
         add(channel("changeGateSec", i), [i](M m) { return json_real(m.settings.channels[i].changeGateSec); });
+        add(channel("depthInSteps", i), [i](M m) { return json_boolean(m.settings.channels[i].depthInSteps); });
+        add(channel("stepsInScale", i), [i](M m) { return json_boolean(m.settings.channels[i].stepsInScale); });
     }
 
     // The channels' names, as an array (Channel names)

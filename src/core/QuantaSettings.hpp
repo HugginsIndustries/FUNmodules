@@ -21,9 +21,9 @@ static constexpr float kDefaultChangeGateSec = 0.2f;
 static constexpr float kMinChangeGateSec = 1e-3f;
 static constexpr float kMaxChangeGateSec = 2.f;
 
-// One channel's settings: its slew options for each direction, kRise and kFall (Slew options in docs/design.md), and
-// its CHANGE gate's length. Its keys end in the channel's number, such as "everyNoteRise1" to "everyNoteRise8" for a
-// module of 8 channels.
+// One channel's settings: its slew options for each direction, kRise and kFall (Slew options in docs/design.md), its
+// CHANGE gate's length, and how its vibrato's DEPTH counts (Vibrato). Its keys end in the channel's number, such as
+// "everyNoteRise1" to "everyNoteRise8" for a module of 8 channels.
 struct ChannelSettings {
     // Every note: a glide in its direction through every note of the tuning in Slew → Quantize, off by default
     bool everyNote[kSlewDirections] = {false, false};    // "everyNoteRise1" and "everyNoteFall1", and on
@@ -31,6 +31,10 @@ struct ChannelSettings {
     bool constantTime[kSlewDirections] = {true, true};   // "constantTimeRise1" and "constantTimeFall1", and on
     // The length of the gate the channel's CHANGE sends at each of its note changes
     float changeGateSec = kDefaultChangeGateSec;         // "changeGateSec1", and on
+    // Depth in steps: the DEPTH knob in the tuning's steps rather than cents, off by default
+    bool depthInSteps = false;                           // "depthInSteps1", and on
+    // Steps stay in scale: Depth in steps counting the scale's notes rather than the tuning's, off by default
+    bool stepsInScale = false;                           // "stepsInScale1", and on
 };
 
 // The quantizer: where it sits in the signal chain, its round mode and its stickiness.

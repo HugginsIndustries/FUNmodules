@@ -139,6 +139,9 @@ inline TableNote noteOfNumber(int number, const TuningTable& t) {
 // The tuning's notes per octave, its note count over its period in octaves: a step of an EDO or non-octave tuning in
 // octaves is its inverse, which moveBySteps adds in an equal table.
 inline float stepsPerOctave(const TuningTable& t) { return (float)t.size() / t.periodOct; }
+// The tuning's average step in cents, its period over its note count: an EDO's step, and in an unequal tuning the size
+// the latch's direction sizes, DEPTH's conversion between cents and steps and its depth at 0% strength take.
+inline double averageStepCents(const TuningTable& t) { return t.periodCents / (double)t.size(); }
 
 // The whole steps a STEP knob at `periods` of the tuning plays and reads, in a tuning of `notesPerPeriod` notes: the
 // step nearest its share of the period, so a knob keeps its share across a tuning change as it is, and plays the new

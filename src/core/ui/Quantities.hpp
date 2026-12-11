@@ -12,6 +12,7 @@
 #include "../../plugin.hpp" // project plugin header (provides <rack.hpp> & using namespace rack)
 #include "../Slew.hpp" // glide::knobToSec and secToKnob
 #include "../TuningModel.hpp" // the playing table, whose steps the STEP knobs count
+#include "../Vibrato.hpp" // the DEPTH knobs' taper
 #include <string>
 namespace hi { namespace ui {
     // A knob's time as it shows it: in milliseconds below 1 s and in seconds from 1 s. A number typed into the knob is
@@ -49,6 +50,22 @@ namespace hi { namespace ui {
         std::string getUnit() override;
     };
 
+    // A DEPTH knob: its turn as the vibrato plays it, in cents on its taper (hi::dsp::depthKnobCents), or with its
+    // channel's Depth in steps in the tuning's steps, the nearest eighth (depthKnobSteps), in " st" as a STEP knob
+    // reads, so the field shows what plays (Vibrato in docs/design.md). A typed number is read in the unit shown.
+    struct DepthQuantity : rack::engine::ParamQuantity {
+        const bool* inSteps = nullptr;      // its channel's ChannelSettings::depthInSteps, which the module sets; read
+                                            // on the UI thread
+        bool steps() const { return inSteps && *inSteps; }
+        // Its reset, a double-click's or its menu's Initialize, gives kDefaultDepthSteps while its channel's Depth in
+        // steps is on, and its cents default otherwise. The module's Initialize turns Depth in steps off before Rack
+        // resets its knobs, so it gives the cents default.
+        float getDefaultValue() override;
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
+        std::string getUnit() override;
+    };
+
     // A plain time in seconds, such as a vibrato's Delay, shown and typed as shownTime says.
     struct TimeQuantity : rack::engine::ParamQuantity {
         float getDisplayValue() override;
@@ -62,6 +79,14 @@ namespace hi { namespace ui {
     struct OffAtZeroQuantity : rack::engine::ParamQuantity {
         std::string getDisplayValueString() override;
         std::string getUnit() override;
+    };
+
+    // A RATE knob: its turn as the vibrato plays it, "Off" at 0 and above it in Hz on its log taper
+    // (hi::dsp::rateKnobHz), so the field shows what plays and a typed number is read in Hz, "0" turning it off
+    // (Vibrato in docs/design.md).
+    struct RateQuantity : OffAtZeroQuantity {
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
     };
 
     // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, in " oct" in a tuning whose period is

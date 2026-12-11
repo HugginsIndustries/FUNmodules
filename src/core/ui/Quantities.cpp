@@ -21,6 +21,17 @@ namespace hi { namespace ui {
     void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / (float)notesPerPeriod()); }
     std::string StepOffsetQuantity::getUnit() { return " st"; }
 
+    float DepthQuantity::getDefaultValue() {
+        return steps() ? hi::dsp::depthStepsTurn(hi::dsp::kDefaultDepthSteps) : ParamQuantity::getDefaultValue();
+    }
+    float DepthQuantity::getDisplayValue() {
+        return steps() ? hi::dsp::depthKnobSteps(getValue()) : hi::dsp::depthKnobCents(getValue());
+    }
+    void DepthQuantity::setDisplayValue(float shown) {
+        setValue(steps() ? hi::dsp::depthStepsTurn(shown) : hi::dsp::depthCentsTurn(shown));
+    }
+    std::string DepthQuantity::getUnit() { return steps() ? " st" : "¢"; }
+
     float TimeQuantity::getDisplayValue() { return shownTime(getValue()); }
     void TimeQuantity::setDisplayValue(float shown) { setValue(typedTime(shown, getValue())); }
     std::string TimeQuantity::getUnit() { return timeUnit(getValue()); }
@@ -29,6 +40,9 @@ namespace hi { namespace ui {
         return getValue() == 0.f ? "Off" : ParamQuantity::getDisplayValueString();
     }
     std::string OffAtZeroQuantity::getUnit() { return getValue() == 0.f ? "" : ParamQuantity::getUnit(); }
+
+    float RateQuantity::getDisplayValue() { return hi::dsp::rateKnobHz(getValue()); }
+    void RateQuantity::setDisplayValue(float shown) { setValue(hi::dsp::rateHzTurn(shown)); }
 
     bool PeriodShiftQuantity::byOctave() const { return !tuning || hi::dsp::periodIsOctave(tuning->latest().periodCents); }
     const char* PeriodShiftQuantity::nameWords() const { return byOctave() ? "octave shift" : "period shift"; }

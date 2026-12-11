@@ -141,6 +141,12 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     const LatchSettings latchCfg = latchSettings(quantizer, tables, inputs.sampleRate);
     quantLatch.beginCall(latchCfg);                                // resets every latch once when the table changed
+    // A new table, as after a change to the tuning, root or scale, has its own steps. Compared each call, as the
+    // latch's detector is, since TablePublisher frees only tables older than the last call's.
+    if (&table != stepDepthTable) {
+        stepDepthTable = &table;
+        for (int c = 0; c < kChannelCount; ++c) stepDepth[c].valid = false;
+    }
     for (int c = 0; c < polyTrans.curProcN; ++c) {
         const ChannelSettings& ch = settings.channels[c];
         const float* knob = inputs.knob[c];
@@ -243,14 +249,41 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
 
         // The vibrato, on top of the note (Vibrato in docs/design.md): it's on while its Rate is above 0, and a note
         // change restarts it, and so does the channel starting to play or its Rate rising from 0, each starting its
-        // delay.
+        // delay. Its WAVE plays the wave nearest its value.
         const bool vibratoOn = knob[ChannelKnob::Rate] > 0.f;
         if (vibratoOn) {
             if (seedFromTarget[c] || !vibratoWasOn[c] || noteChanged) vibrato.restart(c);
             VibratoKnobs vib;
-            vib.rateHz = knob[ChannelKnob::Rate];
-            vib.depthCents = knob[ChannelKnob::Depth];
+            vib.rateHz = rateHz[c].get(knob[ChannelKnob::Rate]);
+            // DEPTH in cents, or with Depth in steps in the tuning's or the scale's steps from the note the channel
+            // last played, or the tuning's average step while it plays none, worked out only when one of them changes
+            if (__builtin_expect(ch.depthInSteps, 0)) {
+                StepDepth& d = stepDepth[c];
+                const float steps = depthKnobSteps(knob[ChannelKnob::Depth]);
+                const bool playing = quantized && hasNote[c];
+                const float note = playing ? lastNote[c] : 0.f;
+                if (!d.valid || d.steps != steps || d.inScale != ch.stepsInScale || d.playing != playing || d.note != note) {
+                    d.valid = true;
+                    d.steps = steps;
+                    d.inScale = ch.stepsInScale;
+                    d.playing = playing;
+                    d.note = note;
+                    d.cents = playing
+                        ? stepDepthCents(nearestAllowedNote(note, tables.everyNote), steps, table, ch.stepsInScale)
+                        : averageStepDepthCents(steps, table);
+                }
+                vib.depthUpCents = d.cents.up;
+                vib.depthDownCents = d.cents.down;
+            } else {
+                vib.depthUpCents = depthKnobCents(knob[ChannelKnob::Depth]);
+                vib.depthDownCents = vib.depthUpCents;
+            }
+            vib.offset = knob[ChannelKnob::Offset];
             vib.delaySec = knob[ChannelKnob::Delay];
+            vib.swellSec = knob[ChannelKnob::Swell];
+            vib.wave = (Wave)std::min(std::max((int)(knob[ChannelKnob::Wave] + 0.5f), 0), (int)Wave::Square);
+            vib.width = knob[ChannelKnob::Width];
+            vib.drift = knob[ChannelKnob::Drift];
             yOut += vibrato.process(c, vib, inputs.sampleTime);
         }
         vibratoWasOn[c] = vibratoOn;

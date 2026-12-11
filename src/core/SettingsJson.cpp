@@ -82,6 +82,8 @@ void channelsToJson(json_t* root, const ChannelSettings* channels, int count) no
         setBool(root, channelKey("constantTimeRise", i), c.constantTime[kRise]);
         setBool(root, channelKey("constantTimeFall", i), c.constantTime[kFall]);
         setReal(root, channelKey("changeGateSec", i), c.changeGateSec);
+        setBool(root, channelKey("depthInSteps", i), c.depthInSteps);
+        setBool(root, channelKey("stepsInScale", i), c.stepsInScale);
     }
 }
 
@@ -93,6 +95,8 @@ void channelsFromJson(const json_t* root, ChannelSettings* channels, int count) 
         getBool(root, channelKey("constantTimeRise", i), c.constantTime[kRise]);
         getBool(root, channelKey("constantTimeFall", i), c.constantTime[kFall]);
         getFloat(root, channelKey("changeGateSec", i), c.changeGateSec);
+        getBool(root, channelKey("depthInSteps", i), c.depthInSteps);
+        getBool(root, channelKey("stepsInScale", i), c.stepsInScale);
     }
 }
 

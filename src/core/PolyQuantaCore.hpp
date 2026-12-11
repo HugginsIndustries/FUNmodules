@@ -32,6 +32,19 @@ inline int clamp(int x, int lo, int hi) { return std::max(std::min(x, hi), lo); 
 // in docs/design.md): strength 1 plays the note exactly, whatever the input, and lower strengths move toward the
 // input. A channel at strength 0 skips the quantizer and plays its input (Raw voices at 0%), so it isn't blended.
 inline float strengthBlend(float note, float input, float strength) { return note + (input - note) * (1.f - strength); }
+
+// A knob's value through `convert`, worked out again only when the knob moves, for a conversion the engine would
+// otherwise make for every channel on every sample, such as a TIME knob's or a RATE knob's powf.
+template <float (*convert)(float)>
+struct CachedKnob {
+    float knob = 0.f;                       // the knob the cached value is for
+    float value = convert(0.f);
+
+    float get(float k) {
+        if (k != knob) { knob = k; value = convert(k); }
+        return value;
+    }
+};
 }} // namespace hi::dsp
 
 // -----------------------------------------------------------------------------

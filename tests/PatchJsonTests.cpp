@@ -57,9 +57,10 @@ bool sameTuning(const hi::dsp::TuningSettings& a, const hi::dsp::TuningSettings&
     return same;
 }
 
-// Channel a's and b's settings: both directions' slew options and the CHANGE gate's length.
+// Channel a's and b's settings: both directions' slew options, the CHANGE gate's length, and DEPTH's Depth in steps
+// and Steps stay in scale.
 bool sameChannel(const hi::dsp::ChannelSettings& a, const hi::dsp::ChannelSettings& b) {
-    bool same = a.changeGateSec == b.changeGateSec;
+    bool same = a.changeGateSec == b.changeGateSec && a.depthInSteps == b.depthInSteps && a.stepsInScale == b.stepsInScale;
     for (int d = 0; d < hi::dsp::kSlewDirections; ++d)
         same = same && a.everyNote[d] == b.everyNote[d] && a.constantTime[d] == b.constantTime[d];
     return same;
@@ -135,18 +136,20 @@ hi::dsp::QuantaSettings unusualSettings() {
         c.constantTime[hi::dsp::kRise] = (i & 4) == 0;
         c.constantTime[hi::dsp::kFall] = (i & 8) == 0;
         c.changeGateSec = 0.0137f * (float)(i + 1);
+        c.depthInSteps = (i & 3) != 1;
+        c.stepsInScale = (i & 3) == 2;
     }
     return s;
 }
 
-// The quantizer's settings away from their defaults, and each channel's slew options and CHANGE gate length, load
-// exactly, each channel's under its own keys, for a module of 16 channels.
+// The quantizer's settings away from their defaults, and each channel's slew options, CHANGE gate length and depth
+// settings, load exactly, each channel's under its own keys, for a module of 16 channels.
 void testQuantizerRoundTrip() {
     const hi::dsp::QuantaSettings s = unusualSettings();
     std::string text;
     const hi::dsp::QuantaSettings loaded = roundTrip(s, &saveSettings<16>, &loadSettings<16>, &text);
-    check(sameQuantizerAndChannels(s, loaded), "the quantizer's settings and each channel's slew options and gate length load exactly");
-    for (const char* key : {"everyNoteRise", "everyNoteFall", "constantTimeRise", "constantTimeFall", "changeGateSec"})
+    check(sameQuantizerAndChannels(s, loaded), "the quantizer's settings and each channel's slew options, gate length and depth settings load exactly");
+    for (const char* key : {"everyNoteRise", "everyNoteFall", "constantTimeRise", "constantTimeFall", "changeGateSec", "depthInSteps", "stepsInScale"})
         check(text.find("\"" + std::string(key) + "1\"") != std::string::npos && text.find("\"" + std::string(key) + "16\"") != std::string::npos,
               std::string("each channel's setting saves as ") + key + "1 to " + key + "16");
     check(loaded.output.spreading, "channel spreading loads as saved");

@@ -3,6 +3,8 @@
 // off at a Rate of 0, while raising the Rate from 0 restarts it (Vibrato in docs/design.md). The slew options' tests
 // are in tests/SlewOptionsTests.cpp, and the module's own knobs are checked through the real module by module_check.
 #include "../src/core/QuantaEngine.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -40,7 +42,7 @@ struct Rig {
         in.sampleRate = (float)kRate;
         for (int c = 0; c < kChannels; ++c) {
             in.knob[c][Knob::RiseTime] = in.knob[c][Knob::FallTime] = hi::dsp::glide::secToKnob(0.05f);
-            in.knob[c][Knob::Rate] = 5.f;
+            in.knob[c][Knob::Rate] = hi::dsp::rateHzTurn(5.f);
         }
     }
     // One sample with every channel's input at v; returns channel c's output.
@@ -95,8 +97,9 @@ void testEachKnobSetsOnlyItsChannel() {
         {Knob::Step, 0.25f, "STEP"}, {Knob::Octave, 1.f, "OCTAVE"}, {Knob::Strength, 0.5f, "STRENGTH"},
         {Knob::Detune, 25.f, "DETUNE"}, {Knob::RiseTime, hi::dsp::glide::secToKnob(0.2f), "RISE TIME"},
         {Knob::RiseCurve, 0.5f, "RISE CURVE"}, {Knob::FallTime, hi::dsp::glide::secToKnob(0.2f), "FALL TIME"},
-        {Knob::FallCurve, -0.5f, "FALL CURVE"}, {Knob::Rate, 7.f, "RATE"}, {Knob::Depth, 50.f, "DEPTH"},
-        {Knob::Delay, 0.02f, "DELAY"},
+        {Knob::FallCurve, -0.5f, "FALL CURVE"}, {Knob::Rate, hi::dsp::rateHzTurn(7.f), "RATE"}, {Knob::Depth, 0.5f, "DEPTH"},
+        {Knob::Delay, 0.02f, "DELAY"}, {Knob::Offset, 0.5f, "OFFSET"}, {Knob::Swell, 0.05f, "SWELL"},
+        {Knob::Wave, 1.f, "WAVE"}, {Knob::Width, 0.3f, "WIDTH"}, {Knob::Drift, 0.3f, "DRIFT"},
     };
     for (const Case& k : cases) {
         Rig r;
@@ -132,7 +135,7 @@ void testRateZeroIsOff() {
     bool stopped = true;
     for (int i = 0; i < kRate / 100; ++i) stopped = stopped && r.step(0.f) == 0.f;
     check(stopped, "its Rate dropped to 0 plays C4 at once");
-    r.in.knob[0][Knob::Rate] = 5.f;
+    r.in.knob[0][Knob::Rate] = hi::dsp::rateHzTurn(5.f);
     bool restarted = true;
     moved = false;
     for (int i = 0; i < kRate / 10; ++i) {
@@ -141,6 +144,115 @@ void testRateZeroIsOff() {
         else moved = moved || y != 0.f;
     }
     check(restarted && moved, "its Rate raised from 0 restarts its 20 ms delay, then moves");
+}
+
+// Channel c's wobble around `note`, in cents, over `samples` samples of every input held at `in`, on `tables`: its
+// highest and lowest output above and below the note.
+struct Span { double up = 0.0, down = 0.0; };
+Span spanAround(Rig& r, const hi::dsp::QuantizerTables& tables, float in, float note, int samples, int c = 0) {
+    Span s;
+    for (int i = 0; i < samples; ++i) {
+        for (int k = 0; k < kChannels; ++k) r.in.in[k] = in;
+        r.engine.process(r.s, tables, r.in, r.out);
+        const double cents = ((double)r.out.volts[c] - (double)note) * 1200.0;
+        s.up = std::max(s.up, cents);
+        s.down = std::max(s.down, -cents);
+    }
+    return s;
+}
+
+// Depth in steps through the engine (Vibrato in docs/design.md): channel 1's DEPTH at 1 step, at 5 Hz, wobbles 100
+// cents each way on C4 in C major; with Steps stay in scale 200 up and 100 down on C, and, as its note changes to E,
+// 100 up and 200 down; at 0% strength, playing no note, the average step, 100 each way, and 200 at 2 steps. Back at
+// 100% with Steps stay in scale off, 100 each way on E4, and once the tuning changes to 24-EDO, the note the same, 50
+// each way. Off, its DEPTH plays its cents.
+void testDepthInSteps() {
+    auto near = [](const Span& s, double up, double down) { return std::fabs(s.up - up) < 0.05 && std::fabs(s.down - down) < 0.05; };
+    auto text = [](const Span& s) { return " (" + std::to_string(s.up) + " up, " + std::to_string(s.down) + " down)"; };
+    const float c4 = 0.f, e4 = 4.f / 12.f;
+    Rig r;
+    r.in.knob[0][Knob::Depth] = hi::dsp::depthStepsTurn(1.f);
+    r.s.channels[0].depthInSteps = true;
+    Span s = spanAround(r, r.tables, c4, c4, kRate / 2);
+    check(near(s, 100.0, 100.0), "1 step on C4 in 12-EDO wobbles 100 cents each way" + text(s));
+    r.s.channels[0].stepsInScale = true;
+    s = spanAround(r, r.tables, c4, c4, kRate / 2);
+    check(near(s, 200.0, 100.0), "with Steps stay in scale, 1 step on C4 in C major wobbles 200 cents up and 100 down" + text(s));
+    spanAround(r, r.tables, e4, e4, kRate / 5);                          // past E4's glide in
+    s = spanAround(r, r.tables, e4, e4, kRate / 2);
+    check(near(s, 100.0, 200.0), "and on E4, its note changed, 100 cents up and 200 down" + text(s));
+    r.in.knob[0][Knob::Strength] = 0.f;
+    s = spanAround(r, r.tables, e4, e4, kRate / 2);
+    check(near(s, 100.0, 100.0), "at 0% strength, playing no note, the average step, 100 cents each way" + text(s));
+    r.in.knob[0][Knob::Depth] = hi::dsp::depthStepsTurn(2.f);
+    s = spanAround(r, r.tables, e4, e4, kRate / 2);
+    check(near(s, 200.0, 200.0), "and its DEPTH turned to 2 steps, 200 cents each way" + text(s));
+    r.in.knob[0][Knob::Depth] = hi::dsp::depthStepsTurn(1.f);
+    r.in.knob[0][Knob::Strength] = 1.f;
+    r.s.channels[0].stepsInScale = false;
+    s = spanAround(r, r.tables, e4, e4, kRate / 2);
+    check(near(s, 100.0, 100.0), "back at 100% with Steps stay in scale off, 1 step on E4 wobbles 100 cents each way" + text(s));
+    const std::vector<uint8_t> every;
+    const hi::dsp::QuantizerTables quarter = hi::dsp::quantizerTables(hi::dsp::makeEqualTable(24, 1200.0, every.data(), 0, 0));
+    spanAround(r, quarter, e4, e4, kRate / 5);
+    s = spanAround(r, quarter, e4, e4, kRate / 2);
+    check(near(s, 50.0, 50.0), "after a change to 24-EDO, 1 step wobbles 50 cents each way" + text(s));
+    r.s.channels[0].depthInSteps = false;
+    s = spanAround(r, quarter, e4, e4, kRate / 2);
+    const double cents = hi::dsp::depthKnobCents(hi::dsp::depthStepsTurn(1.f));
+    check(near(s, cents, cents), "with Depth in steps off, the same knob plays its " + std::to_string(cents) + " cents each way" + text(s));
+}
+
+// Depth in steps through a strum start delay (Vibrato in docs/design.md): with a 400 ms Up strum, channel 2 holds C4
+// for its delay as its input moves to E4, and its DEPTH at 1 step of C major's scale keeps C4's span, 200 cents up and
+// 100 down, through the delay, the note it plays; once the delay ends and it moves to E4, E4's, 100 up and 200 down.
+void testDepthInStepsThroughStrum() {
+    auto near = [](const Span& s, double up, double down) { return std::fabs(s.up - up) < 0.05 && std::fabs(s.down - down) < 0.05; };
+    auto text = [](const Span& s) { return " (" + std::to_string(s.up) + " up, " + std::to_string(s.down) + " down)"; };
+    const float c4 = 0.f, e4 = 4.f / 12.f;
+    const int c = 1;                                                    // an Up strum delays channel 2 by one spread
+    Rig r;
+    r.in.knob[c][Knob::Depth] = hi::dsp::depthStepsTurn(1.f);
+    r.s.channels[c].depthInSteps = r.s.channels[c].stepsInScale = true;
+    spanAround(r, r.tables, c4, c4, kRate / 5, c);                      // settled on C4
+    r.s.strum.enabled = true; r.s.strum.direction = 0; r.s.strum.spreadMs = 400.f;
+    Span s = spanAround(r, r.tables, e4, c4, kRate * 3 / 10, c);        // 300 ms of the 400 ms delay
+    check(near(s, 200.0, 100.0), "during channel 2's strum delay, 1 scale step keeps C4's span, 200 cents up and 100 down" + text(s));
+    spanAround(r, r.tables, e4, e4, kRate / 5, c);                      // past the delay and the glide to E4
+    s = spanAround(r, r.tables, e4, e4, kRate / 2, c);
+    check(near(s, 100.0, 200.0), "once the delay ends, E4's span, 100 cents up and 200 down" + text(s));
+}
+
+// RATE at its end, 1 kHz, through the engine at 48 kHz (Vibrato in docs/design.md): channel 1's wobble around C4, a
+// sine of 20 cents, crosses the note upward once each 48 samples, 100 times in 4,800 samples, and each whole cycle
+// between two crossings reaches within a cent of its depth both ways, so it plays at audio rates.
+void testRateAtItsEnd() {
+    Rig r;
+    r.in.knob[0][Knob::Rate] = 1.f;
+    for (int i = 0; i < kRate / 10; ++i) r.step(0.f);                  // settled on C4, past any delay
+    int crossings = 0, first = -1, last = -1;
+    double up = 0.0, down = 0.0;                                        // the cycle under way's highest and lowest
+    double leastUp = 1e9, leastDown = 1e9;                              // the shallowest whole cycle's, each way
+    float before = r.step(0.f);
+    for (int i = 0; i < 4800; ++i) {
+        const float y = r.step(0.f);
+        if (before < 0.f && y >= 0.f) {
+            if (crossings > 0) { leastUp = std::min(leastUp, up); leastDown = std::min(leastDown, down); }
+            up = down = 0.0;
+            ++crossings;
+            if (first < 0) first = i;
+            last = i;
+        }
+        up = std::max(up, (double)y * 1200.0);
+        down = std::max(down, -(double)y * 1200.0);
+        before = y;
+    }
+    check(crossings >= 99 && crossings <= 101 && last - first == 48 * (crossings - 1),
+          "a RATE at its end, 1 kHz, crosses the note upward once each 48 samples: " + std::to_string(crossings) + " times, " +
+          std::to_string(first) + " to " + std::to_string(last));
+    check(leastUp > 19.0 && leastUp < 21.0 && leastDown > 19.0 && leastDown < 21.0,
+          "and each whole cycle reaches its 20 cents both ways (the shallowest: " + std::to_string(leastUp) + " up, " +
+          std::to_string(leastDown) + " down)");
 }
 
 } // namespace
@@ -153,6 +265,9 @@ int run_channel_knob_tests() {
     testDefaultsPlayAsANewModule();
     testEachKnobSetsOnlyItsChannel();
     testRateZeroIsOff();
+    testDepthInSteps();
+    testDepthInStepsThroughStrum();
+    testRateAtItsEnd();
     if (failures) std::fprintf(stderr, "Channel knob tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

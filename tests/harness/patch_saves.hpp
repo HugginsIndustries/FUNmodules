@@ -53,6 +53,9 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         ch.everyNote[hi::dsp::kFall] = on(202 + i);
         ch.constantTime[hi::dsp::kFall] = on(218 + i);
         ch.changeGateSec = 0.28125f + 0.015625f * (float)i;     // 281.25 ms to 390.625 ms, exact in binary
+        // DEPTH's Depth in steps from 234 on, and Steps stay in scale from 242 on
+        ch.depthInSteps = on(234 + i);
+        ch.stepsInScale = on(242 + i);
     }
     // The channels' names, each different in every channel and run, and from every tuning's name
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.names.names[c] = "R" + std::to_string(run + 1) + " CH" + std::to_string(c + 1);

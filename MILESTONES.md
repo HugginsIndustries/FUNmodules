@@ -6,45 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a gate on each note change, and its randomize section removed.
 
-### M3f - Vibrato Shapes
-
-- **Status**: ⏳ Planned
-- **Goal**: Each channel's vibrato OFFSET, SWELL, WAVE, WIDTH and DRIFT knobs shape its wobble, as **Vibrato** says.
-- **Design**: **Vibrato** in `docs/design.md`.
-
-#### Decisions
-
-- The shapes are in the core's `Vibrato`, read from the engine's per-call struct each sample as the Rate, Depth and Delay are.
-- The waves, Sine, Triangle and Square with their Width, are built in the core's `Oscillator` (`src/core/Oscillator.hpp`), where LFOs builds on them for PolyFlux rather than building them again.
-- The knobs keep the ranges and defaults New Panel Layout registered them with, and at those defaults, Offset 0, Swell 0, Wave Sine, Width 50% and Drift 0, the vibrato plays as before.
-- Each of its 5 knobs' menus has "Apply to ▸", as the Rate's, Depth's and Delay's do, so with Channel Knobs' 11 every one of a block's 16 knobs has one (**Vibrato**, **Batch menus**).
-
-#### Scope
-
-- Offset, Swell, Wave, Width and Drift in the core's `Vibrato`, as **Vibrato** says, the waves and Width in its `Oscillator`, and each knob's "Apply to ▸".
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- The vibrato starts at full depth once its delay passes, and restarts its cycle at each note change (read in `src/core/Vibrato.hpp`), so the swell counts from the delay's end and starts over at each note change.
-- The core's `Oscillator` keeps each channel's phase and reads its sine (read in `src/core/Vibrato.hpp`), so the other waves and Width read the same phase.
-- Drift draws a length for each cycle on the audio thread, so its random source allocates nothing and takes no lock, as **Audio thread** in `CLAUDE.md` says.
-- A cycle whose length changes keeps its phase continuous, or the pitch jumps at the cycle's start (inferred).
-
-#### Acceptance
-
-- The wobble grows from nothing to its full depth over the swell after the delay, Offset moves it below, around or above the note, each Wave and Width gives its shape, and Drift varies each cycle's length within its amount: core tests.
-- At the defaults the vibrato plays as before: `golden-check` passes unchanged.
-- Each new knob's "Apply to ▸" gives its value alone to the chosen channels as one undo step: `module-check`.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: a held note's vibrato swells in, and a square WAVE trills.
-
 ### M3g1 - Mod Inputs
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's MOD 1–8 add CV to their channel's 16 knobs, poly channel k to knob k, MOD ALL adds to every channel's, and each knob's ring shows where CV moves it.
-- **Depends on**: Vibrato Shapes, which wires the last knobs the inputs move.
 - **Design**: **MOD inputs**, **CV through the MOD inputs** and **Knob rings** in `docs/design.md`.
 
 #### Decisions
@@ -92,7 +57,6 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
-- **Depends on**: Vibrato Shapes, which settles the last knobs a preset holds.
 - **Design**: **Presets of its own**, **Global strip** and **Rack's Randomize on PolyQuanta** in `docs/design.md`.
 
 #### Decisions
@@ -713,7 +677,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's LFO out carries a wave over each channel's period, with its shape, Spread and range set on the panel.
-- **Depends on**: Clocks and Gates, whose phases the waves follow, and Vibrato Shapes, whose waves in the core's `Oscillator` the LFO builds on.
+- **Depends on**: Clocks and Gates, whose phases the waves follow.
 - **Design**: **One clock, three outputs** and **LFO shapes and spread** in `docs/design.md`.
 
 #### Scope

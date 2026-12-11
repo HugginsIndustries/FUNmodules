@@ -27,9 +27,9 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
 **Features**
 
 * **Panel**: 48 HP, with its title between the top screws, the global strip of Preset, Tuning, Root and Scale boxes along the top, IN 1–8 and POLY IN down the left edge with MOD 1–8 and MOD ALL beside them, OUT 1–8 and POLY OUT down the right with CHANGE 1–8 and CHANGES beside them, and a dark block for each of channels 1–8 with 16 knobs: Step, Octave, Strength and Detune, a slew row of rise and fall times and curves, and two vibrato rows, Rate, Depth, Offset and Delay over Swell, Wave, Width and Drift, all labelled in light capitals.
-  * The MOD jacks and each block's vibrato Offset, Swell, Wave, Width and Drift knobs do nothing yet.
+  * The MOD jacks do nothing yet.
   * Every knob sits in a ring of dots, with a light grey arc from its zero, the middle or the left end, to its setting.
-  * Each working knob's menu has "Apply to", which gives that knob's value alone to all, the odd or the even channels or any one channel.
+  * Each knob's menu has "Apply to", which gives that knob's value alone to all, the odd or the even channels or any one channel.
   * The Tuning, Root and Scale boxes show the tuning, root and scale playing, and a click on one opens its menu. The Preset box and the arrows do nothing yet.
   * Each block's name box, which reads CHANNEL 01 to CHANNEL 08, takes a typed name of up to 10 characters, which the patch saves and the channel's IN, OUT, MOD and CHANGE jacks and its knobs show in their tooltips, such as "BASS V/oct input" and "BASS step", as Rack's MIDI-Map does for a mapped knob. A rename is one undo step, and a box left empty goes back to its default name.
   * The module menu's Panel section's "Theme" picks the panel's background: Orange, the default, Dark, or Auto, which follows Rack's dark panel setting. The title reads black on Orange and light on Dark.
@@ -53,7 +53,10 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
   * When the tuning changes, each channel's Step knob keeps its share of the tuning's period, so +7 steps in 12-EDO become +8 in Bohlen-Pierce, as the scale stretches across the new tuning.
 * **Output limit**: each channel's output is limited to ±10 V, after its detune and vibrato, and nothing limits a channel before that, so a channel whose octave shift brings it back from past 10 V plays its real note.
 * **Strum**: delays each channel's note changes by a spread in ms, upward, downward or at random: each channel holds its note for its delay, then moves.
-* **Vibrato**: each channel's own vibrato after the quantizer, from its block's Rate, Depth and Delay knobs: its rate in Hz, off at 0, its depth in cents and a delay after each new note; a strummed note keeps its vibrato while it waits.
+* **Vibrato**: each channel's own vibrato after the quantizer, from its block's Rate, Depth and Delay knobs: its rate, from 0.1 Hz to 1 kHz on a log taper, off at 0, its depth and a delay after each new note; a strummed note keeps its vibrato while it waits.
+  * Its Depth reaches 300 cents, on a taper that keeps the usual vibrato depths in the knob's first half. With "Depth in steps" in its menu it reads 0 to 3 of the tuning's steps instead, in eighths, so a bend lands on a note in any tuning: each step reaches the tuning's next note up or down from the note playing, or the scale's with "Steps stay in scale", and a channel at 0% strength uses the tuning's average step.
+  * Its shape, from the block's second vibrato row and Offset: Offset moves the wobble below, around or above the note, Depth staying the farthest it goes, so at +1 it bends from the note up to the depth; Swell grows it in from nothing over up to 2 s once the delay has passed; Wave picks a sine, a triangle or a square, which trills; Width sets the climb's share of each cycle, leaning the sine, turning the triangle into a ramp and setting the square's pulse width; Drift varies each cycle's length at random, up to 50% either way.
+  * Each new note's vibrato starts on the note's own pitch, whatever its Offset.
 * **Change gates**: CHANGE 1–8 each give a 10 V gate whenever their channel plays a new note, and CHANGES carries all 8 on one poly cable.
   * A gate rises as the channel's output starts moving to its new note, after any strum delay, and in Slew → Quantize at each note a glide steps through.
   * Each channel's gate lasts its own Length, 200 ms in a new module, from 1 ms, a trigger, to 2 s, set in the menu a right click on its name box opens, with its own "Apply to".

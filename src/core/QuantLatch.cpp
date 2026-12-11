@@ -32,7 +32,7 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     const int N = t.size();
     const float period = t.periodOct;
     call.stickinessCents = std::max(0.0, (double)s.stickinessCents);
-    call.direction = directionSizes(t.periodCents / (double)N, s.sampleRate);
+    call.direction = directionSizes(averageStepCents(t), s.sampleRate);
     call.voltsPerStep = period / static_cast<float>(N);
     call.stepTolSteps = std::max(1e-5f, call.voltsPerStep * 1e-3f) / call.voltsPerStep;   // 0.1% of a step, at least 1e-5 V
 

@@ -13,15 +13,7 @@ float secToKnob(float sec);
 
 // knobToSec() for one knob, recomputed only when the knob moves, since the engine reads every TIME knob
 // on every sample and each conversion is a powf.
-struct KnobTime {
-    float knob = -1.f;                     // the knob the cached time is for; knobToSec(-1) is 0, as cached
-    float sec = 0.f;
-
-    float get(float k) {
-        if (k != knob) { knob = k; sec = knobToSec(k); }
-        return sec;
-    }
-};
+typedef CachedKnob<knobToSec> KnobTime;
 
 // The slew's law follows Bogaudio's shaped slew limiter, ShapedSlewLimiter::next and RiseFallShapedSlewLimiter in
 // BogaudioModules (GPL-3.0, as FUNmodules is):

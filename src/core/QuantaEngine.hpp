@@ -12,6 +12,7 @@
 #include "Slew.hpp"
 #include "Strum.hpp"
 #include "TuningTable.hpp"
+#include "Uniform.hpp"
 #include "Vibrato.hpp"
 
 namespace hi { namespace dsp {
@@ -71,11 +72,11 @@ struct QuantaEngine {
         bool noteChanged[kChannelCount] = {};
     };
 
-    // uniform is the module's random generator, which Random strum draws its delays from (strum::assign), such as
-    // Rack's rack::random::uniform. channelCount is the module's count of channels, 1 to kChannelCount, which bounds
+    // uniform is the module's random generator, which Random strum draws its delays from (strum::assign) and the
+    // vibrato's Drift its cycles' lengths, such as Rack's rack::random::uniform. channelCount is the module's count of channels, 1 to kChannelCount, which bounds
     // the width, such as PolyQuanta's 8.
-    QuantaEngine(strum::Uniform uniform, int channelCount)
-        : uniform(uniform), channelCount(std::min(std::max(channelCount, 1), kChannelCount)) {}
+    QuantaEngine(Uniform uniform, int channelCount)
+        : uniform(uniform), channelCount(std::min(std::max(channelCount, 1), kChannelCount)), vibrato(uniform) {}
 
     // Runs one sample of the chain on the settings and the tuning tables the module acquired for this call, which
     // stay as they are: the engine never writes them.
@@ -95,7 +96,7 @@ struct QuantaEngine {
     const QuantLatch& latch() const { return quantLatch; }
 
 private:
-    strum::Uniform uniform;                     // the module's random generator, for Random strum
+    Uniform uniform;                            // the module's random generator, for Random strum and the vibrato's Drift
     const int channelCount;                     // the module's count of channels, the most the width can be
     glide::Slew slews[kChannelCount];          // each channel's slew stage
     // Each channel's rise and fall TIME knobs' times, and their CURVE knobs' powers and Constant time curves, each
@@ -111,8 +112,21 @@ private:
     // holds or not (Strum holds the note in docs/design.md)
     float chainOuts[kChannelCount] = {0};
     Vibrato vibrato;                            // each channel's vibrato
+    CachedKnob<rateKnobHz> rateHz[kChannelCount]; // each channel's RATE knob in Hz, recomputed only when it moves
     // Whether each channel's vibrato Rate was above 0 on its last pass, so raising it from 0 restarts it
     bool vibratoWasOn[kChannelCount] = {};
+    // Each channel's vibrato depth with Depth in steps, in cents up and down, and what it was worked out from, so it's
+    // worked out again only when one of them changes (Vibrato in docs/design.md)
+    struct StepDepth {
+        bool valid = false;                     // false: work it out on the channel's next pass in steps
+        float steps = 0.f;                      // the knob's steps
+        bool inScale = false;                   // Steps stay in scale
+        bool playing = false;                   // whether the channel played a note, or the tuning's average step
+        float note = 0.f;                       // the note it played, in volts
+        DepthCents cents;
+    };
+    StepDepth stepDepth[kChannelCount];
+    const TuningTable* stepDepthTable = nullptr; // the table the depths were worked out on, as of the last call
     // The note change detector, which fires each channel's gate and restarts its vibrato (Change gates and
     // Vibrato in docs/design.md): the note the latch played on the channel's last pass that a start delay didn't hold,
     // and whether it holds one since the channel started playing

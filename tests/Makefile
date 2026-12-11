@@ -41,6 +41,7 @@ SRCS := main.cpp \
 	../src/core/ChannelNames.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/QuantaEngine.cpp \
+	../src/core/Vibrato.cpp \
 	../src/core/ScaleDefs.cpp \
 	../src/core/ScaleMask.cpp \
 	../src/core/Slew.cpp \
