@@ -1,6 +1,5 @@
-// Round trips of the tuning, the quantizer's settings and the knobs' Randomize sections through patch JSON
-// (tuningToJson, tuningFromJson, settingsToJson, settingsFromJson, knobRandomizeToJson and knobRandomizeFromJson in
-// SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
+// Round trips of the tuning and the quantizer's settings through patch JSON (tuningToJson, tuningFromJson,
+// settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
 // Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
 // period and name, and each loads back exactly. module_check checks every key the module's patch holds.
 #include "../src/core/SettingsJson.hpp"
@@ -55,8 +54,8 @@ bool sameTuning(const hi::dsp::TuningSettings& a, const hi::dsp::TuningSettings&
 
 // The quantizer's settings, and each channel's quantize strength and period shift.
 bool sameQuantizer(const hi::dsp::QuantaSettings& a, const hi::dsp::QuantaSettings& b) {
-    bool same = a.quantizer.position == b.quantizer.position && a.quantizer.strength == b.quantizer.strength &&
-                a.quantizer.roundMode == b.quantizer.roundMode && a.quantizer.stickinessCents == b.quantizer.stickinessCents;
+    bool same = a.quantizer.position == b.quantizer.position && a.quantizer.roundMode == b.quantizer.roundMode &&
+                a.quantizer.stickinessCents == b.quantizer.stickinessCents;
     for (int i = 0; i < 16; ++i)
         same = same && a.channels[i].quantizeStrength == b.channels[i].quantizeStrength &&
                a.channels[i].periodShift == b.channels[i].periodShift;
@@ -115,7 +114,7 @@ void testRoundTrips() {
 void testQuantizerRoundTrip() {
     hi::dsp::QuantaSettings s;
     s.quantizer.position = hi::dsp::QuantizerSettings::Pre;
-    s.quantizer.strength = 0.73f; s.quantizer.roundMode = 2; s.quantizer.stickinessCents = 7.5f;
+    s.quantizer.roundMode = 2; s.quantizer.stickinessCents = 7.5f;
     for (int i = 0; i < 16; ++i) { s.channels[i].quantizeStrength = 0.03125f + 0.0625f * (float)i; s.channels[i].periodShift = (i % 11) - 5; }
     std::string text;
     const hi::dsp::QuantaSettings loaded = roundTrip(s, &hi::dsp::settingsToJson, &hi::dsp::settingsFromJson, &text);
@@ -126,36 +125,6 @@ void testQuantizerRoundTrip() {
           "each channel's quantize strength saves as quantStrength1 to quantStrength16");
 }
 
-bool sameKnob(const hi::dsp::KnobRandomize& a, const hi::dsp::KnobRandomize& b) {
-    return a.on == b.on && a.amount == b.amount && a.chance == b.chance && a.min == b.min && a.max == b.max;
-}
-
-bool sameKnobRandomize(const hi::dsp::KnobRandomizeSettings& a, const hi::dsp::KnobRandomizeSettings& b) {
-    bool same = true;
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) same = same && sameKnob(a.slews[c], b.slews[c]) && sameKnob(a.offsets[c], b.offsets[c]);
-    for (int k = 0; k < hi::dsp::kShapeCount; ++k) same = same && sameKnob(a.shapes[k], b.shapes[k]);
-    return same;
-}
-
-// Each knob's Randomize section away from its defaults, every value its own, loads exactly, each field of each kind
-// as an array with an entry per knob.
-void testKnobRandomizeRoundTrip() {
-    hi::dsp::KnobRandomizeSettings s;
-    int n = 0;
-    auto unusual = [&n](hi::dsp::KnobRandomize& k, float lo) {
-        k.on = n % 2 == 1; k.amount = 0.015625f * (float)(n + 1); k.chance = 0.5f + 0.0078125f * (float)n;
-        k.min = lo + 0.001953125f * (float)n; k.max = k.min + 0.25f;
-        ++n;
-    };
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) { unusual(s.slews[c], 0.125f); unusual(s.offsets[c], -3.5f); }
-    for (int k = 0; k < hi::dsp::kShapeCount; ++k) unusual(s.shapes[k], -0.75f);
-    std::string text;
-    const hi::dsp::KnobRandomizeSettings loaded = roundTrip(s, &hi::dsp::knobRandomizeToJson, &hi::dsp::knobRandomizeFromJson, &text);
-    check(sameKnobRandomize(s, loaded), "every knob's tick, Amount, Chance and range load exactly");
-    for (const char* key : {"\"rndSlewOn\"", "\"rndOffsetAmount\"", "\"rndShapeChance\"", "\"rndSlewMin\"", "\"rndOffsetMaxPeriods\""})
-        check(text.find(key) != std::string::npos, std::string("the knobs' Randomize sections save ") + key);
-}
-
 // A key a patch lacks keeps its default.
 void testMissingKeysKeepDefaults() {
     json_t* empty = json_object();
@@ -163,22 +132,20 @@ void testMissingKeysKeepDefaults() {
     hi::dsp::tuningFromJson(empty, loaded);
     hi::dsp::QuantaSettings settings;
     hi::dsp::settingsFromJson(empty, settings);
-    hi::dsp::KnobRandomizeSettings knobs;
-    hi::dsp::knobRandomizeFromJson(empty, knobs);
     json_decref(empty);
-    check(sameKnobRandomize(hi::dsp::KnobRandomizeSettings(), knobs), "a patch without the knobs' Randomize keys loads their defaults");
-    // An array shorter than the knobs, or an entry of another type, leaves the rest at their defaults
+    // An array shorter than the channels, or an entry of another type, leaves the rest at their defaults
     json_t* partial = json_object();
-    json_t* mins = json_array();
-    json_array_append_new(mins, json_real(-1.25));
-    json_array_append_new(mins, json_string("x"));
-    json_object_set_new(partial, "rndOffsetMinPeriods", mins);
-    hi::dsp::KnobRandomizeSettings fromPartial;
-    hi::dsp::knobRandomizeFromJson(partial, fromPartial);
+    json_t* scales = json_array();
+    json_array_append_new(scales, json_real(0.5));
+    json_array_append_new(scales, json_string("x"));
+    json_object_set_new(partial, "preScale", scales);
+    hi::dsp::QuantaSettings fromPartial;
+    hi::dsp::settingsFromJson(partial, fromPartial);
     json_decref(partial);
-    hi::dsp::KnobRandomizeSettings want;
-    want.offsets[0].min = -1.25f;
-    check(sameKnobRandomize(want, fromPartial), "a short rndOffsetMinPeriods sets channel 1's min alone, and every other entry keeps its default");
+    const float unity = hi::dsp::ChannelSettings().preScale;
+    bool restKeepDefault = true;
+    for (int c = 1; c < hi::dsp::kChannelCount; ++c) restKeepDefault = restKeepDefault && fromPartial.channels[c].preScale == unity;
+    check(fromPartial.channels[0].preScale == 0.5f && restKeepDefault, "a short preScale sets channel 1's scale alone, and every other channel keeps its default");
     check(sameTuning(hi::dsp::TuningSettings(), loaded), "a patch without the tuning's keys loads its defaults");
     check(sameQuantizer(hi::dsp::QuantaSettings(), settings), "a patch without the quantizer's keys loads its defaults");
     const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(loaded.nonOctaveSteps, loaded.nonOctavePeriodOct);
@@ -193,7 +160,6 @@ int run_patch_json_tests() {
     failures = 0;
     testRoundTrips();
     testQuantizerRoundTrip();
-    testKnobRandomizeRoundTrip();
     testMissingKeysKeepDefaults();
     if (failures) std::fprintf(stderr, "Patch JSON tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;

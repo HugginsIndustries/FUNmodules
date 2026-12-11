@@ -1,10 +1,9 @@
 // Writes the output goldens to stdout from the real PolyQuanta module: the output port, its channel count and every
 // channel's voltage, through process() in scenarios that exercise what the latch trajectory and slew goldens leave
-// out: the poly-width ramp, the channel count and inputs, the output clip, the Range stage and its
-// offset, the Global knobs' modes and banks, each channel's offset in steps, in an unequal tuning too, its period
-// shift, scale and detune, the quantize strength, 0% included, the glide shapes, strum's directions, the hold of a
-// detuned note and the vibrato under a start-delay strum, Initialize, the lights, and the settings
-// process() copies from the knobs. `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
+// out: the poly-width ramp, the channel count and inputs, the output limit, each channel's offset in steps, in an
+// unequal tuning too, its period shift, scale and detune, the quantize strength, 0% included, the glide shapes, strum's directions, the hold of a
+// detuned note and the vibrato under a start-delay strum, Initialize, the lights and each channel's last output.
+// `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
 // committed copy is tests/golden/output_goldens.txt.
 //
 // Each scenario runs on a fresh module in 12-EDO C major, Nearest, stickiness 5 cents, every channel quantized, with
@@ -62,14 +61,6 @@ void slewAll(PolyQuanta& m, float knob) {
 // Every channel at 0% quantize strength, playing its input (Raw voices at 0%).
 void rawVoices(PolyQuanta& m) {
     for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.settings.channels[c].quantizeStrength = 0.f;
-}
-
-// The Global offset knob in Range offset mode (`range`) or Global offset mode at `volts`. The mode is set in the
-// settings too, as a patch loads it, since process() moves the knob to the other mode's bank when the switch changes.
-void globalOffsetKnob(PolyQuanta& m, bool range, float volts) {
-    m.settings.globals.offset.mode = range;
-    m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(range ? 1.f : 0.f);
-    m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(volts);
 }
 
 void otonalEveryNote(PolyQuanta& m) {
@@ -138,91 +129,23 @@ void outputStage(std::vector<Scenario>& s) {
     s.push_back({"outClip/Post", "strength 0%, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
                  [](PolyQuanta& m) { rawVoices(m); m.settings.channels[0].periodShift = 1; },
                  [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(rampAt(8.5f, 9.5f, 200, i), 0); }});
-    s.push_back({"outSoftClip/Post", "soft clip on a 10 Vpp window, strength 0%, a ramp from 3.5 V to 5.5 V on 2 channels, the second shifted +5 periods: the first rounds off at the window's 5 V, the second at the output's 10 V too",
-                 Post, 2, 300,
-                 [](PolyQuanta& m) {
-                     rawVoices(m); m.settings.output.rangeVppIndex = 2; m.settings.output.softClip = true;
-                     m.settings.channels[1].periodShift = 5;
-                 },
-                 [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(3.5f, 5.5f, 250, i)); }});
-}
-
-void rangeStage(std::vector<Scenario>& s) {
-    const auto ramp = [](float from, float to) {
-        return [from, to](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(rampAt(from, to, 600, i), 0); };
-    };
     for (int pos : {Post, Pre})
-        s.push_back({chained("rangeClip", pos), "5 Vpp Clip on a ramp from -4 V to 4 V: the notes stop at the window's edges", pos, 1, 620,
-                     [](PolyQuanta& m) { m.settings.output.rangeVppIndex = 3; }, ramp(-4.f, 4.f)});
-    s.push_back({"rangeSoftClip/Post", "5 Vpp soft Clip on a ramp from -4 V to 4 V: the notes slow within 1 V of the window's edges", Post, 1, 620,
-                 [](PolyQuanta& m) { m.settings.output.rangeVppIndex = 3; m.settings.output.softClip = true; }, ramp(-4.f, 4.f)});
-    for (int pos : {Post, Pre})
-        s.push_back({chained("rangeScale", pos), "5 Vpp Scale on a ramp from -12 V to 12 V: the notes span the window, and stop past ±10 V", pos, 1, 620,
-                     [](PolyQuanta& m) { m.settings.output.rangeVppIndex = 3; m.settings.output.rangeMode = 1; }, ramp(-12.f, 12.f)});
-    for (int pos : {Post, Pre})
-        s.push_back({chained("rangeOffset", pos), "Range offset 1.5 V on a 5 Vpp Clip window, then 7 V, which plays 5 V, on a ramp from -4 V to 4 V each time: the window moves with it",
-                     pos, 1, 1200,
-                     [](PolyQuanta& m) { m.settings.output.rangeVppIndex = 3; globalOffsetKnob(m, true, 1.5f); },
-                     [](PolyQuanta& m, int i) {
-                         if (i == 600) m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(7.f);
-                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(rampAt(-4.f, 4.f, 580, i % 600), 0);
-                     }});
-}
-
-void globalKnobs(std::vector<Scenario>& s) {
-    for (int pos : {Post, Pre})
-        s.push_back({chained("globalSlew", pos),
-                     "Global slew: Slew add 2 ms, then Attenuverter set to 2x, then Slew add's always-on off, then back to Slew add with Attenuverter's always-on, then that off: each mode brings back its value and applies while picked or always on",
-                     pos, 2, 1400,
-                     [](PolyQuanta& m) { slewAll(m, kKnob1ms); m.params[PolyQuanta::GLOBAL_SLEW_PARAM].setValue(hi::dsp::glide::secToKnob(0.002f)); },
-                     [](PolyQuanta& m, int i) {
-                         hi::dsp::GlobalKnobSettings& g = m.settings.globals;
-                         if (i == 400) m.params[PolyQuanta::GLOBAL_SLEW_MODE_PARAM].setValue(1.f);
-                         if (i == 500) m.params[PolyQuanta::GLOBAL_SLEW_PARAM].setValue(0.6f);
-                         if (i == 800) g.slewAddAlwaysOn = false;
-                         if (i == 1000) m.params[PolyQuanta::GLOBAL_SLEW_MODE_PARAM].setValue(0.f);
-                         if (i == 1200) g.attenuverterAlwaysOn = false;
-                         const bool up = (i / 200) % 2 == 1;
-                         playChord(m, {up ? G4 : C4, up ? C5 : E4});
-                     }});
-    for (int pos : {Post, Pre})
-        s.push_back({chained("globalOffset", pos),
-                     "Global offset 0.3 V, 4 steps, on a 5 Vpp window, then Range offset set to 1.2 V, then Global offset's always-on off, then back to Global offset with Range offset's always-on, then that off: each mode brings back its value and applies while picked or always on",
-                     pos, 2, 1100,
-                     [](PolyQuanta& m) { m.settings.output.rangeVppIndex = 3; globalOffsetKnob(m, false, 0.3f); },
-                     [](PolyQuanta& m, int i) {
-                         hi::dsp::GlobalKnobSettings& g = m.settings.globals;
-                         if (i == 200) m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(1.f);
-                         if (i == 300) m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(1.2f);
-                         if (i == 500) g.globalOffsetAlwaysOn = false;
-                         if (i == 700) m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(0.f);
-                         if (i == 900) g.rangeOffsetAlwaysOn = false;
-                         playChord(m, {E4, -3.5f});
-                     }});
-    s.push_back({"knobCopies/Post",
-                 "Randomize's Time, Auto and Sync and the Global knobs move with Auto on and no clock: each is copied into its setting, Sync brings back each mode's time, Time isn't copied with Auto off, and nothing randomizes",
-                 Post, 1, 1500,
-                 [](PolyQuanta& m) { m.params[PolyQuanta::RND_AUTO_PARAM].setValue(1.f); },
-                 [](PolyQuanta& m, int i) {
-                     if (i == 200) m.params[PolyQuanta::RND_TIME_PARAM].setValue(0.3f);
-                     if (i == 400) m.params[PolyQuanta::RND_SYNC_PARAM].setValue(1.f);
-                     if (i == 500) m.params[PolyQuanta::RND_TIME_PARAM].setValue(0.7f);
-                     if (i == 700) m.params[PolyQuanta::RND_SYNC_PARAM].setValue(0.f);
-                     if (i == 800) m.params[PolyQuanta::RND_AUTO_PARAM].setValue(0.f);
-                     if (i == 900) m.params[PolyQuanta::RND_TIME_PARAM].setValue(0.9f);
-                     if (i == 1000) m.params[PolyQuanta::GLOBAL_SLEW_PARAM].setValue(0.25f);
-                     if (i == 1100) m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(1.f);
-                     if (i == 1200) m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(2.f);
-                     m.inputs[PolyQuanta::IN_INPUT].setVoltage(C4, 0);
-                 }});
+        s.push_back({chained("pastTen", pos),
+                     "both channels at scale x2 on a ramp from 4.5 V to 5.5 V, channel 1 with its period shift at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)",
+                     pos, 2, 620,
+                     [](PolyQuanta& m) {
+                         m.settings.channels[0].preScale = 2.f; m.settings.channels[1].preScale = 2.f;
+                         m.settings.channels[0].periodShift = -1;
+                     },
+                     [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(4.5f, 5.5f, 600, i)); }});
 }
 
 void channels(std::vector<Scenario>& s) {
     s.push_back({"channelOffsets/Post",
-                 "Bohlen-Pierce, strength 0%: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V, plus -0.2 V of Global offset: each plays its whole steps added to the Global offset's",
+                 "Bohlen-Pierce, strength 0%: channel offsets of 0.373 V, 0.21 V and -0.6137 V, then -0.6137 V, 1.3 V and 0.05 V: each plays its whole steps",
                  Post, 3, 300,
                  [](PolyQuanta& m) {
-                     bohlenPierce(m); rawVoices(m); globalOffsetKnob(m, false, -0.2f);
+                     bohlenPierce(m); rawVoices(m);
                      const float knobs[] = {0.373f, 0.21f, -0.6137f};
                      for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(knobs[c]);
                  },
@@ -232,10 +155,10 @@ void channels(std::vector<Scenario>& s) {
                      playAll(m, 3, 0.f);
                  }});
     s.push_back({"unequalOffsets/Post",
-                 "Otonal 8–16 with every note, on a ramp from -0.5 V to 1.5 V: channel offsets of +4, -3 and +1 steps, plus the Global offset's +1 step: each channel plays the note its steps count to from the input's place among the notes",
+                 "Otonal 8–16 with every note, on a ramp from -0.5 V to 1.5 V: channel offsets of +4, -3 and +1 steps: each channel plays the note its steps count to from the input's place among the notes",
                  Post, 3, 620,
                  [](PolyQuanta& m) {
-                     otonalEveryNote(m); globalOffsetKnob(m, false, 1.f / 8.f);
+                     otonalEveryNote(m);
                      const float steps[] = {4.f, -3.f, 1.f};
                      for (int c = 0; c < 3; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(steps[c] / 8.f);
                  },
@@ -259,25 +182,20 @@ void channels(std::vector<Scenario>& s) {
                      [](PolyQuanta& m, int i) { playAll(m, 3, rampAt(-1.f, 1.f, 600, i)); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("chainArithmetic", pos),
-                     "Bohlen-Pierce, 10 Vpp Scale, Range offset 1.37 V, and Global offset 0.07 V, 1 step, and attenuverter 2.4x always on, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2",
+                     "Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 at 0% strength with offset 0.123 V, 1 step, x1.7 and shift +1, channel 2 at 30% strength with x-0.6 and shift -2",
                      pos, 2, 220,
                      [](PolyQuanta& m) {
                          bohlenPierce(m);
-                         m.settings.output.rangeVppIndex = 2; m.settings.output.rangeMode = 1;
-                         globalOffsetKnob(m, true, 1.37f);
-                         m.settings.globals.offset.a = 0.07f;
-                         m.settings.globals.slew.b = 0.62f;
-                         m.settings.quantizer.strength = 0.3f;
                          hi::dsp::ChannelSettings* ch = m.settings.channels;
                          ch[0].quantizeStrength = 0.f; ch[0].periodShift = 1; ch[0].preScale = 1.7f;
-                         ch[1].periodShift = -2; ch[1].preScale = -0.6f;
+                         ch[1].quantizeStrength = 0.3f; ch[1].periodShift = -2; ch[1].preScale = -0.6f;
                          m.params[PolyQuanta::OFF_PARAM[0]].setValue(0.123f);
                      },
                      [](PolyQuanta& m, int i) { playAll(m, 2, rampAt(-3.f, 3.f, 200, i)); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("strength", pos), "30% strength with a 1 ms/oct slew, through notes on and off the scale: the output is 30% of the way from the input to its note",
                      pos, 1, 600,
-                     [](PolyQuanta& m) { m.settings.quantizer.strength = 0.3f; slewAll(m, kKnob1ms); },
+                     [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.3f; slewAll(m, kKnob1ms); },
                      [](PolyQuanta& m, int i) {
                          m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5Plus30c, E4 + 0.04f, A3, G4 - 0.03f}, 120, i), 0);
                      }});
@@ -352,8 +270,6 @@ void strums(std::vector<Scenario>& s) {
 std::vector<Scenario> scenarios() {
     std::vector<Scenario> s;
     outputStage(s);
-    rangeStage(s);
-    globalKnobs(s);
     channels(s);
     strums(s);
     return s;
@@ -401,13 +317,7 @@ void runScenario(const Scenario& sc) {
     for (int l = 0; l < PolyQuanta::LIGHTS_LEN; ++l) std::printf(" %.9g", m->lights[l].getBrightness());
     std::printf("\nV");
     for (int c = 0; c < hi::dsp::kChannelCount; ++c) std::printf(" %.9g", m->engine.lastOut(c));
-    const hi::dsp::GlobalKnobSettings& g = m->settings.globals;
-    const hi::dsp::RandomizeTiming& r = m->settings.randomizeTiming;
-    std::printf("\nK %.9g %.9g %.9g %d %.9g %.9g %.9g %d %d %d %.9g %.9g %.9g\n",
-                m->params[PolyQuanta::GLOBAL_SLEW_PARAM].getValue(), g.slew.a, g.slew.b, (int)g.slew.mode,
-                m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].getValue(), g.offset.a, g.offset.b, (int)g.offset.mode,
-                (int)r.autoOn, (int)r.sync, r.timeFree, r.timeSync, m->params[PolyQuanta::RND_TIME_PARAM].getValue());
-    std::printf("E\n");
+    std::printf("\nE\n");
     delete m;
 }
 
@@ -422,9 +332,7 @@ int main() {
     std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <channels> <V>...\" with the output's channel\n");
     std::printf("# count and each channel's voltage, after the poly-width ramp, for sample 0 and every sample\n");
     std::printf("# where any of them changes. After the last sample: \"L\" with each light's brightness, green and red\n");
-    std::printf("# for channel 1 first; \"V\" with each channel's last output, before the ramp; \"K\" with the Global slew\n");
-    std::printf("# knob, its banks a and b and its mode, the same for the Global offset knob, then Randomize's Auto,\n");
-    std::printf("# Sync, free time and sync time settings and its Time knob; then \"E\".\n");
+    std::printf("# for channel 1 first; \"V\" with each channel's last output, before the ramp; then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     return 0;
 }

@@ -1,5 +1,5 @@
 // Tuning tables: the equal-tuning generator, the scale arrays, the invariant check, the nearest allowed
-// note in cents and the bound on Pre's nudges.
+// note in cents.
 #include "TuningTable.hpp"
 #include <algorithm>
 #include <cmath>
@@ -27,19 +27,9 @@ TableNote noteAtOrBelow(const TuningTable& t, double cents) {
     return k;
 }
 
-// The note at or above `cents`.
-TableNote noteAtOrAbove(const TuningTable& t, double cents) {
-    TableNote k = noteAtOrBelow(t, cents);
-    if (noteCents(k, t) < cents && ++k.entry == t.size()) { k.entry = 0; ++k.period; }
-    return k;
-}
-
-// The allowed note at or below k, and at or above it.
+// The allowed note at or below k.
 TableNote allowedAtOrBelow(TableNote k, const TuningTable& t) {
     return t.allowed[(size_t)k.entry] ? k : nextAllowedNote(k, -1, t);
-}
-TableNote allowedAtOrAbove(TableNote k, const TuningTable& t) {
-    return t.allowed[(size_t)k.entry] ? k : nextAllowedNote(k, +1, t);
 }
 
 } // namespace
@@ -178,26 +168,6 @@ float moveThroughNotes(float volts, int steps, const TuningTable& t) {
     const int to = noteNumber(at, t) + steps;
     const double toCents = noteCents(noteOfNumber(to, t), t);
     return (float)((toCents + fraction * (noteCents(noteOfNumber(to + 1, t), t) - toCents)) / 1200.0);
-}
-
-NoteBounds noteBounds(float centerVolts, float limitVolts, const TuningTable& t) {
-    const double center = (double)centerVolts * 1200.0, limit = (double)limitVolts * 1200.0;
-    NoteBounds b;
-    b.top = noteAtOrBelow(t, center + limit);
-    b.bottom = noteAtOrAbove(t, center - limit);
-    return b;
-}
-
-TableNote boundNote(TableNote k, const NoteBounds& b, const TuningTable& t) {
-    if (b.top < k) {
-        const TableNote below = allowedAtOrBelow(b.top, t);
-        return below < b.bottom ? b.top : below;
-    }
-    if (k < b.bottom) {
-        const TableNote above = allowedAtOrAbove(b.bottom, t);
-        return b.top < above ? b.bottom : above;
-    }
-    return k;
 }
 
 }} // namespace hi::dsp

@@ -18,10 +18,6 @@ struct LatchSettings {
     const TuningTable* everyNoteTable = nullptr;
     int quantRoundMode = 0;                // 0 Directional, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;           // hysteresis in cents
-    // The range window: the Range stage's limit, +-clipLimit volts, moved by the Range offset in volts. Pre's
-    // neighbours stay within it, moved further by the channel's period shift.
-    float clipLimit = 10.f;
-    float rangeOffset = 0.f;
     float sampleRate = 48000.f;            // for the direction tracker's hold time
 };
 
@@ -90,11 +86,9 @@ struct LatchCall {
     double stickinessCents = 0.0;          // the setting, at least 0; schmittStep() clamps it at each boundary
     DirectionSizes direction;              // the direction tracker's sizes for this tuning
     // Pre's round modes: the table's average step in volts (its period over its note count, a step in an
-    // equal tuning), how far past the latched note, in those steps, Up and Down count as past it, and the
-    // notes within the range window, before a channel's period shift moves them
+    // equal tuning), and how far past the latched note, in those steps, Up and Down count as past it
     float voltsPerStep = 1.f / 12.f;
     float stepTolSteps = 0.f;
-    NoteBounds bounds;
 };
 
 // The 16 channel latches, the config-change detector they share, and what they share in one call.
@@ -102,10 +96,7 @@ struct QuantLatch {
     QuantChannel ch[16];
     uint32_t calls = 0;                    // beginCall's calls, wrapping, which tell when Every note last ran
 
-    // The table at the detector's last run, and the range window call.bounds was found for
-    const TuningTable* prevTable = nullptr;
-    float boundsLimit = -1.f;
-    float boundsOffset = 0.f;
+    const TuningTable* prevTable = nullptr; // the table at the detector's last run
 
     // Runs once per process() call before any channel: computes what the channels share from `s`, and
     // runs the config-change detector. When the table differs from the last call's, as after any change
@@ -130,9 +121,9 @@ struct QuantLatch {
     int trackDirection(int c, double cents, const DirectionSizes& sizes);
 
     // Pre position (quantize, then slew): returns the note channel c plays for an input of `volts`, its
-    // pitch after the Range offset and its period shift. The latch picks the note, then Up, Down and
-    // Directional may play its allowed neighbour, within the range window moved by periodShift periods.
-    float processPre(int c, float volts, int periodShift);
+    // pitch after its period shift. The latch picks the note, then Up, Down and Directional may play its
+    // allowed neighbour.
+    float processPre(int c, float volts);
     // Post position (slew, then quantize): returns the note channel c plays for an input of `volts`. The
     // latch picks the note, then Up, Down and Directional may play its allowed neighbour.
     float processPost(int c, float volts);

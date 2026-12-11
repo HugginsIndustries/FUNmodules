@@ -68,21 +68,18 @@ void testKnobTimeCache() {
     check(hi::dsp::glide::KnobTime().get(0.f) == 0.f, "a fresh cache gives 0 s for a knob at 0");
 }
 
-// With the channel knob and the global slew add both at 0, as process() sums them, a step lands
-// on its target on its first sample; either knob above 0 glides.
+// With the channel's slew knob at 0 a step lands on its target on its first sample; above 0 it glides.
 void testKnobsAtZero() {
     using namespace hi::dsp::glide;
     Slew s;
     s.reset(0.f);
-    check(s.process(1.f, knobToSec(0.f) + knobToSec(0.f), 1.f, 1.f, kDt) == 1.f,
-          "with every slew knob at 0 a 0 -> 1 V step lands on the first sample");
-    check(s.process(-0.25f, knobToSec(0.f) + knobToSec(0.f), 1.f, 1.f, kDt) == -0.25f,
-          "with every slew knob at 0 a step down lands on the first sample");
+    check(s.process(1.f, knobToSec(0.f), 1.f, 1.f, kDt) == 1.f,
+          "with the slew knob at 0 a 0 -> 1 V step lands on the first sample");
+    check(s.process(-0.25f, knobToSec(0.f), 1.f, 1.f, kDt) == -0.25f,
+          "with the slew knob at 0 a step down lands on the first sample");
 
     Slew a; a.reset(0.f);
-    check(a.process(1.f, knobToSec(0.2f) + knobToSec(0.f), 1.f, 1.f, kDt) < 1.f, "the channel knob above 0 glides");
-    Slew b; b.reset(0.f);
-    check(b.process(1.f, knobToSec(0.f) + knobToSec(0.2f), 1.f, 1.f, kDt) < 1.f, "the slew add knob above 0 glides");
+    check(a.process(1.f, knobToSec(0.2f), 1.f, 1.f, kDt) < 1.f, "the slew knob above 0 glides");
 }
 
 // The shape knobs' powers, as Bogaudio maps its shapes: 0.1 fully left, 1 at 0 and 2 fully right, rising between.

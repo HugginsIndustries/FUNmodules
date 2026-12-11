@@ -32,7 +32,6 @@ int main() {
         });
         hi::dsp::QuantizerSettings& q = m->settings.quantizer;
         q.position = s.pos; q.roundMode = s.round; q.stickinessCents = s.stick;
-        q.strength = 1.f;
         std::printf("S %s %d %s\n", s.name.c_str(), (int)s.in.size(), s.behavior.c_str());
         int lastNote = 0; float lastOut = 0.f;
         for (size_t i = 0; i < s.in.size(); ++i) {

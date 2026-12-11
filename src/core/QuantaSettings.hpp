@@ -1,12 +1,9 @@
 #pragma once
 // QuantaSettings: a module's settings other than its tuning, as plain data the module and its menus read and write
 // directly, and the engine (QuantaEngine) reads. Each field names the patch key SettingsJson saves it under.
-// copyChannelSettings gives one channel's ChannelSettings to another; its knobs' Randomize sections are the
-// randomizer's (Randomizer.hpp).
+// copyChannelSettings gives one channel's ChannelSettings to another.
 // Jansson-free, so headers that only use the settings don't bring in Jansson.
-// Menus write them on the UI thread while the engine reads them. The module's process() writes only the copies of
-// knobs and switches kept for their patch keys: each Global knob's banks and mode (GlobalKnobSettings' slew and
-// offset), and RandomizeTiming's autoOn, sync, timeFree and timeSync.
+// Menus write them on the UI thread while the engine reads them, and the module's process() writes none.
 
 namespace hi { namespace dsp {
 
@@ -24,9 +21,8 @@ struct VibratoSettings {
 
 // One channel's settings.
 struct ChannelSettings {
-    float quantizeStrength = 1.f; // "quantStrength1" to "quantStrength16": 0 to 1, times the global strength
-                               // (Quantize strength in docs/design.md); at 0 the channel plays its input (Raw voices
-                               // at 0%)
+    float quantizeStrength = 1.f; // "quantStrength1" to "quantStrength16": 0 to 1 (Quantize strength in
+                               // docs/design.md); at 0 the channel plays its input (Raw voices at 0%)
     bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
     // The slew options (Slew options in docs/design.md): Every note, a glide through every note of the tuning in
     // Slew → Quantize, off by default, and Constant time, each move taking the slew's time whatever its distance, on
@@ -41,13 +37,11 @@ struct ChannelSettings {
     VibratoSettings vibrato;   // "vibratoOn1" to "vibratoOn16", and the same for its rate, depth and delay
 };
 
-// The quantizer: where it sits in the signal chain, its strength, its round mode and its stickiness.
+// The quantizer: where it sits in the signal chain, its round mode and its stickiness.
 struct QuantizerSettings {
     // The signal chain: Quantize → Slew (Pre) or Slew → Quantize (Post)
     enum Position { Pre = 0, Post = 1 };
     int   position = Post;            // "quantizerPos"
-    float strength = 1.f;             // "quantStrength": 0 to 1, the master each channel's strength is multiplied
-                                      // by (Quantize strength in docs/design.md)
     int   roundMode = 0;              // "quantRoundMode": 0 Directional Snap, 1 Nearest, 2 Up, 3 Down
     float stickinessCents = 5.f;      // "stickinessCents", clamped at each boundary to the table's limit
 };
@@ -59,43 +53,10 @@ struct StrumSettings {
     float spreadMs = 0.f;             // "strumMs": the delay between channels, in milliseconds
 };
 
-// The channel count, the output and the Range stage.
+// The channel count.
 struct OutputSettings {
     int   forcedChannels = 0;         // "forcedChannels": 0 follows the input, 1 to 16 forces that count
     float fadeSec = 0.1f;             // "polyFadeSec": the fade out and in at a channel count change
-    bool  softClip = false;           // "softClipOut": soft clip in the Range stage's Clip mode and at the output
-    int   rangeVppIndex = 0;          // "clipVppIndex": 20, 15, 10, 5, 2 or 1 Vpp (hi::dsp::range::clipLimitFromIndex)
-    int   rangeMode = 0;              // "rangeMode": 0 Clip, 1 Scale
-};
-
-// A dual-mode knob's value in each of its modes, and which mode it's in, so switching modes brings back the other
-// mode's value. The module's process() copies the knob into its mode's bank, and the mode from the knob's switch, and
-// the engine reads both modes' values from the banks.
-struct DualBank {
-    float a;                          // the value in mode A
-    float b;                          // the value in mode B
-    bool  mode;                       // false for mode A, true for mode B
-    DualBank(float aValue = 0.f, float bValue = 0.f) : a(aValue), b(bValue), mode(false) {}
-};
-
-// The Global slew and offset knobs: each one's banks, and whether each mode applies in the other.
-struct GlobalKnobSettings {
-    DualBank slew{0.f, 0.55f};        // "globalSlewMode", "globalSlewBank0" and "globalSlewBank1": Slew add, and
-                                      // Attenuverter, from unity gain
-    DualBank offset;                  // "globalOffsetMode", "globalOffsetBank0" and "globalOffsetBank1": Global offset,
-                                      // and Range offset
-    bool attenuverterAlwaysOn = true; // "attenuverterAlwaysOn"
-    bool slewAddAlwaysOn = true;      // "slewAddAlwaysOn"
-    bool globalOffsetAlwaysOn = true; // "globalOffsetAlwaysOn"
-    bool rangeOffsetAlwaysOn = true;  // "rangeOffsetAlwaysOn"
-};
-
-// Randomize's Auto timing; each knob's Randomize section is the randomizer's (KnobRandomizeSettings).
-struct RandomizeTiming {
-    bool autoOn = false;              // "rndAutoEnabled": the Auto switch, which process() copies here
-    bool sync = false;                // "rndSyncMode": the Sync switch, which process() copies here
-    float timeFree = 0.5f;            // "rndTimeRawFree": the Time knob in free mode, which process() copies here
-    float timeSync = 0.5f;            // "rndTimeRawSync": the Time knob in sync mode, which process() copies here
 };
 
 // Every setting of a module but its tuning (TuningModel).
@@ -103,14 +64,11 @@ struct QuantaSettings {
     QuantizerSettings quantizer;
     StrumSettings strum;
     OutputSettings output;
-    GlobalKnobSettings globals;
-    RandomizeTiming randomizeTiming;
     ChannelSettings channels[kChannelCount];
 };
 
 // Gives channel `from`'s settings to channel `to`, both counted from 0: its whole ChannelSettings, so a setting added
-// to it later is copied too (Copy a channel in docs/design.md). Its knobs' Randomize sections are copied by
-// copyChannelRandomize, and the knobs themselves are the module's to copy.
+// to it later is copied too (Copy a channel in docs/design.md). The knobs themselves are the module's to copy.
 inline void copyChannelSettings(QuantaSettings& s, int from, int to) {
     s.channels[to] = s.channels[from];
 }

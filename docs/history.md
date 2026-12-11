@@ -2,6 +2,27 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-11
+
+### M3c1 - Remove the Global Settings
+
+- PolyQuanta has no global settings over its channels' own: the global quantize strength, the Global slew and offset knobs with their mode switches, so the attenuverter, slew add, global offset and Range offset, the Range stage and the soft clip go, so each channel plays from its own block alone.
+- The module menu's items for every channel at once go with them, since each knob's own "Apply to ▸" replaces them, and the menu reads Quantization, Output, then Panel (the developer's: "this whole controls section is not needed anymore.").
+- Only the output's ±10 V limit holds a channel now, after its detune and vibrato, so a note its OCTAVE knob brings back from past 10 V plays its real note, and the soft clip, which bent notes between 9 V and 10 V by up to 126 cents, is gone rather than kept at the output.
+- At default settings every channel plays bit for bit as before, apart from a value past ±10 V before its OCTAVE shift: the goldens, re-recorded and traced scenario by scenario to the settings they stopped setting.
+- Built beside Remove Randomize and tested with it on one testing branch, the first of v2.3.0's pairs (the developer's: "we'd have to give the milestones their grouped IDs first."). Each removed only its own params, and Channel Knobs regroups them once.
+- The benchmark of the pair ran every row faster than main: Post by 6–16 ns a sample, Pre by 28–41 ns and Every note by 67 ns (2026-12-10, Ryzen 9 7950X).
+- The developer tested v2.3.0-dev.3 in VCV Rack (the developer's: "test passed, land it").
+
+### M3c2 - Remove Randomize
+
+- PolyQuanta has no randomizing of its own: PUSH ME, TRIG, the timer and clock sync, the Amount and Chance CV inputs, each knob's Randomize section and the module menu's Randomize submenu go, with their params, inputs and `rnd*` patch keys, and the "Random" tag leaves `plugin.json`.
+- Rack's own Randomize works as Rack's default does, on the knobs and switches the panel shows, while the params off the panel keep their values (the developer's: "3 - b, let it work normally. as you said, usually randomizing will be done properly through the randomize module, but might as well let racks randomize work in case someone wants to use it.").
+- The core randomizer goes too, and Randomized Routing, Chance on Every Pulse and Random Sequences build their randomizing from scratch to their modules' design (the developer's: "4 - a, most likely will build from scratch based on the modules design.").
+- A patch saved with v2.2.0 loads PolyQuanta's Rise and Fall shapes as even and a cable in TRIG on IN 1, since the removed ids shift those after them, as **Old patches** allows.
+- Every output sample stays as before: only the randomize settings left the goldens.
+- Tested with Remove the Global Settings on v2.3.0-dev.3 (the developer's: "test passed, land it").
+
 ## 2026-12-10
 
 ### Docs: Group v2.3.0's milestones to test in pairs

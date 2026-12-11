@@ -9,13 +9,13 @@
 #include <set>
 
 
-// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (output clipping, 1 V/oct conversions, the Range
-// stage and poly width), the MOS helpers the Scale menu uses, and small pure utilities such as isDevVersion, with
-// no Rack dependency, so core_tests checks them.
+// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (the quantize strength's blend and the poly width),
+// the MOS helpers the Scale menu uses, and small pure utilities such as isDevVersion, with no Rack dependency, so
+// core_tests checks them.
 
 namespace hi { namespace consts {
 // Constants the module and its helpers share
-static constexpr float MAX_VOLT_CLAMP = 10.f;   // Output clamp (±10 V typical)
+static constexpr float MAX_VOLT_CLAMP = 10.f;   // the output limit, ±10 V (Output limit in docs/design.md)
 static constexpr float LED_SCALE_V    = 10.f;   // LED normalization divisor
 static constexpr float MIN_SEC        = 1e-4f;  // shortest slew knob time, 0.1 ms an octave; a slew time at or below it is no glide
 static constexpr float MAX_SEC        = 10.f;   // 10 s max
@@ -33,29 +33,6 @@ inline int clamp(int x, int lo, int hi) { return std::max(std::min(x, hi), lo); 
 // input. A channel at strength 0 skips the quantizer and plays its input (Raw voices at 0%), so it isn't blended.
 inline float strengthBlend(float note, float input, float strength) { return note + (input - note) * (1.f - strength); }
 }} // namespace hi::dsp
-
-namespace hi { namespace dsp { namespace clip {
-// Hard clamp to ±maxV
-float hard(float v, float maxV);
-// Soft clip with 1 V knee approaching ±maxV without compressing interior range.
-// Cosine easing over the final 1 V knee; exact pass-through below.
-float soft(float v, float maxV);
-}}} // namespace hi::dsp::clip
-
-namespace hi { namespace dsp { namespace glide {
-// 1 V/oct conversions between volts and semitones
-float voltsToSemitones(float v);
-float semitonesToVolts(float s);
-}}} // namespace hi::dsp::glide
-
-namespace hi { namespace dsp { namespace range {
-// The Range stage's mode: Clip limits the input to the window, and Scale compresses it into the window
-enum class Mode { Clip = 0, Scale = 1 };
-// Map UI index to half-range (±limit) in volts.
-float clipLimitFromIndex(int idx);
-// Apply pre-quant range handling around 0V only; optionally soft clip in Clip mode.
-float apply(float v, Mode mode, float clipLimit, bool soft);
-}}} // namespace hi::dsp::range
 
 // -----------------------------------------------------------------------------
 // MOS (Moment of Symmetry) helpers, which the Scale menu's MOS presets and its

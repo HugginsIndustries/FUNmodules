@@ -32,9 +32,6 @@ namespace hi { namespace ui {
     // presets in EDO and non-octave tunings, and the scale's editors, the Degrees rows among them. Its open submenu is
     // built again when an undo changes the tuning or the root.
     hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning);
-    // The global Quantize strength slider, in percent: the master each channel's strength is multiplied by (Quantize
-    // strength in docs/design.md).
-    void appendGlobalStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
     // The Round menu: the round modes, each with what it does.
     void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer);
     // The Stickiness menu: its presets, and a header with the setting and the tuning's limit (Stickiness limit in

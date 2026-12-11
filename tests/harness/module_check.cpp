@@ -1,17 +1,16 @@
-// Checks the real module where the core tests can't reach it: tuning switches through changeTuning and
-// changeToUnequal, importing Scala files through importScala, the Quantization section's menus driven through their
-// own items, each knob's menu items and the batch menus' and Apply to's rows, each changing exactly its channels, Apply
-// all settings to copying a channel's settings and knobs, with a copy playing the same through process(),
-// the Scale menu's presets in each kind of tuning, the offsets' steps and their shares of the period across a tuning
-// change, each knob's Randomize section, PUSH ME, TRIG and Rack's Randomize, the detune, the Range
-// offset and the period shift through process(), the period shift's menu, every knob's label, number and unit and how it reads typed text,
-// the switches' choices, the vibrato through process() with strum holding its note and each of its restarts, the
-// menu sliders owning their quantities, the patches of patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new
-// module and into one already set up, with every key in patch_keys.hpp by name and value, a patch lacking keys
-// loading their defaults, the settings onReset resets, each menu change as one step in Rack's undo history, named
-// after its item, which Undo and Redo load, with the Root and Scale submenus following the tuning an undo puts back,
-// and a menu's items doing nothing once the engine no longer has their module. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
-// failed check.
+// Checks the real module where the core tests can't reach it: tuning switches through changeTuning and changeToUnequal,
+// importing Scala files through importScala, the Quantization section's menus driven through their own items, each
+// knob's menu items and Apply to's rows, each changing exactly its channels, Apply all settings to copying a channel's
+// settings and knobs, with a copy playing the same through process(), the Scale menu's presets in each kind of tuning,
+// the offsets' steps and their shares of the period across a tuning change, Rack's Randomize, the detune and the period
+// shift through process(), the period shift's menu, the module menu's sections, every knob's label, number and unit and
+// how it reads typed text, the switches' choices, the vibrato through process() with strum holding its note and each
+// of its restarts, the menu sliders owning their quantities, the patches of patch_saves.hpp saved by dataToJson and
+// loaded by dataFromJson into a new module and into one already set up, with every key in patch_keys.hpp by name and
+// value, a patch lacking keys loading their defaults, the settings onReset resets, each menu change as one step in
+// Rack's undo history, named after its item, which Undo and Redo load, with the Root and Scale submenus following the
+// tuning an undo puts back, and a menu's items doing nothing once the engine no longer has their module.
+// `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include <cstring>
 #include <new>
@@ -125,11 +124,10 @@ void checkScalePresetsFollowTheTuning() {
 }
 
 // Each offset plays whole steps of the playing tuning, as its knob reads them, in every kind of tuning (Offsets in
-// steps): typing 3 sets 3 steps, the knob between steps 3 and 4 reads 3, and 0 V plays the note 3 steps up; the
-// Global offset's 1 step, from a knob at 1.4, adds to the channel's 3, where their sum, 4.7, would round to 5; and the
-// channel's Scale scales the input and not the offsets
-// (Channel scale before the offsets), so x2 of a period with +2 steps plays the note 2 steps above two periods. In
-// Pythagorean and Otonal 8–16, unequal tunings, a step is one of their notes.
+// steps): typing 3 sets 3 steps, the knob between steps 3 and 4 reads 3, and 0 V plays the note 3 steps up; and the
+// channel's Scale scales the input and not the offsets (Channel scale before the offsets), so x2 of a period with +2
+// steps plays the note 2 steps above two periods. In Pythagorean and Otonal 8–16, unequal tunings, a step is one of
+// their notes.
 void checkOffsetSteps() {
     struct Case { const char* name; void (*set)(PolyQuanta&); };
     const Case cases[] = {
@@ -166,9 +164,6 @@ void checkOffsetSteps() {
         h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(3.3f / spo);
         check(q->getDisplayValueString() == "3" && q->getUnit() == " st", where + "the knob between steps 3 and 4 reads the step it plays, 3 st");
         check(std::fabs(plays(0.f) - note(3)) < 1e-5f, where + "0 V plays the note 3 steps up");
-        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(1.4f / spo);
-        check(std::fabs(plays(0.f) - note(4)) < 1e-5f, where + "the Global offset's 1 step adds to the channel's 3");
-        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(0.f);
         h.m->params[PolyQuanta::OFF_PARAM[0]].setValue(2.f / spo);
         h.m->settings.channels[0].preScale = 2.f;
         check(std::fabs(plays(note(n)) - note(2 * n + 2)) < 1e-5f, where + "x2 of a period with +2 steps plays the note 2 steps above two periods");
@@ -213,29 +208,11 @@ void checkOffsetAcrossTuningChange() {
     }
 }
 
-// The Global offset keeps its share of the period across a tuning change as each channel's offset does, from its knob
-// in Global offset mode and from its bank in Range offset mode, while the Range offset, a window's place in volts,
-// stays in volts (Offsets in steps, Range in volts): 7 steps of 12-EDO read 8 in Bohlen-Pierce. A patch's load keeps
-// every knob as saved: a 12-EDO patch with an offset of 7 steps loaded into a module playing Bohlen-Pierce reads 7
-// steps of 12-EDO, its volts exactly as saved.
-void checkGlobalOffsetsAcrossTuningChange() {
+// A patch's load keeps every knob as saved: a 12-EDO patch with an offset of 7 steps loaded into a module playing
+// Bohlen-Pierce reads 7 steps of 12-EDO, its volts exactly as saved.
+void checkLoadKeepsOffsetVolts() {
     const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
-    const float sevenSteps = 7.f / 12.f, range = 1.5f;
-    for (bool rangeMode : {false, true}) {
-        H h(1);
-        hi::dsp::DualBank& g = h.m->settings.globals.offset;
-        g.mode = rangeMode; g.a = sevenSteps; g.b = range;
-        h.m->params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(rangeMode ? 1.f : 0.f);
-        h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(rangeMode ? range : sevenSteps);
-        h.step();
-        h.m->tuning.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
-        h.step();
-        const float spo = hi::dsp::stepsPerOctave(h.m->tuning.latest());
-        const std::string where = std::string("in ") + (rangeMode ? "Range offset" : "Global offset") + " mode, 12-EDO to Bohlen-Pierce: ";
-        check(hi::dsp::offsetSteps(g.a, spo) == 8, where + "the Global offset's 7 steps read 8");
-        check(g.b == range, where + "the Range offset stays at 1.5 V");
-        check(h.m->params[PolyQuanta::GLOBAL_OFFSET_PARAM].getValue() == (rangeMode ? range : g.a), where + "the knob holds its mode's bank");
-    }
+    const float sevenSteps = 7.f / 12.f;
     // Modules of the model, as Rack loads a patch's, whose JSON names its plugin and model
     PolyQuanta* saved = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
     saved->params[PolyQuanta::OFF_PARAM[0]].setValue(sevenSteps);
@@ -264,46 +241,13 @@ float playsInCMajor(int pos, int round, float in, const std::function<void(PolyQ
 const int kPost = (int)hi::dsp::QuantizerSettings::Post, kPre = (int)hi::dsp::QuantizerSettings::Pre;
 std::string chainName(int pos) { return pos == kPost ? "Slew -> Quantize: " : "Quantize -> Slew: "; }
 
-// The Global offset knob in Range offset mode (`range`) or Global offset mode at `volts`. The mode is set in the
-// module too, as a patch loads it, since process() moves the knob to the other mode's bank when the switch changes.
-void globalOffsetKnob(PolyQuanta& m, bool range, float volts) {
-    m.settings.globals.offset.mode = range;
-    m.params[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].setValue(range ? 1.f : 0.f);
-    m.params[PolyQuanta::GLOBAL_OFFSET_PARAM].setValue(volts);
-}
-
-// The Range offset moves the range window before the quantizer in volts (Range in volts), so 0.05 V of it on E4 in C
-// major plays F, as a step of Global offset does, in both signal chains.
-void checkRangeOffset() {
-    auto offset = [](bool range, float volts) {
-        return [range, volts](PolyQuanta& m) { globalOffsetKnob(m, range, volts); };
-    };
-    const float e4 = 4.f / 12.f, f4 = 5.f / 12.f;
-    for (int pos : {kPost, kPre}) {
-        check(std::fabs(playsInCMajor(pos, 1, e4, offset(false, 1.f / 12.f)) - f4) < 1e-6f, chainName(pos) + "a step of Global offset on E4 in C major plays F");
-        check(std::fabs(playsInCMajor(pos, 1, e4, offset(true, 0.05f)) - f4) < 1e-6f, chainName(pos) + "0.05 V of Range offset on E4 in C major plays F");
-    }
-}
-
-// Quantize -> Slew's Up keeps the next note on a channel that the period shift or the Range offset moves past a 2 Vpp
-// window around 0 V, since the window moves with them (Up and Down): C4+30 cents plays D6, 2600 cents, as it does
-// in Slew -> Quantize.
+// A channel's period shift moves its input before the quantizer (Period shift), so Up plays the neighbour above the
+// shifted input in both signal chains (Up and Down): with the shift at +2, C4+30 cents plays D6, 2600 cents.
 void checkShiftedNeighbour() {
-    auto window = [](int shift, float rangeOffset) {
-        return [shift, rangeOffset](PolyQuanta& m) {
-            m.settings.output.rangeVppIndex = 4;                                // 2 Vpp
-            m.settings.channels[0].periodShift = shift;
-            globalOffsetKnob(m, true, rangeOffset);
-        };
-    };
     const float c4Up30 = 30.f / 1200.f, d6 = 26.f / 12.f;
     for (int pos : {kPost, kPre}) {
-        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(2, 0.f)) - d6) < 1e-6f,
-              chainName(pos) + "Up, 2 Vpp, the period shift at +2: C4+30 cents plays D6");
-        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(0, 2.f)) - d6) < 1e-6f,
-              chainName(pos) + "Up, 2 Vpp, the Range offset at +2 V: C4+30 cents plays D6");
-        check(std::fabs(playsInCMajor(pos, 2, c4Up30, window(1, 1.f)) - d6) < 1e-6f,
-              chainName(pos) + "Up, 2 Vpp, the Range offset at +1 V and the period shift at +1: C4+30 cents plays D6");
+        check(std::fabs(playsInCMajor(pos, 2, c4Up30, [](PolyQuanta& m) { m.settings.channels[0].periodShift = 2; }) - d6) < 1e-6f,
+              chainName(pos) + "Up with the period shift at +2: C4+30 cents plays D6");
     }
 }
 
@@ -612,8 +556,7 @@ void checkStickinessMenu() {
 
 // Each channel's shift moves it by whole periods of the playing tuning (Period shift): +1 plays an octave higher in
 // 12-EDO and 5-limit just and a tritave higher in Bohlen-Pierce, in both signal chains, and its items read "Octave
-// shift" with "+1 oct" in the first two and "Period shift" with "+1 period" in Bohlen-Pierce, as does the reset of
-// every channel's shift.
+// shift" with "+1 oct" in the first two and "Period shift" with "+1 period" in Bohlen-Pierce.
 void checkPeriodShift() {
     struct Case { const char* name; void (*set)(PolyQuanta&); bool octave; };
     const Case cases[] = {
@@ -652,16 +595,7 @@ void checkPeriodShift() {
         check(itemStarting(sub, c.octave ? "-2 oct" : "-2 periods") != nullptr, where + "-2 reads in the tuning's unit");
         reset->action();
         check(m->settings.channels[3].periodShift == 0 && shift->getRightText() == "0", where + "the reset sets the shift to 0");
-        // The module menu's reset of every channel's shift reads in the same word
-        rack::ui::Menu* batchMenu = new rack::ui::Menu;
-        hi::ui::appendChannelBatchItems(batchMenu, m->settings.channels, hi::dsp::kChannelCount, m->tuning, []{}, []{});
-        for (int i = 0; i < hi::dsp::kChannelCount; ++i) m->settings.channels[i].periodShift = i % 3 - 1;
-        hi::ui::menu::StayOpenItem* resetAll = itemStarting(batchMenu, c.octave ? "Reset all oct shifts" : "Reset all period shifts");
-        if (resetAll) resetAll->action();
-        bool allZero = true;
-        for (int i = 0; i < hi::dsp::kChannelCount; ++i) allZero = allZero && m->settings.channels[i].periodShift == 0;
-        check(resetAll && allZero, where + "resetting all shifts, in the tuning's word, sets every channel's shift to 0");
-        delete batchMenu; delete sub; delete menu; delete m;
+        delete sub; delete menu; delete m;
     }
 }
 
@@ -693,8 +627,7 @@ std::map<std::string, rack::Quantity*> slidersOf(rack::ui::Menu* menu) {
     return out;
 }
 
-// The channel sets every batch menu and "Apply to ▸" offers, with their channels by the panel's numbers (Batch
-// menus).
+// The channel sets every "Apply to ▸" offers, with their channels by the panel's numbers (Batch menus).
 struct PanelSet { std::string name; std::vector<int> channels; };
 const std::vector<PanelSet>& panelSets() {
     static const std::vector<PanelSet> sets = {
@@ -734,66 +667,6 @@ std::vector<std::string> sortedNames(const std::vector<PanelSet>& rows) {
     std::vector<std::string> out = namesOf(rows);
     std::sort(out.begin(), out.end());
     return out;
-}
-
-// The module menu's items for every channel at once (appendChannelBatchMenu), for a module in the engine.
-rack::ui::Menu* batchMenuOf(PolyQuanta* m) {
-    rack::ui::Menu* menu = new rack::ui::Menu;
-    appendChannelBatchMenu(menu, m);
-    return menu;
-}
-
-// Each on/off batch menu offers each set's "on" and "off" rows, and each row, picked while every channel holds the
-// other value, sets exactly its set's channels (Batch menus).
-void checkOnOffBatch(const char* title, bool hi::dsp::ChannelSettings::* field) {
-    const std::string where = std::string(title) + ": ";
-    for (const PanelSet& set : panelSets()) {
-        for (bool value : {true, false}) {
-            PolyQuanta* m = addedModule();
-            for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].*field = !value;
-            rack::ui::Menu* menu = batchMenuOf(m);
-            hi::ui::menu::StayOpenItem* batch = itemStarting(menu, title);
-            if (!batch) { check(false, where + "the module menu has it"); delete menu; removeModule(m); return; }
-            rack::ui::Menu* sub = batch->createChildMenu();
-            check(sortedTextsOf(sub) == std::vector<std::string>({"All off", "All on", "Even off", "Even on", "Odd off", "Odd on"}),
-                  where + "offers All, Odd and Even, on and off");
-            const std::string rowText = set.name + (value ? " on" : " off");
-            hi::ui::menu::StayOpenItem* row = itemNamed(sub, rowText);
-            if (row) row->action();
-            for (int c = 0; c < hi::dsp::kChannelCount; ++c)
-                check(row && m->settings.channels[c].*field == (inSet(set, c) ? value : !value),
-                      where + "\"" + rowText + "\" " + (inSet(set, c) ? "sets" : "leaves") + " channel " + std::to_string(c + 1));
-            delete sub; delete menu; removeModule(m);
-        }
-    }
-}
-
-// The module menu offers the items for every channel at once, "Set all slews to 0", "Batch: Slew processing", "Set all
-// offsets to 0" and "Reset all oct shifts". "Batch: Slew processing" sets exactly the channels of the row picked, and
-// the two resets set every channel's knob to 0.
-void checkBatchMenus() {
-    {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = batchMenuOf(m);
-        check(sortedTextsOf(menu) == std::vector<std::string>({"Batch: Slew processing", "Reset all oct shifts", "Set all offsets to 0", "Set all slews to 0"}),
-              "the module menu offers the slew and offset resets, the slews' batch menu and the shifts' reset");
-        delete menu; removeModule(m);
-    }
-    checkOnOffBatch("Batch: Slew processing", &hi::dsp::ChannelSettings::slew);
-
-    struct Reset { const char* text; const int* knobs; };
-    const Reset resets[] = {{"Set all slews to 0", PolyQuanta::SL_PARAM}, {"Set all offsets to 0", PolyQuanta::OFF_PARAM}};
-    for (const Reset& r : resets) {
-        PolyQuanta* m = addedModule();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->params[(size_t)r.knobs[c]].setValue(0.5f);
-        rack::ui::Menu* menu = batchMenuOf(m);
-        hi::ui::menu::StayOpenItem* item = itemStarting(menu, r.text);
-        if (item) item->action();
-        bool allZero = true;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) allZero = allZero && m->params[(size_t)r.knobs[c]].getValue() == 0.f;
-        check(item && allZero, std::string("\"") + r.text + "\" sets every channel's knob to 0");
-        delete menu; removeModule(m);
-    }
 }
 
 // "Apply to ▸" in channel 4's menu offers All, Odd and Even, then each other channel from Ch. 1 up, in that order
@@ -870,11 +743,11 @@ void checkDetune() {
     }
 }
 
-// Each channel's quantize strength is multiplied by the global strength and blends its input with its note (Quantize
-// strength), in both signal chains: E4 + 0.04 V in C major, its note E4, plays 25% of the way from the input to E4 at
-// 50% under a global 50%. With Up, an input from 0.001 V to 0.08 V plays D4, a note more than a factor of two from it,
-// where a blend can miss by a float step, as input + (note − input) × 1 does from 0.019 V: at 100% each plays D4
-// exactly, and 0.01 V at 0%, and under a global 0%, plays the input exactly (Raw voices at 0%). The Quantization section's "Apply to ▸" in channel 4's offset-knob menu gives its strength to exactly the
+// Each channel's quantize strength blends its input with its note (Quantize strength), in both signal chains: E4 +
+// 0.04 V in C major, its note E4, plays half of the way from the input to E4 at 50%. With Up, an input from 0.001 V to
+// 0.08 V plays D4, a note more than a factor of two from it, where a blend can miss by a float step, as input + (note −
+// input) × 1 does from 0.019 V: at 100% each plays D4 exactly, and 0.01 V at 0% plays the input exactly (Raw voices at
+// 0%). The Quantization section's "Apply to ▸" in channel 4's offset-knob menu gives its strength to exactly the
 // channels of the set picked.
 void checkQuantizeStrength() {
     const float e4 = 4.f / 12.f, in = e4 + 0.04f, nearZero = 0.01f;
@@ -886,11 +759,8 @@ void checkQuantizeStrength() {
     }
     const int up = 2;
     for (int pos : {kPost, kPre}) {
-        const float quarter = playsInCMajor(pos, 1, in, [](PolyQuanta& m) {
-            m.settings.quantizer.strength = 0.5f; m.settings.channels[0].quantizeStrength = 0.5f;
-        });
-        check(std::fabs(quarter - (in + (e4 - in) * 0.25f)) < 1e-6f,
-              chainName(pos) + "a channel at 50% under a global 50% plays 25% of the way from its input to its note");
+        const float half = playsInCMajor(pos, 1, in, [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.5f; });
+        check(std::fabs(half - (in + (e4 - in) * 0.5f)) < 1e-6f, chainName(pos) + "a channel at 50% plays half of the way from its input to its note");
         {
             H h(1);
             h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
@@ -905,8 +775,6 @@ void checkQuantizeStrength() {
         }
         check(playsInCMajor(pos, up, nearZero, [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.f; }) == nearZero,
               chainName(pos) + "Up, a channel at 0% plays 0.01 V exactly, though its note would be D4");
-        check(playsInCMajor(pos, up, nearZero, [](PolyQuanta& m) { m.settings.quantizer.strength = 0.f; }) == nearZero,
-              chainName(pos) + "Up, every channel under a global 0% plays 0.01 V exactly, though its note would be D4");
     }
     for (const PanelSet& set : applyToRows(3)) {
         PolyQuanta* m = addedModule();
@@ -952,7 +820,7 @@ void checkChannelItems() {
         if (sliders.count("Quantize strength")) sliders["Quantize strength"]->setValue(40.f);
         if (sliders.count("Detune")) sliders["Detune"]->setValue(25.f);
         if (sliders.count("Rate")) sliders["Rate"]->setValue(7.5f);
-        check(sliders.size() == 10 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) {
+        check(sliders.size() == 6 && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) {
                   return s.preScale == -2.f && std::fabs(s.quantizeStrength - 0.4f) < 1e-6f && s.detuneCents == 25.f &&
                          s.vibrato.rateHz == 7.5f;
               }),
@@ -967,39 +835,11 @@ void checkChannelItems() {
     }
 }
 
-// The global strength at 0% releases every channel's latch, so raised again a channel starts from its input (Raw voices
-// at 0%), in both signal chains: with 20 cents of stickiness, the most, D4 held, an input of 0.26 V, inside D4's
-// stickiness but nearer E4, still plays D4; the global strength at 0% plays the input; back at 100% the channel plays
-// E4, its nearest note, where a latch kept through 0% would still hold D4.
-void checkGlobalStrengthReseeds() {
-    for (int pos : {kPost, kPre}) {
-        H h(1);
-        h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
-        h.noSlew(); h.mode(pos, 1, 20.f);
-        const hi::dsp::TuningTable& table = h.m->tuning.latest();
-        auto note = [&table](int number) { return hi::dsp::noteVolts(hi::dsp::noteOfNumber(number, table), table); };
-        auto plays = [&h](float in) {
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
-            for (int i = 0; i < 4; ++i) h.step();
-            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
-        };
-        const float between = 0.26f;
-        plays(note(2));
-        check(plays(between) == note(2), chainName(pos) + "0.26 V, inside D4's stickiness, holds D4");
-        h.m->settings.quantizer.strength = 0.f;
-        check(plays(between) == between, chainName(pos) + "the global strength at 0% plays 0.26 V");
-        h.m->settings.quantizer.strength = 1.f;
-        check(plays(between) == note(4), chainName(pos) + "the global strength back at 100% plays E4, the latch started again from the input");
-    }
-}
-
-// The Quantization section's other menus set their settings and show them: Signal chain, Round, Quantize strength
-// and Strum.
+// The Quantization section's other menus set their settings and show them: Signal chain, Round and Strum.
 void checkQuantizationMenus() {
     PolyQuanta* m = new PolyQuanta();
     rack::ui::Menu* menu = new rack::ui::Menu;
     hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
-    hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);
     hi::ui::appendRoundMenu(menu, m->settings.quantizer);
     hi::ui::appendStrumMenu(menu, m->settings.strum);
 
@@ -1009,11 +849,6 @@ void checkQuantizationMenus() {
     if (pre) pre->action();
     check(pre && m->settings.quantizer.position == hi::dsp::QuantizerSettings::Pre && pre->isChecked() && chain->getRightText() == "Quantize → Slew",
           "Signal chain: Quantize → Slew sets the chain, ticks it and shows it");
-
-    std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
-    if (sliders.count("Quantize strength")) sliders["Quantize strength"]->setValue(75.f);
-    check(sliders.count("Quantize strength") && std::fabs(m->settings.quantizer.strength - 0.75f) < 1e-6f,
-          "Quantize strength: 75 % sets the strength to 0.75");
 
     hi::ui::menu::StayOpenItem* round = itemStarting(menu, "Round");
     rack::ui::Menu* roundSub = round ? round->createChildMenu() : nullptr;
@@ -1336,40 +1171,21 @@ bool sameChannel(const hi::dsp::ChannelSettings& a, const hi::dsp::ChannelSettin
            a.detuneCents == b.detuneCents && sameVibrato(a.vibrato, b.vibrato);
 }
 
-// Whether two knobs' Randomize sections are the same.
-bool sameKnobRandomize(const hi::dsp::KnobRandomize& a, const hi::dsp::KnobRandomize& b) {
-    return a.on == b.on && a.amount == b.amount && a.chance == b.chance && a.min == b.min && a.max == b.max;
-}
-// A channel's slew and offset knobs' Randomize sections.
-struct KnobSections {
-    hi::dsp::KnobRandomize slew, offset;
-    bool operator==(const KnobSections& o) const { return sameKnobRandomize(slew, o.slew) && sameKnobRandomize(offset, o.offset); }
-};
-KnobSections sectionsOf(PolyQuanta* m, int c) { return {m->knobRandomize.slews[c], m->knobRandomize.offsets[c]}; }
-// Channel c's knobs' Randomize sections, each field its own value from `seed`, away from every default.
-void setSections(PolyQuanta* m, int c, float seed) {
-    hi::dsp::KnobRandomize& slew = m->knobRandomize.slews[c];
-    hi::dsp::KnobRandomize& offset = m->knobRandomize.offsets[c];
-    slew.on = true; slew.amount = 0.25f + seed; slew.chance = 0.5f + seed; slew.min = 0.125f + seed; slew.max = 0.75f + seed;
-    offset.on = true; offset.amount = 0.375f + seed; offset.chance = 0.625f + seed; offset.min = -1.f + seed; offset.max = 0.5f + seed;
-}
-
-// Sets every setting of channel c, counted from 0, off its default, its knobs' Randomize sections included, and moves
-// its offset knob 2 steps of 12-EDO up and its slew knob to 0.3.
+// Sets every setting of channel c, counted from 0, off its default, and moves its offset knob 2 steps of 12-EDO up and
+// its slew knob to 0.3.
 void setChannelOffDefaults(PolyQuanta* m, int c) {
     hi::dsp::ChannelSettings& s = m->settings.channels[c];
     s.quantizeStrength = 0.8f; s.slew = false; s.everyNote = true; s.constantTime = false; s.periodShift = 1;
     s.preScale = 0.5f; s.detuneCents = 12.5f;
     s.vibrato.on = true; s.vibrato.rateHz = 7.5f; s.vibrato.depthCents = 35.25f; s.vibrato.delaySec = 0.01f;
-    setSections(m, c, 0.0625f);
     m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(2.f / 12.f);
     m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.3f);
 }
 
 // "Apply all settings to ▸" in channel 4's offset-knob menu offers the rows of its "Apply to ▸", and each row gives
-// channel 4's every setting, its knobs' Randomize sections and its offset and slew knobs to exactly that row's channels,
-// leaving every other channel as it was (Copy a channel). Every channel starts with its own detune, sections and
-// knobs, so a channel reset or left alone can be told from one copied.
+// channel 4's every setting and its offset and slew knobs to exactly that row's channels, leaving every other channel
+// as it was (Copy a channel). Every channel starts with its own detune and knobs, so a channel reset or left alone can
+// be told from one copied.
 void checkCopyChannel() {
     const int from = 3;
     for (const PanelSet& row : applyToRows(from)) {
@@ -1378,15 +1194,12 @@ void checkCopyChannel() {
             m->settings.channels[c].detuneCents = (float)c;
             m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
             m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.05f * (float)c);
-            setSections(m, c, 0.001953125f * (float)c);
         }
         setChannelOffDefaults(m, from);
         hi::dsp::ChannelSettings before[hi::dsp::kChannelCount];
-        KnobSections sectionsBefore[hi::dsp::kChannelCount];
         float offsetBefore[hi::dsp::kChannelCount], slewBefore[hi::dsp::kChannelCount];
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
             before[c] = m->settings.channels[c];
-            sectionsBefore[c] = sectionsOf(m, c);
             offsetBefore[c] = m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue();
             slewBefore[c] = m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue();
         }
@@ -1399,11 +1212,11 @@ void checkCopyChannel() {
         if (item) item->action();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
             const int expected = inSet(row, c) ? from : c;
-            check(item && sameChannel(m->settings.channels[c], before[expected]) && sectionsOf(m, c) == sectionsBefore[expected] &&
+            check(item && sameChannel(m->settings.channels[c], before[expected]) &&
                       m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue() == offsetBefore[expected] &&
                       m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue() == slewBefore[expected],
                   "Apply all settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") +
-                      " channel 4's settings, Randomize sections and knobs to channel " + std::to_string(c + 1));
+                      " channel 4's settings and knobs to channel " + std::to_string(c + 1));
         }
         delete sub; delete menu; removeModule(m);
     }
@@ -1458,30 +1271,19 @@ void checkSliderOwnsItsQuantity() {
 // Mode setters for the knob checks below
 namespace knobs {
 void none(PolyQuanta&) {}
-void slewAdd(PolyQuanta& m) { m.settings.globals.slew.mode = false; }
 void constantTimeOff(PolyQuanta& m) { m.settings.channels[0].constantTime = false; }
-void attenuverter(PolyQuanta& m) { m.settings.globals.slew.mode = true; }
-void freeTime(PolyQuanta& m) { m.settings.randomizeTiming.sync = false; }
-void syncTime(PolyQuanta& m) { m.settings.randomizeTiming.sync = true; }
-void rangeOffset(PolyQuanta& m) { m.settings.globals.offset.mode = true; }
-void globalOffset(PolyQuanta& m) { m.settings.globals.offset.mode = false; }
 // Bohlen-Pierce, whose period is a tritave, so the shifts read in periods
 void bohlenPierce(PolyQuanta& m) {
     setTuning(m, [](hi::dsp::TuningSettings& t) { t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = 13; t.nonOctavePeriodOct = std::log2(3.f); });
 }
 // The steps an offset knob plays in 12-EDO
 float playsSteps(float volts) { return (float)hi::dsp::offsetSteps(volts, 12.f); }
-// The Randomize time knob in free mode, 1 ms at 0 to 10000 s at 1 on a log scale
-float randomizeKnob(float sec) { return (std::log10(sec) + 3.f) / 7.f; }
-// The Randomize time knob in sync mode at the ratio `index` steps from ÷64, of the 127 from ÷64 through 1× to ×64
-float syncKnob(int index) { return (float)index / 126.f; }
 } // namespace knobs
 
 // Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and
-// tooltip read "label: number unit" and its field shows only the number, to Rack's 5 significant digits; a dual
-// knob's label is its mode's name, an octave knob's names the tuning's period and so does its unit, and the Randomize
-// time in sync mode shows its clock ratio (Knobs read like Rack's, Period shift). In 12-EDO, where the offsets' steps
-// are semitones, but where it says otherwise.
+// tooltip read "label: number unit" and its field shows only the number, to Rack's 5 significant digits; an octave
+// knob's label names the tuning's period and so does its unit (Knobs read like Rack's, Period shift). In 12-EDO, where
+// the offsets' steps are semitones, but where it says otherwise.
 void checkKnobDisplays() {
     using namespace knobs;
     using hi::dsp::glide::secToKnob;
@@ -1490,9 +1292,6 @@ void checkKnobDisplays() {
         {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "Ch 1 step", "3", " st"},
         {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "Ch 1 step", "-12", " st"},
         {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "Ch 1 step", "0", " st"},
-        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 3.f / 12.f, "Global offset", "3", " st"},
-        {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, -1.5f, "Range offset", "-1.5", " V"},
-        {"Range offset past its 5 V, which plays 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 8.f, "Range offset", "5", " V"},
         {"a new module's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms"},
         {"a new module's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms"},
         {"a new module's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s"},
@@ -1500,18 +1299,8 @@ void checkKnobDisplays() {
         {"a channel's slew below 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms/oct"},
         {"a channel's slew from 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s/oct"},
         {"another channel's slew with channel 1's Constant time off", PolyQuanta::SL_PARAM[1], constantTimeOff, secToKnob(0.005f), "Ch 2 slew (rise & fall)", "5", " ms"},
-        {"Slew add below 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "Slew add", "250", " ms"},
-        {"Slew add from 1 s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(1.5f), "Slew add", "1.5", " s"},
-        {"Attenuverter at 1×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "Attenuverter", "1", " ×"},
-        {"Attenuverter at -6×", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.2f, "Attenuverter", "-6", " ×"},
         {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, -0.35663f, "Rise shape", "-0.35663", ""},
         {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, 0.5f, "Fall shape", "0.5", ""},
-        {"Randomize time below 1 s", PolyQuanta::RND_TIME_PARAM, freeTime, randomizeKnob(0.25f), "Time", "250", " ms"},
-        {"Randomize time from 1 s", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "Time", "3.1623", " s"},
-        {"Randomize time dividing the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "Time", "÷8", ""},
-        {"Randomize time on the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "Time", "1×", ""},
-        {"Randomize time multiplying the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(66), "Time", "×4", ""},
-        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 0.75f, "Amount", "75", "%"},
         {"a channel's quantize strength", PolyQuanta::CH_STRENGTH_PARAM + 0, none, 0.5f, "Ch 1 quantize strength", "50", "%"},
         {"a channel's detune", PolyQuanta::CH_DETUNE_PARAM + 1, none, -25.f, "Ch 2 detune", "-25", "¢"},
         {"a channel's vibrato rate at 0", PolyQuanta::VIB_RATE_PARAM + 0, none, 0.f, "Ch 1 vibrato rate", "Off", ""},
@@ -1547,11 +1336,7 @@ void checkKnobDisplays() {
 void checkSwitchChoices() {
     struct Switch { const char* name; int paramId; std::vector<std::string> choices; };
     const Switch switches[] = {
-        {"Global slew's mode", PolyQuanta::GLOBAL_SLEW_MODE_PARAM, {"Slew add", "Attenuverter"}},
-        {"Global offset's mode", PolyQuanta::GLOBAL_OFFSET_MODE_PARAM, {"Global offset", "Range offset"}},
         {"a channel's vibrato wave", PolyQuanta::VIB_WAVE_PARAM + 0, {"Sine", "Triangle", "Square"}},
-        {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, {"Off", "On"}},
-        {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, {"Trig", "Sync"}},
     };
     H h(1);
     for (const Switch& sw : switches) {
@@ -1599,43 +1384,26 @@ void checkNewKnobDefaults() {
     }
 }
 
-// A number typed into a knob is read in the unit its menu line shows: an offset's steps or the Range offset's volts,
-// and a time's milliseconds or seconds as the knob shows them at that moment. The Randomize time in sync mode reads a
-// clock ratio. Rack reads the typed text, so a number with a unit after it changes nothing, as on Rack's own knobs
-// (Knobs take plain numbers, Knob fields keep their value). In 12-EDO, where a step is 100 cents.
+// A number typed into a knob is read in the unit its menu line shows: an offset's steps, and a time's milliseconds or
+// seconds as the knob shows them at that moment. Rack reads the typed text, so a number with a unit after it changes
+// nothing, as on Rack's own knobs (Knobs take plain numbers, Knob fields keep their value). In 12-EDO, where a step is
+// 100 cents.
 void checkKnobTyping() {
     using namespace knobs;
     using hi::dsp::glide::secToKnob;
     struct Typed { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float from; const char* text; float value; };
     const Typed typed[] = {
         {"a channel's offset", PolyQuanta::OFF_PARAM[0], none, 0.f, "2", 2.f / 12.f},
-        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 0.f, "-3", -3.f / 12.f},
-        {"Range offset, past its 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 0.f, "7", 5.f},
         {"a channel's slew showing ms", PolyQuanta::SL_PARAM[0], none, secToKnob(0.25f), "5", secToKnob(0.005f)},
         {"a channel's slew showing s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "2", secToKnob(2.f)},
         {"a channel's slew showing ms per octave with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.25f), "5", secToKnob(0.005f)},
-        {"Slew add showing ms", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(0.25f), "5", secToKnob(0.005f)},
-        {"Slew add showing s", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, secToKnob(2.5f), "2", secToKnob(2.f)},
-        {"Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, 0.55f, "2", 0.6f},
         {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, 0.f, "-0.25", -0.25f},
-        {"Randomize time showing ms", PolyQuanta::RND_TIME_PARAM, freeTime, randomizeKnob(0.25f), "5", randomizeKnob(0.005f)},
-        {"Randomize time showing s", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "20", randomizeKnob(20.f)},
-        {"Randomize time, sync, \"÷8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "÷8", syncKnob(56)},
-        {"Randomize time, sync, \"/8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "/8", syncKnob(56)},
-        {"Randomize time, sync, \"4\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "4", syncKnob(66)},
-        {"Randomize time, sync, \"-8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "-8", syncKnob(56)},
-        {"Randomize time, sync, \"x8\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "x8", syncKnob(70)},
-        {"Randomize time, sync, \"÷100\", past ÷64", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "÷100", syncKnob(0)},
-        {"Randomize time, sync, \"-1\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "-1", syncKnob(63)},
-        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75", 0.75f},
         {"a channel's vibrato rate, \"0\"", PolyQuanta::VIB_RATE_PARAM + 0, none, 5.f, "0", 0.f},
         {"a channel's vibrato delay showing ms", PolyQuanta::VIB_DELAY_PARAM + 0, none, 0.25f, "500", 0.5f},
         {"a channel's vibrato delay showing s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 1.5f, "2", 2.f},
         // A number with a unit after it isn't read
         {"a channel's offset, \"2 st\"", PolyQuanta::OFF_PARAM[0], none, 0.25f, "2 st", 0.25f},
         {"a channel's slew, \"5 ms\"", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "5 ms", secToKnob(2.5f)},
-        {"Randomize time, \"250ms\"", PolyQuanta::RND_TIME_PARAM, freeTime, 0.5f, "250ms", 0.5f},
-        {"Randomize amount, \"75%\"", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75%", 1.f},
     };
     for (const Typed& t : typed) {
         H h(1);
@@ -1651,7 +1419,7 @@ void checkKnobTyping() {
 // Every knob's own field text, entered unchanged, keeps what the knob plays, in each of the knob's modes, and text
 // Rack can't read as a number changes nothing, as on Rack's own knobs (Knob fields keep their value). The values are
 // ones the field shows exactly, so entering the text gives the same value, except an offset between steps, which shows
-// the step it plays, and a Range offset past its 5 V, which shows the 5 V it plays.
+// the step it plays.
 void checkKnobFields() {
     using namespace knobs;
     H h(1);
@@ -1664,21 +1432,9 @@ void checkKnobFields() {
     const std::vector<float> offsets = {0.25f, 3.3f / 12.f, -1.f / 12.f, -0.01f};
     const Field fields[] = {
         {"a channel's offset", PolyQuanta::OFF_PARAM[0], none, offsets, playsSteps},
-        {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, offsets, playsSteps},
-        {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, {0.25f, -1.5f, 8.f}, hi::dsp::rangeOffsetVolts},
         {"a channel's slew", PolyQuanta::SL_PARAM[0], none, slews},
-        {"Global slew in Slew add", PolyQuanta::GLOBAL_SLEW_PARAM, slewAdd, slews},
-        {"Global slew in Attenuverter", PolyQuanta::GLOBAL_SLEW_PARAM, attenuverter, {0.f, 0.55f, 0.8f}},
-        {"Global slew's mode", PolyQuanta::GLOBAL_SLEW_MODE_PARAM, none, {0.f, 1.f}},
-        {"Global offset's mode", PolyQuanta::GLOBAL_OFFSET_MODE_PARAM, none, {0.f, 1.f}},
         {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, {0.f, 0.5f, -0.3f}},
         {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, {0.f, 0.5f, -0.3f}},
-        {"Randomize", PolyQuanta::RND_PARAM, none, {0.f, 1.f}},
-        {"Randomize time, free", PolyQuanta::RND_TIME_PARAM, freeTime, {0.f, 0.5f, 1.f}},
-        {"Randomize time, sync", PolyQuanta::RND_TIME_PARAM, syncTime, {0.f, syncKnob(56), syncKnob(63), syncKnob(66), 1.f}},
-        {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, {0.f, 0.75f, 1.f}},
-        {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, none, {0.f, 1.f}},
-        {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, none, {0.f, 1.f}},
         {"a channel's vibrato rate", PolyQuanta::VIB_RATE_PARAM + 0, none, {0.f, 5.5f, 20.f}},
         {"a channel's vibrato delay", PolyQuanta::VIB_DELAY_PARAM + 0, none, {0.f, 0.25f, 1.5f}},
     };
@@ -1749,25 +1505,13 @@ void checkSameJson(json_t* got, json_t* want, const std::string& what) {
 }
 
 // That `loaded`, after loading `saved`'s patch, holds every setting as `saved` does, its unequal tuning too, reset
-// when the patch holds none, plays the same table, names the same tuning, and sets the Global slew and offset knobs
-// and the Randomize controls from the patch.
+// when the patch holds none, plays the same table, and names the same tuning.
 void checkLoadedAsSaved(PolyQuanta* saved, PolyQuanta* loaded, const std::vector<patchkeys::PatchKey>& keys, const std::string& where) {
     for (const patchkeys::PatchKey& k : keys) checkSameJson(k.value(*loaded), k.value(*saved), where + k.name + " loads as");
     check(loaded->tuning.settings().unequal.offsets == saved->tuning.settings().unequal.offsets && loaded->tuning.settings().unequal.periodCents == saved->tuning.settings().unequal.periodCents &&
           loaded->tuning.settings().unequal.name == saved->tuning.settings().unequal.name, where + "the unequal tuning loads as saved, or reset when the patch has none");
     check(sameTable(saved->tuning.latest(), loaded->tuning.latest()), where + "the loaded module plays the same table");
     check(tuningHeader(loaded) == tuningHeader(saved), where + "the Tuning menu's header names the same tuning");
-    auto& p = loaded->params;
-    check(p[PolyQuanta::GLOBAL_SLEW_PARAM].getValue() == (saved->settings.globals.slew.mode ? saved->settings.globals.slew.b : saved->settings.globals.slew.a) &&
-          p[PolyQuanta::GLOBAL_SLEW_MODE_PARAM].getValue() == (saved->settings.globals.slew.mode ? 1.f : 0.f),
-          where + "the Global slew knob shows its mode's bank, and its switch the mode");
-    check(p[PolyQuanta::GLOBAL_OFFSET_PARAM].getValue() == (saved->settings.globals.offset.mode ? saved->settings.globals.offset.b : saved->settings.globals.offset.a) &&
-          p[PolyQuanta::GLOBAL_OFFSET_MODE_PARAM].getValue() == (saved->settings.globals.offset.mode ? 1.f : 0.f),
-          where + "the Global offset knob shows its mode's bank, and its switch the mode");
-    check(p[PolyQuanta::RND_TIME_PARAM].getValue() == (saved->settings.randomizeTiming.sync ? saved->settings.randomizeTiming.timeSync : saved->settings.randomizeTiming.timeFree) &&
-          p[PolyQuanta::RND_AUTO_PARAM].getValue() == (saved->settings.randomizeTiming.autoOn ? 1.f : 0.f) &&
-          p[PolyQuanta::RND_SYNC_PARAM].getValue() == (saved->settings.randomizeTiming.sync ? 1.f : 0.f),
-          where + "the Randomize time knob shows its mode's value, and Auto and Sync are as saved");
 }
 
 // Each patch of patch_saves.hpp, each tuning setup in each run, written as Rack writes it. The patch holds every key
@@ -1817,10 +1561,9 @@ void checkMissingKeysLoadDefaults() {
     const std::vector<patchsaves::Setup> setups = patchsaves::tuningSetups();
     // Numbers, arrays, a channel's own key and a switch, each away from its default in the module loaded into in
     // some run
-    const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "quantStrength", "strumMs", "globalSlewBank1",
-                                              "rndTimeRawSync", "preScale", "periodShift3", "detuneCents5", "quantStrength7",
-                                              "softClipOut", "everyNote2", "constantTime4", "rndSlewChance", "rndOffsetMinPeriods",
-                                              "rndShapeOn"};
+    const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "stickinessCents", "strumMs", "preScale",
+                                              "periodShift3", "detuneCents5", "quantStrength7", "strumEnabled", "everyNote2",
+                                              "constantTime4"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -2127,8 +1870,7 @@ rack::ui::MenuItem* scalaImportItem(rack::ui::Menu* tuningSub) {
 
 // The Scala import, Rack's closing item at the end of the Tuning menu, is one step named after the Tuning item and its
 // own text without its "…", and Undo puts the tuning back. Only the import is the step, not the file dialog's wait,
-// so a knob the audio thread randomizes meanwhile keeps its new value through Undo, and a cancelled or failed import
-// records none.
+// so a knob that moves meanwhile keeps its new value through Undo, and a cancelled or failed import records none.
 void checkUndoImport() {
     const std::string folder = PQ_SCALA_FILES;
     PolyQuanta* m = addedModule();
@@ -2136,7 +1878,7 @@ void checkUndoImport() {
     bool cancel = false;
     rack::engine::Param& knob = m->params[(size_t)PolyQuanta::OFF_PARAM[0]];
     rack::ui::Menu* menu = tuningMenuFor(m, [m, &file, &cancel, &knob](const hi::ui::menu::RecordStep& record){
-        knob.setValue(knob.getValue() + 1.f);                    // a randomize while the file dialog is open
+        knob.setValue(knob.getValue() + 1.f);                    // a knob moving while the file dialog is open
         if (!cancel) record([m, &file]{ m->importScala(file); });
     });
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
@@ -2146,18 +1888,18 @@ void checkUndoImport() {
         file = folder + "/just-major.scl";
         const int done = stepsDone();
         click(import);
-        const float randomized = knob.getValue();
+        const float moved = knob.getValue();
         const std::string text = import->text;
         check(stepsDone() == done + 1 && APP->history->getUndoName() == tuning->getText() + " " + text.substr(0, text.rfind("\xE2\x80\xA6")),
               "importing just-major.scl is one step, named after the Tuning item and the import's text without its \"…\", not \"" +
                   APP->history->getUndoName() + "\"");
         APP->history->undo();
-        check(m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == 12 && knob.getValue() == randomized,
-              "Undo puts 12-EDO back after an import, and leaves the knob randomized during its dialog");
+        check(m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == 12 && knob.getValue() == moved,
+              "Undo puts 12-EDO back after an import, and leaves the knob moved during its dialog");
         APP->history->redo();
         check(m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal, "Redo plays the import again");
         cancel = true;
-        checkNoStep([import]{ click(import); }, "a cancelled import, during whose dialog a knob is randomized,");
+        checkNoStep([import]{ click(import); }, "a cancelled import, during whose dialog a knob moves,");
         cancel = false;
         file = folder + "/descending.scl";
         checkNoStep([import]{ click(import); }, "an import that fails");
@@ -2318,9 +2060,8 @@ void checkGoneModuleMenus() {
     delete m;
 }
 
-// A channel's shift items and the module menu's reset of every shift read the tuning every frame, so once an undo
-// changes the tuning's period while their menus are open, they read, and name their steps, as menus built then do
-// (Period shift, Menus stay open).
+// A channel's shift items read the tuning every frame, so once an undo changes the tuning's period while their menus
+// are open, they read, and name their steps, as menus built then do (Period shift, Menus stay open).
 void checkShiftWordsFollowUndo() {
     PolyQuanta* m = addedModule();
     rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
@@ -2331,7 +2072,6 @@ void checkShiftWordsFollowUndo() {
     hi::ui::menu::StayOpenItem* bohlenPierce = nonOctaveSub ? itemStarting(nonOctaveSub, "Bohlen-Pierce") : nullptr;
     if (bohlenPierce) click(bohlenPierce);
     rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
-    rack::ui::Menu* batch = batchMenuOf(m);
     hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Period shift");
     rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1") : nullptr;
@@ -2339,19 +2079,18 @@ void checkShiftWordsFollowUndo() {
         const std::vector<std::string> inPeriods = textsOf(menu);
         APP->history->undo();
         rack::ui::Menu* fresh = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
-        rack::ui::Menu* freshBatch = batchMenuOf(m);
         hi::ui::menu::StayOpenItem* freshShift = itemStarting(fresh, "Octave shift");
         rack::ui::Menu* freshSub = freshShift ? freshShift->createChildMenu() : nullptr;
         hi::ui::menu::StayOpenItem* freshUp = freshSub ? itemStarting(freshSub, "+1") : nullptr;
-        check(textsOf(menu) != inPeriods && textsOf(menu) == textsOf(fresh) && textsOf(batch) == textsOf(freshBatch),
-              "after Undo puts 12-EDO back, the open offset knob's menu and the module menu's batch items read as menus built then do");
+        check(textsOf(menu) != inPeriods && textsOf(menu) == textsOf(fresh),
+              "after Undo puts 12-EDO back, the open offset knob's menu reads as a menu built then does");
         check(freshSub && textsOf(shiftSub) == textsOf(freshSub), "after Undo, the open shift submenu's rows read as rows built then do");
         if (freshUp) checkOneStep(m, freshShift->getText() + " " + freshUp->getText(), [up]{ click(up); }, "shifting channel 3 up after the Undo");
         check(freshUp, "a shift submenu built after the Undo offers +1");
-        delete freshSub; delete fresh; delete freshBatch;
+        delete freshSub; delete fresh;
     }
     check(bohlenPierce && up, "Bohlen-Pierce plays from the Tuning menu, and the shift submenu offers +1 in periods");
-    delete shiftSub; delete menu; delete batch;
+    delete shiftSub; delete menu;
     delete nonOctaveSub; delete tuningSub; delete tuningMenu;
     removeModule(m);
 }
@@ -2421,383 +2160,42 @@ void checkSubmenusFollowUndo() {
     delete menu; delete overlay; removeModule(m);
 }
 
-// The knobs whose Randomize sections the checks below drive: channel 6's slew and offset knobs, each with its section
-// in the module's randomize settings.
-struct RandomizedKnob { const char* name; int paramId; hi::dsp::KnobRandomize& (*section)(PolyQuanta&); };
-const std::vector<RandomizedKnob>& randomizedKnobs() {
-    static const std::vector<RandomizedKnob> knobs = {
-        {"channel 6's slew", PolyQuanta::SL_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.slews[5]; }},
-        {"channel 6's offset", PolyQuanta::OFF_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.offsets[5]; }},
-    };
-    return knobs;
-}
-
-// Every knob's Randomize section, as a flat list, to tell which ones changed.
-std::vector<hi::dsp::KnobRandomize> allSections(PolyQuanta* m) {
-    std::vector<hi::dsp::KnobRandomize> out;
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) { out.push_back(m->knobRandomize.slews[c]); out.push_back(m->knobRandomize.offsets[c]); }
-    for (int k = 0; k < hi::dsp::kShapeCount; ++k) out.push_back(m->knobRandomize.shapes[k]);
-    return out;
-}
-// How many sections differ between two flat lists.
-int changedSections(const std::vector<hi::dsp::KnobRandomize>& a, const std::vector<hi::dsp::KnobRandomize>& b) {
-    int n = 0;
-    for (size_t i = 0; i < a.size(); ++i) n += sameKnobRandomize(a[i], b[i]) ? 0 : 1;
-    return n;
-}
-
-// Each slew and offset knob's menu has its Randomize section (Randomize per knob): "Please randomize me :)", unticked
-// in a new module, the Amount and Chance sliders at 100 %, its range's Min and Max, and "Apply to ▸" with All, Odd,
-// Even and each other channel. The tick and the sliders change only their own knob's section.
-void checkRandomizeSections() {
-    for (const RandomizedKnob& k : randomizedKnobs()) {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = knobMenu(m, k.paramId);
-        const std::string where = std::string(k.name) + ": ";
-        hi::ui::menu::StayOpenItem* tick = itemInSection(menu, "Randomize", "Please randomize me :)");
-        std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
-        const bool hasSliders = sliders.count("Amount") && sliders.count("Chance") && sliders.count("Min") && sliders.count("Max");
-        check(tick && !tick->isChecked() && hasSliders && sliders["Amount"]->getValue() == 100.f && sliders["Chance"]->getValue() == 100.f,
-              where + "the Randomize section has its tick, unticked, its Amount and Chance at 100 %, and its Min and Max");
-        hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Randomize", "Apply to");
-        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-        check(sub && textsOf(sub) == namesOf(applyToRows(5)), where + "Apply to offers All, Odd and Even, then each other channel");
-        delete sub;
-        const std::vector<hi::dsp::KnobRandomize> before = allSections(m);
-        if (tick) tick->action();
-        if (hasSliders) { sliders["Amount"]->setValue(40.f); sliders["Chance"]->setValue(30.f); }
-        const hi::dsp::KnobRandomize& s = k.section(*m);
-        check(tick && s.on && tick->isChecked() && std::fabs(s.amount - 0.4f) < 1e-6f && std::fabs(s.chance - 0.3f) < 1e-6f &&
-                  changedSections(before, allSections(m)) == 1,
-              where + "the tick and the Amount and Chance sliders set only this knob's section");
-        delete menu; removeModule(m);
-    }
-}
-
-// A range's sliders show the knob's unit (Randomize ranges): a slew's times as the knob shows them, per octave only
-// with its channel's Constant time off; an offset's whole steps of the playing tuning, ±24 st by default in 12-EDO and
-// ±26 st in Bohlen-Pierce after a reset. Each stops at the other's value, so a min never passes its max. An offset's snaps to whole steps, keeps its share of the period across a tuning change, +7 st of 12-EDO reading
-// +8 st in Bohlen-Pierce, and a drag moves it at most a step a pixel, so in 120-EDO, where Rack's 0.001 of its range
-// a pixel is 2.4 steps, a drag lands on every step.
-void checkRangeSliders() {
-    struct Shown { int paramId; std::function<void(PolyQuanta&)> set; const char* min; const char* max; };
-    const Shown shown[] = {
-        {PolyQuanta::SL_PARAM[5], [](PolyQuanta&) {}, "Min: 0 ms", "Max: 10 s"},
-        {PolyQuanta::SL_PARAM[5], [](PolyQuanta& m) { m.settings.channels[5].constantTime = false; }, "Min: 0 ms/oct", "Max: 10 s/oct"},
-        {PolyQuanta::OFF_PARAM[5], [](PolyQuanta&) {}, "Min: -24 st", "Max: 24 st"},
-    };
-    for (const Shown& sh : shown) {
-        PolyQuanta* m = addedModule();
-        sh.set(*m);
-        rack::ui::Menu* menu = knobMenu(m, sh.paramId);
-        std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
-        const std::string got = sliders.count("Min") ? sliders["Min"]->getString() + ", " + sliders["Max"]->getString() : "no range";
-        check(got == std::string(sh.min) + ", " + sh.max, std::string("a range shows \"") + sh.min + ", " + sh.max + "\", not \"" + got + "\"");
-        delete menu; removeModule(m);
-    }
-    for (const RandomizedKnob& k : randomizedKnobs()) {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = knobMenu(m, k.paramId);
-        std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
-        if (!sliders.count("Min") || !sliders.count("Max")) { check(false, std::string(k.name) + ": the range has Min and Max"); delete menu; removeModule(m); continue; }
-        rack::Quantity* lo = sliders["Min"];
-        rack::Quantity* hi = sliders["Max"];
-        const float mid = 0.5f * (lo->getMinValue() + lo->getMaxValue());
-        const float step = (lo->getMaxValue() - lo->getMinValue()) / 8.f;
-        hi->setDisplayValue(hi->getDisplayValue());       // whole steps for an offset
-        lo->setValue(mid - step);
-        hi->setValue(mid + step);
-        const float atMax = hi->getValue();
-        lo->setValue(mid + 3.f * step);
-        check(lo->getValue() == atMax, std::string(k.name) + ": the Min slider stops at the Max");
-        const float atMin = lo->getValue();
-        hi->setValue(mid - 3.f * step);
-        check(hi->getValue() == atMin && k.section(*m).min <= k.section(*m).max, std::string(k.name) + ": the Max slider stops at the Min");
-        delete menu; removeModule(m);
-    }
-    {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[5]);
-        std::map<std::string, rack::Quantity*> sliders = slidersOf(menu);
-        rack::Quantity* lo = sliders["Min"];
-        rack::Quantity* hi = sliders["Max"];
-        lo->setDisplayValue(-3.4f);
-        hi->setDisplayValue(7.f);
-        const hi::dsp::KnobRandomize& range = m->knobRandomize.offsets[5];
-        check(range.min == -3.f / 12.f && range.max == 7.f / 12.f, "an offset range keeps whole steps in periods, -3.4 st kept as -3/12");
-        const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
-        m->tuning.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
-        check(hi->getString() == "Max: 8 st" && lo->getString() == "Min: -3 st",
-              "12-EDO's -3 to +7 st read -3 to +8 st in Bohlen-Pierce, not " + lo->getString() + ", " + hi->getString());
-        lo->reset(); hi->reset();
-        check(lo->getString() == "Min: -26 st" && hi->getString() == "Max: 26 st", "a reset in Bohlen-Pierce gives ±26 st, 2 periods");
-        m->tuning.changeTuning(hi::dsp::kTuningEdo, 120, 1.f);
-        bool everyStep = true;
-        float last = hi->getDisplayValue();
-        for (int px = 0; px < 30; ++px) {
-            hi->moveScaledValue(0.001f);                  // one pixel of a drag, as Rack's Slider moves it
-            const float now = hi->getDisplayValue();
-            everyStep = everyStep && (now == last || now == last + 1.f);
-            last = now;
-        }
-        check(everyStep && last > 240.f + 25.f, "in 120-EDO a drag from 240 st lands on every step, a step a pixel");
-        delete menu; removeModule(m);
-    }
-}
-
-// "Apply to ▸" in channel 4's slew and offset knobs' Randomize sections gives the knob's section to the same kind of
-// knob of exactly the row's channels, and to no other knob (Apply to). Every knob starts with a section of its own.
-void checkRandomizeApplyTo() {
-    const int from = 3;
-    struct Kind { const char* name; int paramId; hi::dsp::KnobRandomize* (*knobs)(PolyQuanta&); };
-    const Kind kinds[] = {{"slew", PolyQuanta::SL_PARAM[from], [](PolyQuanta& m) { return m.knobRandomize.slews; }},
-                          {"offset", PolyQuanta::OFF_PARAM[from], [](PolyQuanta& m) { return m.knobRandomize.offsets; }}};
-    auto distinct = [](PolyQuanta* m) {
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) setSections(m, c, 0.001953125f * (float)c);
-        m->knobRandomize.shapes[0].amount = 0.125f; m->knobRandomize.shapes[1].amount = 0.875f;
-    };
-    for (const Kind& k : kinds) {
-        for (const PanelSet& row : applyToRows(from)) {
-            PolyQuanta* m = addedModule();
-            distinct(m);
-            const std::vector<hi::dsp::KnobRandomize> before = allSections(m);
-            const hi::dsp::KnobRandomize given = k.knobs(*m)[from];
-            rack::ui::Menu* menu = knobMenu(m, k.paramId);
-            hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Randomize", "Apply to");
-            rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-            hi::ui::menu::StayOpenItem* item = sub ? itemNamed(sub, row.name) : nullptr;
-            if (item) item->action();
-            int expectedChanges = 0;
-            bool right = item != nullptr;
-            for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-                const bool gets = inSet(row, c) && c != from;
-                expectedChanges += gets ? 1 : 0;
-                if (gets) right = right && sameKnobRandomize(k.knobs(*m)[c], given);
-            }
-            check(right && changedSections(before, allSections(m)) == expectedChanges,
-                  std::string("the ") + k.name + "'s Apply to \"" + row.name + "\" gives channel 4's section to exactly that row's " + k.name + " knobs");
-            delete sub; delete menu; removeModule(m);
-        }
-    }
-}
-
-// The module menu's Randomize submenu has a batch menu for the slews, the offsets and the shapes (Batch ticks), as
-// "Batch: Slew processing" has: the slews' and the offsets' offer All, Odd and Even, on and off, and the shapes' All on
-// and All off. Each row, picked while every knob holds the other value, sets the tick of exactly its set's knobs of its
-// kind, and no other knob's. Each kind's item reads "On" while every knob of the kind is ticked, "Some" while only some
-// are and "Off" while none is, and the Randomize item names the kinds every knob of which is ticked.
-void checkBatchTicks() {
-    struct Kind { const char* name; hi::dsp::KnobRandomize* (*knobs)(PolyQuanta&); int count; std::vector<PanelSet> sets; };
-    const Kind kinds[] = {{"Slews", [](PolyQuanta& m) { return m.knobRandomize.slews; }, hi::dsp::kChannelCount, panelSets()},
-                          {"Offsets", [](PolyQuanta& m) { return m.knobRandomize.offsets; }, hi::dsp::kChannelCount, panelSets()},
-                          {"Shapes", [](PolyQuanta& m) { return m.knobRandomize.shapes; }, hi::dsp::kShapeCount, {{"All", {1, 2}}}}};
-    auto randomizeMenu = [](PolyQuanta* m) {
-        rack::ui::Menu* menu = new rack::ui::Menu;
-        hi::ui::menu::ModuleScope owner(m);
-        hi::ui::appendRandomizeMenu(menu, m->knobRandomize);
-        return menu;
-    };
-    for (const Kind& k : kinds) {
-        const std::string where = std::string("Randomize ▸ ") + k.name + ": ";
-        for (const PanelSet& set : k.sets) {
-            for (bool on : {true, false}) {
-                PolyQuanta* m = addedModule();
-                for (int i = 0; i < k.count; ++i) k.knobs(*m)[i].on = !on;
-                const std::vector<hi::dsp::KnobRandomize> before = allSections(m);
-                rack::ui::Menu* menu = randomizeMenu(m);
-                hi::ui::menu::StayOpenItem* randomize = itemNamed(menu, "Randomize");
-                rack::ui::Menu* sub = randomize ? randomize->createChildMenu() : nullptr;
-                hi::ui::menu::StayOpenItem* kind = sub ? itemNamed(sub, k.name) : nullptr;
-                rack::ui::Menu* rows = kind ? kind->createChildMenu() : nullptr;
-                std::vector<std::string> offered;
-                for (const PanelSet& s2 : k.sets) { offered.push_back(s2.name + " on"); offered.push_back(s2.name + " off"); }
-                std::sort(offered.begin(), offered.end());
-                check(rows && sortedTextsOf(rows) == offered, where + "offers its sets' rows, on and off");
-                const std::string rowText = set.name + (on ? " on" : " off");
-                hi::ui::menu::StayOpenItem* row = rows ? itemNamed(rows, rowText) : nullptr;
-                if (row) row->action();
-                int changed = 0;
-                bool right = row != nullptr;
-                for (int i = 0; i < k.count; ++i) {
-                    const bool inIt = std::find(set.channels.begin(), set.channels.end(), i + 1) != set.channels.end();
-                    right = right && k.knobs(*m)[i].on == (inIt ? on : !on);
-                    changed += inIt ? 1 : 0;
-                }
-                check(right && changedSections(before, allSections(m)) == changed,
-                      where + "\"" + rowText + "\" sets exactly its knobs' ticks, and no other knob's");
-                delete rows; delete sub; delete menu; removeModule(m);
-            }
-        }
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = randomizeMenu(m);
-        hi::ui::menu::StayOpenItem* randomize = itemNamed(menu, "Randomize");
-        rack::ui::Menu* sub = randomize ? randomize->createChildMenu() : nullptr;
-        hi::ui::menu::StayOpenItem* kind = sub ? itemNamed(sub, k.name) : nullptr;
-        if (!kind) { check(false, where + "the submenu has it"); delete sub; delete menu; removeModule(m); continue; }
-        check(textsOf(sub) == std::vector<std::string>({"Slews", "Offsets", "Shapes"}), "Randomize offers Slews, Offsets and Shapes");
-        auto values = [&]() { kind->refresh(); randomize->refresh(); return kind->getRightText() + " | " + randomize->getRightText(); };
-        std::string rest;
-        for (const Kind& o : kinds) if (&o != &k) rest += (rest.empty() ? "" : ", ") + std::string(o.name);
-        check(values() == "Off | Off", where + "a new module, with every knob unticked, reads \"Off | Off\", not \"" + values() + "\"");
-        k.knobs(*m)[0].on = true;
-        check(values() == "Some | Some", where + "one knob ticked reads \"Some | Some\", not \"" + values() + "\"");
-        for (int i = 0; i < k.count; ++i) k.knobs(*m)[i].on = true;
-        check(values() == std::string("On | ") + k.name, where + "every knob of the kind ticked reads \"On | " + k.name + "\", not \"" + values() + "\"");
-        for (const Kind& o : kinds) for (int i = 0; i < o.count; ++i) o.knobs(*m)[i].on = true;
-        k.knobs(*m)[0].on = false;
-        check(values() == "Some | " + rest, where + "one knob unticked, every other knob ticked, reads \"Some | " + rest + "\", not \"" + values() + "\"");
-        delete sub; delete menu; removeModule(m);
-    }
-}
-
-// Ranges for the event checks below: each slew from 0.2 to 0.4, each offset from 0 to +7 steps, each shape from -0.5
-// to 0.5, every Chance at 0%, and every third knob unticked.
-void setEventRanges(PolyQuanta& m) {
-    int i = 0;
-    auto set = [&i](hi::dsp::KnobRandomize& k, float lo, float hi) { k.min = lo; k.max = hi; k.chance = 0.f; k.on = (i++ % 3) != 0; };
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) { set(m.knobRandomize.slews[c], 0.2f, 0.4f); set(m.knobRandomize.offsets[c], 0.f, 7.f / 12.f); }
-    for (int k = 0; k < hi::dsp::kShapeCount; ++k) set(m.knobRandomize.shapes[k], -0.5f, 0.5f);
-}
-// Each of the randomized knobs: its param, its section, and whether `v` is within its range, an offset's in steps of
-// 12-EDO.
-struct EventKnob { std::string name; int paramId; hi::dsp::KnobRandomize* section; bool offset; };
-std::vector<EventKnob> eventKnobs(PolyQuanta& m) {
-    std::vector<EventKnob> out;
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-        out.push_back({"channel " + std::to_string(c + 1) + "'s slew", PolyQuanta::SL_PARAM[c], &m.knobRandomize.slews[c], false});
-        out.push_back({"channel " + std::to_string(c + 1) + "'s offset", PolyQuanta::OFF_PARAM[c], &m.knobRandomize.offsets[c], true});
-    }
-    out.push_back({"the rise shape", PolyQuanta::RISE_SHAPE_PARAM, &m.knobRandomize.shapes[0], false});
-    out.push_back({"the fall shape", PolyQuanta::FALL_SHAPE_PARAM, &m.knobRandomize.shapes[1], false});
-    return out;
-}
-bool inRange(const EventKnob& k, float v) {
-    if (!k.offset) return v >= k.section->min && v <= k.section->max;
-    const int steps = hi::dsp::offsetSteps(v, 12.f);
-    return steps >= 0 && steps <= 7;
-}
-
-// That `event` run 12 times on a module with setEventRanges' ranges moves every ticked knob, within its range, and no
-// unticked knob (`ticked`), or no knob at all (not `ticked`), naming `what`.
-void checkEvents(const std::string& what, bool moves, const std::function<void(H&)>& event) {
-    H h(16);
-    setEventRanges(*h.m);
-    const std::vector<EventKnob> knobs = eventKnobs(*h.m);
-    std::vector<float> start;
-    for (const EventKnob& k : knobs) start.push_back(h.m->params[(size_t)k.paramId].getValue());
-    std::vector<bool> moved(knobs.size(), false), outside(knobs.size(), false);
-    for (int e = 0; e < 12; ++e) {
-        event(h);
-        for (size_t i = 0; i < knobs.size(); ++i) {
-            const float v = h.m->params[(size_t)knobs[i].paramId].getValue();
-            if (v != start[i]) moved[i] = true;
-            if (moved[i] && !inRange(knobs[i], v)) outside[i] = true;
-        }
-    }
-    for (size_t i = 0; i < knobs.size(); ++i) {
-        const bool ticked = knobs[i].section->on;
-        if (moves && ticked) check(moved[i] && !outside[i], what + " moves " + knobs[i].name + " within its range");
-        else check(!moved[i], what + " leaves " + knobs[i].name + (ticked ? "" : ", unticked,") + " as it was");
-    }
-}
-
-// PUSH ME moves every ticked knob within its range, even at a Chance of 0% (PUSH ME always randomizes), and no unticked
-// knob; a trigger at TRIG passes each knob's Chance, so at 0% it moves nothing and at 100% every ticked knob; and Rack's
-// Randomize gives every ticked knob a pick within its range, at any Chance, and leaves every other param as it was
-// (Rack's Randomize follows the ticks).
-void checkRandomizeEvents() {
-    checkEvents("PUSH ME at 0% Chance", true, [](H& h) {
-        h.m->params[PolyQuanta::RND_PARAM].setValue(1.f); h.step();
-        h.m->params[PolyQuanta::RND_PARAM].setValue(0.f); h.step();
-    });
-    auto trigger = [](H& h) {
-        h.m->inputs[PolyQuanta::RND_TRIG_INPUT].setVoltage(10.f); h.step();
-        h.m->inputs[PolyQuanta::RND_TRIG_INPUT].setVoltage(0.f); h.step();
-    };
-    checkEvents("TRIG at 0% Chance", false, trigger);
-    checkEvents("TRIG at 100% Chance", true, [&trigger](H& h) {
-        for (const EventKnob& k : eventKnobs(*h.m)) k.section->chance = 1.f;
-        trigger(h);
-    });
-    checkEvents("Rack's Randomize", true, [](H& h) {
-        std::vector<float> others;
-        const std::vector<EventKnob> knobs = eventKnobs(*h.m);
-        auto isKnob = [&knobs](int id) { for (const EventKnob& k : knobs) if (k.paramId == id) return true; return false; };
-        for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) if (!isKnob(id)) others.push_back(h.m->params[(size_t)id].getValue());
-        h.m->onRandomize(rack::engine::Module::RandomizeEvent());
-        size_t n = 0;
-        bool same = true;
-        for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) if (!isKnob(id)) same = same && h.m->params[(size_t)id].getValue() == others[n++];
-        check(same, "Rack's Randomize leaves every param but the randomized knobs as it was");
-    });
-}
-
-// A new module randomizes nothing (Randomize defaults): with every knob unticked, PUSH ME, TRIG and Rack's Randomize
-// leave every param as it was, at their default Amount and Chance.
-void checkNewModuleRandomizesNothing() {
-    H h(16);
-    std::vector<float> before;
-    for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) before.push_back(h.m->params[(size_t)id].getValue());
-    for (int e = 0; e < 5; ++e) {
-        h.m->params[PolyQuanta::RND_PARAM].setValue(1.f); h.step();
-        h.m->params[PolyQuanta::RND_PARAM].setValue(0.f); h.step();
-        h.m->inputs[PolyQuanta::RND_TRIG_INPUT].setVoltage(10.f); h.step();
-        h.m->inputs[PolyQuanta::RND_TRIG_INPUT].setVoltage(0.f); h.step();
-        h.m->onRandomize(rack::engine::Module::RandomizeEvent());
-    }
-    for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
-        check(h.m->params[(size_t)id].getValue() == before[(size_t)id],
-              "a new module's PUSH ME, TRIG and Rack's Randomize leave param " + std::to_string(id) + " (" +
-                  h.m->paramQuantities[(size_t)id]->getLabel() + ") as it was");
-}
-
-// The randomizer's generator is Rack's xoroshiro128+: from one seed, its first 1,000 outputs are Rack's
-// Xoroshiro128Plus's.
-void checkGeneratorMatchesRack() {
-    hi::dsp::Randomizer ours;
-    ours.seed(0x9e3779b97f4a7c15ull, 0xbf58476d1ce4e5b9ull);
-    rack::random::Xoroshiro128Plus racks(0x9e3779b97f4a7c15ull, 0xbf58476d1ce4e5b9ull);
-    bool same = true;
-    for (int i = 0; i < 1000; ++i) same = same && ours.next() == racks();
-    check(same, "the randomizer's generator gives Rack's Xoroshiro128Plus's outputs from the same seed");
-}
-
-// The Randomize section's items are each one undo step named after the menus' words (Menu changes undo): the tick by
-// its text, the sliders and Apply to by the section's words, such as "Randomize Amount" and "Apply randomize settings
-// to Odd", and a batch row by its submenus and its text, "Randomize Offsets Odd on", while a row that changes nothing
-// records none. A tuning change from the Tuning menu is one
-// step that keeps the offsets' shares of the period, and Undo brings the knobs back with the tuning.
-void checkUndoRandomize() {
+// Rack's Randomize, as the module menu's item and Ctrl+R run it through the engine, gives every knob and switch on the
+// panel a fresh value, and leaves every param off the panel and what dataToJson writes as they were (Rack's Randomize
+// on PolyQuanta): over 20 randomizes, each param the layout table places changes, and no other param ever does. Rack's
+// random numbers are seeded first, so every run draws the same values.
+void checkRacksRandomize() {
+    rack::random::local().seed(0x9e3779b97f4a7c15ull, 0xbf58476d1ce4e5b9ull);
     PolyQuanta* m = addedModule();
-    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
-    hi::ui::menu::StayOpenItem* tick = itemInSection(menu, "Randomize", "Please randomize me :)");
-    if (tick) checkOneStep(m, "Please randomize me :)", [tick]{ click(tick); }, "ticking channel 3's offset");
-    hi::ui::menu::MenuSlider* amount = sliderLabelled(menu, "Amount");
-    if (amount) checkOneStep(m, "Randomize Amount", [amount]{ dragSlider(amount, GLFW_MOUSE_BUTTON_LEFT, 5, -20.f); }, "a drag of channel 3's offset's Amount");
-    hi::ui::menu::MenuSlider* max = sliderLabelled(menu, "Max");
-    if (max) checkOneStep(m, "Randomize Max", [max]{ dragSlider(max, GLFW_MOUSE_BUTTON_LEFT, 5, -20.f); }, "a drag of channel 3's offset's Max");
-    hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Randomize", "Apply to");
-    rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-    hi::ui::menu::StayOpenItem* odd = sub ? itemNamed(sub, "Odd") : nullptr;
-    if (odd) checkOneStep(m, "Apply randomize settings to Odd", [odd]{ click(odd); }, "giving channel 3's offset section to the odd channels");
-    check(tick && amount && max && odd, "channel 3's offset knob's Randomize section has its tick, Amount, Max and Apply to ▸ Odd");
-    rack::ui::Menu* moduleMenu = new rack::ui::Menu;
-    {
-        hi::ui::menu::ModuleScope owner(m);
-        hi::ui::appendRandomizeMenu(moduleMenu, m->knobRandomize);
+    std::set<int> placed;
+    for (const hi::ui::layout::Item& it : polyQuantaLayout())
+        if (it.kind == hi::ui::layout::Kind::Param) placed.insert(it.id);
+    std::vector<float> start;
+    for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) start.push_back(m->params[(size_t)id].getValue());
+    json_t* before = m->dataToJson();
+    std::vector<bool> changed(PolyQuanta::PARAMS_LEN, false);
+    for (int e = 0; e < 20; ++e) {
+        APP->engine->randomizeModule(m);
+        for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
+            if (m->params[(size_t)id].getValue() != start[(size_t)id]) changed[(size_t)id] = true;
     }
-    hi::ui::menu::StayOpenItem* randomize = itemNamed(moduleMenu, "Randomize");
-    rack::ui::Menu* batch = randomize ? randomize->createChildMenu() : nullptr;
-    hi::ui::menu::StayOpenItem* offsets = batch ? itemNamed(batch, "Offsets") : nullptr;
-    rack::ui::Menu* offsetRows = offsets ? offsets->createChildMenu() : nullptr;
-    hi::ui::menu::StayOpenItem* oddOn = offsetRows ? itemNamed(offsetRows, "Odd on") : nullptr;
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->knobRandomize.offsets[c].on = false;
-    if (oddOn) {
-        checkOneStep(m, "Randomize Offsets Odd on", [oddOn]{ click(oddOn); }, "ticking the odd channels' offsets");
-        checkNoStep([oddOn]{ click(oddOn); }, "Randomize ▸ Offsets ▸ Odd on with the odd offsets already ticked");
+    for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) {
+        const bool onPanel = placed.count(id) > 0;
+        check(changed[(size_t)id] == onPanel, "Rack's Randomize " + std::string(onPanel ? "gives" : "leaves") + " param " +
+                                                  std::to_string(id) + " (" + m->paramQuantities[(size_t)id]->getLabel() + ")" +
+                                                  (onPanel ? " a fresh value" : ", off the panel, as it was"));
     }
-    check(oddOn, "Randomize ▸ Offsets offers Odd on");
+    json_t* after = m->dataToJson();
+    check(json_equal(before, after), "Rack's Randomize leaves what dataToJson writes as it was");
+    json_decref(before);
+    json_decref(after);
+    removeModule(m);
+}
 
+// A tuning change from the Tuning menu is one step that keeps the offsets' shares of the period, and Undo brings the
+// knobs back with the tuning (Menu changes undo, Offsets in steps).
+void checkUndoTuningChange() {
+    PolyQuanta* m = addedModule();
     m->params[PolyQuanta::OFF_PARAM[2]].setValue(7.f / 12.f);
     rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
     hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
@@ -2816,8 +2214,7 @@ void checkUndoRandomize() {
         check(m->params[PolyQuanta::OFF_PARAM[2]].getValue() == kept, "Redo brings back its 8 steps of Bohlen-Pierce");
     }
     check(bp, "Tuning ▸ Non-octave offers Bohlen-Pierce");
-    delete nonOctaveSub; delete tuningSub; delete tuningMenu;
-    delete offsetRows; delete batch; delete moduleMenu; delete sub; delete menu; removeModule(m);
+    delete nonOctaveSub; delete tuningSub; delete tuningMenu; removeModule(m);
 }
 
 // The panel's layout table (hi::ui::layout): no two controls, lights, readouts, name boxes, strip boxes, arrows,
@@ -2936,14 +2333,13 @@ void checkBackgroundSizes() {
     }
 }
 
-// The panel shows every output once, and every input but the randomize section's, IN 1-8, POLY IN, MOD 1-8, MOD ALL,
-// CHANGE 1-8, CHANGES, OUT 1-8 and POLY OUT among them, each channel block's light, name box and readout for channels
-// 1-8, the global strip's four boxes once each, each between a left and a right arrow, and each param once, in its ring,
-// but never the params left off the panel: channels 9-16's slew and offset knobs, the Global knobs and their mode
-// switches, the Rise and Fall shape knobs, the randomize section's knobs and switches, and the quantize-button
-// placeholders. Each block's 16 knobs read row by row from the left in the order a MOD input's poly channels follow,
-// STEP first, so a mono cable moves the steps, then OCTAVE, STRENGTH, DETUNE, the slew row and the vibrato's two rows
-// (MOD inputs in docs/design.md), which is PolyQuanta::blockKnob's.
+// The panel shows every output and every input once, IN 1-8, POLY IN, MOD 1-8, MOD ALL, CHANGE 1-8, CHANGES, OUT 1-8
+// and POLY OUT, each channel block's light, name box and readout for channels 1-8, the global strip's four boxes once
+// each, each between a left and a right arrow, and each param once, in its ring, but never the params left off the
+// panel: channels 9-16's slew and offset knobs and the Rise and Fall shape knobs. Each block's 16 knobs read row by row
+// from the left in the order a MOD input's poly channels follow, STEP first, so a mono cable moves the steps, then
+// OCTAVE, STRENGTH, DETUNE, the slew row and the vibrato's two rows (MOD inputs in docs/design.md), which is
+// PolyQuanta::blockKnob's.
 void checkPanelControls() {
     using namespace hi::ui::layout;
     typedef PolyQuanta P;
@@ -2952,12 +2348,8 @@ void checkPanelControls() {
         for (const Item& it : t) n += it.kind == kind && it.id == id;
         return n;
     };
-    std::set<int> offPanel = {P::GLOBAL_SLEW_PARAM, P::GLOBAL_OFFSET_PARAM, P::GLOBAL_SLEW_MODE_PARAM, P::GLOBAL_OFFSET_MODE_PARAM,
-                              P::RISE_SHAPE_PARAM, P::FALL_SHAPE_PARAM, P::RND_PARAM, P::RND_TIME_PARAM, P::RND_AMT_PARAM,
-                              P::RND_AUTO_PARAM, P::RND_SYNC_PARAM};
-    const std::set<int> inputsOffPanel = {P::RND_TRIG_INPUT, P::AMOUNT_CV_INPUT, P::CHANCE_CV_INPUT};
+    std::set<int> offPanel = {P::RISE_SHAPE_PARAM, P::FALL_SHAPE_PARAM};
     for (int c = P::kPanelChannels; c < hi::dsp::kChannelCount; ++c) { offPanel.insert(P::SL_PARAM[c]); offPanel.insert(P::OFF_PARAM[c]); }
-    for (int id = P::QZ1_PARAM; id <= P::QZ16_PARAM; ++id) offPanel.insert(id);
     {
         const Table t = polyQuantaLayout();
         for (int id = 0; id < P::PARAMS_LEN; ++id) {
@@ -2990,10 +2382,7 @@ void checkPanelControls() {
             check(list == want, "channel " + std::to_string(c + 1) + "'s knobs take the MOD inputs' channels STEP first");
             check(read == want, "channel " + std::to_string(c + 1) + "'s block shows its 16 knobs in the MOD inputs' order");
         }
-        for (int id = 0; id < P::INPUTS_LEN; ++id) {
-            const int want = inputsOffPanel.count(id) ? 0 : 1;
-            check(count(t, Kind::Input, id) == want, "the panel shows input " + std::to_string(id) + " " + std::to_string(want) + " time(s)");
-        }
+        for (int id = 0; id < P::INPUTS_LEN; ++id) check(count(t, Kind::Input, id) == 1, "the panel shows input " + std::to_string(id) + " once");
         for (int id = 0; id < P::OUTPUTS_LEN; ++id) check(count(t, Kind::Output, id) == 1, "the panel shows output " + std::to_string(id) + " once");
         for (int id = 0; id < P::LIGHTS_LEN; id += 2) {
             const bool onPanel = id < P::CH_LIGHT + 2 * P::kPanelChannels;
@@ -3157,6 +2546,53 @@ void checkPanelMenu() {
         check(std::string(themeFile(Theme::Dark)) != themeFile(Theme::Orange), "Dark and Orange show different backgrounds");
         delete rows;
     }
+    delete menu;
+    removeModule(m);
+}
+
+// The menu's section labels, in order.
+std::vector<std::string> sectionLabels(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (rack::widget::Widget* w : menu->children)
+        if (auto* label = dynamic_cast<rack::ui::MenuLabel*>(w)) out.push_back(label->text);
+    return out;
+}
+// Whether the menu's section labelled `section` offers exactly the items and sliders whose texts start with `starts`,
+// one each, counting Rack's own items too; a slider's text is its quantity's label.
+bool sectionOffers(rack::ui::Menu* menu, const std::string& section, const std::vector<std::string>& starts) {
+    std::vector<std::string> texts;
+    bool inSection = false;
+    for (rack::widget::Widget* w : menu->children) {
+        if (auto* label = dynamic_cast<rack::ui::MenuLabel*>(w)) inSection = label->text == section;
+        else if (!inSection) continue;
+        else if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w)) {
+            auto* stayOpen = dynamic_cast<hi::ui::menu::StayOpenItem*>(item);
+            texts.push_back(stayOpen ? stayOpen->getText() : item->text);
+        } else if (auto* slider = dynamic_cast<rack::ui::Slider*>(w))
+            texts.push_back(slider->quantity ? slider->quantity->getLabel() : std::string());
+    }
+    if (texts.size() != starts.size()) return false;
+    for (const std::string& start : starts) {
+        int matches = 0;
+        for (const std::string& text : texts) matches += text.compare(0, start.size(), start) == 0;
+        if (matches != 1) return false;
+    }
+    return true;
+}
+
+// The module menu (appendModuleMenu), built as the widget builds it, runs its sections Quantization, Output and Panel,
+// in that order (Module menu order in docs/design.md). Quantization offers Signal chain, Round, Stickiness
+// and Strum, and Output only Channels, which holds the fade time.
+void checkModuleMenu() {
+    PolyQuanta* m = addedModule();
+    PolyQuantaPanelChoices choices;
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendModuleMenu(menu, m, choices, std::function<void()>());
+    check(sectionLabels(menu) == std::vector<std::string>({"Quantization", "Output", "Panel"}),
+          "the module menu's sections run Quantization, Output and Panel");
+    check(sectionOffers(menu, "Quantization", {"Signal chain", "Round", "Stickiness", "Strum"}),
+          "the Quantization section offers Signal chain, Round, Stickiness and Strum");
+    check(sectionOffers(menu, "Output", {"Channels"}), "the Output section offers only Channels");
     delete menu;
     removeModule(m);
 }
@@ -3457,18 +2893,15 @@ int main() {
     checkImport();
     checkOffsetSteps();
     checkOffsetAcrossTuningChange();
-    checkGlobalOffsetsAcrossTuningChange();
-    checkRangeOffset();
+    checkLoadKeepsOffsetVolts();
     checkShiftedNeighbour();
     checkPeriodShift();
-    checkBatchMenus();
     checkApplyTo();
     checkChannelItems();
     checkSlewOptionItems();
     checkSlewSectionApplyTo();
     checkDetune();
     checkQuantizeStrength();
-    checkGlobalStrengthReseeds();
     checkQuantizationMenus();
     checkVibratoMenu();
     checkVibratoThroughProcess();
@@ -3477,13 +2910,7 @@ int main() {
     checkVibratoPerChannel();
     checkVibratoAtHalfAndTurnedToZero();
     checkDetuneAndVibrato();
-    checkRandomizeSections();
-    checkRangeSliders();
-    checkRandomizeApplyTo();
-    checkBatchTicks();
-    checkRandomizeEvents();
-    checkNewModuleRandomizesNothing();
-    checkGeneratorMatchesRack();
+    checkRacksRandomize();
     checkCopyChannel();
     checkCopyPlaysTheSame();
     checkSliderOwnsItsQuantity();
@@ -3497,7 +2924,7 @@ int main() {
     checkUndoApplyTo();
     checkUndoCopyChannel();
     checkUndoImport();
-    checkUndoRandomize();
+    checkUndoTuningChange();
     checkUndoStepNames();
     checkSubmenusFollowUndo();
     checkGoneModuleMenus();
@@ -3516,6 +2943,7 @@ int main() {
     checkNameFits();
     checkNameBoxEdits();
     checkPanelMenu();
+    checkModuleMenu();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");
     return 0;

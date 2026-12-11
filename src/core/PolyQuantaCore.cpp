@@ -60,71 +60,6 @@ int processWidth(bool inputConnected, int inputChannels, int maxCh) {
     return std::min(inputConnected ? inputChannels : maxCh, maxCh);
 }
 }}} // namespace hi::dsp::poly
-#include <cassert>
-
-#include <cmath>
-#include <cstdlib>
-#include <algorithm>
-
-// Output clipping, the 1 V/oct conversions, and the Range stage.
-
-namespace hi { namespace dsp { namespace clip {
-// Hard clamp to ±maxV
-float hard(float v, float maxV) {
-    if (v >  maxV) return  maxV;
-    if (v < -maxV) return -maxV;
-    return v;
-}
-// Soft clip with 1 V knee approaching ±maxV without compressing interior range.
-// Behavior: linear pass-through until |v| exceeds (maxV - knee). Within the last
-// knee volts, apply a smooth cosine easing to reach exactly ±maxV. Anything
-// beyond ±maxV hard-clips. This preserves precise offsets (e.g. +10 V stays +10 V)
-// while still avoiding a sharp corner at the ceiling when soft clipping is chosen.
-float soft(float v, float maxV) {
-    const float knee = 1.f; // knee width in volts
-    float a = std::fabs(v);
-    if (a <= maxV - knee) return v;          // fully linear region
-    float sign = (v >= 0.f) ? 1.f : -1.f;
-    if (a >= maxV) return sign * maxV;       // clamp beyond limit
-    // Smooth knee: a in (maxV - knee, maxV)
-    float x = (a - (maxV - knee)) / knee;    // x in (0,1)
-    // Cosine ease-in (smooth, monotonic, zero first derivative at boundaries after scaling)
-    const float PI = 3.14159265358979323846f;
-    float shape = 0.5f * (1.f - std::cos(PI * x));
-    float out = (maxV - knee) + shape * knee;
-    return sign * out;
-}
-}}} // namespace hi::dsp::clip
-
-namespace hi { namespace dsp { namespace glide {
-// 1 V/oct helpers
-float voltsToSemitones(float v) { return v * 12.f; }
-float semitonesToVolts(float s) { return s / 12.f; }
-}}} // namespace hi::dsp::glide
-
-// range helpers ensure voltages stay inside ±clipLimit before quantization.
-namespace hi { namespace dsp { namespace range {
-// Map a UI index to a half-range (±limit) in volts.
-float clipLimitFromIndex(int idx) {
-    switch (idx) {
-        case 0: return 10.f; case 1: return 7.5f; case 2: return 5.f;
-        case 3: return 2.5f; case 4: return 1.f;  case 5: return 0.5f;
-    }
-    return 10.f;
-}
-// Apply pre-quant range handling around 0V only.
-float apply(float v, Mode mode, float clipLimit, bool soft) {
-    if (mode == Mode::Clip) {
-        return soft ? clip::soft(v, clipLimit) : std::max(-clipLimit, std::min(v, clipLimit));
-    }
-    float s = clipLimit / hi::consts::MAX_VOLT_CLAMP; // Scale mode
-    float vs = v * s;
-    // clamp final
-    if (vs >  clipLimit) vs =  clipLimit;
-    else if (vs < -clipLimit) vs = -clipLimit;
-    return vs;
-}
-}}} // namespace hi::dsp::range
 
 namespace hi { namespace util {
 bool isDevVersion(const std::string& version) { return version.find("-dev") != std::string::npos; }
@@ -136,14 +71,14 @@ bool isDevVersion(const std::string& version) { return version.find("-dev") != s
 // -----------------------------------------------------------------------------
 #ifdef UNIT_TESTS
 #include <algorithm> // std::sort, std::unique, std::min and std::max in the tests
+#include <cassert>
 #include <vector>
 #include <iostream> // (Only used in optional diagnostic branches; no output on success.)
 #include "Strum.hpp" // the strum helpers these tests check
 
 namespace pqtests {
-    // Runs deterministic assertions on snapping (boundary mapping, scale masks, bounds, generic
-    // 13-EDO masks), the MOS, strum, range and volts-to-semitones helpers. Returns 0 on success
-    // (assert failures abort).
+    // Runs deterministic assertions on the MOS, poly width, strum, strength blend and dev version
+    // helpers. Returns 0 on success (assert failures abort).
     int run_core_tests();
 }
 
@@ -164,11 +99,8 @@ static float strumUniform() {
 
 int pqtests::run_core_tests() {
     using namespace hi::dsp;
-    // The MOS helpers, the volts-semitones conversions and the poly width
+    // The MOS helpers and the poly width
     {
-        // volts<->semitones round trip at boundaries
-    // Tolerance loosened from 1e-6f to 1e-5f to account for floating-point round-trip imprecision.
-    float v = 1.0f; float st = glide::voltsToSemitones(v); float v2 = glide::semitonesToVolts(st); _assertClose(v, v2, 1e-5f, "volts<->semitones");
         int g = hi::music::mos::gcdInt(53, 12); assert(g==1);
         auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
         int w = hi::dsp::poly::processWidth(false, 0, 16); assert(w==16);
@@ -203,30 +135,6 @@ int pqtests::run_core_tests() {
             float left[16]={0.05f,0.02f,0.f,0.01f}; for(int step=0; step<5; ++step){ hi::dsp::strum::tickStartDelays(0.01f,4,left); for(int i=0;i<4;++i) assert(left[i]>=-1e-6f); }
             for(int i=0;i<4;++i) _assertClose(left[i],0.f,1e-4f,"delay exhausted");
         }
-    }
-
-    // --- Range conditioning (clip/scale) ---
-    {
-        using hi::dsp::range::Mode;
-        using hi::dsp::range::apply;
-        // Hard clip should clamp to ±clipLimit when soft clipping is disabled.
-        float clipLim = 5.f;
-        _assertClose(apply(8.f, Mode::Clip, clipLim, false), clipLim, 1e-6f, "range hard clip +");
-        _assertClose(apply(-6.f, Mode::Clip, clipLim, false), -clipLim, 1e-6f, "range hard clip -");
-        // Soft clip delegates to clip::soft() for the knee; compare against the helper directly.
-        float softIn = 9.5f;
-        float softExpect = hi::dsp::clip::soft(softIn, hi::consts::MAX_VOLT_CLAMP);
-        _assertClose(apply(softIn, Mode::Clip, hi::consts::MAX_VOLT_CLAMP, true), softExpect, 1e-6f, "range soft clip matches");
-        // Scale mode should proportionally shrink the signal and respect the same ±limit.
-        float scaled = apply(8.f, Mode::Scale, clipLim, false);
-        _assertClose(scaled, 8.f * (clipLim / hi::consts::MAX_VOLT_CLAMP), 1e-6f, "range scale inside limit");
-        float scaledClamp = apply(20.f, Mode::Scale, clipLim, false);
-        _assertClose(scaledClamp, clipLim, 1e-6f, "range scale clamp");
-        // clipLimitFromIndex() should gracefully clamp out-of-range indices.
-        _assertClose(range::clipLimitFromIndex(-5), 10.f, 1e-6f, "clip index underflow");
-        _assertClose(range::clipLimitFromIndex(99), 10.f, 1e-6f, "clip index overflow");
-        // scale-only edge: zero limit should return 0 irrespective of input.
-        _assertClose(apply(3.f, Mode::Scale, 0.f, false), 0.f, 1e-6f, "scale zero limit");
     }
 
     // The quantize strength's blend: strength 1 plays the note exactly for every note of 12-EDO within ±5 octaves and

@@ -35,12 +35,6 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     call.direction = directionSizes(t.periodCents / (double)N, s.sampleRate);
     call.voltsPerStep = period / static_cast<float>(N);
     call.stepTolSteps = std::max(1e-5f, call.voltsPerStep * 1e-3f) / call.voltsPerStep;   // 0.1% of a step, at least 1e-5 V
-    // Two searches, only when the table or the window changes; a period shift moves the bounds without one
-    if (s.table != prevTable || s.clipLimit != boundsLimit || s.rangeOffset != boundsOffset) {
-        call.bounds = noteBounds(s.rangeOffset, s.clipLimit, t);
-        boundsLimit = s.clipLimit;
-        boundsOffset = s.rangeOffset;
-    }
 
     if (s.table == prevTable) return;
     for (int k = 0; k < 16; ++k) ch[k].reseed();
@@ -75,7 +69,7 @@ TableNote QuantLatch::updateLatch(int c, float volts) {
 }
 
 // Pre position (Quantize -> Mix Strength -> Slew): latch, then the round mode's nudge to the next note.
-float QuantLatch::processPre(int c, float volts, int periodShift) {
+float QuantLatch::processPre(int c, float volts) {
     const LatchSettings& s = call.settings;
     const TuningTable& t = *s.table;
     const int moving = trackDirection(c, (double)volts * 1200.0, call.direction);
@@ -84,7 +78,7 @@ float QuantLatch::processPre(int c, float volts, int periodShift) {
 
     // Up and Down play the next allowed note above or below when the input is past the latched note by
     // more than the tolerance; Directional does the same, past it at all, only while the input travels that
-    // way. The nudge stays within the range window, moved by the channel's period shift.
+    // way.
     if (s.quantRoundMode != 1) {
         const float diffSteps = (volts - out) / call.voltsPerStep;       // input minus output, in average steps
         int dir = 0;
@@ -96,14 +90,7 @@ float QuantLatch::processPre(int c, float volts, int periodShift) {
         } else if (s.quantRoundMode == 3) {
             if (diffSteps < -call.stepTolSteps) dir = -1;
         }
-        if (dir != 0) {
-            NoteBounds bounds = call.bounds;
-            bounds.top.period += periodShift;
-            bounds.bottom.period += periodShift;
-            TableNote to = nextAllowedNote(latched, dir, t);
-            if (bounds.top < to || to < bounds.bottom) to = boundNote(to, bounds, t);   // past the range window
-            if (dir > 0 ? latched < to : to < latched) out = noteVolts(to, t);
-        }
+        if (dir != 0) out = noteVolts(nextAllowedNote(latched, dir, t), t);
     }
     return out;
 }

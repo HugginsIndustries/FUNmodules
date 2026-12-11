@@ -12,7 +12,7 @@ Small work that isn't a bug and is too small to be a milestone, and continuing w
 
 ## Engine
 
-- Make `hi::dsp::clamp` in `src/core/PolyQuantaCore.hpp` cheaper: under the plugin's flags it compiles to calls to `fminf` and `fmaxf`, about 2 ns each, and `QuantaEngine::process` calls it on every channel's pass for the output limit while soft clip is off, about 60 ns a sample with 16 channels (inferred from the per-channel strength limit's cost in `docs/performance.md`). An inline `std::min` and `std::max` gives the same value for any number but NaN; check the goldens and run the benchmark alternately against main.
+- Make `hi::dsp::clamp` in `src/core/PolyQuantaCore.hpp` cheaper: under the plugin's flags it compiles to calls to `fminf` and `fmaxf`, about 2 ns each, and `QuantaEngine::process` calls it on every channel's pass for the output limit, about 60 ns a sample with 16 channels (inferred from the per-channel strength limit's cost in `docs/performance.md`). An inline `std::min` and `std::max` gives the same value for any number but NaN; check the goldens and run the benchmark alternately against main.
 - Inline the latch's per-sample helpers: under the plugin's `-fPIC`, `QuantLatch::trackDirection` and `updateLatch` in `src/core/QuantLatch.cpp` have external linkage, so `processPre` and `processPost` call them on every channel's pass rather than inlining them, as Post's round-mode helper cost about 13 ns as a call (`docs/performance.md`). Make them internal helpers, or try building with `-fno-semantic-interposition`; check the goldens and run the benchmark alternately against main.
 
 ## Scales and tunings

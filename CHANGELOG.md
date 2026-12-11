@@ -8,8 +8,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Randomize settings per knob**: Each PolyQuanta slew and offset knob's menu has a Randomize section: "Please randomize me :)", its own Amount and Chance, and the range it randomizes within, an offset's in the tuning's steps, two octaves or periods of the tuning either way by default, with "Apply to" to give them to other channels. With PUSH ME and TRIG off the panel, Rack's own Randomize gives each ticked knob a fresh value within its range, and a patch saved with the Auto timer on keeps randomizing them at its saved timing, skipping a knob by its Chance. Every knob starts unticked, so randomizing changes nothing until you tick the knobs you want.
-
 ### Changed
 
 - **New panel**: PolyQuanta's panel is now 48 HP, with a plain background and its title, "POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER", between the top screws: the global strip along the top, and a dark section for each of channels 1–8 with its name, light and readout over 16 knobs, its Step, Octave, Strength and Detune, a row of rise and fall times and curves, and two rows of vibrato knobs, Rate, Depth, Offset and Delay over Swell, Wave, Width and Drift, all labelled in light capitals. The knobs and jacks new to it do nothing yet.
@@ -18,21 +16,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Global strip**: The Tuning, Root and Scale boxes along the panel's top show the tuning, root and scale playing, and a click on one opens its menu, which has left the module menu. Each pick undoes in one step, as from the menu. The Preset box and the arrows do nothing yet.
 - **A jack for each channel**: IN 1–8 run down the panel's left edge with POLY IN at their foot, and OUT 1–8 down its right on black with POLY OUT at theirs. POLY IN and POLY OUT are the old IN and OUT, so patches play as before; the other jacks do nothing yet.
   - MOD 1–8 and MOD ALL run beside the inputs, and CHANGE 1–8 and CHANGES beside the outputs, on black.
-- **Controls off the panel**: Channels 9–16's knobs, the Global slew and offset knobs with their mode switches, the Rise and Fall shape knobs, and the randomize section, its PUSH ME, TRIG, knobs and Auto and Sync switches, have left the panel, and a patch keeps playing what they were set to.
-  - "Set all slews to 0", "Batch: Slew processing", "Set all offsets to 0" and "Reset all oct shifts", or "Reset all period shifts" in a non-octave tuning, have moved from the global knobs' menus to the module menu's Controls section.
+- **Controls off the panel**: Channels 9–16's knobs and the Rise and Fall shape knobs have left the panel, and a patch keeps playing channels 9–16's slews and offsets as they were set.
+- **Patches from v2.2.0**: With the global and randomize controls gone, the controls after them have moved up, so a patch saved with v2.2.0 loads its Rise and Fall shapes as even, unless Rack's Randomize was used on it, and a cable in its TRIG input moves to IN 1. Each channel's slew and offset knobs and every menu setting load as saved, but for the settings that have gone.
 - **Panel theme**: The module menu's Panel section's "Theme" picks the panel's background: Orange, the default, Dark, or Auto, which follows Rack's dark panel setting. The title reads black on Orange. "Sample CV arcs" draws an orange sample of where CV will move each knob.
 - **Channel name boxes**: Each channel block's name box, which reads CHANNEL 01 to CHANNEL 08, takes a typed name, which isn't saved with the patch yet.
-- **Randomize stays in range**: Randomizing moves each knob within its range and bounces off the range's ends, so knobs spread evenly over it instead of half of them piling up at their ends at 100% Amount.
-- **Randomize menu**: The main menu's "Randomize Scope" is now "Randomize", whose Slews, Offsets and Shapes menus turn randomizing on or off for all, the odd or the even channels' knobs of their kind, or both shapes, as the slews' batch menu does. Each shows "On", "Some" or "Off", and the Randomize item shows which kinds have every knob on.
-- **Rack's Randomize**: Rack's own Randomize (Ctrl+R) now gives each ticked knob a fresh value within its range and leaves every other control alone, where it used to randomize every knob and switch, the Auto switch and the Time knob included.
-- **Offsets across tuning changes**: When a tuning change changes the period, each channel's offset and the Global offset keep their share of the period, so +7 steps in 12-EDO become +8 in Bohlen-Pierce, where they used to keep their pitch and become +5. The Range offset stays in volts, and Undo brings the offsets back with the tuning.
+- **Offsets across tuning changes**: When a tuning change changes the period, each channel's offset keeps its share of the period, so +7 steps in 12-EDO become +8 in Bohlen-Pierce, where it used to keep its pitch and become +5. Undo brings the offsets back with the tuning.
+- **Output limit**: Each channel's output is limited to ±10 V only at the output, after its detune and vibrato, so a channel whose octave shift brings it back from past 10 V plays its real note, where it used to play 10 V shifted by the octave, since the Range stage held its input at 10 V before the shift.
 
 ### Deprecated
 
 ### Removed
 
-- **Randomize locks**: Each knob's "Don't randomize me :(" lock gives way to its "Please randomize me :)" tick, which the main menu's Randomize turns on or off for many knobs at once.
-- **Randomize settings in older patches**: A patch saved with an earlier version loses its Randomize Scope and each knob's lock or allow, so every knob loads unticked and nothing randomizes until you tick the knobs you want again.
+- **Global settings**: The Global slew knob, with its Slew add and its attenuverter mode, the Global offset knob, with its global offset and Range offset modes, their mode switches, and the main menu's Quantize strength have gone, so each channel plays only its own settings. A patch saved with them set plays without them.
+- **Range and soft clip**: The Output section's Range (Vpp) and Range mode, which clipped or scaled the signal to a set Vpp, and its soft clip have gone: every output stops at ±10 V, since a soft clip only pulls the notes near the limit off their pitch.
+- **Batch resets**: "Set all slews to 0", "Batch: Slew processing", "Set all offsets to 0" and "Reset all oct shifts", or "Reset all period shifts" in a non-octave tuning, have gone with the global knobs whose menus held them. Each channel's knob menus set its own, and "Apply to" and "Apply all settings to" give a channel's settings to others.
+- **Randomize**: PolyQuanta's randomize section is gone: its PUSH ME button, TRIG input, Time and Amount knobs, Auto and Sync switches, each knob's "Don't randomize me :(" lock and the main menu's Randomize Scope. A patch saved with them loads without them. Rack's own Randomize (Ctrl+R) now gives every knob and switch on the panel a fresh value and leaves the controls off the panel as they were, where it used to randomize every knob and switch.
 
 ### Fixed
 

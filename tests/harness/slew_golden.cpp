@@ -56,7 +56,7 @@ std::vector<Scenario> scenarios() {
     s.push_back({"held50/Post", "a 1 ms/oct slew to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
                  [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); },
                  [](PolyQuanta& m, int i) {
-                     if (i == 2880) m.settings.quantizer.strength = 0.5f;
+                     if (i == 2880) m.settings.channels[0].quantizeStrength = 0.5f;
                      m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 480 ? C4 : A3, 0);
                  }});
     for (int pos : {Post, Pre}) {
@@ -287,6 +287,5 @@ int main() {
     std::printf("# \"K <knob> <menu line>\" near 0, then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     typedEntries("channel", PolyQuanta::SL_PARAM[0]);
-    typedEntries("global-slew-add", PolyQuanta::GLOBAL_SLEW_PARAM);
     return 0;
 }

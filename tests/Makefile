@@ -22,7 +22,6 @@ SRCS := main.cpp \
 	SlewTests.cpp \
 	SlewOptionsTests.cpp \
 	VibratoTests.cpp \
-	KnobMapsTests.cpp \
 	TuningTableTests.cpp \
 	TuningPresetsTests.cpp \
 	TableDifferentialTests.cpp \
@@ -30,7 +29,6 @@ SRCS := main.cpp \
 	TuningModelTests.cpp \
 	PatchJsonTests.cpp \
 	ChannelSetsTests.cpp \
-	RandomizerTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/CentsText.cpp \
@@ -45,8 +43,7 @@ SRCS := main.cpp \
 	../src/core/TablePublisher.cpp \
 	../src/core/TuningModel.cpp \
 	../src/core/ScalaParser.cpp \
-	../src/core/TuningPresets.cpp \
-	../src/core/Randomizer.cpp
+	../src/core/TuningPresets.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
 # The tests build twice, each to its own binary: OUT with the compiler's defaults, and OUT_FMA at x86-64-v3 with every

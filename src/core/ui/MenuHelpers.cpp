@@ -327,11 +327,11 @@ namespace hi { namespace ui { namespace menu {
                 {"Even", hi::dsp::evenChannels(count)}};
     }
 
-    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count, const std::string& suffix,
+    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count,
                            const std::function<void(int)>& apply) {
         for (const ChannelSet& set : sets) {
             const hi::dsp::ChannelMask channels = set.channels;
-            menu->addChild(createItem(suffix.empty() ? set.name : set.name + " " + suffix, "",
+            menu->addChild(createItem(set.name, "",
                 [channels, count, apply]{ hi::dsp::forEachChannel(channels, count, apply); }));
         }
     }
@@ -346,18 +346,9 @@ namespace hi { namespace ui { namespace menu {
     StayOpenItem* createApplyToItem(std::string text, std::vector<ChannelSet> sets, int count, int self,
                                     std::function<void(int)> apply) {
         return createSubmenuItem(std::move(text), [sets, count, self, apply](Menu* sub){
-            addChannelSetRows(sub, sets, count, "", apply);
+            addChannelSetRows(sub, sets, count, apply);
             sub->addChild(new rack::ui::MenuSeparator);
-            addChannelSetRows(sub, otherChannels(count, self), count, "", apply);
-        });
-    }
-
-    StayOpenItem* createOnOffBatchItem(std::string text, std::vector<ChannelSet> sets, int count,
-                                       std::function<void(int, bool)> set) {
-        return createSubmenuItem(std::move(text), [sets, count, set](Menu* sub){
-            addChannelSetRows(sub, sets, count, "on", [set](int c){ set(c, true); });
-            sub->addChild(new rack::ui::MenuSeparator);
-            addChannelSetRows(sub, sets, count, "off", [set](int c){ set(c, false); });
+            addChannelSetRows(sub, otherChannels(count, self), count, apply);
         });
     }
 }}} // namespace hi::ui::menu

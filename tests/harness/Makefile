@@ -13,11 +13,11 @@
 #   make -C tests/harness golden-check  record all four again and fail if any differs from
 #                                 its committed copy
 #   make -C tests/harness module-check  check the real module's tuning switches, its Scala import,
-#                                 its Quantization section's menus, each knob's menu and the batch
-#                                 menus, its offsets' steps and detune, the Range offset and the period
-#                                 shift through process(), every knob's display and typing, the
-#                                 switches' choices, the Randomize sections and randomizing, patch save
-#                                 and load, menu changes' undo steps, and menus whose module is gone
+#                                 the module menu's sections, its Quantization section's menus, each
+#                                 knob's menu and its Apply to rows, its offsets' steps and detune and the
+#                                 period shift through process(), every knob's display and typing, the
+#                                 switches' choices, Rack's Randomize, patch save and load, menu changes'
+#                                 undo steps, and menus whose module is gone
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -47,8 +47,7 @@ OBJS := $(patsubst $(REPO)/src/%.cpp,$(OUT)/obj/%.o,$(CORE))
 PROGS := bench golden
 
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
-WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE \
-        -Wl,--wrap=_ZN2hi3dsp9boundNoteENS0_9TableNoteERKNS0_10NoteBoundsERKNS0_11TuningTableE
+WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE
 
 .PHONY: all run golden golden-check module-check clean
 all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/output_golden $(OUT)/patch_golden \
@@ -105,8 +104,8 @@ golden-check: golden
 	diff -q $(REPO)/tests/golden/patch_goldens.txt $(OUT)/patch_goldens.txt
 	@echo "All four goldens match tests/golden/."
 
-# The real module's tuning switches, Scala import, Quantization section's menus, each knob's menu and the batch
-# menus, the offsets' steps and the detune, the Range offset and the period shift through process(), patch save
+# The real module's tuning switches, Scala import, the module menu's sections, the Quantization section's menus, each
+# knob's menu and its Apply to rows, the offsets' steps and the detune and the period shift through process(), patch save
 # and load, and menu changes' steps in Rack's undo history, which the core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check

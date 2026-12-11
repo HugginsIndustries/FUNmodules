@@ -36,45 +36,17 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     };
     hi::dsp::OutputSettings& out = m.settings.output;
     out.forcedChannels = 7;
-    out.softClip = on(4);
-    out.rangeVppIndex = 4;
-    out.rangeMode = on(5) ? 1 : 0;
-    hi::dsp::GlobalKnobSettings& g = m.settings.globals;
-    g.slew.mode = on(7); g.slew.a = 0.25f; g.slew.b = 0.875f;
-    g.offset.mode = on(8); g.offset.a = -1.5f; g.offset.b = 2.25f;
-    g.attenuverterAlwaysOn = on(9); g.slewAddAlwaysOn = on(10); g.globalOffsetAlwaysOn = on(11); g.rangeOffsetAlwaysOn = on(12);
     hi::dsp::StrumSettings& strum = m.settings.strum;
     strum.enabled = on(13); strum.direction = on(14) ? 2 : 1; strum.spreadMs = 0.125f;
-    hi::dsp::RandomizeTiming& r = m.settings.randomizeTiming;
-    r.autoOn = on(19); r.sync = on(20); r.timeFree = 0.3125f; r.timeSync = 0.6875f;
     hi::dsp::QuantizerSettings& q = m.settings.quantizer;
-    q.strength = 0.71875f; q.roundMode = 3; q.stickinessCents = 7.5f;
+    q.roundMode = 3; q.stickinessCents = 7.5f;
     setTuning(m, [](hi::dsp::TuningSettings& t) { t.scaleIndex = 8; });
-    // Each knob's Randomize section: each tick its own code, and its numbers sixty-fourths and their halves no other
-    // field of its kind holds, with every range in order and within its travel
-    hi::dsp::KnobRandomizeSettings& k = m.knobRandomize;
-    hi::dsp::KnobRandomize& rise = k.shapes[hi::dsp::kRiseShape];
-    hi::dsp::KnobRandomize& fall = k.shapes[hi::dsp::kFallShape];
-    rise.on = on(21); rise.amount = 0.359375f; rise.chance = 0.640625f; rise.min = -0.828125f; rise.max = 0.296875f;
-    fall.on = on(22); fall.amount = 0.453125f; fall.chance = 0.578125f; fall.min = -0.546875f; fall.max = 0.703125f;
     out.fadeSec = 0.1875f;
     q.position = on(25) ? 1 : 0;
     for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
-        const int c = 26 + 8 * i;     // the channel's eight codes, of which c + 1, c + 5 and c + 6 are free
+        const int c = 26 + 8 * i;     // the channel's eight codes, of which c + 1 and c + 3 to c + 6 are free
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
         ch.slew = on(c + 2);
-        hi::dsp::KnobRandomize& slew = k.slews[i];
-        hi::dsp::KnobRandomize& offset = k.offsets[i];
-        slew.on = on(c + 3);
-        offset.on = on(c + 4);
-        slew.amount = 0.53125f + 0.015625f * (float)i;
-        slew.chance = 0.265625f + 0.015625f * (float)i;
-        slew.min = 0.0390625f + 0.0078125f * (float)i;
-        slew.max = 0.8046875f - 0.0078125f * (float)i;
-        offset.amount = 0.4140625f + 0.0234375f * (float)i;
-        offset.chance = 0.1484375f + 0.03125f * (float)i;
-        offset.min = -1.5625f + 0.0625f * (float)i;               // in periods of the tuning
-        offset.max = 0.8125f + 0.046875f * (float)i;
         ch.periodShift = (on(c + 7) ? -1 : 1) * (1 + i % 5);
         ch.preScale = 2.f + 0.25f * (float)i;
         ch.detuneCents = (on(c) ? -1.f : 1.f) * (3.5f + 6.25f * (float)i);

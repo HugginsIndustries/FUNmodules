@@ -1,4 +1,4 @@
-// The batch helper's channel sets: applying a setting through forEachChannel to All, Odd, Even or a chosen set of
+// The channel sets of "Apply to ▸": applying a setting through forEachChannel to All, Odd, Even or a chosen set of
 // channels changes exactly the channels of that set, by the panel's numbers, and none past the channel count.
 #include "../src/core/ChannelSets.hpp"
 #include "../src/core/QuantaSettings.hpp"

@@ -6,111 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a trigger on each note change, and its randomize section removed.
 
-### M3c1 - Remove the Global Settings
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta has no global settings over its channels' own: the global quantize strength, the attenuverter, slew add, the global offset and the Range stage with its offset go, with their params, switches, menus and patch keys, and so do the module menu's items for every channel at once.
-- **Design**: **Global strip**, **Quantize strength**, **Offsets in steps**, **Raw voices at 0%**, **Batch menus** and **Module menu order** in `docs/design.md`.
-
-#### Decisions
-
-- It starts with a read-only report on the per-sample path, the latch and the patch JSON it changes, as `CLAUDE.md`'s risky areas ask, before any change.
-- The global rise and fall shapes stay until Channel Knobs replaces them with each channel's curves.
-
-#### Open questions
-
-- Whether the soft clip, which acts in the Range stage's Clip mode and at the output, stays at the output alone.
-
-#### Scope
-
-- Remove the global quantize strength, `QuantizerSettings::strength`, with the Quantization section's Quantize strength slider and the engine's multiply, so each channel's strength alone blends its note, as **Quantize strength** says.
-- Remove the Global slew and Global offset knobs, `GLOBAL_SLEW_PARAM` and `GLOBAL_OFFSET_PARAM`, their mode switches, `GLOBAL_SLEW_MODE_PARAM` and `GLOBAL_OFFSET_MODE_PARAM`, `DualBank`, `syncDualKnob`, `GlobalSlewDualQuantity`, `GlobalOffsetDualQuantity` and `GlobalKnobSettings` with its four always-on settings, so the attenuverter, slew add, the global offset and the Range offset go.
-- Remove the Range stage: its clip or scale and its window in the engine and the latch, `rangeOffsetVolts`, and the Output section's Range (Vpp) and Range mode menus.
-- `keepOffsetShares` keeps only the channels' offsets, as **Offsets in steps** says.
-- Remove their patch keys: `quantStrength`, `globalSlewMode`, `globalSlewBank0`, `globalSlewBank1`, `globalOffsetMode`, `globalOffsetBank0`, `globalOffsetBank1`, `attenuverterAlwaysOn`, `slewAddAlwaysOn`, `globalOffsetAlwaysOn`, `rangeOffsetAlwaysOn`, `clipVppIndex` and `rangeMode`.
-- Remove the module menu's items for every channel at once, "Set all slews to 0", "Batch: Slew processing", "Set all offsets to 0" and the reset of every shift, "Reset all oct shifts" or "Reset all period shifts", with `appendChannelBatchMenu`, `appendChannelBatchItems` and their checks, since each knob's own "Apply to ▸" replaces them, as **Batch menus** says.
-- The module menu lists Quantization first, then Output, then Panel, as **Module menu order** says, with the Controls section's Randomize submenu before Panel until Remove Randomize removes it.
-- Group `ParamId` as **The panel's sections** says.
-- Re-record the goldens, each changed line traced to a removed stage.
-- Run the benchmark and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets on the Range offset, the global offsets, the global strength, the knobs' modes and the switches a load sets, `tests/README.md`'s output-golden scenarios, `src/PolyQuanta.cpp`'s header comment, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- Each dual knob holds two values in a `DualBank`, and with every always-on item on, the default, all four values play whatever the switch says (read in `src/core/QuantaEngine.cpp`).
-- The global strength is `QuantizerSettings::strength`, which the engine multiplies each channel's by, and at 0% it releases every channel's latch (read in `src/core/QuantaEngine.cpp`).
-- The latch keeps the Range stage's window, `clipLimit` and `rangeOffset`, for Every note and Pre's Up and Down (read in `src/core/QuantLatch.hpp`).
-- `softClip` acts in the Range stage's Clip mode and at the output (read in `src/core/QuantaEngine.cpp`).
-- The output goldens include the Range stage and its offset and the Global knobs' modes and banks (read in `tests/README.md`), so those scenarios go and the rest are re-recorded.
-- `module-check` drives the Range offset, the global offsets across a tuning change and the global strength's latch release (`checkRangeOffset`, `checkGlobalOffsetsAcrossTuningChange` and `checkGlobalStrengthReseeds`), and the Global knobs' displays, typing and fields, which go.
-- `module-check` drives the items for every channel at once in `checkBatchMenus` and `checkOnOffBatch`, and the shifts' reset in `checkPeriodShift` and `checkShiftWordsFollowUndo` (read in `tests/harness/module_check.cpp`), so those checks go or lose their reset's part.
-- Comments in `src/core`, `src/PolyQuanta.cpp` and `module_check` cite **Range in volts**, which `docs/design.md` no longer has; they go with the Range stage.
-- Rack saves params apart from `dataToJson`, while the patch goldens hold only what `dataToJson` writes (read in `tests/harness/patch_saves.hpp`).
-
-#### Acceptance
-
-- Each channel plays from its own settings alone, with no global strength, attenuverter, slew add, offset or Range stage: the output goldens, re-recorded, and `golden-check`.
-- The removed keys are gone from a new module's patch and a loaded one's: `module-check` and the patch goldens.
-- The module menu has no Quantize strength, Range (Vpp) or Range mode item and no items for every channel at once, and lists Quantization first, then Output, then Panel: `module-check`.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer plays a patch through PolyQuanta and hears each channel as its block sets it.
-
-#### Not included
-
-- The global rise and fall shapes, which is Channel Knobs.
-
-### M3c2 - Remove Randomize
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta has no randomizing of its own: PUSH ME, TRIG, Amount, Chance, the timer and clock sync with Auto and Sync, the Amount and Chance CV inputs and each knob's Randomize section go, with their params, inputs, menus and patch keys.
-- **Design**: **No randomizing on PolyQuanta**, **Channel menu sections**, **Copy a channel**, **Rise and fall per channel** and **Module menu order** in `docs/design.md`.
-
-#### Decisions
-
-- It starts with a read-only report on the patch JSON it changes, as `CLAUDE.md`'s risky areas ask, before any change.
-- It comes before Eight Channels and Channel Knobs, so neither carries Randomize sections to 8 channels or to the new knobs.
-
-#### Open questions
-
-- What Rack's own Randomize does on PolyQuanta afterwards, as **Rack's Randomize on PolyQuanta** in `docs/design.md` asks.
-- Whether the core randomizer, `src/core/Randomizer.*`, stays for PolyQuantaXL's **Randomized routing** and the randomizer module, or goes now and comes back when they're built.
-
-#### Scope
-
-- Remove PUSH ME, the Time knob, Amount, Auto and Sync, `RND_PARAM`, `RND_TIME_PARAM`, `RND_AMT_PARAM`, `RND_AUTO_PARAM` and `RND_SYNC_PARAM`, the TRIG, Amount CV and Chance CV inputs, `RND_TRIG_INPUT`, `AMOUNT_CV_INPUT` and `CHANCE_CV_INPUT`, and the quantize-button placeholders, `QZ1_PARAM` to `QZ16_PARAM`, and group `ParamId` and `InputId` as **The panel's sections** says.
-- Remove the timer, the clock measurement, its ratios and their scheduler from `process()`, with `rndBtnTrig`, `rndGateTrig`, `hi::dsp::rndtime` in `src/core/KnobMaps.hpp` with its core tests, `RandomTimeQuantity` and `RandomizeTiming`. Clocks and Gates brings the measurement and ratios back from git history for PolyFlux.
-- Remove each knob's Randomize section, the module menu's Randomize submenu and `src/core/ui/RandomizeMenus.*`, so "Apply all settings to ▸" copies none, as **Copy a channel** says. The Controls section goes with its last item, leaving Quantization, Output and Panel, as **Module menu order** says.
-- Remove every patch key starting `rnd`, from `rndAutoEnabled` to the knobs' `rndSlew`, `rndOffset` and `rndShape` sections, which `tests/harness/patch_keys.hpp` lists.
-- `onRandomize` does what its open question settles.
-- The core randomizer stays or goes as its open question settles. If it goes, the plans of Randomized Routing and Chance on Every Pulse, which draw from it, say what they build.
-- Fixes **TRIG stops firing when its low sits above 0 V** in `ISSUES.md` by removing TRIG.
-- Re-record the patch goldens, each changed line a removed key.
-- Run the benchmark and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `tests/README.md`, `src/core/ui/README.md`, `src/PolyQuanta.cpp`'s header comment, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- Rack's default `Module::onRandomize` randomizes every param (read in the Rack SDK's `include/engine/Module.hpp`), and PolyQuanta's moves only the knobs in `randomizedKnobs` (read in `src/PolyQuanta.cpp`).
-- `process()` reads PUSH ME and TRIG through `rndBtnTrig` and `rndGateTrig`, and the timer's settings through `settings.randomizeTiming` (read in `src/PolyQuanta.cpp`).
-- The randomizer's settings are core code: `KnobRandomize` and `KnobRandomizeSettings` in `src/core/Randomizer.hpp`, `RandomizeTiming` in `src/core/QuantaSettings.hpp`, and their JSON in `src/core/SettingsJson.cpp` (read).
-- `tests/RandomizerTests.cpp`, `module_check`'s randomize checks and the patch goldens cover the randomizer and its keys (read), so they go with it, or stay with the core randomizer.
-- Comments, tests and docs cite the Randomize entries in `docs/design.md`, which describe a randomize section in general rather than PolyQuanta's, so the citations go with the code they describe.
-- Rack saves params apart from `dataToJson`, while the patch goldens hold only what `dataToJson` writes (read in `tests/harness/patch_saves.hpp`).
-
-#### Acceptance
-
-- The module has no randomize params, inputs or menus, and no Controls section, and Rack's Randomize does what its open question settles: `module-check`.
-- The removed keys are gone from a new module's patch and a loaded one's: `module-check` and the patch goldens.
-- The module plays as before: `golden-check`, its output goldens unchanged.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer plays a patch through PolyQuanta and finds no randomize items in its menus.
-
-#### Not included
-
-- The randomizer module, whose design pass comes once the developer has played the new PolyQuanta, as **Randomizer module's form** in `docs/design.md` asks.
-
 ### M3d1 - Eight Channels
 
 - **Status**: ⏳ Planned
@@ -135,14 +30,14 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
   - OUT n carries channel n, and POLY OUT every channel playing, as today's output does.
 - "Channel spreading" in the Channels submenu, off by default and saved with the patch, a stay-open item that's one undo step.
 - Every menu that counts channels takes the module's count: each "Apply to ▸" lists "Ch. 1" to "Ch. 8".
-- Remove channels 9–16's slew and offset params and their lights, and group `ParamId` as **The panel's sections** says.
+- Remove channels 9–16's slew and offset params and their lights.
 - Patches save and load 8 channels' settings, through `SettingsJson` taking the module's count.
 - Run the benchmark with 8 channels, from POLY IN's cable and from 8 mono inputs, and update `docs/performance.md`.
 - Update `README.md`, `docs/architecture.md`, `src/core/ui/README.md`'s "Ch. 1" to "Ch. 16", `src/PolyQuanta.cpp`'s header comment, and `CHANGELOG.md`'s `[Unreleased]`.
 
 #### Traps
 
-- `kChannelCount` appears on 67 lines in `src/` (measured): it sizes every per-channel array of the engine, settings and randomizer, and bounds the engine's width through `poly::processWidth(inConn, inCh, kChannelCount)` and `clamp(out.forcedChannels, 1, kChannelCount)` (read in `src/core/QuantaEngine.cpp`).
+- `kChannelCount` appears on 52 lines in `src/` (measured): it sizes every per-channel array of the engine and settings, and bounds the engine's width through `poly::processWidth(inConn, inCh, kChannelCount)` and `clamp(out.forcedChannels, 1, kChannelCount)` (read in `src/core/QuantaEngine.cpp`).
 - The channel menus take a `count` (read in `src/core/ui/ChannelMenus.hpp`).
 - `channelsToJson` and `channelsFromJson` loop over `kChannelCount` (read in `src/core/SettingsJson.cpp`).
 - The patch goldens hold every key a new module and each `module_check` save write, and `tests/harness/patch_keys.hpp` lists the keys, so both change.
@@ -243,7 +138,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - **Status**: ⏳ Planned
 - **Goal**: Each channel's Octave, Strength, Detune and vibrato Rate, Depth and Delay knobs set what its offset knob's menu set before, those items leave the menu, its own rise and fall times and curves replace its slew knob and the global shapes, and its STEP knob spans ±1 period.
 - **Depends on**: Eight Channels, whose 8 channels the knobs belong to.
-- **Design**: **Quantize strength**, **Detune**, **Vibrato**, **Period shift**, **Offsets in steps**, **Rise and fall per channel**, **Shape curves**, **Batch menus**, **Channel menu sections** and **Copy a channel** in `docs/design.md`.
+- **Design**: **Quantize strength**, **Detune**, **Vibrato**, **Period shift**, **Offsets in steps**, **Rise and fall per channel**, **Shape curves**, **Batch menus**, **Channel menu sections**, **Copy a channel** and **The panel's sections** in `docs/design.md`.
 
 #### Open questions
 
@@ -268,6 +163,8 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - Each of the 11 knobs it wires, STEP, OCTAVE, STRENGTH, DETUNE, the slew row's four and the vibrato's RATE, DEPTH and DELAY, has its own "Apply to ▸" in its menu, which gives that knob's value alone to the chosen channels as one undo step, as **Batch menus** and **Vibrato** say; Vibrato Shapes gives the block's other 5 theirs.
 - The name box's "Copy settings to ▸" copies the new knobs too, through the module's callback, so they move on the panel.
 - Remove `CentsMenuQuantity`, which only the Detune and Depth sliders use.
+- Group `ParamId`, `InputId`, `OutputId` and `LightId` by section, each channel's together in channel order, as **The panel's sections** says, once its params are removed, since it's the last milestone that removes params, so the ids shift only once.
+- Measure again what a v2.2.0 patch loads on the regrouped ids, and update `CHANGELOG.md`'s **Patches from v2.2.0** to match.
 - Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets on the vibrato's items and turning it on, each channel's quantize strength, its shift, its slew and "Copy settings to ▸", `src/core/ui/README.md`'s `CentsMenuQuantity` and its "Vibrato On" and "Apply detune to" step names, and `CHANGELOG.md`'s `[Unreleased]`.
 
 #### Traps
@@ -385,7 +282,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
-- **Depends on**: Remove the Global Settings, Remove Randomize, Eight Channels, Channel Names, Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
+- **Depends on**: Eight Channels, Channel Names, Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
 - **Design**: **Presets of its own** and **Global strip** in `docs/design.md`.
 
 #### Decisions
@@ -754,7 +651,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 ### M4d2 - Randomized Routing
 
 - **Status**: ⏳ Planned
-- **Goal**: PolyQuantaXL's routing can be randomized on a trigger, through the core randomizer.
+- **Goal**: PolyQuantaXL's routing can be randomized on a trigger.
 - **Depends on**: Mixing Inputs to Outputs, whose channel maps this randomizes.
 - **Design**: **Randomized routing** in `docs/design.md`.
 
@@ -764,16 +661,16 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 #### Scope
 
-- Randomized routing as settled, drawing from the core randomizer in `src/core/Randomizer.hpp`.
+- Randomized routing as settled, its randomizing built from scratch in the core to **Randomized routing**, as **Features shared through the core** says.
 - XL's patches save its settings.
 
 #### Traps
 
-- The core randomizer holds its own xoroshiro128+ generator, which the module seeds from Rack's random numbers and the core tests from a fixed seed.
+- Core code can't include Rack, and the engine takes the module's random generator, Rack's `rack::random::uniform`, for Random strum, which the core tests give a fixed one (read in `src/core/QuantaEngine.hpp` and `src/core/Strum.hpp`).
 
 #### Acceptance
 
-- A seeded randomizer routes the channels as expected on each trigger: core tests.
+- With a fixed generator, the channels are routed as expected on each trigger: core tests.
 - Its settings are restored on load: XL's module check.
 - Spot check: a clock into the trigger reshuffles two sequences across the outputs.
 
@@ -970,7 +867,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 ### M5c1 - Chance on Every Pulse
 
 - **Status**: ⏳ Planned
-- **Goal**: Each of PolyFlux's channels passes each pulse by its Probability knob, and, if **PolyFlux's randomize section** keeps one, PUSH ME, TRIG, Amount and Chance re-roll its ratio and Probability knobs within their ranges, through the core randomizer.
+- **Goal**: Each of PolyFlux's channels passes each pulse by its Probability knob, and, if **PolyFlux's randomize section** keeps one, PUSH ME, TRIG, Amount and Chance re-roll its ratio and Probability knobs within their ranges.
 - **Depends on**: Clocks and Gates, whose pulses this thins.
 - **Design**: **Probability per pulse**, **Randomize per knob**, **Two chance gates**, **PUSH ME always randomizes**, **Rack's Randomize follows the Amounts** and **PolyFlux's randomize section** in `docs/design.md`.
 
@@ -980,17 +877,17 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 #### Scope
 
-- A draw for each channel's pulse, from the core randomizer's generator, which the module seeds from Rack's random numbers, so only the pulses that pass reach GATE and STEP.
-- Each ratio and Probability knob's Randomize section, with "Apply to ▸" and the sets of **Channel sets**, from the core's menus.
+- A draw for each channel's pulse, built from scratch in the core, so only the pulses that pass reach GATE and STEP. It draws from the module's generator, Rack's random numbers, passed in as the engine's Random strum takes it, with a fixed one in core tests, as Randomized Routing's Traps say.
+- Each ratio and Probability knob's Randomize section, with "Apply to ▸" and the sets of **Channel sets**, built from scratch in the core's menus to **Randomize per knob**.
 - A ratio knob's range is in whole ratio positions.
 - The randomize section re-rolls each knob whose Amount is above 0%, and Rack's Randomize follows the Amounts.
 - PolyFlux's patches save each knob's randomize settings.
 
 #### Traps
 
-- The randomizer rounds an offset range to whole steps, bouncing within half a step past each end so every step is equally likely, and a ratio range in whole positions takes the same rule unchanged (inferred).
-- Rack's default `Module::onRandomize` randomizes every param, so PolyFlux overrides it (read in the Rack SDK's `engine/Module.hpp`).
-- The harness programs never call `rack::random::init()`, so PolyFlux's module check seeds Rack's random numbers before its randomize cases.
+- A range of whole ratio positions gives each position an equal chance only when a step bounces within half a position past each end before it rounds (inferred).
+- Rack's default `Module::onRandomize` gives every bounded param whose `randomizeEnabled` is true a fresh value, a snapped one a whole value, so PolyFlux overrides it to follow the Amounts (read in Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/engine/Module.cpp and src/engine/ParamQuantity.cpp).
+- The harness programs call `rack::random::init()` (read in `tests/harness/rack_context.cpp`), which seeds Rack's random numbers anew each run (inferred), so PolyFlux's module check seeds them itself before its randomize cases.
 
 #### Acceptance
 
@@ -1042,7 +939,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 #### Scope
 
-- A core looping random sequence: each channel's loop of up to 16 values in fixed arrays, its length from the menu, Mutate's chance for each step, and Range in volts, drawing from the core randomizer's generator.
+- A core looping random sequence: each channel's loop of up to 16 values in fixed arrays, its length from the menu, Mutate's chance for each step, and Range in volts, drawing from Chance on Every Pulse's generator.
 - STEP outputs each channel's value from one passed pulse to the next.
 - PolyFlux's patches save each channel's loop, so a kept loop plays again on load.
 

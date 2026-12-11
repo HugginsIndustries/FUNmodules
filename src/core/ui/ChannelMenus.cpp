@@ -1,5 +1,4 @@
 #include "ChannelMenus.hpp"
-#include "../ChannelSets.hpp"
 #include "../TuningTable.hpp"
 #include <cstdlib>
 #include <string>
@@ -78,7 +77,7 @@ void appendChannelOffsetItems(Menu* menu, hi::dsp::ChannelSettings& channel, con
 
 void appendStrengthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {
     hi::ui::menu::addSection(menu, "Quantization");
-    // 0 to 100% over the strength's 0 to 1, as the global slider shows it
+    // 0 to 100% over the strength's 0 to 1
     hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&channels[c].quantizeStrength, "Quantize strength", /*default*/100.f, /*precision*/3));
     menu->addChild(applyToItem("Apply to", count, c,
         [channels, c](int other){ channels[other].quantizeStrength = channels[c].quantizeStrength; })->withStepName("Apply quantize strength to"));
@@ -104,30 +103,14 @@ void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int coun
         [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; })->withStepName("Apply vibrato to"));
 }
 
-void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, hi::dsp::KnobRandomizeSettings& randomize,
-                            int count, int c, std::function<void(int, int)> copyKnobs) {
+void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
+                            std::function<void(int, int)> copyKnobs) {
     hi::dsp::QuantaSettings* s = &settings;
-    hi::dsp::KnobRandomizeSettings* r = &randomize;
     hi::ui::menu::addSection(menu, "Copy Channel");
-    menu->addChild(applyToItem("Apply all settings to", count, c, [s, r, c, copyKnobs](int other){
+    menu->addChild(applyToItem("Apply all settings to", count, c, [s, c, copyKnobs](int other){
         hi::dsp::copyChannelSettings(*s, c, other);
-        hi::dsp::copyChannelRandomize(*r, c, other);
         copyKnobs(c, other);
     }));
-}
-
-void appendChannelBatchItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, const hi::dsp::TuningModel& tuning,
-                             std::function<void()> resetSlews, std::function<void()> resetOffsets) {
-    menu->addChild(hi::ui::menu::createItem("Set all slews to 0", "", std::move(resetSlews)));
-    menu->addChild(hi::ui::menu::createOnOffBatchItem("Batch: Slew processing", hi::ui::menu::channelSets(count), count,
-        [channels](int c, bool on){ channels[c].slew = on; }));
-    menu->addChild(hi::ui::menu::createItem("Set all offsets to 0", "", std::move(resetOffsets)));
-    const hi::dsp::TuningModel* tm = &tuning;
-    hi::ui::menu::StayOpenItem* resetShifts = hi::ui::menu::createItem("", "", [channels, count]{
-        hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels](int c){ channels[c].periodShift = 0; });
-    });
-    resetShifts->getText = [tm]{ return std::string("Reset all ") + shiftWord(shiftsByOctave(tm)) + " shifts"; };
-    menu->addChild(resetShifts);
 }
 
 }} // namespace hi::ui

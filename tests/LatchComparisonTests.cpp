@@ -16,7 +16,8 @@
 // While the notes agree, the outputs must be identical in tunings whose period is a power of 2 octaves and
 // within one float ulp in others, where the step latch converted with a rounded steps-per-volt. Where the
 // step latch's Pre tried to nudge from a note whose next allowed note that way is more than one step away,
-// which its re-snap undid, the cents latch must play that next note, kept within the clip limit.
+// which its re-snap undid, the cents latch must play that next note, wherever it is. The step latch's clip
+// limit stays at its default, 10 V, which the sequences never reach, so it limits nothing.
 #include "../src/core/QuantLatch.hpp"
 #include "StepLatch.hpp"
 #include <cmath>
@@ -30,8 +31,6 @@
 namespace {
 
 const double kThresholdCents = 2e-6;
-// Below the sequences' highest notes, so Pre's nudges meet the bound
-const float kClipLimit = 2.f;
 
 int failures = 0;
 long samples = 0, thresholdDiffs = 0, tieDiffs = 0;
@@ -86,8 +85,8 @@ void runSequence(const std::string& label, const hi::dsp::TuningTable& first, co
                  int pos, int round, float stick, const Sequence& seq) {
     steplatch::Latch ref;
     hi::dsp::QuantLatch cents;
-    steplatch::Settings rs; rs.table = &first; rs.quantRoundMode = round; rs.stickinessCents = stick; rs.clipLimit = kClipLimit;
-    hi::dsp::LatchSettings cs; cs.table = &first; cs.quantRoundMode = round; cs.stickinessCents = stick; cs.clipLimit = kClipLimit;
+    steplatch::Settings rs; rs.table = &first; rs.quantRoundMode = round; rs.stickinessCents = stick;
+    hi::dsp::LatchSettings cs; cs.table = &first; cs.quantRoundMode = round; cs.stickinessCents = stick;
     bool started = false;
     for (size_t i = 0; i < seq.in.size(); ++i) {
         if ((int)i == seq.switchAt && second) { rs.table = second; cs.table = second; }
@@ -98,7 +97,7 @@ void runSequence(const std::string& label, const hi::dsp::TuningTable& first, co
         const bool synced = started && ref.ch.latchedInit && cents.ch[0].latchedInit;
         const int before = ref.ch.latchedStep, centsBefore = synced ? noteNumber(cents.ch[0].latched, t) : 0;
         const float refOut = pos == 0 ? ref.processPre(y) : ref.processPost(y);
-        const float centsOut = pos == 0 ? cents.processPre(0, y, 0) : cents.processPost(0, y);
+        const float centsOut = pos == 0 ? cents.processPre(0, y) : cents.processPost(0, y);
         started = true;
         ++samples;
         const int r = ref.ch.latchedStep, c = noteNumber(cents.ch[0].latched, t);
@@ -146,10 +145,8 @@ void runSequence(const std::string& label, const hi::dsp::TuningTable& first, co
         const int next = ref.nudgeDir != 0 ? nextAllowed(t, c, ref.nudgeDir) : c;
         if (pos == 0 && std::abs(next - c) > 1) {
             // The step latch tried to nudge across a gap wider than one step, which its re-snap undid: the
-            // cents latch plays the next allowed note that way, kept within the clip limit, or the latched note
-            const int to = noteNumber(hi::dsp::boundNote(noteOfNumber(next, t), hi::dsp::noteBounds(0.f, kClipLimit, t), t), t);
-            const int played = (ref.nudgeDir > 0 ? to > c : to < c) ? to : c;
-            const float want = hi::dsp::noteVolts(noteOfNumber(played, t), t);
+            // cents latch plays the next allowed note that way
+            const float want = hi::dsp::noteVolts(noteOfNumber(next, t), t);
             if (centsOut != want) {
                 char buf[160];
                 std::snprintf(buf, sizeof buf, ": in %.9g V, note %d, nudge %+d, cents latch %.9g V, next note %.9g V", y, c, ref.nudgeDir, centsOut, want);

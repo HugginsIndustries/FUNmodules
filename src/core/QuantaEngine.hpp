@@ -33,10 +33,9 @@ struct State {
 
 struct QuantaEngine {
     // What a module reads for one sample. A per-sample value a module adds, such as a CV input's, goes here and never
-    // into the settings, so the menus and patches keep the base values. The Global slew and offset knobs come from
-    // their banks in the settings (GlobalKnobSettings), which the module copies the knobs into before the call. A module
-    // with several inputs passes their merged connection and channel count, and each channel's input after the merge.
-    // Every field has a default, so one a module never sets holds its default, never garbage.
+    // into the settings, so the menus and patches keep the base values. A module with several inputs passes their
+    // merged connection and channel count, and each channel's input after the merge. Every field has a default, so
+    // one a module never sets holds its default, never garbage.
     struct Inputs {
         bool inputConnected = false;        // whether the input is patched; with its channel count, sets the width
         int inputChannels = 0;              // the input's channel count, 0 when unpatched
@@ -82,9 +81,8 @@ struct QuantaEngine {
 private:
     strum::Uniform uniform;                     // the module's random generator, for Random strum
     glide::Slew slews[kChannelCount];          // each channel's slew stage
-    // Each slew knob's slew time and the Global slew add's, recomputed only when the knob moves
+    // Each slew knob's slew time, recomputed only when the knob moves
     glide::KnobTime slewKnobTime[kChannelCount];
-    glide::KnobTime slewAddKnobTime;
     // The rise and fall shape knobs' Constant time curves, recomputed only when the knob moves
     glide::ShapeCurve riseShapeCurve;
     glide::ShapeCurve fallShapeCurve;

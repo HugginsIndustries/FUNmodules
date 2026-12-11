@@ -197,17 +197,4 @@ inline bool onMidpoint(float volts, double midCents) { return (float)(midCents /
 // steps away from 0 chose.
 TableNote nearestAllowedNote(float volts, const TuningTable& t);
 
-// The notes within a range window of centerVolts +-limitVolts: the highest note at or below its top and
-// the lowest at or above its bottom, which Pre's round modes stay between. With a center of 0 the window is
-// the range limit around 0 V, to the bit.
-struct NoteBounds {
-    TableNote top;
-    TableNote bottom;
-};
-NoteBounds noteBounds(float centerVolts, float limitVolts, const TuningTable& t);
-
-// Note k kept within the bounds, as Pre's round modes keep it: a note above `top` becomes the highest
-// allowed note from there down to `bottom`, or `top` when none is allowed there; below `bottom` mirrors it.
-TableNote boundNote(TableNote k, const NoteBounds& b, const TuningTable& t);
-
 }} // namespace hi::dsp

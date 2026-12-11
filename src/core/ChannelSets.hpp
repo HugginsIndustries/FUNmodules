@@ -1,5 +1,5 @@
 #pragma once
-// ChannelSets: the sets of channels a batch menu or "Apply to ▸" changes at once, and applying a setting to each
+// ChannelSets: the sets of channels an "Apply to ▸" changes at once, and applying a setting to each
 // channel of one. A module's menus name the sets (hi::ui::menu::ChannelSet); this part is Rack-free, so the core
 // tests check it.
 #include <cstdint>
@@ -20,7 +20,8 @@ inline ChannelMask oddChannels(int count) { return allChannels(count) & 0x555555
 // The panel's even channels of `count`, 2, 4, 6…, which are bits 1, 3, 5….
 inline ChannelMask evenChannels(int count) { return allChannels(count) & 0xAAAAAAAAu; }
 
-// Calls apply(c) for each channel c of `set` below `count`, from the lowest, so a batch changes exactly its set.
+// Calls apply(c) for each channel c of `set` below `count`, from the lowest, so an "Apply to ▸" row changes exactly its
+// set.
 template <typename Apply>
 void forEachChannel(ChannelMask set, int count, Apply apply) {
     for (int c = 0; c < count && c < 32; ++c)

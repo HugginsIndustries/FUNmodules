@@ -2,7 +2,7 @@
 /*
  * MenuHelpers.hpp — the menu pieces every module's context menus share: the undo step each change
  * from them records, the stay-open menu item with its factories, long lists split into submenus,
- * section headers, the batch menus' channel-set rows and "Apply to ▸", and sliders bound to a float.
+ * section headers, "Apply to ▸" with its channel-set rows, and sliders bound to a float.
  */
 #include "../../plugin.hpp"
 #include "../CentsText.hpp"
@@ -173,8 +173,8 @@ namespace hi { namespace ui { namespace menu {
     using RecordStep = std::function<void(const std::function<void()>& change)>;
     // Rack's own item, which closes its menu, for a one-off action, such as an import from a file (Menus stay open
     // in docs/design.md). Its action is handed a RecordStep, which runs the part that changes the module as one undo
-    // step, named as a stay-open item's would be, so a file dialog's wait, while process() and its randomize run on,
-    // is no part of the step, and a cancelled dialog records none. Once its module is gone, its action doesn't run.
+    // step, named as a stay-open item's would be, so a file dialog's wait, while process() runs on, is no part
+    // of the step, and a cancelled dialog records none. Once its module is gone, its action doesn't run.
     rack::ui::MenuItem* createClosingItem(std::string text, std::string rightText,
                                           std::function<void(const RecordStep&)> action);
 
@@ -190,9 +190,8 @@ namespace hi { namespace ui { namespace menu {
     // menu opened would leave its sliders' quantities behind. Each drag is one undo step for the module of the
     // ModuleScope it was built in, whatever its mouse button, a double-click's reset to the default included, since
     // Rack sends the double-click within the second click's drag, and a click without a move changes nothing, so
-    // records nothing. A drag while the audio thread randomizes the knobs takes their changes into its step too. Once its module
-    // is gone it deletes its quantity, which reads the module, so it shows an empty bar and a drag changes nothing, as
-    // Rack's Slider does without a quantity.
+    // records nothing. Once its module is gone it deletes its quantity, which reads the module, so it shows an empty
+    // bar and a drag changes nothing, as Rack's Slider does without a quantity.
     struct MenuSlider : rack::ui::Slider {
         MenuModule owner;                        // the module its quantity reads and changes
         StepPath undoPath;                       // what comes before its own name in its step name
@@ -216,30 +215,26 @@ namespace hi { namespace ui { namespace menu {
     // its quantity's label when empty.
     void addSlider(Menu* menu, rack::Quantity* quantity, const std::string& name = "");
 
-    // A set of channels a batch menu or "Apply to ▸" offers, by the name its row shows.
+    // A set of channels "Apply to ▸" offers, by the name its row shows.
     struct ChannelSet {
         std::string name;
         hi::dsp::ChannelMask channels;
     };
-    // All, Odd and Even of `count` channels, in the one order every batch menu and "Apply to ▸" lists them (Batch
-    // menus in docs/design.md).
+    // All, Odd and Even of `count` channels, in the one order every "Apply to ▸" lists them (Batch menus in
+    // docs/design.md).
     std::vector<ChannelSet> channelSets(int count);
     // Each channel of `count` but `self`, counted from 0, as a set of its own named by the panel's number, "Ch. 1" to
     // "Ch. 16", short so "Apply to ▸" stays narrow (Batch menus).
     std::vector<ChannelSet> otherChannels(int count, int self);
-    // A row for each set, its name followed by `suffix`, such as "Odd on", that calls apply(c) for each channel c
-    // of the set below `count`, through hi::dsp::forEachChannel.
-    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count, const std::string& suffix,
+    // A row for each set, named after it, that calls apply(c) for each channel c of the set below `count`, through
+    // hi::dsp::forEachChannel.
+    void addChannelSetRows(Menu* menu, const std::vector<ChannelSet>& sets, int count,
                            const std::function<void(int)>& apply);
     // "Apply to ▸", titled `text`, in channel `self`'s menu: a submenu of the sets, then, after a separator, each other
     // channel alone (otherChannels), each row applying the channel's value to every channel of its set through
     // apply(c), so a setting set on one channel can be given to others.
     StayOpenItem* createApplyToItem(std::string text, std::vector<ChannelSet> sets, int count, int self,
                                     std::function<void(int)> apply);
-    // A batch menu for an on/off setting: a submenu titled `text` with the sets' rows turning it on, then, after a
-    // separator, their rows turning it off, each calling set(c, on) for each channel of its set.
-    StayOpenItem* createOnOffBatchItem(std::string text, std::vector<ChannelSet> sets, int count,
-                                       std::function<void(int, bool)> set);
 }}} // namespace hi::ui::menu
 //───────────────────────────────────────────────────────────────────────────────
 // Helper Quantity for menu sliders bound directly to a float*

@@ -1,19 +1,17 @@
 // Differential tests: the tuning tables' lookups (src/core/TuningTable) against the quantizer's linear
-// searches, across EDO 1-120, non-octave periods, roots, masks and bounds.
+// searches, across EDO 1-120, non-octave periods, roots and masks.
 //   - nearestAllowedNote, in cents, picks the linear nearest search's note, except within one float ulp of
 //     the midpoint of the two candidates, in steps or in volts, where the linear search's float steps
 //     decided and nearestAllowedNote applies its own rule.
 //   - A note's voltage from cents is identical to the step quantizer's in EDOs and within one float ulp in
 //     periods that aren't a power of 2, where the step quantizer rounds N / periodOct first.
 //   - The table's midpoints put every float within 2 ulps of each on the side the linear steps' midpoints do.
-//   - boundNote keeps an allowed note within each bound exactly as the linear snapEDO's bound did.
 //   - nearestAllowedNote plays only allowed notes, never goes down as the input goes up, snaps a snapped
 //     value to itself, and moves by exactly one period when the input moves by one period.
 // Sample points sit where the choices are made: every midpoint between adjacent allowed notes within a
-// period of 0, of each bound and of +-10 V, each also +-1e-9, 1e-7 and 1e-5 V off, the allowed notes
-// there, and seeded random points.
+// period of 0 and of +-10 V, each also +-1e-9, 1e-7 and 1e-5 V off, the allowed notes there, and seeded
+// random points.
 #include "../src/core/TuningTable.hpp"
-#include "../src/core/QuantLatch.hpp"
 #include "../src/core/PolyQuantaCore.hpp"
 #include "LinearSearches.hpp"
 #include <algorithm>
@@ -44,12 +42,9 @@ void check(bool ok, const char* what, float a = NAN, float b = NAN) {
 // The quantizer's linear searches, the reference the tables must match (tests/LinearSearches.cpp).
 namespace ref {
 int nearest(float fs, const linear::Config& qc) { return linear::nearestAllowedStep((int)std::round(fs), fs, qc); }
-float snap(float v, const linear::Config& qc, float bound, bool toBound) { return linear::snapEDO(v, qc, bound, toBound); }
 } // namespace ref
 
 const float kPeriods[] = {1.f, std::log2(3.f / 2.f), std::log2(3.f), 0.5f};
-const int kBoundCount = 3;
-const float kBounds[kBoundCount] = {10.f, 2.f, 0.5f};
 const double kOffsets[] = {0.0, 1e-9, -1e-9, 1e-7, -1e-7, 1e-5, -1e-5};
 const int kRandomMasksEdo = 6;       // seeded random masks per EDO
 const int kRandomMasksPeriod = 2;    // per EDO in each other period
@@ -120,7 +115,6 @@ std::vector<Point> pointsFor(const TuningTable& t, std::mt19937& rng) {
     const int n = t.size();
     const double stepVolts = (double)t.periodOct / n;
     std::vector<double> centres = {0.0, 10.0, -10.0};
-    for (float b : kBounds) { centres.push_back(b); centres.push_back(-b); }
     std::vector<Point> out;
     for (double c : centres) {
         const int lo = (int)std::floor((c - t.periodOct) / stepVolts), hi = (int)std::ceil((c + t.periodOct) / stepVolts);
@@ -204,30 +198,8 @@ void checkMidpoints(const TuningTable& t, const std::vector<Point>& pts) {
     ctx.snap = "";
 }
 
-// boundNote against the linear snapEDO's bound: every allowed note within a period of each bound, either
-// side, kept within the bound as the linear search kept it.
-void checkBounds(const TuningTable& t, const linear::Config& qc) {
-    const int n = t.size();
-    const float stepsPerVolt = (float)n / t.periodOct;
-    ctx.snap = "bounds";
-    for (float bound : kBounds) {
-        const hi::dsp::NoteBounds bounds = hi::dsp::noteBounds(0.f, bound, t);
-        const int edge = (int)std::floor(bound * stepsPerVolt);
-        for (int sign : {+1, -1})
-            for (int s = sign * edge - n; s <= sign * edge + n; ++s) {
-                if (!allowed(t, s)) continue;
-                const float v = (float)s / stepsPerVolt;
-                ctx.v = v;
-                const int old = (int)std::lround((double)ref::snap(v, qc, bound, true) * (double)stepsPerVolt);
-                const int now = noteNumber(hi::dsp::boundNote(noteOfNumber(s, t), bounds, t), t);
-                check(now == old, "boundNote keeps a note within the bound as snapEDO did", (float)now, (float)old);
-            }
-    }
-    ctx.snap = "";
-}
-
 // One configuration: nearestAllowedNote against the linear nearest search, and its notes' voltages
-// against the step quantizer's; the table's midpoints; boundNote; and nearestAllowedNote's properties.
+// against the step quantizer's; the table's midpoints; and nearestAllowedNote's properties.
 void runConfig(int n, float periodOct, int root, const std::vector<uint8_t>& mask, int maskIndex, std::mt19937& rng) {
     const TuningTable t = hi::dsp::makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), n, root);
     linear::Config qc;
@@ -275,7 +247,6 @@ void runConfig(int n, float periodOct, int root, const std::vector<uint8_t>& mas
     }
     checkProperties(t, pts, centsSnaps, "nearestAllowedNote");
     checkMidpoints(t, pts);
-    checkBounds(t, qc);
 }
 
 // Every EDO from 1 to 120 with every mask kind, at every root up to 12-EDO and one seeded root above,

@@ -6,23 +6,19 @@
 #include "QuantaEngine.hpp"
 #include <algorithm>
 #include <cmath>
-#include "KnobMaps.hpp"
 
 namespace hi { namespace dsp {
 
 using namespace polytrans;
 
-// What the latch reads on each call (QuantLatch): the quantizer's settings, the tables the module acquired, the
-// range window, its limit around the Range offset, which bounds Pre's neighbours, and the sample rate, which times
-// the Directional Snap direction tracker.
-static inline LatchSettings latchSettings(const QuantizerSettings& quantizer, const QuantizerTables& tables, float clipLimit,
-                                          float rangeOffset, float sampleRate) {
+// What the latch reads on each call (QuantLatch): the quantizer's settings, the tables the module acquired, and the
+// sample rate, which times the Directional Snap direction tracker.
+static inline LatchSettings latchSettings(const QuantizerSettings& quantizer, const QuantizerTables& tables,
+                                          float sampleRate) {
     LatchSettings s;
     s.table = &tables.scale;
     s.everyNoteTable = &tables.everyNote;
     s.quantRoundMode = quantizer.roundMode; s.stickinessCents = quantizer.stickinessCents;
-    s.clipLimit = clipLimit;
-    s.rangeOffset = rangeOffset;
     s.sampleRate = sampleRate;
     return s;
 }
@@ -44,7 +40,6 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     const OutputSettings& out = settings.output;
     const StrumSettings& strum = settings.strum;
     const QuantizerSettings& quantizer = settings.quantizer;
-    const GlobalKnobSettings& globals = settings.globals;
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // The width: forced or following the input, with a fade at each change
@@ -92,35 +87,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     const float risePower = glide::shapePower(inputs.riseShape);
     const float fallPower = glide::shapePower(inputs.fallShape);
 
-    // The Range stage's limit, half its Vpp, for clipping or scaling around 0 V
-    float clipLimit = range::clipLimitFromIndex(out.rangeVppIndex);
-
-    // The Global knobs, from their banks: each plays its mode's value, and its other mode's too when that mode is
-    // always on
-    const DualBank& gSlew = globals.slew;
-    const DualBank& gOffset = globals.offset;
-    float gsecAdd = 0.f;                                           // Slew add, in seconds
-    float gGain = 1.f;                                             // the attenuverter's gain
-    bool useSlewAdd = (!gSlew.mode) || globals.slewAddAlwaysOn;
-    bool useAttv = (gSlew.mode) || globals.attenuverterAlwaysOn;
-    if (useSlewAdd) gsecAdd = slewAddKnobTime.get(gSlew.a);
-    if (useAttv) gGain = attenuverter::rawToGain(gSlew.b);         // -10 to +10
-
-    float rangeOffset = 0.f;                                       // moves the range window, after the Range stage and before the quantizer
-    bool useRangeOff = gOffset.mode || globals.rangeOffsetAlwaysOn;
-    bool useGlobOff = (!gOffset.mode) || globals.globalOffsetAlwaysOn;
-    if (useRangeOff) rangeOffset = rangeOffsetVolts(gOffset.b);    // ±5 V
-
-    // The offsets play whole steps of the tuning, each knob the steps it reads, and the Global offset's add to each
-    // channel's (Offsets in steps in docs/design.md)
+    // The offsets play whole steps of the tuning, each knob the steps it reads (Offsets in steps in docs/design.md)
     const float stepsPerOct = stepsPerOctave(table);
-    int globalSteps = 0;                                           // added to each channel's steps
-    if (useGlobOff) globalSteps = offsetSteps(clamp(gOffset.a, -10.f, 10.f), stepsPerOct);  // ±10 V
-
-    // The Range stage limits or scales around 0 V; the Range offset then moves its window
-    auto preRange = [&](float v) -> float {
-        return range::apply(v, out.rangeMode == 0 ? range::Mode::Clip : range::Mode::Scale, clipLimit, out.softClip);
-    };
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // Pass 1: each channel's target, and whether it changed, for strum
@@ -136,12 +104,10 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             strumTickNeeded = true;
         }
 
-        float in = inputs.in[c];
-        if (useAttv) in *= gGain;                                  // the Global attenuverter
-        in *= settings.channels[c].preScale;                       // the channel's scale (Channel scale before the offsets)
-
-        // The channel's offset and the Global offset move the input through the tuning's notes
-        targetArr[c] = moveBySteps(in, offsetSteps(inputs.offsetKnob[c], stepsPerOct) + globalSteps, table);
+        // The channel's scale (Channel scale before the offsets), then its offset, which moves the input through the
+        // tuning's notes
+        const float in = inputs.in[c] * settings.channels[c].preScale;
+        targetArr[c] = moveBySteps(in, offsetSteps(inputs.offsetKnob[c], stepsPerOct), table);
         float targetProcessed = targetArr[c];
 
         // A channel that starts playing isn't a target change: start the strum change detector here
@@ -183,18 +149,16 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     }
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
-    // Pass 2: slew, the Range stage and the quantizer, with strum's timing
+    // Pass 2: slew and the quantizer, with strum's timing
     // ───────────────────────────────────────────────────────────────────────────────────────────────
-    const LatchSettings latchCfg = latchSettings(quantizer, tables, clipLimit, rangeOffset, inputs.sampleRate);
+    const LatchSettings latchCfg = latchSettings(quantizer, tables, inputs.sampleRate);
     quantLatch.beginCall(latchCfg);                                // resets every latch once when the table changed
-    // The global strength, limited once a sample: clamp is a call to fminf and fmaxf under the plugin's flags
-    const float globalStrength = clamp(quantizer.strength, 0.f, 1.f);
     for (int c = 0; c < polyTrans.curProcN; ++c) {
         const ChannelSettings& ch = settings.channels[c];
         float target = targetArr[c];
 
-        // The slew time, an octave's: the channel's knob and Slew add
-        float sec = slewKnobTime[c].get(inputs.slewKnob[c]) + gsecAdd;
+        // The slew time, an octave's, from the channel's knob
+        const float sec = slewKnobTime[c].get(inputs.slewKnob[c]);
 
         // A channel whose slew is turned off doesn't glide; neither does a time at or below MIN_SEC
         const float slewSec = ch.slew ? sec : 0.f;
@@ -216,27 +180,24 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             if (!inStartDelay) yRaw = slew(target);
         }
 
-        // The Range stage, then the Range offset, which moves the window, and the period shift, which moves the
-        // channel by whole periods of the tuning, both before the quantizer, so every note played is quantized within
-        // the range (Range in volts and Period shift in docs/design.md)
-        float yPre = preRange(yRaw);
-        const float yIn = yPre + rangeOffset + (float)ch.periodShift * table.periodOct;
+        // The period shift moves the channel by whole periods of the tuning before the quantizer, so a value past
+        // the output limit that it brings back plays its real note (Period shift and Output limit in docs/design.md)
+        const float yIn = yRaw + (float)ch.periodShift * table.periodOct;
 
-        // The channel's quantize strength, the global strength times its own, 0 to 1 as its slider sets it (Quantize
-        // strength in docs/design.md). At 0 the channel skips the latch and plays its input (Raw voices at 0%),
-        // releasing its latch so it re-seeds from the input when raised.
-        const float strength = globalStrength * ch.quantizeStrength;
+        // The channel's quantize strength, 0 to 1 as its slider sets it (Quantize strength in docs/design.md). At 0
+        // the channel skips the latch and plays its input (Raw voices at 0%), releasing its latch so it re-seeds from
+        // the input when raised.
+        const float strength = ch.quantizeStrength;
         const bool quantized = strength > 0.f;
         if (!quantized) quantLatch.release(c);
 
         float yFinal = yIn;                                        // the chain's value: the input at 0%
         float playedNote = 0.f;                                    // the note the latch plays, above 0%
         if (quantizer.position == QuantizerSettings::Pre) {
-            // Quantize → Slew: the latch and the round mode's neighbour, within the range window moved by the period
-            // shift, the strength blend, then the slew
+            // Quantize → Slew: the latch and the round mode's neighbour, the strength blend, then the slew
             float yMix = yIn;
             if (quantized) {
-                playedNote = quantLatch.processPre(c, yIn, ch.periodShift);
+                playedNote = quantLatch.processPre(c, yIn);
                 yMix = strengthBlend(playedNote, yIn, strength);
             }
 
@@ -252,7 +213,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             // delay, which holds the note, plays the scale's, and holds Every note's glide where it is, so the glide
             // after the delay starts from the note held (Slew options in docs/design.md)
             if (__builtin_expect(ch.everyNote && !inStartDelay, 0)) {
-                const float landingIn = preRange(target) + rangeOffset + (float)ch.periodShift * table.periodOct;
+                const float landingIn = target + (float)ch.periodShift * table.periodOct;
                 playedNote = quantLatch.processPostEveryNote(c, yIn, landingIn, yRaw != target);
             } else {
                 if (__builtin_expect(ch.everyNote, 0)) quantLatch.holdEveryNote(c);
@@ -283,11 +244,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         }
         vibratoWasOn[c] = vib.on;
 
-        // The output limit: soft clip or hard
-        if (out.softClip)
-            yOut = clip::soft(yOut, consts::MAX_VOLT_CLAMP);
-        else
-            yOut = clamp(yOut, -consts::MAX_VOLT_CLAMP, consts::MAX_VOLT_CLAMP);
+        // The output limit (Output limit in docs/design.md)
+        yOut = clamp(yOut, -consts::MAX_VOLT_CLAMP, consts::MAX_VOLT_CLAMP);
 
         lastOuts[c] = yOut;
         seedFromTarget[c] = false;                                 // seeded on this pass, if it was due

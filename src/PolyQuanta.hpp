@@ -2,7 +2,7 @@
  * @file PolyQuanta.hpp
  * @author Christian Huggins (hugginsindustry@gmail.com)
  * @brief PolyQuanta — 16-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
- *        dual-mode globals, syncable randomization, strum, range conditioning, and pop-free poly fades.
+ *        strum, and pop-free poly fades.
  * @license GPL-3.0-or-later
  * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
@@ -21,16 +21,13 @@
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
-#include "core/Randomizer.hpp" // Each knob's Randomize section, its step and chance, and the generator they draw from
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
-#include "core/KnobMaps.hpp" // The attenuverter gain and the Randomize time's taper and clock ratios
 #include "core/CentsText.hpp" // Cents shown to two decimals
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
-#include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the batch menus
-#include "core/ui/RandomizeMenus.hpp" // The knobs' Randomize sections and the module menu's Randomize submenu
+#include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
 

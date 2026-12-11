@@ -2,8 +2,7 @@
  * @file PolyQuanta.cpp
  * @author Christian Huggins (hugginsindustry@gmail.com)
  * @brief PolyQuanta — 16-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
- *        dual-mode globals, syncable randomization, strum, range conditioning, and pop-free poly fades, on a 48 HP
- *        panel whose blocks show channels 1-8.
+ *        strum, and pop-free poly fades, on a 48 HP panel whose blocks show channels 1-8.
  * @license GPL-3.0-or-later
  * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
@@ -14,9 +13,9 @@
  * @details
  * # Purpose & Design
  * PolyQuanta shapes polyphonic CV/pitch lines by combining per-channel slew and offset with a
- * blendable quantizer that you can place **PRE** or **POST** slew. It separates local per-channel
- * control from global gestures (dual-mode globals), keeps the audio path alloc-free, and manages
- * poly width changes with fade ramps to avoid clicks.
+ * blendable quantizer that you can place **PRE** or **POST** slew. Each channel plays from its own
+ * settings, with no global settings over them, the audio path stays alloc-free, and poly width changes
+ * fade to avoid clicks.
  *
  * ## Musical Role
  * Glide-and-land for pitch lines and stacked chords; precise CV conditioning with safe output limits.
@@ -35,7 +34,6 @@
  * # Ports
  * **Inputs**
  * - `IN_INPUT` — Main poly signal (typically ±10 V).
- * - `RND_TRIG_INPUT` — Gate/clock for randomization (manual or sync timing).
  *
  * **Outputs**
  * - `OUT_OUTPUT` — Processed poly signal.
@@ -45,15 +43,7 @@
  *   octave's with it off (exp mapping).
  * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts, which keeps its
  *   share of the period across a tuning change.
- * - `QZ1_PARAM … QZ16_PARAM` — unused placeholders where per-channel quantize buttons were, which keep the
- *   later params' ids, so knobs saved in patches keep their places; each channel's quantize strength is in its menu.
  * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — the slew's shape while rising and falling (log/lin/exp).
- * - Randomization: `RND_PARAM` (momentary), `RND_TIME_PARAM` (free/log or sync ratios),
- *   `RND_AMT_PARAM` (0–100%), `RND_AUTO_PARAM` (on/off), `RND_SYNC_PARAM` (free vs sync).
- * - Dual-mode Global Slew: `GLOBAL_SLEW_PARAM` + `GLOBAL_SLEW_MODE_PARAM`
- *   - Mode A = **Slew add** (time)  Mode B = **Attenuverter** (gain).
- * - Dual-mode Global Offset: `GLOBAL_OFFSET_PARAM` + `GLOBAL_OFFSET_MODE_PARAM`
- *   - Mode A = **Global offset** (tuning steps) Mode B = **Range offset** (±5 V; pre-quant/post-range).
  *
  * **Lights**
  * - 16 × bipolar channel indicators (activity/polarity).
@@ -63,14 +53,13 @@
  * can share.
  * - **Slew/glide** with independent rise/fall shaping, and each channel's slew options: Every note, a glide
  *   through every note of the tuning, and Constant time, the same time for every move.
- * - **Quantizer** with **PRE/POST** placement and **strength** blend (0% raw → 100% snapped), each channel's
- *   strength times the global one.
+ * - **Quantizer** with **PRE/POST** placement and each channel's **strength** blend (0% raw → 100% snapped).
  * - **Rounding**: Directional (slope-aware), Nearest, Ceil, Floor.
  * - **Hysteresis (stickiness)** in cents; a Schmitt latch with midpoint thresholds avoids boundary chatter.
  * - **Strum**: up/down/random start delays.
  * - **Detune**: each channel's own, in cents, after the quantizer.
  * - **Vibrato**: each channel's own, after the quantizer, with a rate, a depth in cents and an onset delay.
- * - **Output safety**: soft-clip or hard clamp. **Range conditioning**: Clip/Scale around 0 V with selectable Vpp.
+ * - **Output limit**: a hard clamp at ±10 V, and nothing limits a channel before it (Output limit in docs/design.md).
  *
  * ## Invariants
  * 1) Root-relative scale masks only (no chromatic leakage).  
@@ -79,15 +68,9 @@
  * 3) Directional Snap uses the **latched** step and slope sign to pick the next degree.
  *
  * # Randomization
- * - **Manual**: PUSH ME (`RND_PARAM`) or a gate at TRIG (`RND_TRIG_INPUT`), both off the panel, so neither fires.
- * - **Auto (free)**: logarithmic time (≈1 ms → 10,000 s).
- * - **Auto (sync)**: ratio grid ÷64..×64 from measured clock with smoothing.
- * - Auto, Sync and the Randomize time knob are off the panel, so only a loaded patch with Auto on randomizes by itself,
- *   at the time it saved, and Sync, which follows TRIG's clock, never fires.
- * - **Per knob**: each slew, offset and shape knob's tick, Amount, Chance and range (src/core/Randomizer.hpp); a step
- *   bounces off its range's ends, up to the **Amount** knob × the knob's Amount. PUSH ME skips the Chance, and Rack's
- *   Randomize gives each ticked knob a fresh pick within its range and leaves every other param alone.
- * - **Per-mode knob memory** preserves your time setting when switching Free/Sync.
+ * - None of its own (No randomizing on PolyQuanta in docs/design.md): Rack's Randomize gives each knob and switch on
+ *   the panel a fresh value, as Rack's default does, and leaves the params off the panel as they were (Rack's
+ *   Randomize on PolyQuanta).
  *
  * # Strum
  * - Enable/disable; **Direction**: Up/Down/Random;
@@ -99,38 +82,35 @@
  *
  * # Timing & Threading
  * **Audio thread**
- * - process() reads the ports and knobs, runs the randomize timing, and copies the Global knobs into their banks;
- *   the engine computes targets, applies strum delays, performs range conditioning, slew, quantization, the
- *   vibrato, and output limiting, and manages the fade ramps for poly width changes; process() writes the
- *   output and lights.
+ * - process() reads the ports and knobs; the engine computes targets, applies strum delays, performs slew,
+ *   quantization, the vibrato, and output limiting, and manages the fade ramps for poly width changes; process()
+ *   writes the output and lights.
  *
  * **UI/Menu thread**
- * - The module menu's sections, each knob's own menu items and the global strip's boxes' menus (UI & Menus below).
+ * - The module menu's sections (appendModuleMenu), each knob's own menu items and the global strip's boxes' menus
+ *   (UI & Menus below).
  *
  * # State & Persistence (JSON)
  * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
- *   quantizer, strum, output and range, the Global knobs' banks and always-on flags, randomize, and each
- *   channel's settings, its vibrato among them, and `tuning`, a `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and
- *   scale, whose every writer publishes the quantizer's table.
+ *   quantizer, strum, output, and each channel's settings, its vibrato among them, and `tuning`, a
+ *   `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and scale, whose every writer publishes the
+ *   quantizer's table.
  * - dataToJson() and dataFromJson() save and load both through src/core/SettingsJson.hpp, which names each
- *   key; dataFromJson() then sets the Global knobs, their mode switches and the Randomize controls to match.
+ *   key.
  *
  * # UI & Menus (highlights)
- * - **Output**: channel count (Auto or 1–16), poly fade time presets,
- *   soft-clip toggle, Vpp selection and range mode (Clip/Scale).
- * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, and strum; submenu headers show their values.
- *   Built in core (src/core/ui/QuantizerMenus.hpp).
+ * - The module menu's sections run Quantization, Output and Panel (appendModuleMenu), as Module menu order
+ *   in docs/design.md says.
+ * - **Quantization**: PRE vs POST, rounding & stickiness, and strum; submenu headers show their values. Built in core
+ *   (src/core/ui/QuantizerMenus.hpp).
+ * - **Output**: channel count (Auto or 1–16) and poly fade time presets.
  * - **Global strip**: the TUNING, ROOT and SCALE boxes show the tuning (EDO, non-octave, just intonation and
  *   historical temperaments, and the Scala .scl import), the root and the scale, and a click opens each one's menu
  *   (globalStripItem). Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here. The PRESET
  *   box and every box's arrows do nothing yet.
- * - **Controls**: the items for every channel at once, the slew and offset resets, the slews' batch menu over All,
- *   Odd and Even channels and the shifts' reset (appendChannelBatchMenu).
- * - **Randomize**: batch menus for the Slews, Offsets and Shapes. Built in core (src/core/ui/RandomizeMenus.hpp).
  * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
- *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", each
- *   slew and offset knob's Randomize section, and "Apply all settings to ▸", which copies the channel to others.
- *   Built in core (src/core/ui/ChannelMenus.hpp and RandomizeMenus.hpp).
+ *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", and
+ *   "Apply all settings to ▸", which copies the channel to others. Built in core (src/core/ui/ChannelMenus.hpp).
  * - **Panel**: the panel's theme, Dark, Orange or Auto, and the rings' sample CV arcs, the widget's own choices, which a
  *   patch doesn't save, and in a dev build the panel layout export (appendPanelMenu).
  * - **Name boxes**: each block's channel name, typed in, kept by the widget only and naming nothing yet (NameBox).
@@ -143,18 +123,14 @@
  *   - params: each channel 1-8's octave shift, quantize strength and detune, its slew rise curve, fall time and fall
  *     curve, and its vibrato rate, depth, delay, offset, swell, wave, width and drift; the channel's slew knob holds
  *     the slew rise time's place for now;
- *   - inputs: the randomize Amount CV and Chance CV, IN 1-8, MOD 1-8 and MOD ALL; POLY IN is the input patches had,
- *     IN_INPUT;
+ *   - inputs: IN 1-8, MOD 1-8 and MOD ALL; POLY IN is the input patches had, IN_INPUT;
  *   - outputs: OUT 1-8, CHANGE 1-8 and CHANGES; POLY OUT is the output patches had, OUT_OUTPUT.
- * - Off the panel but registered, so patches keep them: channels 9-16's slew and offset knobs, the Global knobs and
- *   their mode switches, the Rise and Fall shape knobs, the randomize section's PUSH ME, Time and Amount knobs, TRIG,
- *   Amount CV and Chance CV, Auto and Sync, and the quantize-button placeholders.
+ * - Off the panel but registered, so patches keep them: channels 9-16's slew and offset knobs and the Rise and Fall
+ *   shape knobs, which Rack's Randomize leaves as they were.
  *
  * # Failure Modes / Notes
- * - Unticked knobs are not randomized.
  * - A tuning change that moves the period keeps each offset knob's share of it (Offsets in steps in docs/design.md).
  * - In POST with strength < 100%, glide can pull off-scale (set 100% for strict post-slew quant).
- * - Range mode **Scale** compresses toward 0 V; **Clip** limits (or soft-clips if enabled).
  *
  * # Extensibility
  * - New params/ports: extend *_Id enums and `config*`; keep ParamQuantity helpers near their feature clusters.
@@ -168,19 +144,16 @@
  * - ParamId enum
  * - InputId / OutputId / LightId enums
  * - Constructor
- * - process(const ProcessArgs&), and syncDualKnob(), which copies a Global knob into its bank
+ * - process(const ProcessArgs&)
  * - onReset()
  * - dataToJson() / dataFromJson()
- * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`), the module menu's items
- *   for every channel (`appendChannelBatchMenu`) and the global strip's items (`globalStripItem`), which the module
- *   harness drives
- * - The panel's layout table (`polyQuantaLayout`) and the Panel section (`appendPanelMenu`), which the module
- *   harness checks
+ * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`) and the global strip's
+ *   items (`globalStripItem`), which the module harness drives
+ * - The panel's layout table (`polyQuantaLayout`), the Panel section (`appendPanelMenu`) and the module menu
+ *   (`appendModuleMenu`), which the module harness checks
  * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes' length rule
  *   (`nameFits`), which the module harness checks
- * - Widget::appendContextMenu() (main module menu)
- * - Output range & safety options
- * - Quantization menu section
+ * - Widget::appendContextMenu(), which adds the module menu
  */
 
 // -----------------------------------------------------------------------------
@@ -190,7 +163,6 @@
 #include "PolyQuanta.hpp" // Include the main module header
 // Standard C++ library includes for various functionality:
 #include <cstdio>        // For C-style I/O functions like snprintf
-#include <cctype>        // For character classification functions like isdigit, tolower
 #include <limits>        // For numeric limits (std::numeric_limits)
 #include <fstream>       // For file stream operations (not used in current code)
 #include <unordered_set> // For hash-based set containers
@@ -235,22 +207,18 @@ using namespace rack::componentlibrary;  // Standard UI components (knobs, ports
 /*
 -----------------------------------------------------------------------
  Section: Forward declarations
- - Forward‑declare the module type for dynamic_cast inside quantities.
- - The offset and slew-time quantities are in src/core/ui/Quantities.hpp;
-     the global dual‑mode and Randomize time quantities, which read the
-     module's modes, are defined inline in the ctor.
+ - The panel's layout table, which the constructor reads to leave the
+   params off the panel out of Rack's Randomize.
+ - The offset and slew-time quantities are in src/core/ui/Quantities.hpp.
 -----------------------------------------------------------------------
 */
-// Forward declaration for the quantities' dynamic_cast
-struct PolyQuanta;
-// (Auto-randomize ParamQuantities are defined locally in constructor to allow
-// access to full PolyQuanta type without separate forward dependency.)
+static hi::ui::layout::Table polyQuantaLayout();
 
 /*
 -----------------------------------------------------------------------
  Section: Module class (PolyQuanta)
  - Comprehensive 16-channel polyphonic slew/glide processor with advanced
-   musical quantization, dual-mode controls, and sophisticated randomization
+   musical quantization
 -----------------------------------------------------------------------
 
 This is the main module class that implements PolyQuanta's complete feature set.
@@ -258,9 +226,8 @@ It serves as both the VCV Rack module interface and the central state manager
 for all DSP processing, user interface, and persistence operations.
 
 ┌─ VCV RACK INTERFACE DECLARATIONS ───────────────────────────────────────────┐
-│ • Parameter enumeration: 50+ parameters including per-channel controls,     │
-│   global shape parameters, dual-mode knobs, and randomization controls      │
-│ • Input/Output ports: polyphonic main I/O and randomization trigger input   │
+│ • Parameter enumeration: per-channel controls and global shape parameters   │
+│ • Input/Output ports: POLY IN and POLY OUT, and the panel's new jacks       │
 │ • LED indicators: 32 lights (16 channels × 2 colors) for voltage display    │
 │ • Static parameter index arrays: channel-to-enum mapping for DSP loops      │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -271,45 +238,24 @@ for all DSP processing, user interface, and persistence operations.
 │   or Random), the vibrato, the width and its fade-out, switch and fade-in,  │
 │   and each channel's value before the detune, the vibrato and the output    │
 │   limit, which a start delay holds, and its last output                     │
-│ • Trigger detection: randomization button and external gate processing      │
-│ • Randomize timing: the free timer and the clock measurement                │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ SETTINGS (src/core) ───────────────────────────────────────────────────────┐
-│ • settings (QuantaSettings): quantizer, strum, output and range, the Global │
-│   knobs' banks and always-on flags, randomize, and each channel's settings, │
-│   its vibrato among them                                                    │
+│ • settings (QuantaSettings): quantizer, strum, output, and each channel's   │
+│   settings, its vibrato among them                                          │
 │ • tuning (TuningModel): the tuning, root and scale, and the quantizer's     │
 │   tables, which its every writer publishes                                  │
 └─────────────────────────────────────────────────────────────────────────────┘
 
-┌─ ADVANCED DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────┐
-│ • Sophisticated knob banking: each global control has two independent       │
-│   functions with value persistence across mode switches                     │
-│ • Cross-mode application: "always on" flags allow simultaneous use of       │
-│   both knob functions for maximum flexibility                               │
-│ • Global slew: Mode A (slew-add time) ↔ Mode B (attenuverter gain)          │
-│ • Global offset: Mode A (global offset) ↔ Mode B (range offset)             │
-└─────────────────────────────────────────────────────────────────────────────┘
-
-┌─ COMPREHENSIVE RANDOMIZATION SYSTEM ─────────────────────────────────────────┐
-│ • Per-knob settings in core: each knob's tick, Amount, Chance and range      │
-│ • Advanced timing: free-running logarithmic scale and clock synchronization  │
-│ • Clock sync features: division/multiplication ratios with precise timing    │
-│ • Batch menus: a kind's knobs on or off by All, Odd or Even at once          │
-│ • Auto-randomization: sophisticated engine with external clock integration   │
-└──────────────────────────────────────────────────────────────────────────────┘
-
 ┌─ UTILITY METHODS & HELPERS ──────────────────────────────────────────────────┐
 │ • importScala(): reads a Scala file for the tuning model to play             │
-│ • syncDualKnob(): copies a Global knob into its mode's bank                  │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ CORE METHODS ───────────────────────────────────────────────────────────────┐
 │ • Constructor: Comprehensive parameter setup, custom quantities, I/O ports,  │
-│   dual-mode banking, randomization system, and runtime state initialization  │
-│ • process(): reads the ports and knobs, runs the randomize timing, calls the │
-│   engine, and writes the output and lights                                   │
+│   and leaving the params off the panel out of Randomize                      │
+│ • process(): reads the ports and knobs, calls the engine, and writes the     │
+│   output and lights                                                          │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 The PolyQuanta class represents a sophisticated balance between powerful features
@@ -333,31 +279,9 @@ struct PolyQuanta : Module {
         SL11_PARAM, SL12_PARAM, OFF11_PARAM, OFF12_PARAM, // Channel 11-12
         SL13_PARAM, SL14_PARAM, OFF13_PARAM, OFF14_PARAM, // Channel 13-14
         SL15_PARAM, SL16_PARAM, OFF15_PARAM, OFF16_PARAM, // Channel 15-16
-        // Unused placeholders where per-channel quantize buttons were: they keep the ids of the params after
-        // them, so knobs saved in patches keep their places. Each channel's quantize strength is in its menu
-        // (ChannelSettings::quantizeStrength).
-        QZ1_PARAM, QZ2_PARAM, QZ3_PARAM, QZ4_PARAM,       // Channels 1-4
-        QZ5_PARAM, QZ6_PARAM, QZ7_PARAM, QZ8_PARAM,       // Channels 5-8
-        QZ9_PARAM, QZ10_PARAM, QZ11_PARAM, QZ12_PARAM,    // Channels 9-12
-        QZ13_PARAM, QZ14_PARAM, QZ15_PARAM, QZ16_PARAM,   // Channels 13-16
         // Global shape parameters: the slew's shape while rising and while falling
         RISE_SHAPE_PARAM,         // Rising: -1 fast then slow, 0 an even rate, +1 slow then fast
         FALL_SHAPE_PARAM,         // Falling: -1 fast then slow, 0 an even rate, +1 slow then fast
-        
-        // Manual randomization trigger button
-        RND_PARAM,                // Momentary button to trigger immediate randomization
-        
-        // Auto-randomization control parameters
-        RND_TIME_PARAM,           // Time interval (free mode) or division/multiplication (sync mode)
-        RND_AMT_PARAM,            // Maximum randomization amount as percentage of parameter range
-        RND_AUTO_PARAM,           // Enable/disable auto-randomization
-        RND_SYNC_PARAM,           // Mode: 0=free timing, 1=sync to external clock
-        
-        // Dual-mode global controls with mode switches
-        GLOBAL_SLEW_PARAM,        // Dual function: slew-add time OR attenuverter gain
-        GLOBAL_SLEW_MODE_PARAM,   // Mode switch: 0=Slew add (time), 1=Attenuverter (gain)
-        GLOBAL_OFFSET_PARAM,      // Dual function: global offset OR range offset
-        GLOBAL_OFFSET_MODE_PARAM, // Mode switch: 0=Global offset, 1=Range offset
 
         // The panel's new knobs, registered with their names, ranges, defaults and units, and doing nothing yet: each
         // channel block's knobs for channels 1-8
@@ -383,9 +307,8 @@ struct PolyQuanta : Module {
     // Input enumeration - defines all input jacks
     enum InputId {
         IN_INPUT,        // POLY IN, every channel from a poly cable, or a mono cable on every channel
-        RND_TRIG_INPUT,  // External trigger/clock for randomization
-        AMOUNT_CV_INPUT, // The new panel's jacks, doing nothing yet: the randomize Amount and Chance CV, IN 1-8, each
-        CHANCE_CV_INPUT, // channel's own, MOD 1-8, each channel's knobs, and MOD ALL, every channel's
+        // The new panel's jacks, doing nothing yet: IN 1-8, each channel's own, MOD 1-8, each channel's knobs, and
+        // MOD ALL, every channel's
         ENUMS(CH_INPUT, 8),
         ENUMS(MOD_INPUT, 8),
         MOD_ALL_INPUT,
@@ -443,10 +366,6 @@ struct PolyQuanta : Module {
     hi::dsp::QuantaEngine::Inputs engineIn;
     hi::dsp::QuantaEngine::Outputs engineOut;
 
-    // Trigger detection for randomization controls
-    dsp::BooleanTrigger rndBtnTrig;  // Detects PUSH ME's presses (RND_PARAM), off the panel
-    dsp::SchmittTrigger rndGateTrig; // Detects external randomization trigger/clock signals
-
     // The channel lights update every kLightDivision samples
     static constexpr int kLightDivision = 16;
     dsp::ClockDivider lightDivider;
@@ -455,18 +374,12 @@ struct PolyQuanta : Module {
     // SETTINGS - Every setting a patch saves, in core (src/core/QuantaSettings.hpp and TuningModel.hpp)
     // ═══════════════════════════════════════════════════════════════════════════
 
-    // The quantizer, strum, output and range, the Global knobs, randomize, and each channel's settings. The menus
-    // write them on the UI thread while process() reads them.
+    // The quantizer, strum, output, and each channel's settings. The menus write them on the UI thread while
+    // process() reads them.
     hi::dsp::QuantaSettings settings;
     // The tuning, root and scale: every writer publishes the quantizer's table, which process() acquires once per
     // call, and the menus read the newest.
     hi::dsp::TuningModel tuning;
-    // Each slew, offset and shape knob's Randomize section, which the menus write on the UI thread while process()
-    // reads them (src/core/Randomizer.hpp).
-    hi::dsp::KnobRandomizeSettings knobRandomize;
-    // The generator every randomize draws from, seeded from Rack's random numbers: process() draws from it, and so does
-    // onRandomize, never at once, since Rack runs onRandomize under the engine's exclusive lock.
-    hi::dsp::Randomizer randomizer;
 
     // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any tuning
     // change does, named after its description, or after the file's name without its extension when the description
@@ -486,29 +399,6 @@ struct PolyQuanta : Module {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // RANDOMIZATION TIMING STATE - Auto-randomize's timer and clock measurement
-    // ═══════════════════════════════════════════════════════════════════════════
-
-    // Clock measurement and timing state for sync mode
-    dsp::SchmittTrigger rndClockTrig;        // Trigger detector for external clock input
-    double rndTimerSec = 0.0;                // Free-running timer accumulator (seconds, double precision for long runs)
-    double rndClockPeriodSec = -1.0;         // Measured clock period with smoothing (seconds, double precision for stability)
-    double rndClockLastEdge = -1.0;          // Timestamp of last rising edge (absolute seconds, stored with extra precision)
-    bool  rndClockReady = false;             // Flag: at least two edges measured for period calc
-    double rndAbsTimeSec = 0.0;              // Running absolute time counter for edge timing (double precision to prevent drift)
-    bool  prevRndSyncMode = false;           // Previous sync mode state for change detection
-    double rndNextFireTime = -1.0;           // Scheduled randomization time (sync mode, absolute, kept in double precision)
-    
-    // Clock division/multiplication state for sync mode rhythmic patterns
-    int   rndDivCounter = 0;                 // Edge counter for division ratios (÷2, ÷4, etc.)
-    int   rndCurrentDivide = 1;              // Active division factor (1=no division)
-    int   rndCurrentMultiply = 1;            // Active multiplication factor (1=no multiplication)
-    int   rndMulIndex = 0;                   // Current subdivision index within multiply window
-    double rndMulBaseTime = -1.0;            // Anchor timestamp for current multiplication cycle (double precision anchor)
-    double rndMulNextTime = -1.0;            // Next subdivision event time (absolute seconds, high precision for scheduling)
-    int   rndPrevRatioIdx = -1;              // Previous ratio index for phase reset detection
-
-    // ═══════════════════════════════════════════════════════════════════════════
     // PARAMETER INDEX MAPPING - Static arrays for channel-to-enum translation
     // ═══════════════════════════════════════════════════════════════════════════
     
@@ -522,8 +412,8 @@ struct PolyQuanta : Module {
     //
     // This constructor performs comprehensive module initialization, setting up all VCV Rack 
     // parameters, custom parameter quantities, I/O ports, and internal state management.
-    // It establishes the foundation for the module's sophisticated dual-mode controls,
-    // polyphonic processing capabilities, and advanced quantization features.
+    // It establishes the foundation for the module's polyphonic processing capabilities
+    // and advanced quantization features.
     //
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
     // │ • 16 offset parameters: ±10V range with StepOffsetQuantity, read and played in tuning steps     │
@@ -537,37 +427,10 @@ struct PolyQuanta : Module {
     // │ • Each shows its plain value; both are off the panel, so only a loaded patch sets them          │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
-    // ┌─ ADVANCED DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────────────────────────┐
-    // │ Global Slew Control (Mode A ↔ Mode B):                                                          │
-    // │ • Mode A: Slew-add seconds (exponential 0ms-10s) - adds to per-channel slew times               │
-    // │ • Mode B: Attenuverter gain (-10x to +10x) - multiplies input signals before processing         │
-    // │ • Bank switching with value persistence across mode changes                                     │
-    // │                                                                                                 │
-    // │ Global Offset Control (Mode A ↔ Mode B):                                                        │
-    // │ • Mode A: Global offset in tuning steps - its steps add to each channel's offset                │
-    // │ • Mode B: Range offset ±5V - applied after range processing, before quantizer                   │
-    // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
     // ┌─ INPUT/OUTPUT PORT CONFIGURATION ───────────────────────────────────────────────────────────────┐
     // │ • Polyphonic input: main signal processing input (1-16 channels)                                │
-    // │ • Randomization trigger: external gate/trigger input for randomization events                   │
     // │ • Polyphonic output: processed signal with slew, quantization, and offset applied               │
     // │ • VCV Rack bypass routing: direct input-to-output connection when module is bypassed            │
-    // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
-    //
-    // ┌─ SOPHISTICATED RANDOMIZATION SYSTEM ────────────────────────────────────────────────────────────┐
-    // │ Manual Controls:                                                                                │
-    // │ • Randomize button: momentary trigger for immediate randomization                               │
-    // │ • Randomization amount: 0-100% strength control                                                 │
-    // │                                                                                                 │
-    // │ Auto-Randomization Engine:                                                                      │
-    // │ • Auto enable/disable toggle for automatic randomization                                        │
-    // │ • Sync mode toggle: free-running timer vs. external clock synchronization                       │
-    // │ • Advanced timing control with custom RandomTimeQuantity:                                       │
-    // │   - Free mode: logarithmic time scale (1ms to 10000s), shown in ms below 1 s and s above        │
-    // │   - Sync mode: clock division (÷64..÷2), unity (1×), multiplication (×2..×64)                   │
-    // │   - Typed ratios: ÷8, /8 or -8 divide, ×8, x8 or 8 multiply                                     │
-    // │   - 127-position ratio mapping in hi::dsp::rndtime, shared with process()                       │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
@@ -576,9 +439,6 @@ struct PolyQuanta : Module {
     // │ • StepOffsetQuantity: the tuning's whole steps an offset plays                                  │
     // │ • SlewTimeQuantity: an octave's slew time (0, then exponential 0.1ms-10s), in ms/oct or s/oct,  │
     // │   or with its channel's Constant time on the time every move takes, in ms or s                  │
-    // │ • GlobalSlewDualQuantity and GlobalOffsetDualQuantity: labelled with their mode's name, in core │
-    // │ • RandomTimeQuantity: a free time, or a clock ratio shown as ÷8, 1× or ×8                       │
-    // │ • The mode, Auto and Sync switches are Rack's switches, whose menus list both choices           │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     
@@ -587,7 +447,6 @@ struct PolyQuanta : Module {
         // Configure VCV Rack module with total counts of each component type
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         lightDivider.setDivision(kLightDivision);
-        randomizer.seed(rack::random::u64(), rack::random::u64());
         // A tuning change that moves the period keeps each offset's share of it (Offsets in steps in docs/design.md)
         tuning.onPeriodChange = [this](float fromPeriodOct, float toPeriodOct) { keepOffsetShares(fromPeriodOct, toPeriodOct); };
 
@@ -612,33 +471,6 @@ struct PolyQuanta : Module {
         configParam(FALL_SHAPE_PARAM, -1.f, 1.f, 0.f, "Fall shape");
 
         // ═══════════════════════════════════════════════════════════════════════════
-        // DUAL-MODE GLOBAL CONTROL CONFIGURATION - Advanced parameter quantities
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        // ═══════════════════════════════════════════════════════════════════════════
-        // DUAL-MODE PARAMETER QUANTITIES - Custom UI behavior for mode-switching controls
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        // The Global slew knob, labelled with its mode's name, Slew add or Attenuverter, from its bank's mode
-        {
-            auto* sq = configParam<hi::ui::GlobalSlewDualQuantity>(GLOBAL_SLEW_PARAM, 0.f, 1.f, 0.0f, "Global Slew (dual)", "");
-            sq->attenuverterMode = &settings.globals.slew.mode;
-        }
-        
-        // The Global slew knob's mode switch, whose menu lists both modes, as Rack's own switches do
-        configSwitch(GLOBAL_SLEW_MODE_PARAM, 0.f, 1.f, 0.f, "Global Slew knob mode", {"Slew add", "Attenuverter"});
-        
-        // The Global offset knob, labelled with its mode's name, Global offset or Range offset, from its bank's mode
-        {
-            auto* gq = configParam<hi::ui::GlobalOffsetDualQuantity>(GLOBAL_OFFSET_PARAM, -10.f, 10.f, 0.0f, "Global Offset (dual)", "");
-            gq->rangeOffsetMode = &settings.globals.offset.mode;
-            gq->tuning = &tuning;                     // The playing table's steps, which the knob counts
-        }
-        
-        // The Global offset knob's mode switch, whose menu lists both modes, as Rack's own switches do
-        configSwitch(GLOBAL_OFFSET_MODE_PARAM, 0.f, 1.f, 0.f, "Global Offset knob mode", {"Global offset", "Range offset"});
-
-        // ═══════════════════════════════════════════════════════════════════════════
         // INPUT/OUTPUT PORT CONFIGURATION - Audio signal routing
         // ═══════════════════════════════════════════════════════════════════════════
         
@@ -646,73 +478,10 @@ struct PolyQuanta : Module {
         // Each jack named as its panel label reads, since Rack adds " input" or " output" (PortInfo::getFullName), and
         // explained in its description
         configInput(IN_INPUT, "POLY IN")->description = "Every channel from a poly cable, or a mono cable on every channel";
-        configInput(RND_TRIG_INPUT, "TRIG")->description = "Randomizes the ticked knobs on each trigger, each by its own Chance";
         configOutput(OUT_OUTPUT, "POLY OUT")->description = "Every channel playing, on one cable";
 
-        // ═══════════════════════════════════════════════════════════════════════════
-        // BYPASS AND RANDOMIZATION CONFIGURATION - Additional module controls
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        // Configure VCV Rack bypass routing (input passes directly to output when bypassed)
+        // Rack's bypass passes POLY IN straight to POLY OUT
         configBypass(IN_INPUT, OUT_OUTPUT);
-        
-        // Configure momentary randomization button (edge-detected in process() method)
-        configParam(RND_PARAM, 0.f, 1.f, 0.f, "Randomize");
-
-        // ═══════════════════════════════════════════════════════════════════════════
-        // AUTO-RANDOMIZATION PARAMETER QUANTITIES - Complex timing and ratio controls
-        // ═══════════════════════════════════════════════════════════════════════════
-        
-        // The Randomize time knob: in free mode the time between randomizes, shown and typed as the slew times are, and
-        // in sync mode a ratio to the clock, shown as "÷8", "1×" or "×8" in its field too, since a ratio isn't a number
-        // with a unit (Knobs read like Rack's).
-        struct RandomTimeQuantity : rack::engine::ParamQuantity {
-            bool sync() {
-                auto* m = dynamic_cast<PolyQuanta*>(module);
-                return m && m->settings.randomizeTiming.sync;
-            }
-            float sec() { return hi::dsp::rndtime::rawToSec(getValue()); }
-            float getDisplayValue() override { return hi::ui::shownTime(sec()); }
-            void setDisplayValue(float shown) override { setValue(hi::dsp::rndtime::secToRaw(hi::ui::typedTime(shown, sec()))); }
-            std::string getUnit() override { return sync() ? "" : hi::ui::timeUnit(sec()); }
-            std::string getDisplayValueString() override {
-                if (!sync()) return ParamQuantity::getDisplayValueString();
-                const hi::dsp::rndtime::Ratio r = hi::dsp::rndtime::ratioAt(hi::dsp::rndtime::indexOf(getValue()));
-                if (r.divide > 1) return rack::string::f("÷%d", r.divide);
-                if (r.multiply > 1) return rack::string::f("×%d", r.multiply);
-                return "1×";
-            }
-            // In sync mode a ratio: "÷8", "/8", "d8" or "-8" divide, "×8", "x8", "*8" or "8" multiply, and a factor of 1
-            // is 1×; other text changes nothing (Knob fields keep their value)
-            void setDisplayValueString(std::string s) override {
-                if (!sync()) { ParamQuantity::setDisplayValueString(s); return; }
-                std::string t = rack::string::trim(s);
-                auto replaceAll = [&t](const std::string& from, const char* to) {
-                    for (size_t at; (at = t.find(from)) != std::string::npos;) t.replace(at, from.size(), to);
-                };
-                replaceAll("÷", "/");
-                replaceAll("×", "x");
-                t = rack::string::lowercase(t);
-                size_t pos = 0;
-                bool divide = false;
-                if (pos < t.size() && (t[pos] == '-' || t[pos] == '+')) divide = t[pos++] == '-';
-                if (pos < t.size() && (t[pos] == '/' || t[pos] == 'd')) { divide = true; ++pos; }
-                else if (pos < t.size() && (t[pos] == 'x' || t[pos] == '*')) ++pos;
-                int factor = 0;                                     // capped, since a factor above 64 reads as 64
-                for (; pos < t.size() && std::isdigit((unsigned char)t[pos]); ++pos)
-                    factor = std::min(factor * 10 + (t[pos] - '0'), 1000);
-                if (factor == 0) return;                            // no number, or 0
-                setValue(hi::dsp::rndtime::rawOf(divide ? hi::dsp::rndtime::Ratio{factor, 1} : hi::dsp::rndtime::Ratio{1, factor}));
-            }
-        };
-        
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        // Auto-Randomization Parameter Configuration
-        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        configParam<RandomTimeQuantity>(RND_TIME_PARAM, 0.f, 1.f, 0.5f, "Time");     // Randomization timing (sync ratios or free time)
-        configParam(RND_AMT_PARAM, 0.f, 1.f, 1.f, "Amount", "%", 0.f, 100.f);        // Randomization strength (0-100%)
-        configSwitch(RND_AUTO_PARAM, 0.f, 1.f, 0.f, "Auto", {"Off", "On"});          // Enable/disable auto-randomization
-        configSwitch(RND_SYNC_PARAM, 0.f, 1.f, 0.f, "Sync", {"Trig", "Sync"});       // Sync mode toggle (clock sync vs trigger)
 
         // ═══════════════════════════════════════════════════════════════════════════════════════════════════
         // The new panel's knobs and jacks, which do nothing yet: each reads as it will, so its tooltip is right
@@ -740,8 +509,6 @@ struct PolyQuanta : Module {
             configParam(VIB_DRIFT_PARAM + c, 0.f, 0.5f, 0.f, string::f("Ch %d vibrato drift", c + 1), "%", 0.f, 100.f);
         }
         const char* const nothingYet = "Does nothing yet";
-        configInput(AMOUNT_CV_INPUT, "Amount CV")->description = nothingYet;
-        configInput(CHANCE_CV_INPUT, "Chance CV")->description = nothingYet;
         // Each MOD input adds to its channel's knobs, MOD ALL to every channel's, one poly channel to each knob in its
         // block's reading order, which the port's description lists (blockKnob)
         std::string order;
@@ -757,6 +524,17 @@ struct PolyQuanta : Module {
         configInput(MOD_ALL_INPUT, "MOD ALL")->description =
             string::f("Adds to every channel's knobs, with each channel's own MOD, one poly channel each: %s. %s", order.c_str(), nothingYet);
         configOutput(CHANGES_OUTPUT, "CHANGES")->description = string::f("CHANGE 1-8 on one cable. %s", nothingYet);
+
+        // Rack's own Randomize gives every knob and switch on the panel a fresh value, as Rack's default does, and
+        // leaves a param with no control on the panel as it was, since the panel couldn't show the change (Rack's
+        // Randomize on PolyQuanta in docs/design.md). A param Rack itself leaves out, such as a button, stays out.
+        const hi::ui::layout::Table panel = polyQuantaLayout();
+        for (int id = 0; id < PARAMS_LEN; ++id) {
+            bool placed = false;
+            for (const hi::ui::layout::Item& it : panel)
+                placed = placed || (it.kind == hi::ui::layout::Kind::Param && it.id == id);
+            paramQuantities[id]->randomizeEnabled = paramQuantities[id]->randomizeEnabled && placed;
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -766,42 +544,26 @@ struct PolyQuanta : Module {
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         hi::dsp::settingsToJson(rootJ, settings);
-        hi::dsp::knobRandomizeToJson(rootJ, knobRandomize);
         hi::dsp::tuningToJson(rootJ, tuning.settings());
         return rootJ;
     }
 
-    // Loads every setting from the patch, a key it lacks keeping its default (Old patches in docs/design.md), then
-    // sets the Global slew and offset knobs to their modes' banks, their mode switches, and the Randomize time knob
-    // and switches to the loaded settings, since process() reads those settings back from them. A load changes no
-    // knob for its tuning's period: the patch holds its knobs as they were saved.
+    // Loads every setting from the patch, a key it lacks keeping its default (Old patches in docs/design.md). A load
+    // changes no knob for its tuning's period: the patch holds its knobs as they were saved.
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
         hi::dsp::settingsFromJson(rootJ, loaded);
         settings = loaded;
-        hi::dsp::KnobRandomizeSettings loadedKnobs;
-        hi::dsp::knobRandomizeFromJson(rootJ, loadedKnobs);
-        knobRandomize = loadedKnobs;
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table, which resets the latches
-
-        const hi::dsp::GlobalKnobSettings& g = settings.globals;
-        params[GLOBAL_SLEW_PARAM].setValue(g.slew.mode ? g.slew.b : g.slew.a);
-        params[GLOBAL_SLEW_MODE_PARAM].setValue(g.slew.mode ? 1.f : 0.f);
-        params[GLOBAL_OFFSET_PARAM].setValue(g.offset.mode ? g.offset.b : g.offset.a);
-        params[GLOBAL_OFFSET_MODE_PARAM].setValue(g.offset.mode ? 1.f : 0.f);
-        const hi::dsp::RandomizeTiming& r = settings.randomizeTiming;
-        params[RND_TIME_PARAM].setValue(r.sync ? r.timeSync : r.timeFree);
-        params[RND_AUTO_PARAM].setValue(r.autoOn ? 1.f : 0.f);
-        params[RND_SYNC_PARAM].setValue(r.sync ? 1.f : 0.f);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Module Lifecycle: onReset() - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Rack's Initialize: clears last outputs, LEDs, the latches, strum delay state and the randomize timing,
-    // restarts the vibrato, and resets each channel's scale. Every other setting a patch holds stays.
+    // Rack's Initialize: clears last outputs, LEDs, the latches and strum delay state, restarts the vibrato, and
+    // resets each channel's scale. Every other setting a patch holds stays.
     void onReset() override {
         const hi::dsp::ChannelSettings defaults;
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
@@ -813,78 +575,11 @@ struct PolyQuanta : Module {
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
             settings.channels[i].preScale = defaults.preScale;          // Reset the channel's scale to unity
         }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Timing State Reset
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        rndTimerSec = 0.0;                                              // Reset free-running timer with double precision accumulator
-        rndClockPeriodSec = -1.0;                                       // Reset detected clock period stored as double
-        rndClockLastEdge = -1.0;                                        // Reset last clock edge time (double precision timestamp)
-        rndClockReady = false;                                          // Reset clock detection state
-        rndAbsTimeSec = 0.0;                                            // Reset absolute time counter maintained in double
-        rndNextFireTime = -1.0;                                         // Reset next randomization time (double timestamp)
-        
-        // Reset clock division/multiplication state
-        rndDivCounter = 0;                                              // Reset division counter
-        rndCurrentDivide = 1;                                           // Reset current division factor
-        rndCurrentMultiply = 1;                                         // Reset current multiplication factor
-        rndMulIndex = 0;                                                // Reset multiplication index
-        rndMulBaseTime = -1.0;                                          // Reset multiplication base time using double anchor
-        rndMulNextTime = -1.0;                                          // Reset next multiplication time with double precision
-        rndPrevRatioIdx = -1;                                           // Reset previous ratio index
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Randomization: doRandomize() and onRandomize() - The Knobs Through the Core's Randomizer
-    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // The knobs a randomize moves, as the core's randomizer reads them.
-    hi::dsp::RandomizedKnobs randomizedKnobs() {
-        hi::dsp::RandomizedKnobs k;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            k.slews[c] = params[SL_PARAM[c]].getValue();
-            k.offsets[c] = params[OFF_PARAM[c]].getValue();
-        }
-        k.shapes[hi::dsp::kRiseShape] = params[RISE_SHAPE_PARAM].getValue();
-        k.shapes[hi::dsp::kFallShape] = params[FALL_SHAPE_PARAM].getValue();
-        return k;
-    }
-    // Writes back each knob the randomizer moved, leaving the rest alone, so a knob the user turns meanwhile keeps its
-    // turn.
-    void writeRandomizedKnobs(const hi::dsp::RandomizedKnobs& was, const hi::dsp::RandomizedKnobs& now) {
-        auto write = [this](int id, float before, float after) { if (after != before) params[id].setValue(after); };
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            write(SL_PARAM[c], was.slews[c], now.slews[c]);
-            write(OFF_PARAM[c], was.offsets[c], now.offsets[c]);
-        }
-        write(RISE_SHAPE_PARAM, was.shapes[hi::dsp::kRiseShape], now.shapes[hi::dsp::kRiseShape]);
-        write(FALL_SHAPE_PARAM, was.shapes[hi::dsp::kFallShape], now.shapes[hi::dsp::kFallShape]);
-    }
-
-    // One randomize event, on the audio thread: every ticked knob takes its step within its range, up to the Amount
-    // knob × its own Amount, an offset's in whole steps of the playing table `t`, each first through its own chance
-    // unless `chance` skips it, as PUSH ME does (Steps bounce off the range and PUSH ME always randomizes in
-    // docs/design.md).
-    void doRandomize(const hi::dsp::TuningTable& t, hi::dsp::Randomizer::Chance chance) {
-        const hi::dsp::RandomizedKnobs was = randomizedKnobs();
-        hi::dsp::RandomizedKnobs knobs = was;
-        randomizer.randomize(knobs, knobRandomize, rack::clamp(params[RND_AMT_PARAM].getValue(), 0.f, 1.f), chance, t);
-        writeRandomizedKnobs(was, knobs);
-    }
-
-    // Rack's Randomize: a fresh pick within its range for every ticked knob, and every other param left alone, so it
-    // doesn't call Module::onRandomize, which would randomize them all (Rack's Randomize follows the ticks in
-    // docs/design.md). Rack runs it under the engine's exclusive lock and records it as its own undo step.
-    void onRandomize(const RandomizeEvent& e) override {
-        const hi::dsp::RandomizedKnobs was = randomizedKnobs();
-        hi::dsp::RandomizedKnobs knobs = was;
-        randomizer.pick(knobs, knobRandomize, tuning.latest());
-        writeRandomizedKnobs(was, knobs);
-    }
-
-    // After a tuning change from `fromPeriodOct` to `toPeriodOct` octaves: each channel's offset knob and the Global
-    // offset, from its knob in Global offset mode or its bank in Range offset mode, keep their shares of the period,
-    // within their knobs' travel, as the scale stretches across the new tuning (Offsets in steps in docs/design.md).
-    // The Range offset stays in volts (Range in volts). On the UI thread, within the tuning change's undo step.
+    // After a tuning change from `fromPeriodOct` to `toPeriodOct` octaves: each channel's offset knob keeps its share
+    // of the period, within its travel, as the scale stretches across the new tuning (Offsets in steps in
+    // docs/design.md). On the UI thread, within the tuning change's undo step.
     void keepOffsetShares(float fromPeriodOct, float toPeriodOct) {
         auto kept = [this, fromPeriodOct, toPeriodOct](int id, float volts) {
             rack::engine::ParamQuantity* q = paramQuantities[id];
@@ -892,186 +587,17 @@ struct PolyQuanta : Module {
         };
         for (int c = 0; c < hi::dsp::kChannelCount; ++c)
             params[OFF_PARAM[c]].setValue(kept(OFF_PARAM[c], params[OFF_PARAM[c]].getValue()));
-        hi::dsp::DualBank& global = settings.globals.offset;
-        if (global.mode) {
-            global.a = kept(GLOBAL_OFFSET_PARAM, global.a);
-        } else {
-            global.a = kept(GLOBAL_OFFSET_PARAM, params[GLOBAL_OFFSET_PARAM].getValue());
-            params[GLOBAL_OFFSET_PARAM].setValue(global.a);
-        }
-    }
-
-    // Copies a dual-mode knob into its mode's bank, and on a change of its mode switch sets the knob to the new mode's
-    // bank and switches the bank's mode, so afterwards the knob holds its mode's bank exactly.
-    void syncDualKnob(int knobId, int modeId, hi::dsp::DualBank& bank) {
-        const bool modeNow = params[modeId].getValue() > 0.5f;
-        if (bank.mode) bank.b = params[knobId].getValue(); else bank.a = params[knobId].getValue();
-        if (modeNow != bank.mode) {
-            params[knobId].setValue(modeNow ? bank.b : bank.a);
-            bank.mode = modeNow;
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Audio/DSP: process()
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Reads the ports and knobs, runs the randomize timing, copies the Global knobs into their banks, runs the
-    // per-sample chain in core (hi::dsp::QuantaEngine, which src/core/QuantaEngine.hpp describes), and writes the
-    // output and the channel lights. It allocates nothing and takes no locks.
+    // Reads the ports and knobs, runs the per-sample chain in core (hi::dsp::QuantaEngine, which
+    // src/core/QuantaEngine.hpp describes), and writes the output and the channel lights. It allocates nothing and
+    // takes no locks.
     void process(const ProcessArgs& args) override {
         // The newest tuning tables, the only tuning state the engine reads; they stay valid until the next call
         const hi::dsp::QuantizerTables& tables = tuning.acquire();
-        hi::dsp::RandomizeTiming& rnd = settings.randomizeTiming;       // process() copies the Randomize controls here
-
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Randomization System: Handle Manual Triggers and Auto-Randomization Timing
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Cache toggle states for randomization system
-        rnd.autoOn = params[RND_AUTO_PARAM].getValue() > 0.5f;
-        rnd.sync = params[RND_SYNC_PARAM].getValue() > 0.5f;
-        
-        // Handle mode switch: recall per-mode stored raw value & reset schedulers appropriately
-        if (rnd.sync != prevRndSyncMode) {
-            params[RND_TIME_PARAM].setValue(rnd.sync ? rnd.timeSync : rnd.timeFree);
-            if (rnd.sync) { rndNextFireTime = -1.0; } else { rndTimerSec = 0.0; } // Reset appropriate scheduler with double timestamps
-            prevRndSyncMode = rnd.sync;                                 // Update previous state
-        }
-        
-        // PUSH ME always randomizes, skipping each knob's chance; a trigger, when not in sync mode, where triggers are
-        // the clock, draws each knob's chance (PUSH ME always randomizes in docs/design.md)
-        const hi::dsp::TuningTable& table = tables.scale;
-        bool manualFire = rndBtnTrig.process(params[RND_PARAM].getValue() > 0.5f);
-        bool extFire = (!rnd.sync) && rndGateTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
-        if (manualFire) doRandomize(table, hi::dsp::Randomizer::SkipChance);
-        else if (extFire) doRandomize(table, hi::dsp::Randomizer::DrawChance);
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Clock Measurement and Timing (Sync Mode)
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Measure external clock period when in sync mode (edges do NOT randomize directly)
-        const double dt = args.sampleTime;                              // Get sample time delta using double precision for timing
-        rndAbsTimeSec += dt;                                            // Update absolute time counter
-        bool edgeThisBlock = false;
-        
-        if (rnd.sync) {
-            // Measure clock period (single SchmittTrigger.process call per block)
-            edgeThisBlock = rndClockTrig.process(inputs[RND_TRIG_INPUT].getVoltage());
-            if (edgeThisBlock) {
-                if (rndClockLastEdge >= 0.0) {                          // Valid previous edge exists
-                    double p = rndAbsTimeSec - rndClockLastEdge;        // Calculate period between edges with double precision
-                    if (p > 1e-4) {                                     // Minimum valid period threshold
-                        const double alpha = 0.25;                      // EMA smoothing factor (slightly faster than previous 0.2)
-                        if (rndClockPeriodSec < 0.0)
-                            rndClockPeriodSec = p;                      // Initialize with first measurement
-                        else
-                            rndClockPeriodSec = (1.0 - alpha) * rndClockPeriodSec + alpha * p; // Smooth with EMA in double precision
-                        rndClockReady = true;                           // Mark clock as stable and ready
-                    }
-                }
-                rndClockLastEdge = rndAbsTimeSec;                       // Update last edge timestamp
-                rndDivCounter++;                                        // Advance division counter for clock division ratios
-            }
-        }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Scheduling: Free-Running or Clock-Synchronized
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        if (rnd.autoOn) {
-            float raw = params[RND_TIME_PARAM].getValue();
-            
-            if (rnd.sync) {
-                rnd.timeSync = raw;                                     // Store raw value for sync mode
-                if (rndClockReady && rndClockPeriodSec > 0.0) {
-                    // The clock ratio the knob shows (hi::dsp::rndtime), one of div and mul being 1
-                    const hi::dsp::rndtime::Ratio ratio = hi::dsp::rndtime::ratioAt(hi::dsp::rndtime::indexOf(raw));
-                    const int div = ratio.divide, mul = ratio.multiply;
-
-                    // Detect significant ratio changes (ignore tiny index flips from knob jitter)
-                    bool ratioChanged = (div != rndCurrentDivide) || (mul != rndCurrentMultiply);
-                    if (ratioChanged) {
-                        // Reset phase/counters when ratio changes; anchor timing is chosen below per case
-                        rndMulIndex = 0;                                // Reset multiplication phase counter
-                        rndMulNextTime = -1.0;                          // Clear next scheduled time (double precision value)
-                        if (div > 1) rndDivCounter = 0;                 // Reset division counter for new ratio
-                    }
-                    
-                    // Store current ratio for UI display and future comparisons
-                    rndCurrentDivide = div;
-                    rndCurrentMultiply = mul;
-
-                    // ───────────────────────────────────────────────────────────────────────────
-                    // Clock Division/Multiplication Logic: Execute Randomization at Proper Times
-                    // ───────────────────────────────────────────────────────────────────────────
-                    if (div > 1 && mul == 1) {
-                        // Pure division: emit randomization only on qualifying edges (every Nth clock)
-                        if (edgeThisBlock && (rndDivCounter % div) == 0) doRandomize(table, hi::dsp::Randomizer::DrawChance);
-                    } else if (div == 1 && mul == 1) {
-                        // 1× ratio: fire randomization on every clock edge
-                        if (edgeThisBlock) doRandomize(table, hi::dsp::Randomizer::DrawChance);
-                    } else if (mul > 1 && div == 1) {
-                        // Clock multiplication: 1 pulse AT the edge, then (mul-1) evenly spaced subdivisions
-                        // Re-anchor timing on clock edge (best alignment) or when ratio changes
-                        if (edgeThisBlock) {
-                            doRandomize(table, hi::dsp::Randomizer::DrawChance); // Execute randomization at clock edge
-                            rndMulBaseTime = rndClockLastEdge;          // Align exactly to measured edge timestamp
-                            rndMulIndex = 0;                            // Reset subdivision counter
-                            if (rndClockPeriodSec > 0.0) {
-                                double subdiv = rndClockPeriodSec / (double)mul; // Calculate subdivision interval using doubles
-                                rndMulNextTime = rndMulBaseTime + subdiv;   // Schedule first subdivision
-                            } else {
-                                rndMulNextTime = -1.0;                  // Invalid period, disable subdivisions
-                            }
-                        } else if (ratioChanged) {
-                            // If user changed ratio between clock edges, anchor timing to current time
-                            rndMulBaseTime = rndAbsTimeSec;             // Use current time as base
-                            rndMulIndex = 0;                            // Reset subdivision counter
-                            if (rndClockPeriodSec > 0.0) {
-                                double subdiv = rndClockPeriodSec / (double)mul; // Calculate subdivision interval using doubles
-                                rndMulNextTime = rndMulBaseTime + subdiv;   // Schedule first subdivision
-                            } else {
-                                rndMulNextTime = -1.0;                      // Invalid period, disable subdivisions
-                            }
-                        }
-
-                        // Execute interior subdivision pulses when their scheduled times arrive
-                        if (rndMulNextTime >= 0.0 && rndClockPeriodSec > 0.0) {
-                            double subdiv = rndClockPeriodSec / (double)mul;  // Subdivision interval maintained in double
-                            while (rndMulNextTime >= 0.0 && rndMulNextTime <= rndAbsTimeSec + 1e-9) {
-                                doRandomize(table, hi::dsp::Randomizer::DrawChance); // Execute randomization at subdivision
-                                rndMulIndex++;                              // Advance subdivision counter
-                                if (rndMulIndex >= mul - 1) {               // All subdivisions completed?
-                                    rndMulNextTime = -1.0;                  // Disable further subdivisions until next edge
-                                    break;
-                                }
-                                rndMulNextTime += subdiv;                   // Schedule next subdivision
-                            }
-                        }
-                    }
-                }
-            } else {
-                // ───────────────────────────────────────────────────────────────────────────
-                // Free-Running Mode: Logarithmic Time-Based Auto-Randomization
-                // ───────────────────────────────────────────────────────────────────────────
-                rnd.timeFree = raw;                                         // Store raw value for free mode
-                float intervalSec = hi::dsp::rndtime::rawToSec(raw);         // Convert to seconds using log scale
-                if (intervalSec < 0.001f) intervalSec = 0.001f;            // Enforce minimum interval (1ms)
-                rndTimerSec += dt;                                          // Accumulate elapsed time in double precision
-                if (rndTimerSec >= intervalSec) {                           // Time to randomize?
-                    doRandomize(table, hi::dsp::Randomizer::DrawChance);    // Execute randomization
-                    while (rndTimerSec >= intervalSec) rndTimerSec -= intervalSec; // Handle multiple intervals per block
-                }
-            }
-        } else {
-            // Auto-randomization disabled: prevent timer overflow for long idle periods
-            if (rndTimerSec > 60.0) rndTimerSec = std::fmod(rndTimerSec, 60.0); // Wrap timer safely using double constants
-        }
-
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // The Global knobs: each knob goes to its mode's bank, and a mode switch's change brings back the new mode's
-        // value, so the engine reads both modes from the banks
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        syncDualKnob(GLOBAL_SLEW_PARAM, GLOBAL_SLEW_MODE_PARAM, settings.globals.slew);
-        syncDualKnob(GLOBAL_OFFSET_PARAM, GLOBAL_OFFSET_MODE_PARAM, settings.globals.offset);
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
         // The engine, on this sample's input and knobs
@@ -1164,7 +690,7 @@ static std::string lastScalaFolder;
 // The Tuning menu's import: the system's file dialog for a .scl file, from the Rack SDK's osdialog as Rack's own
 // Open dialog is, then the file played, through `record` as the menu's undo step, or why it failed in a warning
 // dialog, as Rack shows its own load errors. Only the import is the step, not the dialog's wait, during which
-// process() and its randomize run on.
+// process() runs on.
 static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& record) {
     osdialog_filters* filters = osdialog_filters_parse("Scala scale (.scl):scl");
     char* chosen = osdialog_file(OSDIALOG_OPEN, lastScalaFolder.empty() ? nullptr : lastScalaFolder.c_str(), nullptr, filters);
@@ -1179,47 +705,30 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
 }
 
 // Each knob's own menu items, after Rack's: a channel's slew or step settings, its quantize strength, detune and
-// vibrato, each slew and step knob's Randomize section, and last, on a step knob, "Apply all settings to ▸". The copy
-// writes the knobs, so it's the module's callback. Each change is one undo step (Menu changes undo in docs/design.md).
+// vibrato, and last, on a step knob, "Apply all settings to ▸". The copy writes the knobs, so it's the module's
+// callback. Each change is one undo step (Menu changes undo in docs/design.md).
 // A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
-    hi::dsp::KnobRandomizeSettings& r = m->knobRandomize;
     const int count = hi::dsp::kChannelCount;
     for (int i = 0; i < count; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
             hi::ui::appendChannelSlewItems(menu, s.channels, count, i, s.quantizer);
-            hi::ui::appendSlewRandomizeItems(menu, r.slews, count, i, &s.channels[i].constantTime);
         }
         if (paramId == PolyQuanta::OFF_PARAM[i]) {
             hi::ui::appendChannelOffsetItems(menu, s.channels[i], m->tuning);
             hi::ui::appendStrengthItems(menu, s.channels, count, i);
             hi::ui::appendDetuneItems(menu, s.channels, count, i);
             hi::ui::appendVibratoItems(menu, s.channels, count, i);
-            hi::ui::appendOffsetRandomizeItems(menu, r.offsets, count, i, m->tuning);
             // A copy takes the offset and slew knobs too, through their params, so the panel's knobs move (Copy a
             // channel)
-            hi::ui::appendCopyChannelItems(menu, s, r, count, i, [m](int from, int to){
+            hi::ui::appendCopyChannelItems(menu, s, count, i, [m](int from, int to){
                 m->params[PolyQuanta::OFF_PARAM[to]].setValue(m->params[PolyQuanta::OFF_PARAM[from]].getValue());
                 m->params[PolyQuanta::SL_PARAM[to]].setValue(m->params[PolyQuanta::SL_PARAM[from]].getValue());
             });
         }
     }
-}
-
-// The module menu's items for every channel at once, in its Controls section: "Set all slews to 0", "Batch: Slew
-// processing", "Set all offsets to 0" and the reset of every channel's shift. The resets write the knobs, so they're the
-// module's callbacks. Each change is one undo step. A free function, so the module harness drives its items without a
-// window.
-static void appendChannelBatchMenu(rack::ui::Menu* menu, PolyQuanta* m) {
-    hi::ui::menu::ModuleScope owner(m);
-    auto zero = [m](const int* knobs) {
-        hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
-                                [m, knobs](int c){ m->params[(size_t)knobs[c]].setValue(0.f); });
-    };
-    hi::ui::appendChannelBatchItems(menu, m->settings.channels, hi::dsp::kChannelCount, m->tuning,
-        [zero]{ zero(PolyQuanta::SL_PARAM); }, [zero]{ zero(PolyQuanta::OFF_PARAM); });
 }
 
 // The global strip's boxes, in its order from the left: the preset, which nothing sets yet, then the tuning, root and
@@ -1558,6 +1067,58 @@ static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choice
     if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
 }
 
+// The module menu, its sections in the order Module menu order in docs/design.md gives: Quantization, the core's menus
+// in src/core/ui/QuantizerMenus.hpp but the tuning, root and scale, which the global strip's boxes open
+// (globalStripItem); Output, the channel count with its fade time; and Panel (appendPanelMenu), with `exportLayout`. Each change is one undo step
+// (Menu changes undo in docs/design.md). A free function, so the module harness builds it without a window.
+static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPanelChoices& choices,
+                             std::function<void()> exportLayout) {
+    hi::ui::menu::ModuleScope owner(m);
+
+    hi::ui::menu::addSection(menu, "Quantization");
+    hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
+    hi::ui::appendRoundMenu(menu, m->settings.quantizer);
+    hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
+    hi::ui::appendStrumMenu(menu, m->settings.strum);
+
+    // The channel count, Auto to match the input or 1-16, with the fade at a change of count, which keeps it from
+    // popping
+    hi::ui::menu::addSection(menu, "Output");
+    menu->addChild(hi::ui::menu::createSubmenuItem("Channels", [m](rack::ui::Menu* sm){
+        sm->addChild(hi::ui::menu::createCheckItem("Auto (match input)", "",
+            [m]{ return m->settings.output.forcedChannels == 0; },
+            [m]{ m->settings.output.forcedChannels = 0; }));
+        sm->addChild(new MenuSeparator);
+        for (int n = 1; n <= hi::dsp::kChannelCount; ++n) {
+            sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%d", n), "",
+                [m, n]{ return m->settings.output.forcedChannels == n; },
+                [m, n]{ m->settings.output.forcedChannels = n; }));
+        }
+        sm->addChild(new MenuSeparator);
+        static const float kFadeMs[] = {0.f, 5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
+        static const float kDefaultFadeMs = 100.f;
+        auto isFade = [m](float ms){ return std::fabs(m->settings.output.fadeSec - (ms * 0.001f)) < 1e-6f; };
+        sm->addChild(hi::ui::menu::createSubmenuItem("Channel switch fade time", [m, isFade](rack::ui::Menu* sm2){
+            for (float msVal : kFadeMs) {
+                sm2->addChild(hi::ui::menu::createCheckItem(
+                    rack::string::f("%.0f ms%s", msVal, msVal == kDefaultFadeMs ? " (default)" : ""),
+                    "",
+                    [isFade, msVal]{ return isFade(msVal); },
+                    [m, msVal]{ m->settings.output.fadeSec = msVal * 0.001f; }
+                ));
+            }
+        })->withValue([isFade]{
+            for (float ms : kFadeMs) if (isFade(ms)) return rack::string::f("%.0f ms", ms);
+            return std::string();
+        }));
+    })->withValue([m]{
+        if (m->settings.output.forcedChannels == 0) return std::string("Auto");
+        return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= hi::dsp::kChannelCount) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
+    }));
+
+    appendPanelMenu(menu, choices, exportLayout);
+}
+
 // Whether a channel's name holds at most kNameLength characters, counting a UTF-8 character's bytes as one. A free
 // function, so the module harness checks it.
 static bool nameFits(const std::string& name) {
@@ -1572,9 +1133,7 @@ static bool nameFits(const std::string& name) {
 // The widget loads its theme's plain background, swapping it when the theme shown changes, under Rack's
 // panel border, draws the table's sections, dividers, arrows and labels over it (hi::ui::layout::LayoutDrawing), and
 // places every screw, knob ring, control, light, readout, name box and strip box from the layout table. Off the panel
-// but still registered, so patches keep them: channels 9-16's slew and offset knobs, the Global knobs and their mode
-// switches, the Rise and Fall shape knobs, the randomize section's PUSH ME, Time and Amount knobs, its TRIG and CV
-// inputs and its Auto and Sync switches, and the quantize-button placeholders.
+// but still registered, so patches keep them: channels 9-16's slew and offset knobs and the Rise and Fall shape knobs.
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
@@ -1584,7 +1143,7 @@ static bool nameFits(const std::string& name) {
 // - hi::ui::layout::KnobRing: each knob's ring, its setting's arc and its CV's (polyQuantaRing)
 //
 // CONTEXT MENU INTEGRATION:
-// - Each knob's own items (appendKnobMenu), and the module menu's sections, below
+// - Each knob's own items (appendKnobMenu), and the module menu (appendModuleMenu)
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
@@ -1774,150 +1333,12 @@ struct PolyQuantaWidget : ModuleWidget {
         ModuleWidget::step();
     }
 
-    // ═════════════════════════════════════════════════════════════════════════════════════════
-    // Main Module Context Menu Implementation
-    // ═════════════════════════════════════════════════════════════════════════════════════════
-    // This comprehensive context menu provides organized access to all module configuration
-    // options, grouped into logical sections:
-    //
-    // OUTPUT SECTION:
-    // - Channel count configuration (Auto/1-16 channels with fade timing)
-    // - Output processing (soft clipping)
-    // - Range level selection (20V to 1V peak-to-peak)
-    // - Range mode selection (Clip vs Scale pre-quantization)
-    //
-    // CONTROLS SECTION:
-    // - The items for every channel at once: the slew and offset resets, the slew's batch menu, and the shifts' reset
-    // - Randomize: the batch menus of the slews, offsets and shapes
-    //
-    // QUANTIZATION SECTION: the core's menus, in src/core/ui/QuantizerMenus.hpp, but the tuning, root and scale, which
-    // the global strip's boxes open
-    //
-    // PANEL SECTION: the panel's theme, the rings' sample CV arcs and, in a dev build, the panel layout SVG export
-    // (appendPanelMenu)
-    // ═════════════════════════════════════════════════════════════════════════════════════════
-
-        /**
-         * @brief Builds the main module context menu with organized sections
-         * @param menu Pointer to the menu being constructed
-         * @note Provides comprehensive access to all module configuration options
-         */
-        void appendContextMenu(Menu* menu) override {
-            auto* m = dynamic_cast<PolyQuanta*>(module);
-            hi::ui::menu::ModuleScope owner(m); // Each change is one undo step (Menu changes undo in docs/design.md)
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Output Section - Range Management and Channel Configuration
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            hi::ui::menu::addSection(menu, "Output");
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Channel Count Configuration Submenu
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createSubmenuItem("Channels", [m](rack::ui::Menu* sm){
-                // Auto mode: match input polyphony
-                sm->addChild(hi::ui::menu::createCheckItem("Auto (match input)", "", 
-                    [m]{ return m->settings.output.forcedChannels == 0; }, 
-                    [m]{ m->settings.output.forcedChannels = 0; }));
-                sm->addChild(new MenuSeparator);
-                
-                // Fixed channel count options (1-16)
-                for (int n = 1; n <= hi::dsp::kChannelCount; ++n) {
-                    sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%d", n), "", 
-                        [m, n]{ return m->settings.output.forcedChannels == n; }, 
-                        [m, n]{ m->settings.output.forcedChannels = n; }));
-                }
-                sm->addChild(new MenuSeparator);
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Channel Switch Fade Time Configuration
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Controls fade-in/out timing when polyphony changes to prevent audio pops
-                static const float kFadeMs[] = {0.f, 5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
-                static const float kDefaultFadeMs = 100.f;
-                auto isFade = [m](float ms){ return std::fabs(m->settings.output.fadeSec - (ms * 0.001f)) < 1e-6f; };
-                sm->addChild(hi::ui::menu::createSubmenuItem("Channel switch fade time", [m, isFade](rack::ui::Menu* sm2){
-                    for (float msVal : kFadeMs) {
-                        sm2->addChild(hi::ui::menu::createCheckItem(
-                            rack::string::f("%.0f ms%s", msVal, msVal == kDefaultFadeMs ? " (default)" : ""),
-                            "",
-                            [isFade, msVal]{ return isFade(msVal); },
-                            [m, msVal]{ m->settings.output.fadeSec = msVal * 0.001f; }
-                        ));
-                    }
-                })->withValue([isFade]{
-                    for (float ms : kFadeMs) if (isFade(ms)) return rack::string::f("%.0f ms", ms);
-                    return std::string();
-                }));
-            })->withValue([m]{
-                if (m->settings.output.forcedChannels == 0) return std::string("Auto");
-                return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= hi::dsp::kChannelCount) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
-            }));
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Output Processing Options
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createBoolPtrItem("Soft clip (range + final)", &m->settings.output.softClip));
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Range Level Configuration (Peak-to-Peak Voltage)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            static const char* const kVppLabels[] = {"20 V", "15 V", "10 V", "5 V", "2 V", "1 V"}; // by OutputSettings::rangeVppIndex
-            static const int kVppCount = (int)(sizeof(kVppLabels) / sizeof(kVppLabels[0]));
-            menu->addChild(hi::ui::menu::createSubmenuItem("Range (Vpp)", [m](rack::ui::Menu* sm){
-                for (int idx = 0; idx < kVppCount; ++idx) {
-                    sm->addChild(hi::ui::menu::createCheckItem(kVppLabels[idx], "",
-                        [m, idx]{ return m->settings.output.rangeVppIndex == idx; },
-                        [m, idx]{ m->settings.output.rangeVppIndex = idx; }));
-                }
-            })->withValue([m]{
-                return std::string(m->settings.output.rangeVppIndex >= 0 && m->settings.output.rangeVppIndex < kVppCount ? kVppLabels[m->settings.output.rangeVppIndex] : "");
-            }));
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Range Mode Configuration (Pre-Quantization)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            menu->addChild(hi::ui::menu::createSubmenuItem("Range mode (pre‑quant)", [m](rack::ui::Menu* sm){
-                sm->addChild(hi::ui::menu::createCheckItem("Clip", "", 
-                    [m]{ return m->settings.output.rangeMode == 0; }, 
-                    [m]{ m->settings.output.rangeMode = 0; }));
-                sm->addChild(hi::ui::menu::createCheckItem("Scale", "", 
-                    [m]{ return m->settings.output.rangeMode == 1; }, 
-                    [m]{ m->settings.output.rangeMode = 1; }));
-            })->withValue([m]{ return std::string(m->settings.output.rangeMode == 0 ? "Clip" : m->settings.output.rangeMode == 1 ? "Scale" : ""); }));
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Controls Section - The Items for Every Channel at Once and Randomize
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            hi::ui::menu::addSection(menu, "Controls");
-
-            // The items for every channel at once, which the Global knobs' menus held
-            appendChannelBatchMenu(menu, m);
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Randomize: a batch menu for each kind of knob, from the core (RandomizeMenus.hpp)
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            hi::ui::appendRandomizeMenu(menu, m->knobRandomize);
-
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Quantization Section - Musical Scale Processing Configuration
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            hi::ui::menu::addSection(menu, "Quantization");
-            
-            // The quantizer's and strum's menus, from the core (QuantizerMenus.hpp); the tuning, root and scale are the
-            // global strip's (globalStripItem)
-            hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
-            hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);
-            hi::ui::appendRoundMenu(menu, m->settings.quantizer);
-            hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
-            hi::ui::appendStrumMenu(menu, m->settings.strum);
-
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Panel Section - The Panel's Look Choices, the Widget's Own, and a Dev Build's Layout Export
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            std::function<void()> exportLayout;
-            if (hi::util::isDevVersion(pluginInstance->version))
-                exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta", themeFile(choices.look.theme)); };
-            appendPanelMenu(menu, choices, exportLayout);
+    // The module menu (appendModuleMenu), with the panel layout SVG export in a dev build
+    void appendContextMenu(Menu* menu) override {
+        std::function<void()> exportLayout;
+        if (hi::util::isDevVersion(pluginInstance->version))
+            exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta", themeFile(choices.look.theme)); };
+        appendModuleMenu(menu, dynamic_cast<PolyQuanta*>(module), choices, exportLayout);
     }
 };
 

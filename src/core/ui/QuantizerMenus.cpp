@@ -385,13 +385,6 @@ hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
       ->rebuildsWhen([tm]{ return tuningShapeKey(tm) + rack::string::f(" root %d", tm->settings().rootNote); });
 }
 
-// The global Quantize strength slider, 0 to 100% over the strength's 0 to 1, so it reads "Quantize strength: 75 %":
-// the master each channel's strength is multiplied by.
-void appendGlobalStrengthSlider(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
-    // precision=3 needed to show 0-100%
-    hi::ui::menu::addSlider(menu, new PercentMenuQuantity(&quantizer.strength, "Quantize strength", /*default*/100.f, /*precision*/3));
-}
-
 // The Round menu: the round modes by QuantizerSettings::roundMode, the first the default, each with what it does.
 void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     struct RoundMode { const char* name; const char* desc; };
