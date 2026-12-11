@@ -1,8 +1,8 @@
 /**
  * @file PolyQuanta.cpp
  * @author Christian Huggins (hugginsindustry@gmail.com)
- * @brief PolyQuanta — 16-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
- *        strum, and pop-free poly fades, on a 48 HP panel whose blocks show channels 1-8.
+ * @brief PolyQuanta — 8-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
+ *        strum, and pop-free poly fades, on a 48 HP panel with a block for each channel.
  * @license GPL-3.0-or-later
  * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
@@ -22,31 +22,34 @@
  *
  * ## Constraints
  * - Alloc-free and lock-free in the audio thread.
- * - Deterministic per-channel loop for up to 16 channels.
+ * - Deterministic per-channel loop for up to 8 channels.
  * - Pop-free channel-count transitions (fade-managed).
  * - Patch state saved as JSON; a missing key keeps its default (Old patches in docs/design.md).
  *
  * # Signal Flow (per channel)
  * docs/architecture.md's signal path section gives each channel's order, which hi::dsp::QuantaEngine runs.
  *
- * Polyphony: up to 16 channels; forced or auto width; width changes are crossfaded.
+ * Polyphony: up to 8 channels; forced or auto width; width changes fade POLY OUT.
  *
  * # Ports
  * **Inputs**
- * - `IN_INPUT` — Main poly signal (typically ±10 V).
+ * - `POLY_INPUT` — POLY IN, every channel without its own IN (typically ±10 V).
+ * - `CH_INPUT` — IN 1-8, each channel's own, a poly cable's first voice; with channel spreading on, a channel with
+ *   neither its own IN nor a POLY IN voice plays the nearest plugged IN above it (hi::dsp::routeChannelInputs).
  *
  * **Outputs**
- * - `OUT_OUTPUT` — Processed poly signal.
+ * - `POLY_OUTPUT` — POLY OUT, every playing channel, faded at a change of count.
+ * - `CH_OUTPUT` — OUT 1-8, each playing channel's own output, unfaded, and 0 V past the count.
  *
  * **Params (groups)**
- * - Per-channel Slew: `SL1_PARAM … SL16_PARAM` — each move's time with the channel's Constant time on, or an
+ * - Per-channel Slew: `SL1_PARAM … SL8_PARAM` — each move's time with the channel's Constant time on, or an
  *   octave's with it off (exp mapping).
- * - Per-channel Offset: `OFF1_PARAM … OFF16_PARAM` — an offset in the tuning's steps, kept in volts, which keeps its
+ * - Per-channel Offset: `OFF1_PARAM … OFF8_PARAM` — an offset in the tuning's steps, kept in volts, which keeps its
  *   share of the period across a tuning change.
  * - Global Shapes: `RISE_SHAPE_PARAM`, `FALL_SHAPE_PARAM` — the slew's shape while rising and falling (log/lin/exp).
  *
  * **Lights**
- * - 16 × bipolar channel indicators (activity/polarity).
+ * - 8 × bipolar channel indicators (activity/polarity).
  *
  * # DSP Core
  * The per-sample chain runs in core, in `hi::dsp::QuantaEngine` (src/core/QuantaEngine.hpp), which another module
@@ -82,9 +85,9 @@
  *
  * # Timing & Threading
  * **Audio thread**
- * - process() reads the ports and knobs; the engine computes targets, applies strum delays, performs slew,
- *   quantization, the vibrato, and output limiting, and manages the fade ramps for poly width changes; process()
- *   writes the output and lights.
+ * - process() reads the ports and knobs and routes each channel's input; the engine computes targets, applies strum
+ *   delays, performs slew, quantization, the vibrato, and output limiting, and manages the fade ramps for poly width
+ *   changes; process() writes the outputs and lights.
  *
  * **UI/Menu thread**
  * - The module menu's sections (appendModuleMenu), each knob's own menu items and the global strip's boxes' menus
@@ -94,26 +97,28 @@
  * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
  *   quantizer, strum, output, and each channel's settings, its vibrato among them, and `tuning`, a
  *   `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and scale, whose every writer publishes the
- *   quantizer's table.
- * - dataToJson() and dataFromJson() save and load both through src/core/SettingsJson.hpp, which names each
- *   key.
+ *   quantizer's table, and `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name.
+ * - dataToJson() and dataFromJson() save and load them through src/core/SettingsJson.hpp, which names each key.
+ * - Rack's Initialize (onReset) returns every one of them, and every knob, to a new module's.
  *
  * # UI & Menus (highlights)
  * - The module menu's sections run Quantization, Output and Panel (appendModuleMenu), as Module menu order
  *   in docs/design.md says.
  * - **Quantization**: PRE vs POST, rounding & stickiness, and strum; submenu headers show their values. Built in core
  *   (src/core/ui/QuantizerMenus.hpp).
- * - **Output**: channel count (Auto or 1–16) and poly fade time presets.
+ * - **Output**: channel count (Auto or 1–8), channel spreading, and poly fade time presets.
  * - **Global strip**: the TUNING, ROOT and SCALE boxes show the tuning (EDO, non-octave, just intonation and
  *   historical temperaments, and the Scala .scl import), the root and the scale, and a click opens each one's menu
  *   (globalStripItem). Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here. The PRESET
  *   box and every box's arrows do nothing yet.
  * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
- *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", and
- *   "Apply all settings to ▸", which copies the channel to others. Built in core (src/core/ui/ChannelMenus.hpp).
+ *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸". Built in
+ *   core (src/core/ui/ChannelMenus.hpp).
  * - **Panel**: the panel's theme, Dark, Orange or Auto, and the rings' sample CV arcs, the widget's own choices, which a
  *   patch doesn't save, and in a dev build the panel layout export (appendPanelMenu).
- * - **Name boxes**: each block's channel name, typed in, kept by the widget only and naming nothing yet (NameBox).
+ * - **Name boxes**: each block's channel name, typed in, which names the channel's IN, OUT, MOD and CHANGE jacks
+ *   and its knobs (nameChannelControls), a rename one undo step, and a right click's menu of
+ *   Rack's text items and "Copy settings to ▸", which copies the channel to others (NameBox, appendNameBoxMenu).
  *
  * # Panel
  * - 48 HP: a plain background, res/PolyQuanta.svg or res/PolyQuanta-orange.svg, under the title, dark sections, the
@@ -123,10 +128,10 @@
  *   - params: each channel 1-8's octave shift, quantize strength and detune, its slew rise curve, fall time and fall
  *     curve, and its vibrato rate, depth, delay, offset, swell, wave, width and drift; the channel's slew knob holds
  *     the slew rise time's place for now;
- *   - inputs: IN 1-8, MOD 1-8 and MOD ALL; POLY IN is the input patches had, IN_INPUT;
- *   - outputs: OUT 1-8, CHANGE 1-8 and CHANGES; POLY OUT is the output patches had, OUT_OUTPUT.
- * - Off the panel but registered, so patches keep them: channels 9-16's slew and offset knobs and the Rise and Fall
- *   shape knobs, which Rack's Randomize leaves as they were.
+ *   - inputs: MOD 1-8 and MOD ALL;
+ *   - outputs: CHANGE 1-8 and CHANGES.
+ * - Off the panel but registered, so patches keep them: the Rise and Fall shape knobs, which Rack's Randomize leaves
+ *   as they were.
  *
  * # Failure Modes / Notes
  * - A tuning change that moves the period keeps each offset knob's share of it (Offsets in steps in docs/design.md).
@@ -147,12 +152,12 @@
  * - process(const ProcessArgs&)
  * - onReset()
  * - dataToJson() / dataFromJson()
- * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`) and the global strip's
- *   items (`globalStripItem`), which the module harness drives
+ * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`), the name box's menu
+ *   (`appendNameBoxMenu`) and the global strip's items (`globalStripItem`), which the module harness drives
  * - The panel's layout table (`polyQuantaLayout`), the Panel section (`appendPanelMenu`) and the module menu
  *   (`appendModuleMenu`), which the module harness checks
- * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes' length rule
- *   (`nameFits`), which the module harness checks
+ * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes (`NameBox`), which
+ *   the module harness drives
  * - Widget::appendContextMenu(), which adds the module menu
  */
 
@@ -217,7 +222,7 @@ static hi::ui::layout::Table polyQuantaLayout();
 /*
 -----------------------------------------------------------------------
  Section: Module class (PolyQuanta)
- - Comprehensive 16-channel polyphonic slew/glide processor with advanced
+ - Comprehensive 8-channel polyphonic slew/glide processor with advanced
    musical quantization
 -----------------------------------------------------------------------
 
@@ -227,8 +232,8 @@ for all DSP processing, user interface, and persistence operations.
 
 ┌─ VCV RACK INTERFACE DECLARATIONS ───────────────────────────────────────────┐
 │ • Parameter enumeration: per-channel controls and global shape parameters   │
-│ • Input/Output ports: POLY IN and POLY OUT, and the panel's new jacks       │
-│ • LED indicators: 32 lights (16 channels × 2 colors) for voltage display    │
+│ • Input/Output ports: POLY IN, POLY OUT, IN 1-8, OUT 1-8 and the new jacks  │
+│ • LED indicators: 16 lights (8 channels × 2 colors) for voltage display     │
 │ • Static parameter index arrays: channel-to-enum mapping for DSP loops      │
 └─────────────────────────────────────────────────────────────────────────────┘
 
@@ -261,96 +266,105 @@ for all DSP processing, user interface, and persistence operations.
 The PolyQuanta class represents a sophisticated balance between powerful features
 and maintainable code organization. Its modular state management and extensive
 configuration options support both simple and complex musical workflows while
-maintaining real-time performance for up to 16 simultaneous channels.
+maintaining real-time performance for up to 8 simultaneous channels.
 */
 
-// Main module class - 16-channel polyphonic slew/glide processor with quantization
+// Main module class - 8-channel polyphonic slew/glide processor with quantization
 struct PolyQuanta : Module {
+    // The module's channels, one block on the panel each (Eight channels in docs/design.md), which size every
+    // per-channel list below
+    static constexpr int kChannels = 8;
+
     // Parameter enumeration - defines all knobs, buttons, and controls
     enum ParamId {
-        // Per-channel slew (SL) and offset (OFF) parameters for 16 channels
+        // Per-channel slew (SL) and offset (OFF) parameters for the module's 8 channels
         // SL parameters control the slew time, an octave's, with exponential scaling
         // OFF parameters set each channel's offset in the tuning's steps
         SL1_PARAM, SL2_PARAM, OFF1_PARAM, OFF2_PARAM,     // Channel 1-2
         SL3_PARAM, SL4_PARAM, OFF3_PARAM, OFF4_PARAM,     // Channel 3-4
         SL5_PARAM, SL6_PARAM, OFF5_PARAM, OFF6_PARAM,     // Channel 5-6
         SL7_PARAM, SL8_PARAM, OFF7_PARAM, OFF8_PARAM,     // Channel 7-8
-        SL9_PARAM, SL10_PARAM, OFF9_PARAM, OFF10_PARAM,   // Channel 9-10
-        SL11_PARAM, SL12_PARAM, OFF11_PARAM, OFF12_PARAM, // Channel 11-12
-        SL13_PARAM, SL14_PARAM, OFF13_PARAM, OFF14_PARAM, // Channel 13-14
-        SL15_PARAM, SL16_PARAM, OFF15_PARAM, OFF16_PARAM, // Channel 15-16
         // Global shape parameters: the slew's shape while rising and while falling
         RISE_SHAPE_PARAM,         // Rising: -1 fast then slow, 0 an even rate, +1 slow then fast
         FALL_SHAPE_PARAM,         // Falling: -1 fast then slow, 0 an even rate, +1 slow then fast
 
         // The panel's new knobs, registered with their names, ranges, defaults and units, and doing nothing yet: each
         // channel block's knobs for channels 1-8
-        ENUMS(CH_OCTAVE_PARAM, 8),          // Each channel's shift in whole periods of the tuning, octaves in most
-        ENUMS(CH_STRENGTH_PARAM, 8),        // Each channel's quantize strength
-        ENUMS(CH_DETUNE_PARAM, 8),          // Each channel's detune, in cents
-        ENUMS(VIB_RATE_PARAM, 8),           // Each channel's vibrato rate, in Hz, off at 0
-        ENUMS(VIB_DEPTH_PARAM, 8),          // Each channel's vibrato depth, in cents
-        ENUMS(VIB_DELAY_PARAM, 8),          // Each channel's vibrato delay, in seconds
+        ENUMS(CH_OCTAVE_PARAM, kChannels),      // Each channel's shift in whole periods of the tuning, octaves in most
+        ENUMS(CH_STRENGTH_PARAM, kChannels),    // Each channel's quantize strength
+        ENUMS(CH_DETUNE_PARAM, kChannels),      // Each channel's detune, in cents
+        ENUMS(VIB_RATE_PARAM, kChannels),       // Each channel's vibrato rate, in Hz, off at 0
+        ENUMS(VIB_DEPTH_PARAM, kChannels),      // Each channel's vibrato depth, in cents
+        ENUMS(VIB_DELAY_PARAM, kChannels),      // Each channel's vibrato delay, in seconds
         // Each channel block's slew row: its rise's curve, its fall time and its fall's curve; the channel's slew knob,
         // SL_PARAM, holds the rise time's place for now, setting the rise and the fall
-        ENUMS(CH_RISE_SHAPE_PARAM, 8),
-        ENUMS(CH_FALL_TIME_PARAM, 8),
-        ENUMS(CH_FALL_SHAPE_PARAM, 8),
+        ENUMS(CH_RISE_SHAPE_PARAM, kChannels),
+        ENUMS(CH_FALL_TIME_PARAM, kChannels),
+        ENUMS(CH_FALL_SHAPE_PARAM, kChannels),
         // Each channel's vibrato shape (Vibrato in docs/design.md)
-        ENUMS(VIB_OFFSET_PARAM, 8),         // -1 only below the note, 0 around it, +1 only above it
-        ENUMS(VIB_SWELL_PARAM, 8),          // the time from nothing to its full depth, once its delay has passed
-        ENUMS(VIB_WAVE_PARAM, 8),           // sine, triangle or square
-        ENUMS(VIB_WIDTH_PARAM, 8),          // the wave's climb's share of its cycle, a square's pulse width
-        ENUMS(VIB_DRIFT_PARAM, 8),          // the most each cycle's length varies at random, either way
+        ENUMS(VIB_OFFSET_PARAM, kChannels),     // -1 only below the note, 0 around it, +1 only above it
+        ENUMS(VIB_SWELL_PARAM, kChannels),      // the time from nothing to its full depth, once its delay has passed
+        ENUMS(VIB_WAVE_PARAM, kChannels),       // sine, triangle or square
+        ENUMS(VIB_WIDTH_PARAM, kChannels),      // the wave's climb's share of its cycle, a square's pulse width
+        ENUMS(VIB_DRIFT_PARAM, kChannels),      // the most each cycle's length varies at random, either way
         PARAMS_LEN
     };
+    // The hand-written slew and offset knobs, SL1_PARAM to OFF8_PARAM, are one of each for every channel
+    static_assert(RISE_SHAPE_PARAM == 2 * kChannels, "a slew and an offset knob for each channel, before the shapes");
+
     // Input enumeration - defines all input jacks
     enum InputId {
-        IN_INPUT,        // POLY IN, every channel from a poly cable, or a mono cable on every channel
-        // The new panel's jacks, doing nothing yet: IN 1-8, each channel's own, MOD 1-8, each channel's knobs, and
-        // MOD ALL, every channel's
-        ENUMS(CH_INPUT, 8),
-        ENUMS(MOD_INPUT, 8),
+        POLY_INPUT,                         // POLY IN, every channel without its own IN, from a poly cable, or a mono
+                                            // cable on every channel
+        ENUMS(CH_INPUT, kChannels),         // IN 1-8, each channel's own, played in place of POLY IN's voice (Eight channels)
+        // The new panel's jacks, doing nothing yet: MOD 1-8, each channel's knobs, and MOD ALL, every channel's
+        ENUMS(MOD_INPUT, kChannels),
         MOD_ALL_INPUT,
-        INPUTS_LEN       // Total count of inputs
+        INPUTS_LEN                          // Total count of inputs
     };
-    
+
     // Output enumeration - defines all output jacks
     enum OutputId {
-        OUT_OUTPUT,             // POLY OUT, every channel on one cable
-        ENUMS(CH_OUTPUT, 8),    // OUT 1-8, each channel on its own jack, doing nothing yet
-        ENUMS(CHANGE_OUTPUT, 8),// CHANGE 1-8, a trigger at each of the channel's note changes, doing nothing yet
-        CHANGES_OUTPUT,         // CHANGES, CHANGE 1-8 on one cable, doing nothing yet
-        OUTPUTS_LEN             // Total count of outputs
+        POLY_OUTPUT,                        // POLY OUT, every channel on one cable
+        ENUMS(CH_OUTPUT, kChannels),        // OUT 1-8, each channel on its own jack
+        ENUMS(CHANGE_OUTPUT, kChannels),    // CHANGE 1-8, a trigger at each of the channel's note changes, doing nothing yet
+        CHANGES_OUTPUT,                     // CHANGES, CHANGE 1-8 on one cable, doing nothing yet
+        OUTPUTS_LEN                         // Total count of outputs
     };
 
     // Light enumeration - defines all LED indicators
     // Each channel has 2 LEDs: green for positive voltage, red for negative voltage
-    enum LightId { 
-        ENUMS(CH_LIGHT, 32),  // 32 lights total (16 channels × 2 colors each)
-        LIGHTS_LEN            // Total count of lights
+    enum LightId {
+        ENUMS(CH_LIGHT, 2 * kChannels),     // a green and a red for each channel
+        LIGHTS_LEN                          // Total count of lights
     };
-
-    // The channels the panel's blocks show
-    static constexpr int kPanelChannels = 8;
 
     // A channel block's 16 knobs in its reading order, which builds the block's rows and which a MOD input's poly
     // channels follow, channel k to knob k: the top row, STEP first so a mono cable moves the steps, the slew row, then
-    // the vibrato's two rows. Each knob's param, its label on the panel, and its name in the MOD inputs' descriptions.
-    // The rise time's place holds the channel's slew knob for now, which sets the rise and the fall alike, until each
-    // channel has its own rise and fall.
+    // the vibrato's two rows. Each knob's param, its label on the panel, its words in the MOD inputs' descriptions, and
+    // its words after the channel's name in its own name (nameChannelControls), which for OCTAVE follow the tuning's
+    // period (PeriodShiftQuantity::nameWords). The rise time's place holds the channel's slew knob for now, which sets
+    // the rise and the fall alike, until each channel has its own rise and fall.
     static constexpr int kBlockKnobs = 16;
-    struct BlockKnob { int id; const char* label; const char* name; };
+    struct BlockKnob { int id; const char* label; const char* modWords; const char* nameWords; };
     static BlockKnob blockKnob(int c, int k) {
         const BlockKnob knobs[kBlockKnobs] = {
-            {OFF_PARAM[c], "STEP", "step"}, {CH_OCTAVE_PARAM + c, "OCTAVE", "octave"},
-            {CH_STRENGTH_PARAM + c, "STRENGTH", "strength"}, {CH_DETUNE_PARAM + c, "DETUNE", "detune"},
-            {SL_PARAM[c], "TIME", "slew rise time"}, {CH_RISE_SHAPE_PARAM + c, "CURVE", "slew rise curve"},
-            {CH_FALL_TIME_PARAM + c, "TIME", "slew fall time"}, {CH_FALL_SHAPE_PARAM + c, "CURVE", "slew fall curve"},
-            {VIB_RATE_PARAM + c, "RATE", "rate"}, {VIB_DEPTH_PARAM + c, "DEPTH", "depth"},
-            {VIB_OFFSET_PARAM + c, "OFFSET", "offset"}, {VIB_DELAY_PARAM + c, "DELAY", "delay"},
-            {VIB_SWELL_PARAM + c, "SWELL", "swell"}, {VIB_WAVE_PARAM + c, "WAVE", "wave"},
-            {VIB_WIDTH_PARAM + c, "WIDTH", "width"}, {VIB_DRIFT_PARAM + c, "DRIFT", "drift"}};
+            {OFF_PARAM[c], "STEP", "step", "step"},
+            {CH_OCTAVE_PARAM + c, "OCTAVE", "octave", nullptr},
+            {CH_STRENGTH_PARAM + c, "STRENGTH", "strength", "quantize strength"},
+            {CH_DETUNE_PARAM + c, "DETUNE", "detune", "detune"},
+            {SL_PARAM[c], "TIME", "slew rise time", "slew (rise & fall)"},
+            {CH_RISE_SHAPE_PARAM + c, "CURVE", "slew rise curve", "slew rise curve"},
+            {CH_FALL_TIME_PARAM + c, "TIME", "slew fall time", "slew fall time"},
+            {CH_FALL_SHAPE_PARAM + c, "CURVE", "slew fall curve", "slew fall curve"},
+            {VIB_RATE_PARAM + c, "RATE", "rate", "vibrato rate"},
+            {VIB_DEPTH_PARAM + c, "DEPTH", "depth", "vibrato depth"},
+            {VIB_OFFSET_PARAM + c, "OFFSET", "offset", "vibrato offset"},
+            {VIB_DELAY_PARAM + c, "DELAY", "delay", "vibrato delay"},
+            {VIB_SWELL_PARAM + c, "SWELL", "swell", "vibrato swell"},
+            {VIB_WAVE_PARAM + c, "WAVE", "wave", "vibrato wave"},
+            {VIB_WIDTH_PARAM + c, "WIDTH", "width", "vibrato width"},
+            {VIB_DRIFT_PARAM + c, "DRIFT", "drift", "vibrato drift"}};
         return knobs[k];
     }
 
@@ -360,11 +374,12 @@ struct PolyQuanta : Module {
 
     // The per-sample chain: slews, latches, strum, the vibrato, the width and its fade, and each channel's chain value
     // and last output, in core (src/core/QuantaEngine.hpp)
-    hi::dsp::QuantaEngine engine{rack::random::uniform};
+    hi::dsp::QuantaEngine engine{rack::random::uniform, kChannels};
     // The engine's per-call structs, kept here so their defaults are set once, not on every sample, which costs a few
-    // percent of process() (measured)
+    // percent of process() (measured), and the jacks that route each channel's input (src/core/ChannelInputs.hpp)
     hi::dsp::QuantaEngine::Inputs engineIn;
     hi::dsp::QuantaEngine::Outputs engineOut;
+    hi::dsp::ChannelJacks jacks;
 
     // The channel lights update every kLightDivision samples
     static constexpr int kLightDivision = 16;
@@ -380,6 +395,37 @@ struct PolyQuanta : Module {
     // The tuning, root and scale: every writer publishes the quantizer's table, which process() acquires once per
     // call, and the menus read the newest.
     hi::dsp::TuningModel tuning;
+    // Each channel's name, which its name box shows and writes and its jacks and knobs are named after (Channel names
+    // in docs/design.md). UI thread only: process() never reads them.
+    hi::dsp::ChannelNames names;
+
+    // Names each channel's knobs and jacks after the channel (Channel names in docs/design.md): every knob of its block
+    // its name and then the knob's words, such as "CHANNEL 01 step" and "CHANNEL 01 period shift" in a tuning whose
+    // period isn't an octave (blockKnob), and its IN and OUT "CHANNEL 01 V/oct", MOD "CHANNEL 01 mod" and CHANGE
+    // "CHANNEL 01 change", to which Rack adds " input" or " output" (PortInfo::getFullName). Rack's MIDI-Map shows a
+    // mapped knob's ParamQuantity::name, not its label (MIDIMapChoice::getParamName in
+    // https://raw.githubusercontent.com/VCVRack/Rack/v2.6.6/src/core/MIDIMap.cpp), so every name is written here, at a
+    // rename, a load, which an undo is, Initialize and a change of the tuning's period. UI thread only.
+    void nameChannelControls() {
+        for (int c = 0; c < kChannels; ++c) {
+            const std::string& name = names.names[c];
+            for (int k = 0; k < kBlockKnobs; ++k) {
+                const BlockKnob knob = blockKnob(c, k);
+                rack::engine::ParamQuantity* q = paramQuantities[(size_t)knob.id];
+                q->name = name + " " + (knob.nameWords ? knob.nameWords : static_cast<hi::ui::PeriodShiftQuantity*>(q)->nameWords());
+            }
+            inputInfos[(size_t)(CH_INPUT + c)]->name = name + " V/oct";
+            outputInfos[(size_t)(CH_OUTPUT + c)]->name = name + " V/oct";
+            inputInfos[(size_t)(MOD_INPUT + c)]->name = name + " mod";
+            outputInfos[(size_t)(CHANGE_OUTPUT + c)]->name = name + " change";
+        }
+    }
+
+    // Names channel c, counted from 0, and its knobs and jacks.
+    void renameChannel(int c, const std::string& name) {
+        names.names[c] = name;
+        nameChannelControls();
+    }
 
     // Plays the Scala .scl file at `path` as an unequal tuning, carrying the root and the scale over as any tuning
     // change does, named after its description, or after the file's name without its extension when the description
@@ -402,9 +448,9 @@ struct PolyQuanta : Module {
     // PARAMETER INDEX MAPPING - Static arrays for channel-to-enum translation
     // ═══════════════════════════════════════════════════════════════════════════
     
-    // Map channel index (0-15) to interleaved parameter enum IDs
-	static const int SL_PARAM[16];           // Slew time parameter indices
-	static const int OFF_PARAM[16];          // Offset parameter indices, in tuning steps
+    // Map channel index (0-7) to interleaved parameter enum IDs
+	static const int SL_PARAM[kChannels];    // Slew time parameter indices
+	static const int OFF_PARAM[kChannels];   // Offset parameter indices, in tuning steps
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODULE CONSTRUCTOR - Parameter configuration and initialization
@@ -416,8 +462,8 @@ struct PolyQuanta : Module {
     // and advanced quantization features.
     //
     // ┌─ PER-CHANNEL PARAMETER SETUP ───────────────────────────────────────────────────────────────────┐
-    // │ • 16 offset parameters: ±10V range with StepOffsetQuantity, read and played in tuning steps     │
-    // │ • 16 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity       │
+    // │ • 8 offset parameters: ±10V range with StepOffsetQuantity, read and played in tuning steps      │
+    // │ • 8 slew parameters: 0 at the minimum, then exponential 0.1ms-10s, with SlewTimeQuantity        │
     // │ • Per-channel quantize strengths set in each offset knob's menu (not front-panel)               │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
@@ -428,9 +474,9 @@ struct PolyQuanta : Module {
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ INPUT/OUTPUT PORT CONFIGURATION ───────────────────────────────────────────────────────────────┐
-    // │ • Polyphonic input: main signal processing input (1-16 channels)                                │
-    // │ • Polyphonic output: processed signal with slew, quantization, and offset applied               │
-    // │ • VCV Rack bypass routing: direct input-to-output connection when module is bypassed            │
+    // │ • POLY IN and IN 1-8: each channel's input, routed by routeChannelInputs (Eight channels)       │
+    // │ • POLY OUT and OUT 1-8: every channel playing on one cable, and each channel on its own jack    │
+    // │ • VCV Rack bypass routing: POLY IN to POLY OUT and each IN to its OUT when module is bypassed   │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ CUSTOM PARAMETER QUANTITY ARCHITECTURE ────────────────────────────────────────────────────────┐
@@ -447,20 +493,24 @@ struct PolyQuanta : Module {
         // Configure VCV Rack module with total counts of each component type
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         lightDivider.setDivision(kLightDivision);
-        // A tuning change that moves the period keeps each offset's share of it (Offsets in steps in docs/design.md)
-        tuning.onPeriodChange = [this](float fromPeriodOct, float toPeriodOct) { keepOffsetShares(fromPeriodOct, toPeriodOct); };
+        // A tuning change that moves the period keeps each offset's share of it (Offsets in steps in docs/design.md),
+        // and the OCTAVE knobs' names follow the period's word (nameChannelControls)
+        tuning.onPeriodChange = [this](float fromPeriodOct, float toPeriodOct) {
+            keepOffsetShares(fromPeriodOct, toPeriodOct);
+            nameChannelControls();
+        };
 
-        // Configure per-channel parameter controls (16 channels total)
-        for (int i = 0; i < 16; ++i) {
+        // Configure per-channel parameter controls, each named after its channel by nameChannelControls below
+        for (int i = 0; i < kChannels; ++i) {
             // Offset parameter: kept in volts, played and read as the tuning's whole steps (Offsets in steps)
             // Range: -10V to +10V, default: 0V (no offset)
-            auto* pq = configParam<hi::ui::StepOffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d step", i+1), "");
+            auto* pq = configParam<hi::ui::StepOffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, "", "");
             pq->tuning = &tuning;                          // The playing table's steps, which the knob counts
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
             // Range: 0.0 to 1.0 (0 is no glide, then every move's time with Constant time on, as it is by default, or an
             // octave's with it off, exponential from 0.1 ms to 10 s), default: 0.0 (instant)
-            auto* sq = configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, string::f("Ch %d slew (rise & fall)", i+1), "");
+            auto* sq = configParam<hi::ui::SlewTimeQuantity>(SL_PARAM[i], 0.f, 1.f, 0.0f, "", "");
             sq->constantTime = &settings.channels[i].constantTime;   // its time reads plainly with Constant time on
             
             // Each channel's quantize strength is in its offset knob's menu (ChannelSettings::quantizeStrength), not
@@ -475,52 +525,57 @@ struct PolyQuanta : Module {
         // ═══════════════════════════════════════════════════════════════════════════
         
         // Configure polyphonic input and output ports with descriptive hover text
-        // Each jack named as its panel label reads, since Rack adds " input" or " output" (PortInfo::getFullName), and
-        // explained in its description
-        configInput(IN_INPUT, "POLY IN")->description = "Every channel from a poly cable, or a mono cable on every channel";
-        configOutput(OUT_OUTPUT, "POLY OUT")->description = "Every channel playing, on one cable";
+        // POLY IN and POLY OUT are named "POLY V/oct", as the channels' IN and OUT are "CHANNEL 01 V/oct", since Rack adds
+        // " input" or " output" (PortInfo::getFullName), which "POLY IN" would repeat (Channel names in docs/design.md),
+        // and each is explained in its description
+        configInput(POLY_INPUT, "POLY V/oct")->description = "Every channel without its own IN, from a poly cable, or a mono cable on every channel";
+        configOutput(POLY_OUTPUT, "POLY V/oct")->description = "Every channel playing, on one cable";
 
-        // Rack's bypass passes POLY IN straight to POLY OUT
-        configBypass(IN_INPUT, OUT_OUTPUT);
+        // Rack's bypass passes POLY IN straight to POLY OUT, and each IN to its OUT below
+        configBypass(POLY_INPUT, POLY_OUTPUT);
 
         // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        // The new panel's knobs and jacks, which do nothing yet: each reads as it will, so its tooltip is right
+        // The new panel's knobs and jacks, which do nothing yet: each reads as it will, so its tooltip is right, and each
+        // is named after its channel by nameChannelControls below
         // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-        for (int c = 0; c < kPanelChannels; ++c) {
+        for (int c = 0; c < kChannels; ++c) {
             // The OCTAVE knob, its label and unit following the tuning's period as the channel's shift items do
-            auto* shift = configParam<hi::ui::PeriodShiftQuantity>(CH_OCTAVE_PARAM + c, -5.f, 5.f, 0.f, string::f("Ch %d octave shift", c + 1));
+            auto* shift = configParam<hi::ui::PeriodShiftQuantity>(CH_OCTAVE_PARAM + c, -5.f, 5.f, 0.f);
             shift->tuning = &tuning;
-            shift->channel = c;
             shift->snapEnabled = true;
-            configParam(CH_STRENGTH_PARAM + c, 0.f, 1.f, 1.f, string::f("Ch %d quantize strength", c + 1), "%", 0.f, 100.f);
-            configParam(CH_DETUNE_PARAM + c, -100.f, 100.f, 0.f, string::f("Ch %d detune", c + 1), "¢");
-            configParam<hi::ui::OffAtZeroQuantity>(VIB_RATE_PARAM + c, 0.f, 20.f, 0.f, string::f("Ch %d vibrato rate", c + 1), " Hz");
-            configParam(VIB_DEPTH_PARAM + c, 0.f, 100.f, 20.f, string::f("Ch %d vibrato depth", c + 1), "¢");
-            configParam<hi::ui::TimeQuantity>(VIB_DELAY_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato delay", c + 1));
+            configParam(CH_STRENGTH_PARAM + c, 0.f, 1.f, 1.f, "", "%", 0.f, 100.f);
+            configParam(CH_DETUNE_PARAM + c, -100.f, 100.f, 0.f, "", "¢");
+            configParam<hi::ui::OffAtZeroQuantity>(VIB_RATE_PARAM + c, 0.f, 20.f, 0.f, "", " Hz");
+            configParam(VIB_DEPTH_PARAM + c, 0.f, 100.f, 20.f, "", "¢");
+            configParam<hi::ui::TimeQuantity>(VIB_DELAY_PARAM + c, 0.f, 2.f, 0.f, "");
             // The slew row's knobs, as the channel's slew knob and the Rise and Fall shape knobs read
-            configParam(CH_RISE_SHAPE_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d slew rise curve", c + 1));
-            configParam<hi::ui::SlewTimeQuantity>(CH_FALL_TIME_PARAM + c, 0.f, 1.f, 0.f, string::f("Ch %d slew fall time", c + 1))->constantTime = &settings.channels[c].constantTime;
-            configParam(CH_FALL_SHAPE_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d slew fall curve", c + 1));
+            configParam(CH_RISE_SHAPE_PARAM + c, -1.f, 1.f, 0.f, "");
+            configParam<hi::ui::SlewTimeQuantity>(CH_FALL_TIME_PARAM + c, 0.f, 1.f, 0.f, "")->constantTime = &settings.channels[c].constantTime;
+            configParam(CH_FALL_SHAPE_PARAM + c, -1.f, 1.f, 0.f, "");
             // The vibrato's shape
-            configParam(VIB_OFFSET_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d vibrato offset", c + 1));
-            configParam<hi::ui::TimeQuantity>(VIB_SWELL_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato swell", c + 1));
-            configSwitch(VIB_WAVE_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato wave", c + 1), {"Sine", "Triangle", "Square"});
-            configParam(VIB_WIDTH_PARAM + c, 0.f, 1.f, 0.5f, string::f("Ch %d vibrato width", c + 1), "%", 0.f, 100.f);
-            configParam(VIB_DRIFT_PARAM + c, 0.f, 0.5f, 0.f, string::f("Ch %d vibrato drift", c + 1), "%", 0.f, 100.f);
+            configParam(VIB_OFFSET_PARAM + c, -1.f, 1.f, 0.f, "");
+            configParam<hi::ui::TimeQuantity>(VIB_SWELL_PARAM + c, 0.f, 2.f, 0.f, "");
+            configSwitch(VIB_WAVE_PARAM + c, 0.f, 2.f, 0.f, "", {"Sine", "Triangle", "Square"});
+            configParam(VIB_WIDTH_PARAM + c, 0.f, 1.f, 0.5f, "", "%", 0.f, 100.f);
+            configParam(VIB_DRIFT_PARAM + c, 0.f, 0.5f, 0.f, "", "%", 0.f, 100.f);
         }
         const char* const nothingYet = "Does nothing yet";
         // Each MOD input adds to its channel's knobs, MOD ALL to every channel's, one poly channel to each knob in its
         // block's reading order, which the port's description lists (blockKnob)
         std::string order;
-        for (int k = 0; k < kBlockKnobs; ++k) order += string::f("%s%d %s", k ? ", " : "", k + 1, blockKnob(0, k).name);
-        for (int c = 0; c < kPanelChannels; ++c) {
-            configInput(CH_INPUT + c, string::f("IN %d", c + 1))->description = nothingYet;
-            configOutput(CH_OUTPUT + c, string::f("OUT %d", c + 1))->description = nothingYet;
-            configInput(MOD_INPUT + c, string::f("MOD %d", c + 1))->description =
+        for (int k = 0; k < kBlockKnobs; ++k) order += string::f("%s%d %s", k ? ", " : "", k + 1, blockKnob(0, k).modWords);
+        // Each channel's IN, OUT, MOD and CHANGE jacks, explained in their descriptions
+        for (int c = 0; c < kChannels; ++c) {
+            configInput(CH_INPUT + c)->description =
+                string::f("Channel %d's own input, played in place of POLY IN's voice %d. A poly cable plays its first voice", c + 1, c + 1);
+            configOutput(CH_OUTPUT + c)->description = string::f("Channel %d's output", c + 1);
+            configBypass(CH_INPUT + c, CH_OUTPUT + c);
+            configInput(MOD_INPUT + c)->description =
                 string::f("Adds to channel %d's knobs, 10 V a knob's full travel, one poly channel each: %s. %s", c + 1, order.c_str(), nothingYet);
-            configOutput(CHANGE_OUTPUT + c, string::f("CHANGE %d", c + 1))->description =
-                string::f("A trigger each time channel %d's note changes. %s", c + 1, nothingYet);
+            configOutput(CHANGE_OUTPUT + c)->description = string::f("A trigger each time channel %d's note changes. %s", c + 1, nothingYet);
         }
+        // Every channel's knobs and jacks named after it
+        nameChannelControls();
         configInput(MOD_ALL_INPUT, "MOD ALL")->description =
             string::f("Adds to every channel's knobs, with each channel's own MOD, one poly channel each: %s. %s", order.c_str(), nothingYet);
         configOutput(CHANGES_OUTPUT, "CHANGES")->description = string::f("CHANGE 1-8 on one cable. %s", nothingYet);
@@ -540,41 +595,47 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // JSON Persistence: dataToJson() and dataFromJson() - Save and Restore the Settings
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Every setting a patch holds, through the core's SettingsJson, which names each key.
+    // Every setting a patch holds, and the channels' names, through the core's SettingsJson, which names each key.
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
-        hi::dsp::settingsToJson(rootJ, settings);
+        hi::dsp::settingsToJson(rootJ, settings, kChannels);
+        hi::dsp::channelNamesToJson(rootJ, names, kChannels);
         hi::dsp::tuningToJson(rootJ, tuning.settings());
         return rootJ;
     }
 
-    // Loads every setting from the patch, a key it lacks keeping its default (Old patches in docs/design.md). A load
-    // changes no knob for its tuning's period: the patch holds its knobs as they were saved.
+    // Loads every setting and name from the patch, a key it lacks keeping its default (Old patches in docs/design.md).
+    // A load changes no knob for its tuning's period: the patch holds its knobs as they were saved.
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
-        hi::dsp::settingsFromJson(rootJ, loaded);
+        hi::dsp::settingsFromJson(rootJ, loaded, kChannels);
         settings = loaded;
+        hi::dsp::ChannelNames loadedNames;
+        hi::dsp::channelNamesFromJson(rootJ, loadedNames, kChannels);
+        names = loadedNames;
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table, which resets the latches
+        nameChannelControls();                      // after the tuning, whose period OCTAVE's name follows
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Module Lifecycle: onReset() - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Rack's Initialize: clears last outputs, LEDs, the latches and strum delay state, restarts the vibrato, and
-    // resets each channel's scale. Every other setting a patch holds stays.
+    // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): Rack resets every
+    // knob just before this (Module::onReset), and this resets every setting the patch holds, the names and the tuning,
+    // root and scale as a new module has them, the outputs, the latches, strum's delays and the vibrato, and the lights.
+    // The tuning's load calls no onPeriodChange, so the step knobs stay as Rack reset them.
     void onReset() override {
-        const hi::dsp::ChannelSettings defaults;
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel State Reset
-        // ───────────────────────────────────────────────────────────────────────────────────────────────
-        for (int i = 0; i < 16; ++i) {
+        for (int i = 0; i < kChannels; ++i) {
             lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
             lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
-            settings.channels[i].preScale = defaults.preScale;          // Reset the channel's scale to unity
         }
+        settings = hi::dsp::QuantaSettings();
+        names = hi::dsp::ChannelNames();
+        tuning.load(hi::dsp::TuningSettings());                         // publishes its table, which resets the latches
+        nameChannelControls();                                          // after the tuning, whose period OCTAVE's name follows
     }
 
     // After a tuning change from `fromPeriodOct` to `toPeriodOct` octaves: each channel's offset knob keeps its share
@@ -585,7 +646,7 @@ struct PolyQuanta : Module {
             rack::engine::ParamQuantity* q = paramQuantities[id];
             return rack::clamp(hi::dsp::offsetKeepingShare(volts, fromPeriodOct, toPeriodOct), q->getMinValue(), q->getMaxValue());
         };
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        for (int c = 0; c < kChannels; ++c)
             params[OFF_PARAM[c]].setValue(kept(OFF_PARAM[c], params[OFF_PARAM[c]].getValue()));
     }
 
@@ -593,26 +654,29 @@ struct PolyQuanta : Module {
     // Audio/DSP: process()
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Reads the ports and knobs, runs the per-sample chain in core (hi::dsp::QuantaEngine, which
-    // src/core/QuantaEngine.hpp describes), and writes the output and the channel lights. It allocates nothing and
+    // src/core/QuantaEngine.hpp describes), and writes the outputs and the channel lights. It allocates nothing and
     // takes no locks.
     void process(const ProcessArgs& args) override {
         // The newest tuning tables, the only tuning state the engine reads; they stay valid until the next call
         const hi::dsp::QuantizerTables& tables = tuning.acquire();
 
         // ───────────────────────────────────────────────────────────────────────────────────────────────
-        // The engine, on this sample's input and knobs
+        // The engine, on this sample's inputs and knobs
         // ───────────────────────────────────────────────────────────────────────────────────────────────
+        // Each channel's input from its own IN, POLY IN's voice or spreading, and the width Auto plays (Eight channels
+        // in docs/design.md)
+        rack::engine::Input& polyIn = inputs[POLY_INPUT];
+        jacks.polyChannels = polyIn.isConnected() ? polyIn.getChannels() : 0;
+        jacks.polyVolts = polyIn.getVoltages();
+        for (int c = 0; c < kChannels; ++c) {
+            rack::engine::Input& own = inputs[CH_INPUT + c];
+            jacks.plugged[c] = own.isConnected();
+            jacks.own[c] = own.getVoltage(0);                           // a poly cable's first voice
+        }
+        jacks.spreading = settings.output.spreading;
         hi::dsp::QuantaEngine::Inputs& in = engineIn;
-        rack::engine::Input& inPort = inputs[IN_INPUT];
-        in.inputConnected = inPort.isConnected();
-        in.inputChannels = in.inputConnected ? inPort.getChannels() : 0;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            float v = 0.f;                                              // 0 V past a narrower input's channels
-            if (in.inputConnected) {
-                if (in.inputChannels <= 1) v = inPort.getVoltage(0);    // a mono input on every channel
-                else if (c < in.inputChannels) v = inPort.getVoltage(c);
-            }
-            in.in[c] = v;
+        in.autoWidth = hi::dsp::routeChannelInputs(jacks, kChannels, in.in);
+        for (int c = 0; c < kChannels; ++c) {
             in.offsetKnob[c] = params[OFF_PARAM[c]].getValue();
             in.slewKnob[c] = params[SL_PARAM[c]].getValue();
         }
@@ -623,12 +687,16 @@ struct PolyQuanta : Module {
         hi::dsp::QuantaEngine::Outputs& out = engineOut;
         engine.process(settings, tables, in, out);
 
-        // The output: its channel count while this sample's voltages are written, then after the sample, which a
+        // POLY OUT: its channel count while this sample's voltages are written, then after the sample, which a
         // finished fade-out switches, zeroing the voltages above the new count (Rack's Port::setChannels)
-        rack::engine::Output& outPort = outputs[OUT_OUTPUT];
+        rack::engine::Output& outPort = outputs[POLY_OUTPUT];
         outPort.setChannels(out.width);
         for (int c = 0; c < out.width; ++c) outPort.setVoltage(out.volts[c], c);
         outPort.setChannels(out.widthAfter);
+        // OUT 1-8: each playing channel's own output, which the width's fade leaves alone, and 0 V for the others, a
+        // channel the fade-out drops included
+        for (int c = 0; c < kChannels; ++c)
+            outputs[CH_OUTPUT + c].setVoltage(c < out.playing ? engine.lastOut(c) : 0.f);
 
         // The channel lights, every kLightDivision samples, smoothing over that time: each processed channel's output,
         // and the other channels dark
@@ -636,7 +704,7 @@ struct PolyQuanta : Module {
             const float lightDt = args.sampleTime * (float)kLightDivision;
             for (int c = 0; c < out.width; ++c)
                 hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], engine.lastOut(c), lightDt);
-            for (int c = out.width; c < hi::dsp::kChannelCount; ++c) {
+            for (int c = out.width; c < kChannels; ++c) {
                 lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);
                 lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);
             }
@@ -647,39 +715,31 @@ struct PolyQuanta : Module {
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // Parameter Index Mapping Arrays
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// These arrays provide convenient mapping from compact indices (0-15) to the generated
+// These arrays provide convenient mapping from compact indices (0-7) to the generated
 // parameter enum IDs, enabling loop-based access to per-channel controls without hardcoding
 // individual parameter names throughout the codebase.
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
- * @brief Maps channel indices (0-15) to slew parameter enum IDs
+ * @brief Maps channel indices (0-7) to slew parameter enum IDs
  * @note Required as out-of-class definition for C++11 compliance
  */
-const int PolyQuanta::SL_PARAM[16] = {
+const int PolyQuanta::SL_PARAM[PolyQuanta::kChannels] = {
     PolyQuanta::SL1_PARAM,  PolyQuanta::SL2_PARAM,                   // Channels 1-2
     PolyQuanta::SL3_PARAM,  PolyQuanta::SL4_PARAM,                   // Channels 3-4
     PolyQuanta::SL5_PARAM,  PolyQuanta::SL6_PARAM,                   // Channels 5-6
-    PolyQuanta::SL7_PARAM,  PolyQuanta::SL8_PARAM,                   // Channels 7-8
-    PolyQuanta::SL9_PARAM,  PolyQuanta::SL10_PARAM,                  // Channels 9-10
-    PolyQuanta::SL11_PARAM, PolyQuanta::SL12_PARAM,                  // Channels 11-12
-    PolyQuanta::SL13_PARAM, PolyQuanta::SL14_PARAM,                  // Channels 13-14
-    PolyQuanta::SL15_PARAM, PolyQuanta::SL16_PARAM                   // Channels 15-16
+    PolyQuanta::SL7_PARAM,  PolyQuanta::SL8_PARAM                    // Channels 7-8
 };
 
 /**
- * @brief Maps channel indices (0-15) to offset parameter enum IDs
+ * @brief Maps channel indices (0-7) to offset parameter enum IDs
  * @note Required as out-of-class definition for C++11 compliance
  */
-const int PolyQuanta::OFF_PARAM[16] = {
+const int PolyQuanta::OFF_PARAM[PolyQuanta::kChannels] = {
     PolyQuanta::OFF1_PARAM,  PolyQuanta::OFF2_PARAM,                 // Channels 1-2
     PolyQuanta::OFF3_PARAM,  PolyQuanta::OFF4_PARAM,                 // Channels 3-4
     PolyQuanta::OFF5_PARAM,  PolyQuanta::OFF6_PARAM,                 // Channels 5-6
-    PolyQuanta::OFF7_PARAM,  PolyQuanta::OFF8_PARAM,                 // Channels 7-8
-    PolyQuanta::OFF9_PARAM,  PolyQuanta::OFF10_PARAM,                // Channels 9-10
-    PolyQuanta::OFF11_PARAM, PolyQuanta::OFF12_PARAM,                // Channels 11-12
-    PolyQuanta::OFF13_PARAM, PolyQuanta::OFF14_PARAM,                // Channels 13-14
-    PolyQuanta::OFF15_PARAM, PolyQuanta::OFF16_PARAM                 // Channels 15-16
+    PolyQuanta::OFF7_PARAM,  PolyQuanta::OFF8_PARAM                  // Channels 7-8
 };
 
 // The folder of the last file picked for import in this Rack session, whether it imported or not, where the next
@@ -704,14 +764,14 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
-// Each knob's own menu items, after Rack's: a channel's slew or step settings, its quantize strength, detune and
-// vibrato, and last, on a step knob, "Apply all settings to ▸". The copy writes the knobs, so it's the module's
-// callback. Each change is one undo step (Menu changes undo in docs/design.md).
+// Each knob's own menu items, after Rack's: a channel's slew or step settings, and its quantize strength, detune and
+// vibrato. Each change is one undo step (Menu changes undo in docs/design.md). Copying a channel is its name box's
+// (appendNameBoxMenu), as Channel menu sections says.
 // A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
-    const int count = hi::dsp::kChannelCount;
+    const int count = PolyQuanta::kChannels;
     for (int i = 0; i < count; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
             hi::ui::appendChannelSlewItems(menu, s.channels, count, i, s.quantizer);
@@ -721,14 +781,36 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
             hi::ui::appendStrengthItems(menu, s.channels, count, i);
             hi::ui::appendDetuneItems(menu, s.channels, count, i);
             hi::ui::appendVibratoItems(menu, s.channels, count, i);
-            // A copy takes the offset and slew knobs too, through their params, so the panel's knobs move (Copy a
-            // channel)
-            hi::ui::appendCopyChannelItems(menu, s, count, i, [m](int from, int to){
-                m->params[PolyQuanta::OFF_PARAM[to]].setValue(m->params[PolyQuanta::OFF_PARAM[from]].getValue());
-                m->params[PolyQuanta::SL_PARAM[to]].setValue(m->params[PolyQuanta::SL_PARAM[from]].getValue());
-            });
         }
     }
+}
+
+// Channel `c`'s name box's menu, which a right click on `field`, the box, opens (Copy a channel in docs/design.md):
+// Rack's own text items, Cut, Copy, Paste and Select all, as Rack's text fields offer them, then, given module `m`,
+// "Copy settings to ▸", which gives the channel's every setting and every knob in its block, but not its name, to the
+// channels picked, as one undo step. Each text item selects the box first, as Rack's do after acting, so a Cut or a
+// Paste changes the name within the box's own rename step, as typing does (NameBox), and once the module is gone,
+// with its box, it does nothing. A free function, so the module harness builds it without a window.
+static void appendNameBoxMenu(rack::ui::Menu* menu, PolyQuanta* m, int c, rack::ui::TextField* field) {
+    const hi::ui::menu::MenuModule owner(m);
+    auto textItem = [menu, field, owner](const char* text, const char* key, std::function<void(rack::ui::TextField*)> act) {
+        menu->addChild(rack::createMenuItem(text, std::string(RACK_MOD_CTRL_NAME "+") + key, [field, owner, act]{
+            if (owner.gone()) return;
+            APP->event->setSelectedWidget(field);
+            act(field);
+        }));
+    };
+    textItem("Cut", "X", [](rack::ui::TextField* f){ f->cutClipboard(); });
+    textItem("Copy", "C", [](rack::ui::TextField* f){ f->copyClipboard(); });
+    textItem("Paste", "V", [](rack::ui::TextField* f){ f->pasteClipboard(); });
+    textItem("Select all", "A", [](rack::ui::TextField* f){ f->selectAll(); });
+    if (!m) return;
+    menu->addChild(new rack::ui::MenuSeparator);
+    hi::ui::menu::ModuleScope scope(m);                               // The copy reads and changes the module
+    menu->addChild(hi::ui::createCopySettingsItem(m->settings, PolyQuanta::kChannels, c, [m](int from, int to){
+        for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k)
+            m->params[(size_t)PolyQuanta::blockKnob(to, k).id].setValue(m->params[(size_t)PolyQuanta::blockKnob(from, k).id].getValue());
+    }));
 }
 
 // The global strip's boxes, in its order from the left: the preset, which nothing sets yet, then the tuning, root and
@@ -793,11 +875,7 @@ namespace pqlayout {
     const float kArrowW = 1.8f, kArrowH = 2.4f;                   // the ◀ and ▶ beside each box
     const float kArrowGap = 0.6f;                                 // an arrow to its box
     const char* const kReadoutWidest = "-12000.00¢";              // the widest readout, CentsDisplay's limit
-    const int kNameLength = 10;                                   // a channel name's characters, "CHANNEL 01"'s
 }
-
-// Channel `c`'s name, counted from 0, as its block's name box first shows it: "CHANNEL 01" to "CHANNEL 08".
-static std::string defaultChannelName(int c) { return rack::string::f("CHANNEL %02d", c + 1); }
 
 // PolyQuanta's panel layout (hi::ui::layout): the screws, the title, every control, knob ring, light, readout, name
 // box, strip box and arrow the panel shows, and each label, divider and section. Every gap between two sections is
@@ -872,18 +950,18 @@ static hi::ui::layout::Table polyQuantaLayout() {
     // widest label needs: IN 1-8 then POLY IN down the left edge with MOD 1-8 then MOD ALL beside them, and OUT 1-8
     // then POLY OUT down the right edge with CHANGE 1-8 then CHANGES beside them, the outputs on black
     const float columnW = std::max(2.f * kPad + kJackMM, 2.f * kPad + textWidthMM("POLY OUT", kLabelPx));
-    const float columnSlot = (bottom - top - 2.f * kPad) / (float)(P::kPanelChannels + 1);
+    const float columnSlot = (bottom - top - 2.f * kPad) / (float)(P::kChannels + 1);
     const struct { float left; Kind kind; int first, poly; const char* name; const char* polyName; } strips[] = {
-        {kMargin, Kind::Input, P::CH_INPUT, P::IN_INPUT, "IN ", "POLY IN"},
+        {kMargin, Kind::Input, P::CH_INPUT, P::POLY_INPUT, "IN ", "POLY IN"},
         {2.f * kMargin + columnW, Kind::Input, P::MOD_INPUT, P::MOD_ALL_INPUT, "MOD ", "MOD ALL"},
         {W - 2.f * (kMargin + columnW), Kind::Output, P::CHANGE_OUTPUT, P::CHANGES_OUTPUT, "CHANGE ", "CHANGES"},
-        {W - kMargin - columnW, Kind::Output, P::CH_OUTPUT, P::OUT_OUTPUT, "OUT ", "POLY OUT"}};
+        {W - kMargin - columnW, Kind::Output, P::CH_OUTPUT, P::POLY_OUTPUT, "OUT ", "POLY OUT"}};
     for (const auto& strip : strips) {
         const int fr = frame(strip.left, top, strip.left + columnW, bottom);
         t[(size_t)fr].black = strip.kind == Kind::Output;
         const float x = strip.left + columnW * 0.5f;
-        for (int n = 1; n <= P::kPanelChannels + 1; ++n) {
-            const bool poly = n > P::kPanelChannels;
+        for (int n = 1; n <= P::kChannels + 1; ++n) {
+            const bool poly = n > P::kChannels;
             const float y = top + kPad + columnSlot * (float)(n - 1) + (columnSlot - (kJackMM + kLabelGap + labelH)) * 0.5f + kJackMM * 0.5f;
             add(strip.kind, poly ? strip.poly : strip.first + n - 1, x, y, kJackMM, kJackMM, fr);
             label(poly ? std::string(strip.polyName) : strip.name + std::to_string(n), kLabelPx, x, y + kJackMM * 0.5f + kLabelGap, fr);
@@ -922,14 +1000,14 @@ static hi::ui::layout::Table polyQuantaLayout() {
     // places (PolyQuanta::blockKnob)
     const float blockW = (inner - 3.f * kMargin) / 4.f;
     const float slot = (blockW - 2.f * kPad) / 4.f;
-    for (int c = 0; c < P::kPanelChannels; ++c) {
+    for (int c = 0; c < P::kChannels; ++c) {
         const float left = innerLeft + (float)(c % 4) * (blockW + kMargin), right = left + blockW;
         const float blockTop = topBottom + kMargin + (float)(c / 4) * (blockH + kMargin);
         const int fr = frame(left, blockTop, right, blockTop + blockH);
         const float headerY = blockTop + kPad + boxH * 0.5f;
         const int name = add(Kind::NameBox, c, left + kPad + boxW * 0.5f, headerY, boxW, boxH, fr);
         t[(size_t)name].textPx = kHeaderPx;
-        t[(size_t)name].text = defaultChannelName(c);
+        t[(size_t)name].text = hi::dsp::defaultChannelName(c);
         const int readout = add(Kind::Readout, c, right - kPad - boxW * 0.5f, headerY, boxW, boxH, fr);
         t[(size_t)readout].textPx = kHeaderPx;
         t[(size_t)readout].text = kReadoutWidest;
@@ -1081,19 +1159,21 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPane
     hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
     hi::ui::appendStrumMenu(menu, m->settings.strum);
 
-    // The channel count, Auto to match the input or 1-16, with the fade at a change of count, which keeps it from
-    // popping
+    // The channel count, Auto to play up to the highest channel with something to play or 1-8, channel spreading, and
+    // the fade at a change of count, which keeps POLY OUT from popping (Eight channels in docs/design.md)
     hi::ui::menu::addSection(menu, "Output");
     menu->addChild(hi::ui::menu::createSubmenuItem("Channels", [m](rack::ui::Menu* sm){
-        sm->addChild(hi::ui::menu::createCheckItem("Auto (match input)", "",
+        sm->addChild(hi::ui::menu::createCheckItem("Auto (match inputs)", "",
             [m]{ return m->settings.output.forcedChannels == 0; },
             [m]{ m->settings.output.forcedChannels = 0; }));
         sm->addChild(new MenuSeparator);
-        for (int n = 1; n <= hi::dsp::kChannelCount; ++n) {
+        for (int n = 1; n <= PolyQuanta::kChannels; ++n) {
             sm->addChild(hi::ui::menu::createCheckItem(rack::string::f("%d", n), "",
                 [m, n]{ return m->settings.output.forcedChannels == n; },
                 [m, n]{ m->settings.output.forcedChannels = n; }));
         }
+        sm->addChild(new MenuSeparator);
+        sm->addChild(hi::ui::menu::createBoolPtrItem("Channel spreading", &m->settings.output.spreading));
         sm->addChild(new MenuSeparator);
         static const float kFadeMs[] = {0.f, 5.f, 10.f, 20.f, 50.f, 100.f, 200.f, 500.f, 1000.f};
         static const float kDefaultFadeMs = 100.f;
@@ -1113,18 +1193,10 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPane
         }));
     })->withValue([m]{
         if (m->settings.output.forcedChannels == 0) return std::string("Auto");
-        return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= hi::dsp::kChannelCount) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
+        return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= PolyQuanta::kChannels) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
     }));
 
     appendPanelMenu(menu, choices, exportLayout);
-}
-
-// Whether a channel's name holds at most kNameLength characters, counting a UTF-8 character's bytes as one. A free
-// function, so the module harness checks it.
-static bool nameFits(const std::string& name) {
-    int characters = 0;
-    for (unsigned char c : name) if ((c & 0xC0) != 0x80) ++characters;
-    return characters <= pqlayout::kNameLength;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1133,17 +1205,18 @@ static bool nameFits(const std::string& name) {
 // The widget loads its theme's plain background, swapping it when the theme shown changes, under Rack's
 // panel border, draws the table's sections, dividers, arrows and labels over it (hi::ui::layout::LayoutDrawing), and
 // places every screw, knob ring, control, light, readout, name box and strip box from the layout table. Off the panel
-// but still registered, so patches keep them: channels 9-16's slew and offset knobs and the Rise and Fall shape knobs.
+// but still registered, so patches keep them: the Rise and Fall shape knobs.
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
 // - CentsDisplay: each channel's output in cents relative to 0 V = middle C
-// - NameBox: each channel's name, typed in, kept by the widget only
+// - NameBox: each channel's name, typed in, which the module keeps and its jacks are named after
 // - hi::ui::layout::MenuBox: the global strip's boxes, the tuning, root and scale opening their menus (globalStripItem)
 // - hi::ui::layout::KnobRing: each knob's ring, its setting's arc and its CV's (polyQuantaRing)
 //
 // CONTEXT MENU INTEGRATION:
-// - Each knob's own items (appendKnobMenu), and the module menu (appendModuleMenu)
+// - Each knob's own items (appendKnobMenu), each name box's menu (appendNameBoxMenu), and the module menu
+//   (appendModuleMenu)
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
@@ -1195,29 +1268,52 @@ struct PolyQuantaWidget : ModuleWidget {
         }
     };
 
-    // A channel's name box: its name centred in the light text on a black box, as its readout beside it, which a click
-    // lets the user type into, up to kNameLength characters, and Enter or a click elsewhere leaves. A change that
-    // would pass them, whether typed, pasted with Ctrl+V or from its text menu, is taken back, with the cursor and
-    // selection as they were, since every one of them goes through TextField::insertText, which isn't virtual, and
-    // then onChange. The widget keeps the name only until the patch loads again: it isn't saved and names nothing yet.
+    // A channel's name box (Channel names in docs/design.md): its channel's name centred in the light text on a black
+    // box, as its readout beside it, which a click lets the user type into, up to hi::dsp::kChannelNameLength
+    // characters, and Enter or a click elsewhere leaves.
+    // - While it isn't being typed in, it shows the module's name for its channel, so a load, an undo or Initialize
+    //   shows at once, or the default name in the module browser, which has no module.
+    // - Each change, whether typed, pasted with Ctrl+V or from its menu, drops line breaks and tabs, and one that
+    //   would pass the length is taken back, with the cursor and selection as they were, since every one of them goes
+    //   through TextField::insertText, which isn't virtual, and then onChange. The channel's name is then what the box
+    //   holds, without spaces at either end, or the default when that's nothing (keptChannelName).
+    // - A rename is one undo step, from selecting the box to leaving it, which then shows the name kept. A Ctrl+Z or
+    //   Ctrl+Shift+Z typed into it leaves it first, so the rename is a step before Rack's undo or redo takes the key,
+    //   which the text field leaves to Rack.
+    // - A right click opens its own menu (appendNameBoxMenu), since TextField's createContextMenu isn't virtual.
     struct NameBox : ui::TextField {
+        PolyQuanta* module = nullptr;           // none in the module browser
+        int channel = 0;
         float textPx = 9.f;
         // The name, cursor and selection as they last fitted, kept at each change and each frame
         std::string kept;
         int keptCursor = 0, keptSelection = 0;
-        NameBox(const hi::ui::layout::Item& at) {
+        hi::ui::menu::ChangeRecord rename;      // from selecting the box to leaving it
+        NameBox(const hi::ui::layout::Item& at, PolyQuanta* m) {
             box.size = mm2px(Vec(at.w, at.h));
             box.pos = mm2px(Vec(at.left(), at.top()));
             textPx = at.textPx;
-            text = kept = at.text;
+            module = m;
+            channel = at.id;
+            text = kept = shownName();
         }
+        // The name the box shows while it isn't being typed in.
+        std::string shownName() const { return module ? module->names.names[channel] : hi::dsp::defaultChannelName(channel); }
+        bool typedIn() const { return APP->event->getSelectedWidget() == this; }
         void keep() {
             kept = text;
             keptCursor = cursor;
             keptSelection = selection;
         }
         void step() override {
-            if (nameFits(text)) keep();
+            if (!typedIn()) {
+                const std::string shown = shownName();
+                if (text != shown) {
+                    text = shown;
+                    cursor = selection = (int)text.size();
+                }
+            }
+            if (hi::dsp::channelNameFits(text)) keep();
             TextField::step();
         }
         // Sets `vg` to draw the name, centred: its font, size and alignment, returning its left edge in px, or a
@@ -1280,18 +1376,58 @@ struct PolyQuantaWidget : ModuleWidget {
             nvgRestore(vg);
             return nearest;
         }
-        // A change that passes the name's length is taken back, the cursor and selection with it
+        // Drops the line breaks and tabs a paste can bring, keeping the cursor and selection on the same characters.
+        void dropLineBreaks() {
+            std::string out;
+            int newCursor = cursor, newSelection = selection;
+            for (size_t i = 0; i < text.size(); ++i) {
+                if (text[i] != '\n' && text[i] != '\t') { out += text[i]; continue; }
+                if ((int)i < cursor) --newCursor;
+                if ((int)i < selection) --newSelection;
+            }
+            text = out;
+            cursor = newCursor;
+            selection = newSelection;
+        }
+        // A change loses its line breaks and tabs, is taken back with the cursor and selection if it passes the name's
+        // length, and gives the channel its name
         void onChange(const ChangeEvent& e) override {
-            if (nameFits(text)) keep();
+            dropLineBreaks();
+            if (hi::dsp::channelNameFits(text)) keep();
             else {
                 text = kept;
                 cursor = keptCursor;
                 selection = keptSelection;
             }
+            if (module) module->renameChannel(channel, hi::dsp::keptChannelName(text, channel));
             TextField::onChange(e);
+        }
+        void onSelect(const SelectEvent& e) override { rename.start(hi::ui::menu::MenuModule(module)); }
+        // Leaving the box shows the name kept, and ends the rename as one step, if the name changed
+        void onDeselect(const DeselectEvent& e) override {
+            text = shownName();
+            cursor = selection = (int)text.size();
+            rename.finish(rack::string::f("Rename channel %d", channel + 1));
         }
         // Enter leaves the box, as a click elsewhere does
         void onAction(const ActionEvent& e) override { APP->event->setSelectedWidget(nullptr); }
+        // Undo and redo leave the box first, then go on to Rack, which handles them
+        void onSelectKey(const SelectKeyEvent& e) override {
+            if (e.action != GLFW_RELEASE && (e.isKeyCommand(GLFW_KEY_Z, RACK_MOD_CTRL) || e.isKeyCommand(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT))) {
+                APP->event->setSelectedWidget(nullptr);
+                return;
+            }
+            TextField::onSelectKey(e);
+        }
+        // A right click opens the box's own menu
+        void onButton(const ButtonEvent& e) override {
+            if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+                appendNameBoxMenu(rack::createMenu(), module, channel, this);
+                e.consume(this);
+                return;
+            }
+            TextField::onButton(e);
+        }
     };
 
     PolyQuantaPanelChoices choices;
@@ -1317,7 +1453,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 case Kind::Output: addOutput(createOutputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
                 case Kind::Light: addChild(createLightCentered<SmallLight<GreenRedLight>>(at, module, it.id)); break;
                 case Kind::Readout: addChild(new CentsDisplay(it, module)); break;
-                case Kind::NameBox: addChild(new NameBox(it)); break;
+                case Kind::NameBox: addChild(new NameBox(it, module)); break;
                 case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning)); break;
                 case Kind::Frame: case Kind::Divider: case Kind::Arrow: case Kind::Label: break;   // LayoutDrawing draws them
             }

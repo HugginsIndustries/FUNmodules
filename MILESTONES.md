@@ -6,101 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a trigger on each note change, and its randomize section removed.
 
-### M3d1 - Eight Channels
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta plays up to 8 channels, each from its own IN and to its own OUT, or through POLY IN and POLY OUT, and its knobs, menus and patches hold 8.
-- **Design**: **Eight channels** and **Batch menus** in `docs/design.md`.
-
-#### Open questions
-
-- What the Channels menu's Auto counts with IN 1–8 and POLY IN, as **Auto with per-channel inputs** in `docs/design.md` asks.
-- What IN 1–8 do with a poly cable, as **Poly cables in IN 1–8** in `docs/design.md` asks.
-- What a channel plays when POLY IN has fewer voices than the channels playing, as **POLY IN with fewer voices** in `docs/design.md` asks.
-
-#### Scope
-
-- The core keeps `kChannelCount` at 16 as the most channels a module can have, so PolyQuantaXL can still have 16, and the engine takes the module's own channel count, 8 for PolyQuanta:
-  - a POLY IN cable of 9 to 16 channels plays its first 8;
-  - POLY OUT carries at most 8;
-  - a channel count forced from the menu is at most 8.
-- The Channels menu offers "Auto (match input)" and 1–8, Auto counting as its open question settles.
-- IN 1–8 and OUT 1–8 play, as **Eight channels** says:
-  - a channel plays its own IN when one is plugged in, otherwise POLY IN's matching voice, a mono cable there feeding every channel as today's input does, and otherwise, with channel spreading on, the nearest plugged IN above it;
-  - OUT n carries channel n, and POLY OUT every channel playing, as today's output does.
-- "Channel spreading" in the Channels submenu, off by default and saved with the patch, a stay-open item that's one undo step.
-- Every menu that counts channels takes the module's count: each "Apply to ▸" lists "Ch. 1" to "Ch. 8".
-- Remove channels 9–16's slew and offset params and their lights.
-- Patches save and load 8 channels' settings, through `SettingsJson` taking the module's count.
-- Run the benchmark with 8 channels, from POLY IN's cable and from 8 mono inputs, and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md`, `src/core/ui/README.md`'s "Ch. 1" to "Ch. 16", `src/PolyQuanta.cpp`'s header comment, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- `kChannelCount` appears on 52 lines in `src/` (measured): it sizes every per-channel array of the engine and settings, and bounds the engine's width through `poly::processWidth(inConn, inCh, kChannelCount)` and `clamp(out.forcedChannels, 1, kChannelCount)` (read in `src/core/QuantaEngine.cpp`).
-- The channel menus take a `count` (read in `src/core/ui/ChannelMenus.hpp`).
-- `channelsToJson` and `channelsFromJson` loop over `kChannelCount` (read in `src/core/SettingsJson.cpp`).
-- The patch goldens hold every key a new module and each `module_check` save write, and `tests/harness/patch_keys.hpp` lists the keys, so both change.
-- The output goldens include forced channels, a narrower input and a channel coming back (read in `tests/README.md`), which change past channel 8.
-- `docs/performance.md`'s figures are for 16 channels, and `CLAUDE.md` describes it so; the advisor changes `CLAUDE.md`.
-- Rack's cables carry up to 16 channels (https://vcvrack.com/manual/Polyphony).
-- VCV 8vert's inputs follow the input above them, and its top input is normalled to 10 V (https://vcvrack.com/Fundamental#8vert); with spreading on, a PolyQuanta channel with no plugged IN above it and no POLY IN reads 0 V instead, as today's unpatched input does.
-- The engine takes one input's connection and channel count, and a module with several inputs passes their merged connection and count (read in `docs/architecture.md`), so the normalling sits in the module's `process()` or a core helper before the engine.
-- New Panel Layout registers IN 1–8 as `CH_INPUT` and OUT 1–8 as `CH_OUTPUT`, after the ids the module had, which POLY IN, `IN_INPUT`, and POLY OUT, `OUT_OUTPUT`, keep (read in `src/PolyQuanta.cpp`).
-
-#### Acceptance
-
-- A 16-channel cable at POLY IN plays its first 8 channels and POLY OUT carries 8, and a forced count of 1 to 8 holds: the output goldens, re-recorded, and `golden-check`.
-- A channel plays its own IN over POLY IN's voice, POLY IN's voice with its IN unplugged, and with spreading on the nearest plugged IN above it, so IN 1 alone feeds every channel and IN 1 with IN 5 feeds channels 1–4 and 5–8; with spreading off, IN 1 alone plays only channel 1; and OUT n carries channel n: the output goldens and `module-check`.
-- Channel spreading is off in a new module and comes back from a patch, and each change is one undo step: `module-check` and the patch goldens.
-- The Channels menu offers Auto and 1–8, and every "Apply to ▸" lists the other 7 channels: `module-check`.
-- Patches restore 8 channels' settings: `module-check` and the patch goldens.
-- The benchmark, with old and new builds run alternately, has its 8-channel figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer patches 4 to 7 voices into IN 1–7 and out of OUT 1–7, and plays them as before.
-
-### M3d2 - Channel Names
-
-- **Status**: ⏳ Planned
-- **Goal**: Each PolyQuanta channel's name, typed into its block's name box, is saved with the patch and names its IN and OUT jacks, so each cable's tooltip says which voice it carries, and a right click on the name box offers "Copy settings to ▸".
-- **Design**: **Channel names**, **Copy a channel**, **Channel menu sections** and **Menu changes undo** in `docs/design.md`.
-
-#### Open questions
-
-- Whether renaming a channel is one undo step, as a menu change is (**Menu changes undo**).
-- What an emptied name box shows and names its jacks: such as its channel's default name.
-- What a jack's name shows while its channel keeps its default name, so IN 1 doesn't read "CHANNEL 01 input": such as its own label, "IN 1", until the channel is renamed.
-
-#### Scope
-
-- Each channel's name as module state, "CHANNEL 01" to "CHANNEL 08" by default, with its patch key, which the name boxes read and write in place of the widget's names.
-- Each channel's IN and OUT jacks named after it, as its name changes and when a patch loads, so their tooltips read such as "BASS input".
-- The name box's right-click menu gains "Copy settings to ▸" after its text items, Cut, Copy and Paste, which copies every setting the channel has, as **Copy a channel** says, and "Apply all settings to ▸" leaves the STEP knob's menu, as **Channel menu sections** says. `module-check` drives the new item.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- Rack's tooltip for a jack is its `PortInfo::getFullName`, its name with " input" or " output" added, and `PortInfo::name` asks for no "input" or "output" in it (read in the Rack SDK's `include/engine/PortInfo.hpp`).
-- New Panel Layout's name boxes are `ui::TextField`s whose text the widget keeps, never saved, whose `onChange` takes back a change that `nameFits` says passes 10 characters (read in `src/PolyQuanta.cpp`).
-- A right click on a `ui::TextField` opens its menu of Cut, Copy and Paste through `createContextMenu`, which isn't virtual (read in the Rack SDK's `include/ui/TextField.hpp`), so the name box opens its own menu from `onButton`, with those items and "Copy settings to ▸".
-- A pasted line break goes into a name, since Rack's `TextField::insertText` strips only "\r" (read in the Rack SDK's `include/ui/TextField.hpp`), so a saved name, and the jacks' names from it, can hold one.
-- `module_check`'s `checkJackLabels` checks that each strip jack's port name is its panel label (read in `tests/harness/module_check.cpp`), which a renamed channel's jacks change, so it checks a renamed channel's jacks against the name instead.
-- Names are written on the UI thread and `process()` never reads them (inferred), so they need no hand-off to the audio thread.
-- The patch goldens hold every key a new module and each `module_check` save write, and `tests/harness/patch_keys.hpp` lists the keys, so both change.
-
-#### Acceptance
-
-- A new module's names read "CHANNEL 01" to "CHANNEL 08", a typed name comes back from a patch, and its key is in the patch goldens: `module-check` and the patch goldens.
-- Each channel's IN and OUT jacks are named after it, after a rename and after a load: `module-check`.
-- The name box's "Copy settings to ▸" copies every setting of its channel to exactly the channels picked as one undo step, and the STEP knob's menu has no "Apply all settings to ▸": `module-check`.
-- `make quick`, `make core_tests` and `make -C tests/harness golden-check` pass.
-- Spot check: the developer names channel 1 "BASS", hovers IN 1 and OUT 1, then saves and reopens the patch.
-
 ### M3e1 - Change Triggers
 
 - **Status**: ⏳ Planned
 - **Goal**: CHANGE 1–8 each send a trigger when their channel's note changes, and CHANGES sends all 8 on one poly cable.
-- **Depends on**: Eight Channels, whose 8 channels the outputs follow.
 - **Design**: **Change triggers**, **Glissando and portamento**, **Strum delays the start** and **Vibrato** in `docs/design.md`.
 
 #### Decisions
@@ -137,7 +46,6 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel's Octave, Strength, Detune and vibrato Rate, Depth and Delay knobs set what its offset knob's menu set before, those items leave the menu, its own rise and fall times and curves replace its slew knob and the global shapes, and its STEP knob spans ±1 period.
-- **Depends on**: Eight Channels, whose 8 channels the knobs belong to.
 - **Design**: **Quantize strength**, **Detune**, **Vibrato**, **Period shift**, **Offsets in steps**, **Rise and fall per channel**, **Shape curves**, **Batch menus**, **Channel menu sections**, **Copy a channel** and **The panel's sections** in `docs/design.md`.
 
 #### Open questions
@@ -155,24 +63,23 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
   - Delay, 0–2 s, with a default of 0.
 - The OCTAVE knob, -5 to +5 periods with a default of 0, sets the channel's shift, whose items leave the offset knob's menu, as **Period shift** says.
 - The STEP knob spans ±1 period in every tuning, counted in periods as OCTAVE is, and plays the nearest whole step, as **Offsets in steps** says, in place of its ±10 V.
-- Each channel's rise time and curve and fall time and curve, the slew row's knobs, set its slew, as **Rise and fall per channel** and **Shape curves** say, in place of its slew knob, `SL_PARAM`, and the global `RISE_SHAPE_PARAM` and `FALL_SHAPE_PARAM`, so the interim mapping that puts the slew knob at the rise TIME place ends, and the knob there is named "Ch 1 slew rise time" to "Ch 8 slew rise time".
+- Each channel's rise time and curve and fall time and curve, the slew row's knobs, set its slew, as **Rise and fall per channel** and **Shape curves** say, in place of its slew knob, `SL_PARAM`, and the global `RISE_SHAPE_PARAM` and `FALL_SHAPE_PARAM`, so the interim mapping that puts the slew knob at the rise TIME place ends, and the knob there is named its channel's name followed by "slew rise time", such as "CHANNEL 01 slew rise time", as **Channel names** says.
 - Each slew row knob's menu has "Apply to ▸", as the other new knobs' do, with no Randomize section, as **No randomizing on PolyQuanta** says.
 - Remove `ChannelSettings`' quantize strength, detune, vibrato and period shift, with their keys, from `quantStrength1`, `detuneCents1` and `periodShift1` to the vibrato's `vibratoOn`, `vibratoRateHz`, `vibratoDepthCents` and `vibratoDelaySec`, since Rack saves the params.
 - "Vibrato On" goes: a Rate of 0 Hz is off, and raising it from 0 restarts the vibrato, as turning it on did (**Vibrato**).
 - The offset knob's menu loses its Quantization, Detune and Vibrato sections, as **Channel menu sections** says.
 - Each of the 11 knobs it wires, STEP, OCTAVE, STRENGTH, DETUNE, the slew row's four and the vibrato's RATE, DEPTH and DELAY, has its own "Apply to ▸" in its menu, which gives that knob's value alone to the chosen channels as one undo step, as **Batch menus** and **Vibrato** say; Vibrato Shapes gives the block's other 5 theirs.
-- The name box's "Copy settings to ▸" copies the new knobs too, through the module's callback, so they move on the panel.
 - Remove `CentsMenuQuantity`, which only the Detune and Depth sliders use.
 - Group `ParamId`, `InputId`, `OutputId` and `LightId` by section, each channel's together in channel order, as **The panel's sections** says, once its params are removed, since it's the last milestone that removes params, so the ids shift only once.
 - Measure again what a v2.2.0 patch loads on the regrouped ids, and update `CHANGELOG.md`'s **Patches from v2.2.0** to match.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets on the vibrato's items and turning it on, each channel's quantize strength, its shift, its slew and "Copy settings to ▸", `src/core/ui/README.md`'s `CentsMenuQuantity` and its "Vibrato On" and "Apply detune to" step names, and `CHANGELOG.md`'s `[Unreleased]`.
+- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets on the vibrato's items and turning it on, each channel's quantize strength, its shift and its slew, `src/core/ui/README.md`'s `CentsMenuQuantity` and its "Vibrato On" and "Apply detune to" step names, and `CHANGELOG.md`'s `[Unreleased]`.
 
 #### Traps
 
 - The engine reads strength, detune and vibrato from `settings.channels`, and the knobs through its per-call struct (read in `src/core/QuantaEngine.hpp`).
 - The vibrato restarts when it's turned on, through `vibratoWasOn` (read in `src/core/QuantaEngine.hpp`), which becomes the Rate rising from 0.
 - The engine reads each channel's strength without limiting it, so the knob's range is what keeps it within 0–1.
-- `copyChannelSettings` copies the whole `ChannelSettings`, and the module's callback copies the offset and slew knobs (read in `src/core/QuantaSettings.hpp` and `src/PolyQuanta.cpp`).
+- `copyChannelSettings` copies the whole `ChannelSettings`, and the module's callback copies every knob of the block through `blockKnob` (read in `src/core/QuantaSettings.hpp` and `src/PolyQuanta.cpp`).
 - A quantity that shows "Off" at 0 still has to read a typed "0" as 0, as **Knobs take plain numbers** says.
 - The output goldens set detune, strength and vibrato through the settings (inferred), so those scenarios set the knobs instead.
 - Rack saves params apart from `dataToJson`, while the patch goldens hold only what `dataToJson` writes (read in `tests/harness/patch_saves.hpp`), so they don't record the knobs' defaults.
@@ -186,7 +93,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - Each knob sets only its own channel's value: the output goldens, re-recorded, and `golden-check`.
 - A Rate of 0 is off, and raising it restarts the vibrato: core tests and the output goldens.
-- Each of the 11 knobs' "Apply to ▸" gives only its own value to exactly its set as one undo step, and the name box's "Copy settings to ▸" copies the knobs: `module-check`.
+- Each of the 11 knobs' "Apply to ▸" gives only its own value to exactly its set as one undo step: `module-check`.
 - The OCTAVE knob shifts only its channel by whole periods, and each channel's rise and fall times and curves shape only its own glides: the output goldens and the slew goldens, re-recorded.
 - STEP spans ±1 period, ±12 steps in 12-EDO and ±13 in Bohlen-Pierce, playing the nearest whole step: `module-check` and the output goldens.
 - Each knob reads its label, number and unit, and the Rate reads "Off" at 0 and takes a typed 0, as **Knobs read like Rack's** and **Knobs take plain numbers** say: `module-check`.
@@ -282,7 +189,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
-- **Depends on**: Eight Channels, Channel Names, Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
+- **Depends on**: Channel Knobs and Vibrato Shapes, which settle the settings and knobs a preset holds.
 - **Design**: **Presets of its own**, **Global strip** and **Rack's Randomize on PolyQuanta** in `docs/design.md`.
 
 #### Decisions
@@ -299,6 +206,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - The PRESET box's menu of the user's and the shipped presets, saving the module as a preset and recalling one, as the design pass settles, with the box showing the preset picked.
 - The ◀ and ▶ arrows on all four boxes, each a widget stepping through its box's choices.
 - The shipped presets.
+- Initialize clearing the preset picked, so the PRESET box reads "SELECT PRESET" again, as **Initialize** says.
 - Rack's Randomize picking the tuning, root and scale, if the design pass keeps it.
 - Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `src/core/ui/README.md` if the presets' items are shared, and `CHANGELOG.md`'s `[Unreleased]`.
 
@@ -331,7 +239,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 #### Scope
 
 - The look changes the developer asks for after living with the panel, such as label sizes, colours, spacing or the title, in the layout table's constants.
-- The Panel section's "Theme ▸" saved with the patch, in place of the widget's own choice: a pick is one undo step, and a patch loads in the theme it was saved with.
+- The Panel section's "Theme ▸" saved with the patch, in place of the widget's own choice: a pick is one undo step, a patch loads in the theme it was saved with, and Initialize returns it to Orange, as **Initialize** says.
 - Replace `res/images/PolyQuanta.png`, the README's panel image, with an image of the new panel.
 - Add any look change users would notice to `CHANGELOG.md`'s `[Unreleased]` entry for the new panel.
 

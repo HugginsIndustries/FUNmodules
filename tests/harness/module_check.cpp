@@ -1,13 +1,14 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and changeToUnequal,
 // importing Scala files through importScala, the Quantization section's menus driven through their own items, each
-// knob's menu items and Apply to's rows, each changing exactly its channels, Apply all settings to copying a channel's
-// settings and knobs, with a copy playing the same through process(), the Scale menu's presets in each kind of tuning,
+// knob's menu items and Apply to's rows, each changing exactly its channels, the name box's menu, its Copy settings to
+// copying a channel's settings and knobs, with a copy playing the same through process(), each name box's rename as
+// one undo step, and the jacks' names following the channels' names, the Scale menu's presets in each kind of tuning,
 // the offsets' steps and their shares of the period across a tuning change, Rack's Randomize, the detune and the period
 // shift through process(), the period shift's menu, the module menu's sections, every knob's label, number and unit and
 // how it reads typed text, the switches' choices, the vibrato through process() with strum holding its note and each
 // of its restarts, the menu sliders owning their quantities, the patches of patch_saves.hpp saved by dataToJson and
 // loaded by dataFromJson into a new module and into one already set up, with every key in patch_keys.hpp by name and
-// value, a patch lacking keys loading their defaults, the settings onReset resets, each menu change as one step in
+// value, a patch lacking keys loading their defaults, Initialize returning the module to a new one's, each menu change as one step in
 // Rack's undo history, named after its item, which Undo and Redo load, with the Root and Scale submenus following the
 // tuning an undo puts back, and a menu's items doing nothing once the engine no longer has their module.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
@@ -154,9 +155,9 @@ void checkOffsetSteps() {
         const int n = table.size();
         auto note = [&table](int number) { return hi::dsp::noteVolts(hi::dsp::noteOfNumber(number, table), table); };
         auto plays = [&h](float in) {
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(in, 0);
             for (int i = 0; i < 4; ++i) h.step();
-            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+            return h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
         };
         const std::string where = std::string(c.name) + ": ";
         q->setDisplayValueString("3");
@@ -192,11 +193,11 @@ void checkOffsetAcrossTuningChange() {
     };
     for (const Step& st : steps) {
         st.set(*h.m);
-        h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.f, 0);
+        h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(0.f, 0);
         for (int i = 0; i < 4; ++i) h.step();
         const hi::dsp::TuningTable& table = h.m->tuning.latest();
         const int reads = std::atoi(st.reads);
-        const float out = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        const float out = h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
         const std::string where = std::string("7 steps of 12-EDO, then ") + st.name + ": ";
         check(q->getDisplayValueString() == st.reads, where + "the knob reads " + st.reads + " steps, not " + q->getDisplayValueString());
         check(std::fabs(out - hi::dsp::noteVolts(hi::dsp::noteOfNumber(reads, table), table)) < 1e-5f,
@@ -233,9 +234,9 @@ float playsInCMajor(int pos, int round, float in, const std::function<void(PolyQ
     h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     h.noSlew(); h.mode(pos, round, 0.f);
     set(*h.m);
-    h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
+    h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(in, 0);
     for (int i = 0; i < 4; ++i) h.step();
-    return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+    return h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
 }
 
 const int kPost = (int)hi::dsp::QuantizerSettings::Post, kPre = (int)hi::dsp::QuantizerSettings::Pre;
@@ -573,10 +574,10 @@ void checkPeriodShift() {
             c.set(*h.m);
             h.noSlew(); h.mode(pos, 1, 0.f);
             h.m->settings.channels[0].periodShift = 1;
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.f, 0);   // the tuning's first note, at middle C
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(0.f, 0);   // the tuning's first note, at middle C
             for (int i = 0; i < 4; ++i) h.step();
             const float period = (float)(h.m->tuning.latest().periodCents / 1200.0);
-            check(std::fabs(h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) - period) < 1e-6f,
+            check(std::fabs(h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0) - period) < 1e-6f,
                   where + chainName(pos) + "a shift of +1 plays a period higher, " + (c.octave ? "an octave" : "a tritave"));
         }
         PolyQuanta* m = new PolyQuanta();
@@ -631,9 +632,9 @@ std::map<std::string, rack::Quantity*> slidersOf(rack::ui::Menu* menu) {
 struct PanelSet { std::string name; std::vector<int> channels; };
 const std::vector<PanelSet>& panelSets() {
     static const std::vector<PanelSet> sets = {
-        {"All", {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}},
-        {"Odd", {1, 3, 5, 7, 9, 11, 13, 15}},
-        {"Even", {2, 4, 6, 8, 10, 12, 14, 16}},
+        {"All", {1, 2, 3, 4, 5, 6, 7, 8}},
+        {"Odd", {1, 3, 5, 7}},
+        {"Even", {2, 4, 6, 8}},
     };
     return sets;
 }
@@ -647,10 +648,10 @@ std::vector<std::string> sortedTextsOf(rack::ui::Menu* menu) {
 }
 
 // The rows of channel `self`'s "Apply to ▸", counted from 0, with their channels by the panel's numbers: the sets,
-// then each other channel alone, as "Ch. 1" to "Ch. 16" (Batch menus).
+// then each other channel alone, as "Ch. 1" to "Ch. 8" (Batch menus).
 std::vector<PanelSet> applyToRows(int self) {
     std::vector<PanelSet> rows = panelSets();
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+    for (int c = 0; c < PolyQuanta::kChannels; ++c)
         if (c != self) rows.push_back({"Ch. " + std::to_string(c + 1), {c + 1}});
     return rows;
 }
@@ -677,14 +678,14 @@ void checkApplyTo() {
         PolyQuanta* m = new PolyQuanta();
         hi::dsp::ChannelSettings* channels = m->settings.channels;
         channels[3].periodShift = 2;
-        hi::ui::menu::StayOpenItem* applyTo = hi::ui::menu::createApplyToItem("Apply to", hi::ui::menu::channelSets(hi::dsp::kChannelCount),
-            hi::dsp::kChannelCount, 3, [channels](int c){ channels[c].periodShift = channels[3].periodShift; });
+        hi::ui::menu::StayOpenItem* applyTo = hi::ui::menu::createApplyToItem("Apply to", hi::ui::menu::channelSets(PolyQuanta::kChannels),
+            PolyQuanta::kChannels, 3, [channels](int c){ channels[c].periodShift = channels[3].periodShift; });
         rack::ui::Menu* sub = applyTo->createChildMenu();
         check(applyTo->getText() == "Apply to" && textsOf(sub) == namesOf(applyToRows(3)),
               "Apply to offers All, Odd and Even, then each other channel from Ch. 1 up");
         hi::ui::menu::StayOpenItem* row = itemNamed(sub, set.name);
         if (row) row->action();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
             check(row && channels[c].periodShift == (inSet(set, c) || c == 3 ? 2 : 0),
                   "Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's value to channel " + std::to_string(c + 1));
         delete sub; delete applyTo; delete m;
@@ -703,9 +704,9 @@ void checkDetune() {
         h.cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
         h.noSlew(); h.mode(pos, 1, 0.f);
         detune(*h.m);
-        h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4 + 0.01f, 0);
+        h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4 + 0.01f, 0);
         for (int i = 0; i < 4; ++i) h.step();
-        const float out = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+        const float out = h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
         check(rack::string::f("%.2f", (out - e4) * 1200.f) == "25.00", chainName(pos) + "+25 cents plays 25.00 cents above E4");
         check(h.m->engine.lastOut(0) == out, chainName(pos) + "the readout shows the detuned output");
     }
@@ -717,10 +718,10 @@ void checkDetune() {
         strum.enabled = true; strum.direction = 0; strum.spreadMs = 5.f;
         h.m->settings.channels[1].detuneCents = 25.f;
         auto play = [&h](float a, float b, int samples) {
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(a, 0);
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(b, 1);
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(a, 0);
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(b, 1);
             for (int i = 0; i < samples; ++i) h.step();
-            return h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1);
+            return h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(1);
         };
         const float g4 = 7.f / 12.f, c5 = 1.f, cents25 = 25.f / 1200.f;
         play(0.f, g4, 300);
@@ -736,7 +737,7 @@ void checkDetune() {
         check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the detune's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
             check(row && m->settings.channels[c].detuneCents == (inSet(set, c) || c == 3 ? 12.5f : 0.f),
                   "the detune's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's detune to channel " + std::to_string(c + 1));
         delete sub; delete menu; removeModule(m);
@@ -767,9 +768,9 @@ void checkQuantizeStrength() {
             h.noSlew(); h.mode(pos, up, 0.f);
             int missed = 0;
             for (int k = 1; k <= 80; ++k) {
-                h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(0.001f * (float)k, 0);
+                h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(0.001f * (float)k, 0);
                 for (int i = 0; i < 4; ++i) h.step();
-                if (h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) != d4) ++missed;
+                if (h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0) != d4) ++missed;
             }
             check(missed == 0, chainName(pos) + "Up, at 100%, every input from 0.001 V to 0.08 V plays D4 exactly");
         }
@@ -785,7 +786,7 @@ void checkQuantizeStrength() {
         check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the strength's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
             check(row && m->settings.channels[c].quantizeStrength == (inSet(set, c) || c == 3 ? 0.4f : 1.f),
                   "the strength's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's strength to channel " + std::to_string(c + 1));
         delete sub; delete menu; removeModule(m);
@@ -798,7 +799,7 @@ void checkChannelItems() {
     const int ch = 5;
     auto onlyChannel = [ch](PolyQuanta* m, std::function<bool(const hi::dsp::ChannelSettings&)> changed) {
         bool only = changed(m->settings.channels[ch]);
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) if (c != ch) only = only && !changed(m->settings.channels[c]);
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) if (c != ch) only = only && !changed(m->settings.channels[c]);
         return only;
     };
     {
@@ -920,7 +921,7 @@ void checkVibratoMenu() {
     check(v.rateHz == 7.5f && v.depthCents == 35.25f && v.delaySec == 0.5f, "Vibrato: Rate, Depth and Delay set channel 4's rate, depth and delay");
     check(sliders.count("Depth") && sliders["Depth"]->getString() == "Depth: 35.25¢", "Vibrato: Depth shows 35.25¢");
     bool othersKept = true;
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) othersKept = othersKept && (c == 3 || sameVibrato(m->settings.channels[c].vibrato, defaults));
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) othersKept = othersKept && (c == 3 || sameVibrato(m->settings.channels[c].vibrato, defaults));
     check(othersKept, "Vibrato: channel 4's menu leaves every other channel's vibrato as it was");
     delete menu; removeModule(m);
 
@@ -929,13 +930,13 @@ void checkVibratoMenu() {
         hi::dsp::VibratoSettings& four = pm->settings.channels[3].vibrato;
         four.on = true; four.rateHz = 7.5f; four.depthCents = 35.25f; four.delaySec = 0.5f;
         rack::ui::Menu* vibratoMenu = new rack::ui::Menu;
-        hi::ui::appendVibratoItems(vibratoMenu, pm->settings.channels, hi::dsp::kChannelCount, 3);
+        hi::ui::appendVibratoItems(vibratoMenu, pm->settings.channels, PolyQuanta::kChannels, 3);
         hi::ui::menu::StayOpenItem* applyTo = itemStarting(vibratoMenu, "Apply to");
         rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
         check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(3)), "the vibrato's Apply to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* row = sub ? itemNamed(sub, set.name) : nullptr;
         if (row) row->action();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c)
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
             check(row && sameVibrato(pm->settings.channels[c].vibrato, inSet(set, c) || c == 3 ? four : defaults),
                   "the vibrato's Apply to \"" + set.name + "\" " + (inSet(set, c) ? "gives" : "doesn't give") + " channel 4's vibrato to channel " + std::to_string(c + 1));
         delete sub; delete vibratoMenu; delete pm;
@@ -948,7 +949,7 @@ H* vibratoModule(int channels, int pos, float delaySec) {
     H* h = new H(channels);
     h->cfgEDO(12, 0, maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     h->noSlew(); h->mode(pos, 1, 0.f);
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) {
         hi::dsp::VibratoSettings& v = h->m->settings.channels[c].vibrato;
         v.on = true; v.rateHz = 5.f; v.depthCents = 50.f; v.delaySec = delaySec;
     }
@@ -958,7 +959,7 @@ H* vibratoModule(int channels, int pos, float delaySec) {
 // Channel c's output over the next n samples.
 std::vector<float> outputsOver(H& h, int c, int n) {
     std::vector<float> out((size_t)n);
-    for (int i = 0; i < n; ++i) { h.step(); out[(size_t)i] = h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(c); }
+    for (int i = 0; i < n; ++i) { h.step(); out[(size_t)i] = h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(c); }
     return out;
 }
 
@@ -992,7 +993,7 @@ void checkVibratoThroughProcess() {
         check(onset >= 4801 && onset <= 4803, chainName(pos) + "C4 plays exactly for the vibrato's 0.1 s delay");
         check(onset > 0 && wobblesAround(out, (size_t)onset, 0.f, 50.f, 99.f), chainName(pos) + "then it wobbles 50 cents each way");
         check(h->m->engine.lastOut(0) == out.back(), chainName(pos) + "the readout shows the output, vibrato included");
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 0);
         out = outputsOver(*h, 0, 24000);
         const int restart = firstOff(out, e4);
         check(out[0] == e4 && restart >= 4801 && restart <= 4803, chainName(pos) + "E4 plays exactly from its first sample through the restarted delay");
@@ -1030,18 +1031,18 @@ void checkStrumHoldsTheNote() {
     const long warmUp = 26400;                         // 2.75 cycles at 5 Hz
     for (int pos : {kPost, kPre}) {
         H* h = vibratoModule(2, pos, 0.f);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 1);
         const std::vector<float> before = outputsOver(*h, 1, (int)warmUp);
         hi::dsp::StrumSettings& strum = h->m->settings.strum;
         strum.enabled = true; strum.direction = 0; strum.spreadMs = 100.f;
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(d4, 0);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(f4, 1);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(d4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(f4, 1);
         std::vector<float> first, second;
         for (int i = 0; i < 9600; ++i) {
             h->step();
-            first.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0));
-            second.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1));
+            first.push_back(h->m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0));
+            second.push_back(h->m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(1));
         }
         check(followsVibrato(before, 0, before.size(), e4, 0), chainName(pos) + "Strum: before the change, E4's vibrato runs from its start");
         check(followsVibrato(first, 0, first.size(), d4, 0), chainName(pos) + "Strum: the first channel plays D4 at once, its vibrato restarted");
@@ -1067,27 +1068,24 @@ void checkVibratoRestarts() {
     };
     for (int pos : {kPost, kPre}) {
         H* h = vibratoModule(1, pos, 0.1f);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
         outputsOver(*h, 0, 24000);
         h->m->settings.channels[0].vibrato.on = false;
         outputsOver(*h, 0, 100);
         h->m->settings.channels[0].vibrato.on = true;
         check(restarted(*h, 0, c4), chainName(pos) + "turning the vibrato off and on mid-note restarts its delay");
-        outputsOver(*h, 0, 4800);
-        h->m->onReset();
-        check(restarted(*h, 0, c4), chainName(pos) + "Initialize restarts the vibrato's delay");
         delete h;
 
         // Two channels, then one, then two again, with no fade, so only the channel that joins starts again
         H* w = vibratoModule(2, pos, 0.1f);
         w->m->settings.output.fadeSec = 0.f;
-        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
-        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        w->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
+        w->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 1);
         outputsOver(*w, 1, 24000);
-        w->m->inputs[PolyQuanta::IN_INPUT].channels = 1;
+        w->m->inputs[PolyQuanta::POLY_INPUT].channels = 1;
         outputsOver(*w, 0, 4800);
-        w->m->inputs[PolyQuanta::IN_INPUT].channels = 2;
-        w->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
+        w->m->inputs[PolyQuanta::POLY_INPUT].channels = 2;
+        w->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 1);
         check(restarted(*w, 1, e4), chainName(pos) + "a channel joining after a width change restarts its vibrato's delay");
         delete w;
     }
@@ -1102,15 +1100,15 @@ void checkVibratoPerChannel() {
         h->m->settings.channels[1].vibrato.rateHz = 7.f;
         h->m->settings.channels[1].vibrato.depthCents = 20.f;
         h->m->settings.channels[2].vibrato.on = false;
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(e4, 1);
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(g4, 2);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(e4, 1);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(g4, 2);
         std::vector<float> first, second, third;
         for (int i = 0; i < 12000; ++i) {
             h->step();
-            first.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0));
-            second.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1));
-            third.push_back(h->m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(2));
+            first.push_back(h->m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0));
+            second.push_back(h->m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(1));
+            third.push_back(h->m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(2));
         }
         check(followsVibrato(first, 0, first.size(), c4, 0), chainName(pos) + "channel 1 plays C4 with its vibrato at 5 Hz and 50 cents");
         check(followsVibrato(second, 0, second.size(), e4, 0, 7.0, 20.0), chainName(pos) + "channel 2 plays E4 with its vibrato at 7 Hz and 20 cents");
@@ -1132,10 +1130,10 @@ void checkVibratoAtHalfAndTurnedToZero() {
             H* h = vibratoModule(1, pos, 0.f);
             const float start = toZero ? e4 : c4;
             h->m->settings.channels[0].quantizeStrength = 0.5f;
-            h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(start, 0);
+            h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(start, 0);
             const std::vector<float> before = outputsOver(*h, 0, (int)warmUp);
             if (toZero) h->m->settings.channels[0].quantizeStrength = 0.f;
-            h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(above, 0);
+            h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(above, 0);
             const std::vector<float> after = outputsOver(*h, 0, 9600);
             const std::string where = chainName(pos) + "at 50%, ";
             check(followsVibrato(before, 0, before.size(), start, 0), where + (toZero ? "E4" : "C4") + " plays with its vibrato from its start");
@@ -1157,7 +1155,7 @@ void checkDetuneAndVibrato() {
     for (int pos : {kPost, kPre}) {
         H* h = vibratoModule(1, pos, 0.f);
         h->m->settings.channels[0].detuneCents = 25.f;
-        h->m->inputs[PolyQuanta::IN_INPUT].setVoltage(c4, 0);
+        h->m->inputs[PolyQuanta::POLY_INPUT].setVoltage(c4, 0);
         const std::vector<float> out = outputsOver(*h, 0, 12000);
         check(followsVibrato(out, 0, out.size(), c4 + detune, 0), chainName(pos) + "a detune of +25 cents and the vibrato both play on C4");
         delete h;
@@ -1182,50 +1180,83 @@ void setChannelOffDefaults(PolyQuanta* m, int c) {
     m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.3f);
 }
 
-// "Apply all settings to ▸" in channel 4's offset-knob menu offers the rows of its "Apply to ▸", and each row gives
-// channel 4's every setting and its offset and slew knobs to exactly that row's channels, leaving every other channel
-// as it was (Copy a channel). Every channel starts with its own detune and knobs, so a channel reset or left alone can
-// be told from one copied.
+// The name box's menu of channel `c`, counted from 0, as a right click on `box` builds it (appendNameBoxMenu), for a
+// module in the engine, as every module whose menu Rack shows is.
+rack::ui::Menu* nameBoxMenu(PolyQuanta* m, int c, rack::ui::TextField* box = nullptr) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendNameBoxMenu(menu, m, c, box);
+    return menu;
+}
+
+// A module whose channels each hold their own detune, name and knobs, every knob of each channel's block at a value
+// of its own, which a knob that snaps to whole values holds as one, as a patch loads it, so a channel copied to can be
+// told from one left alone, with channel `from`'s every other setting off its default.
+PolyQuanta* copyModule(int from) {
+    PolyQuanta* m = addedModule();
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m->settings.channels[c].detuneCents = (float)c;
+    setChannelOffDefaults(m, from);
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+        m->names.names[c] = "VOICE " + std::to_string(c + 1);
+        for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k) {
+            const int id = PolyQuanta::blockKnob(c, k).id;
+            const rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)id];
+            m->params[(size_t)id].setValue(q->snapEnabled ? q->minValue + (float)(c % (int)(q->maxValue - q->minValue + 1.f))
+                                                          : q->minValue + (q->maxValue - q->minValue) * (0.1f + 0.05f * (float)k + 0.003f * (float)c));
+        }
+    }
+    return m;
+}
+
+// Every param's value, by its id.
+std::vector<float> knobValues(PolyQuanta* m) {
+    std::vector<float> out;
+    for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) out.push_back(m->params[(size_t)id].getValue());
+    return out;
+}
+
+// "Copy settings to ▸" in channel 4's name box menu offers All, Odd, Even and each other channel, and each row gives
+// channel 4's every setting and every knob of its block to exactly that row's channels, leaving every other channel,
+// every other knob and every channel's name as they were (Copy a channel).
 void checkCopyChannel() {
     const int from = 3;
     for (const PanelSet& row : applyToRows(from)) {
-        PolyQuanta* m = addedModule();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            m->settings.channels[c].detuneCents = (float)c;
-            m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
-            m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.05f * (float)c);
-        }
-        setChannelOffDefaults(m, from);
-        hi::dsp::ChannelSettings before[hi::dsp::kChannelCount];
-        float offsetBefore[hi::dsp::kChannelCount], slewBefore[hi::dsp::kChannelCount];
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            before[c] = m->settings.channels[c];
-            offsetBefore[c] = m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue();
-            slewBefore[c] = m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue();
-        }
-        rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[from]);
-        hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
-        rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+        PolyQuanta* m = copyModule(from);
+        hi::dsp::ChannelSettings before[PolyQuanta::kChannels];
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) before[c] = m->settings.channels[c];
+        const std::vector<float> knobsBefore = knobValues(m);
+        const hi::dsp::ChannelNames namesBefore = m->names;
+        std::vector<float> knobsExpected = knobsBefore;
+        for (int c = 0; c < PolyQuanta::kChannels; ++c)
+            if (inSet(row, c))
+                for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k)
+                    knobsExpected[(size_t)PolyQuanta::blockKnob(c, k).id] = knobsBefore[(size_t)PolyQuanta::blockKnob(from, k).id];
+        rack::ui::Menu* menu = nameBoxMenu(m, from);
+        hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
+        rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
         check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(from)),
-              "Apply all settings to offers All, Odd, Even and each other channel");
+              "Copy settings to offers All, Odd, Even and each other channel");
         hi::ui::menu::StayOpenItem* item = sub ? itemNamed(sub, row.name) : nullptr;
         if (item) item->action();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) {
             const int expected = inSet(row, c) ? from : c;
-            check(item && sameChannel(m->settings.channels[c], before[expected]) &&
-                      m->params[(size_t)PolyQuanta::OFF_PARAM[c]].getValue() == offsetBefore[expected] &&
-                      m->params[(size_t)PolyQuanta::SL_PARAM[c]].getValue() == slewBefore[expected],
-                  "Apply all settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") +
-                      " channel 4's settings and knobs to channel " + std::to_string(c + 1));
+            check(item && sameChannel(m->settings.channels[c], before[expected]),
+                  "Copy settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") + " channel 4's settings to channel " + std::to_string(c + 1));
+            check(m->names.names[c] == namesBefore.names[c],
+                  "Copy settings to \"" + row.name + "\" leaves channel " + std::to_string(c + 1) + "'s name");
         }
+        const std::vector<float> knobsAfter = knobValues(m);
+        for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
+            check(item && knobsAfter[(size_t)id] == knobsExpected[(size_t)id],
+                  "Copy settings to \"" + row.name + "\" " + (knobsExpected[(size_t)id] != knobsBefore[(size_t)id] ? "gives channel 4's" : "leaves") +
+                      " param " + std::to_string(id) + " (" + m->paramQuantities[(size_t)id]->getLabel() + ")");
         delete sub; delete menu; removeModule(m);
     }
 }
 
 // A copy plays the same (Copy a channel), in both signal chains: channel 1, with every setting off its default, its
-// slew back on, and its offset and slew knobs moved, copied to channel 2, whose slew is off, through "Apply all
-// settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every sample,
-// through each note's glide and vibrato.
+// slew back on, and its offset and slew knobs moved, copied to channel 2, whose slew is off, through its name box's
+// "Copy settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every
+// sample, through each note's glide and vibrato.
 void checkCopyPlaysTheSame() {
     for (int pos : {kPost, kPre}) {
         H h(2);
@@ -1235,18 +1266,18 @@ void checkCopyPlaysTheSame() {
         h.m->settings.channels[0].slew = true;
         h.m->settings.channels[1].slew = false;                 // so a copy that skipped the slew's on or off shows
         APP->engine->addModule(h.m);
-        rack::ui::Menu* menu = knobMenu(h.m, PolyQuanta::OFF_PARAM[0]);
-        hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
-        rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+        rack::ui::Menu* menu = nameBoxMenu(h.m, 0);
+        hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
+        rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
         hi::ui::menu::StayOpenItem* two = sub ? itemNamed(sub, "Ch. 2") : nullptr;
         if (two) two->action();
         int differing = 0, samples = 0;
         for (float in : {0.f, 0.45f, -0.3f}) {
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 0);
-            h.m->inputs[PolyQuanta::IN_INPUT].setVoltage(in, 1);
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(in, 0);
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(in, 1);
             for (int i = 0; i < 3000; ++i, ++samples) {
                 h.step();
-                if (h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0) != h.m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(1)) ++differing;
+                if (h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0) != h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(1)) ++differing;
             }
         }
         check(two && differing == 0, chainName(pos) + "channel 1 copied to channel 2 plays the same on every sample (" +
@@ -1272,10 +1303,9 @@ void checkSliderOwnsItsQuantity() {
 namespace knobs {
 void none(PolyQuanta&) {}
 void constantTimeOff(PolyQuanta& m) { m.settings.channels[0].constantTime = false; }
-// Bohlen-Pierce, whose period is a tritave, so the shifts read in periods
-void bohlenPierce(PolyQuanta& m) {
-    setTuning(m, [](hi::dsp::TuningSettings& t) { t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = 13; t.nonOctavePeriodOct = std::log2(3.f); });
-}
+// Bohlen-Pierce, whose period is a tritave, so the shifts read in periods, played as the Tuning menu plays it, which
+// names the OCTAVE knobs for the period
+void bohlenPierce(PolyQuanta& m) { m.tuning.changeTuning(hi::dsp::kTuningNonOctave, 13, std::log2(3.f)); }
 // The steps an offset knob plays in 12-EDO
 float playsSteps(float volts) { return (float)hi::dsp::offsetSteps(volts, 12.f); }
 } // namespace knobs
@@ -1289,36 +1319,36 @@ void checkKnobDisplays() {
     using hi::dsp::glide::secToKnob;
     struct Shown { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float value; const char* label; const char* number; const char* unit; };
     const Shown shown[] = {
-        {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "Ch 1 step", "3", " st"},
-        {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "Ch 1 step", "-12", " st"},
-        {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "Ch 1 step", "0", " st"},
-        {"a new module's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "Ch 1 slew (rise & fall)", "0", " ms"},
-        {"a new module's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms"},
-        {"a new module's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s"},
-        {"a channel's slew at 0 with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, 0.f, "Ch 1 slew (rise & fall)", "0", " ms/oct"},
-        {"a channel's slew below 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.005f), "Ch 1 slew (rise & fall)", "5", " ms/oct"},
-        {"a channel's slew from 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(2.5f), "Ch 1 slew (rise & fall)", "2.5", " s/oct"},
-        {"another channel's slew with channel 1's Constant time off", PolyQuanta::SL_PARAM[1], constantTimeOff, secToKnob(0.005f), "Ch 2 slew (rise & fall)", "5", " ms"},
+        {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "CHANNEL 01 step", "3", " st"},
+        {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "CHANNEL 01 step", "-12", " st"},
+        {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "CHANNEL 01 step", "0", " st"},
+        {"a new module's slew at 0", PolyQuanta::SL_PARAM[0], none, 0.f, "CHANNEL 01 slew (rise & fall)", "0", " ms"},
+        {"a new module's slew below 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(0.005f), "CHANNEL 01 slew (rise & fall)", "5", " ms"},
+        {"a new module's slew from 1 s", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "CHANNEL 01 slew (rise & fall)", "2.5", " s"},
+        {"a channel's slew at 0 with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, 0.f, "CHANNEL 01 slew (rise & fall)", "0", " ms/oct"},
+        {"a channel's slew below 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(0.005f), "CHANNEL 01 slew (rise & fall)", "5", " ms/oct"},
+        {"a channel's slew from 1 s with Constant time off", PolyQuanta::SL_PARAM[0], constantTimeOff, secToKnob(2.5f), "CHANNEL 01 slew (rise & fall)", "2.5", " s/oct"},
+        {"another channel's slew with channel 1's Constant time off", PolyQuanta::SL_PARAM[1], constantTimeOff, secToKnob(0.005f), "CHANNEL 02 slew (rise & fall)", "5", " ms"},
         {"Rise shape", PolyQuanta::RISE_SHAPE_PARAM, none, -0.35663f, "Rise shape", "-0.35663", ""},
         {"Fall shape", PolyQuanta::FALL_SHAPE_PARAM, none, 0.5f, "Fall shape", "0.5", ""},
-        {"a channel's quantize strength", PolyQuanta::CH_STRENGTH_PARAM + 0, none, 0.5f, "Ch 1 quantize strength", "50", "%"},
-        {"a channel's detune", PolyQuanta::CH_DETUNE_PARAM + 1, none, -25.f, "Ch 2 detune", "-25", "¢"},
-        {"a channel's vibrato rate at 0", PolyQuanta::VIB_RATE_PARAM + 0, none, 0.f, "Ch 1 vibrato rate", "Off", ""},
-        {"a channel's vibrato rate", PolyQuanta::VIB_RATE_PARAM + 0, none, 5.5f, "Ch 1 vibrato rate", "5.5", " Hz"},
-        {"a channel's vibrato depth", PolyQuanta::VIB_DEPTH_PARAM + 0, none, 20.f, "Ch 1 vibrato depth", "20", "¢"},
-        {"a channel's vibrato delay below 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 0.25f, "Ch 1 vibrato delay", "250", " ms"},
-        {"a channel's vibrato delay from 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 1.5f, "Ch 1 vibrato delay", "1.5", " s"},
-        {"a channel's vibrato offset", PolyQuanta::VIB_OFFSET_PARAM + 0, none, -0.5f, "Ch 1 vibrato offset", "-0.5", ""},
-        {"a channel's vibrato swell below 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 0.25f, "Ch 1 vibrato swell", "250", " ms"},
-        {"a channel's vibrato swell from 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 1.5f, "Ch 1 vibrato swell", "1.5", " s"},
-        {"a channel's vibrato width", PolyQuanta::VIB_WIDTH_PARAM + 0, none, 0.25f, "Ch 1 vibrato width", "25", "%"},
-        {"a channel's vibrato drift", PolyQuanta::VIB_DRIFT_PARAM + 3, none, 0.1f, "Ch 4 vibrato drift", "10", "%"},
-        {"a channel's rise curve", PolyQuanta::CH_RISE_SHAPE_PARAM + 0, none, 0.5f, "Ch 1 slew rise curve", "0.5", ""},
-        {"a channel's octave knob at +2", PolyQuanta::CH_OCTAVE_PARAM + 0, none, 2.f, "Ch 1 octave shift", "2", " oct"},
-        {"a channel's octave knob at +1 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, 1.f, "Ch 3 period shift", "1", " period"},
-        {"a channel's octave knob at -2 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, -2.f, "Ch 3 period shift", "-2", " periods"},
-        {"a channel's fall time with Constant time off", PolyQuanta::CH_FALL_TIME_PARAM + 0, constantTimeOff, secToKnob(2.5f), "Ch 1 slew fall time", "2.5", " s/oct"},
-        {"a channel's fall curve", PolyQuanta::CH_FALL_SHAPE_PARAM + 7, none, -0.25f, "Ch 8 slew fall curve", "-0.25", ""},
+        {"a channel's quantize strength", PolyQuanta::CH_STRENGTH_PARAM + 0, none, 0.5f, "CHANNEL 01 quantize strength", "50", "%"},
+        {"a channel's detune", PolyQuanta::CH_DETUNE_PARAM + 1, none, -25.f, "CHANNEL 02 detune", "-25", "¢"},
+        {"a channel's vibrato rate at 0", PolyQuanta::VIB_RATE_PARAM + 0, none, 0.f, "CHANNEL 01 vibrato rate", "Off", ""},
+        {"a channel's vibrato rate", PolyQuanta::VIB_RATE_PARAM + 0, none, 5.5f, "CHANNEL 01 vibrato rate", "5.5", " Hz"},
+        {"a channel's vibrato depth", PolyQuanta::VIB_DEPTH_PARAM + 0, none, 20.f, "CHANNEL 01 vibrato depth", "20", "¢"},
+        {"a channel's vibrato delay below 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 0.25f, "CHANNEL 01 vibrato delay", "250", " ms"},
+        {"a channel's vibrato delay from 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 1.5f, "CHANNEL 01 vibrato delay", "1.5", " s"},
+        {"a channel's vibrato offset", PolyQuanta::VIB_OFFSET_PARAM + 0, none, -0.5f, "CHANNEL 01 vibrato offset", "-0.5", ""},
+        {"a channel's vibrato swell below 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 0.25f, "CHANNEL 01 vibrato swell", "250", " ms"},
+        {"a channel's vibrato swell from 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 1.5f, "CHANNEL 01 vibrato swell", "1.5", " s"},
+        {"a channel's vibrato width", PolyQuanta::VIB_WIDTH_PARAM + 0, none, 0.25f, "CHANNEL 01 vibrato width", "25", "%"},
+        {"a channel's vibrato drift", PolyQuanta::VIB_DRIFT_PARAM + 3, none, 0.1f, "CHANNEL 04 vibrato drift", "10", "%"},
+        {"a channel's rise curve", PolyQuanta::CH_RISE_SHAPE_PARAM + 0, none, 0.5f, "CHANNEL 01 slew rise curve", "0.5", ""},
+        {"a channel's octave knob at +2", PolyQuanta::CH_OCTAVE_PARAM + 0, none, 2.f, "CHANNEL 01 octave shift", "2", " oct"},
+        {"a channel's octave knob at +1 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, 1.f, "CHANNEL 03 period shift", "1", " period"},
+        {"a channel's octave knob at -2 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, -2.f, "CHANNEL 03 period shift", "-2", " periods"},
+        {"a channel's fall time with Constant time off", PolyQuanta::CH_FALL_TIME_PARAM + 0, constantTimeOff, secToKnob(2.5f), "CHANNEL 01 slew fall time", "2.5", " s/oct"},
+        {"a channel's fall curve", PolyQuanta::CH_FALL_SHAPE_PARAM + 7, none, -0.25f, "CHANNEL 08 slew fall curve", "-0.25", ""},
     };
     for (const Shown& s : shown) {
         H h(1);
@@ -1357,20 +1387,20 @@ void checkNewKnobDefaults() {
     typedef PolyQuanta P;
     struct Knob { const char* name; int first; int count; float min, max, def; };
     const Knob knobs[] = {
-        {"octave shift, in periods", P::CH_OCTAVE_PARAM, P::kPanelChannels, -5.f, 5.f, 0.f},
-        {"quantize strength", P::CH_STRENGTH_PARAM, P::kPanelChannels, 0.f, 1.f, 1.f},
-        {"detune, in cents", P::CH_DETUNE_PARAM, P::kPanelChannels, -100.f, 100.f, 0.f},
-        {"vibrato rate, in Hz", P::VIB_RATE_PARAM, P::kPanelChannels, 0.f, 20.f, 0.f},
-        {"vibrato depth, in cents", P::VIB_DEPTH_PARAM, P::kPanelChannels, 0.f, 100.f, 20.f},
-        {"vibrato delay, in seconds", P::VIB_DELAY_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
-        {"vibrato offset", P::VIB_OFFSET_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
-        {"vibrato swell, in seconds", P::VIB_SWELL_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
-        {"vibrato wave, sine to square", P::VIB_WAVE_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
-        {"vibrato width", P::VIB_WIDTH_PARAM, P::kPanelChannels, 0.f, 1.f, 0.5f},
-        {"vibrato drift", P::VIB_DRIFT_PARAM, P::kPanelChannels, 0.f, 0.5f, 0.f},
-        {"slew rise curve", P::CH_RISE_SHAPE_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
-        {"slew fall time", P::CH_FALL_TIME_PARAM, P::kPanelChannels, 0.f, 1.f, 0.f},
-        {"slew fall curve", P::CH_FALL_SHAPE_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
+        {"octave shift, in periods", P::CH_OCTAVE_PARAM, P::kChannels, -5.f, 5.f, 0.f},
+        {"quantize strength", P::CH_STRENGTH_PARAM, P::kChannels, 0.f, 1.f, 1.f},
+        {"detune, in cents", P::CH_DETUNE_PARAM, P::kChannels, -100.f, 100.f, 0.f},
+        {"vibrato rate, in Hz", P::VIB_RATE_PARAM, P::kChannels, 0.f, 20.f, 0.f},
+        {"vibrato depth, in cents", P::VIB_DEPTH_PARAM, P::kChannels, 0.f, 100.f, 20.f},
+        {"vibrato delay, in seconds", P::VIB_DELAY_PARAM, P::kChannels, 0.f, 2.f, 0.f},
+        {"vibrato offset", P::VIB_OFFSET_PARAM, P::kChannels, -1.f, 1.f, 0.f},
+        {"vibrato swell, in seconds", P::VIB_SWELL_PARAM, P::kChannels, 0.f, 2.f, 0.f},
+        {"vibrato wave, sine to square", P::VIB_WAVE_PARAM, P::kChannels, 0.f, 2.f, 0.f},
+        {"vibrato width", P::VIB_WIDTH_PARAM, P::kChannels, 0.f, 1.f, 0.5f},
+        {"vibrato drift", P::VIB_DRIFT_PARAM, P::kChannels, 0.f, 0.5f, 0.f},
+        {"slew rise curve", P::CH_RISE_SHAPE_PARAM, P::kChannels, -1.f, 1.f, 0.f},
+        {"slew fall time", P::CH_FALL_TIME_PARAM, P::kChannels, 0.f, 1.f, 0.f},
+        {"slew fall curve", P::CH_FALL_SHAPE_PARAM, P::kChannels, -1.f, 1.f, 0.f},
     };
     H h(1);
     for (const Knob& k : knobs) {
@@ -1559,11 +1589,11 @@ void checkSaveAndLoad() {
 void checkMissingKeysLoadDefaults() {
     const std::vector<patchkeys::PatchKey> keys = patchkeys::patchKeys();
     const std::vector<patchsaves::Setup> setups = patchsaves::tuningSetups();
-    // Numbers, arrays, a channel's own key and a switch, each away from its default in the module loaded into in
-    // some run
+    // Numbers, arrays, a channel's own key, a switch and the names, each away from its default in the module loaded
+    // into in some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "stickinessCents", "strumMs", "preScale",
                                               "periodShift3", "detuneCents5", "quantStrength7", "strumEnabled", "everyNote2",
-                                              "constantTime4"};
+                                              "constantTime4", "channelNames"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -1618,28 +1648,6 @@ void checkSamePatch(json_t* got, json_t* want, const std::string& what) {
         if (!json_object_get(want, key)) checkSameJson(json_incref(value), nullptr, what + key + " holds");
 }
 
-// Initialize (onReset) resets each channel's scale to a new module's, and no other setting a patch holds: each saved
-// module's patch after onReset() is its patch before, with preScale as a new module's.
-void checkResetKeepsSettings() {
-    PolyQuanta* fresh = new PolyQuanta();
-    json_t* defaults = patchsaves::savedPatch(*fresh);
-    delete fresh;
-    for (const patchsaves::Setup& setup : patchsaves::tuningSetups()) {
-        for (int run = 0; run < patchsaves::kRuns; ++run) {
-            PolyQuanta* m = patchsaves::savedModule(setup, run);
-            json_t* expected = patchsaves::savedPatch(*m);
-            json_object_set(expected, "preScale", json_object_get(defaults, "preScale"));
-            m->onReset();
-            json_t* after = patchsaves::savedPatch(*m);
-            checkSamePatch(after, expected, std::string(setup.name) + ", run " + std::to_string(run + 1) + ": after Initialize, the patch's ");
-            json_decref(after);
-            json_decref(expected);
-            delete m;
-        }
-    }
-    json_decref(defaults);
-}
-
 // Undo (Menu changes undo): each menu change is one step in Rack's own history, holding the module's JSON before and
 // after it, which Rack's Undo and Redo load into the module the engine has by the step's id.
 
@@ -1673,6 +1681,55 @@ void checkNoStep(const std::function<void()>& change, const std::string& what) {
     const int done = stepsDone();
     change();
     check(stepsDone() == done, what + " records no step");
+}
+
+// Initialize returns the module to a new module's state (Initialize): a module of each tuning setup in each run of
+// patch_saves.hpp, every setting and name away from its default in some run and every knob at the end of its travel
+// away from its default, holds exactly a new module's patch and knobs after Rack's Initialize. Rack records Initialize
+// as one step holding the module's JSON before and after it, as ModuleWidget::resetAction does, and Undo puts back
+// every setting, name and knob, and Redo the new module's.
+void checkInitialize() {
+    PolyQuanta* fresh = addedModule();
+    json_t* newPatch = patchsaves::savedPatch(*fresh);
+    const std::vector<float> newKnobs = knobValues(fresh);
+    for (const patchsaves::Setup& setup : patchsaves::tuningSetups()) {
+        for (int run = 0; run < patchsaves::kRuns; ++run) {
+            const std::string where = std::string(setup.name) + ", run " + std::to_string(run + 1) + ": ";
+            PolyQuanta* m = addedModule();
+            setup.setUp(*m);
+            patchsaves::setEverySetting(*m, run);
+            for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) {
+                const rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)id];
+                m->params[(size_t)id].setValue(q->defaultValue != q->maxValue ? q->maxValue : q->minValue);
+            }
+            json_t* before = APP->engine->moduleToJson(m);
+            const int done = stepsDone();
+            rack::history::ModuleChange* h = new rack::history::ModuleChange;
+            h->name = "initialize module";
+            h->moduleId = m->id;
+            h->oldModuleJ = json_deep_copy(before);
+            APP->engine->resetModule(m);
+            h->newModuleJ = APP->engine->moduleToJson(m);
+            APP->history->push(h);
+            json_t* after = APP->engine->moduleToJson(m);
+            checkSamePatch(patchsaves::savedPatch(*m), json_incref(newPatch), where + "after Initialize, the patch's ");
+            const std::vector<float> knobs = knobValues(m);
+            for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
+                check(knobs[(size_t)id] == newKnobs[(size_t)id], where + "Initialize gives param " + std::to_string(id) + " (" +
+                                                                     m->paramQuantities[(size_t)id]->getLabel() + ") a new module's value");
+            check(stepsDone() == done + 1, where + "Initialize is one step");
+            APP->history->undo();
+            json_t* undone = APP->engine->moduleToJson(m);
+            check(json_equal(undone, before), where + "Undo puts back every setting, name and knob Initialize changed");
+            APP->history->redo();
+            json_t* redone = APP->engine->moduleToJson(m);
+            check(json_equal(redone, after), where + "Redo initializes the module again");
+            for (json_t* j : {before, after, undone, redone}) json_decref(j);
+            removeModule(m);
+        }
+    }
+    json_decref(newPatch);
+    removeModule(fresh);
 }
 
 // The menu's slider whose quantity is labelled `label`.
@@ -1802,7 +1859,7 @@ void checkUndoSliderDrag() {
 // names the setting its text doesn't, and the row's own text, and Undo puts back every odd channel's detune.
 void checkUndoApplyTo() {
     PolyQuanta* m = addedModule();
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].detuneCents = (float)c;
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m->settings.channels[c].detuneCents = (float)c;
     m->settings.channels[2].detuneCents = 25.f;
     rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
     hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Detune", "Apply to");
@@ -1813,42 +1870,36 @@ void checkUndoApplyTo() {
         checkOneStep(m, applyTo->stepName() + " " + odd->getText(), [odd]{ click(odd); }, "giving channel 3's detune to the odd channels");
         APP->history->undo();
         bool back = true;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) back = back && m->settings.channels[c].detuneCents == (c == 2 ? 25.f : (float)c);
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) back = back && m->settings.channels[c].detuneCents == (c == 2 ? 25.f : (float)c);
         check(back, "Undo puts back every odd channel's detune");
     }
     check(odd, "channel 3's Detune section has Apply to ▸ Odd");
     delete sub; delete menu; removeModule(m);
 }
 
-// "Apply all settings to ▸ Ch. 2" in channel 4's menu is one step named after its item and its row, and Undo puts back
-// channel 2's settings and its offset and slew knobs.
+// "Copy settings to ▸ Ch. 2" in channel 4's name box menu is one step named after its item and its row, and Undo puts
+// back channel 2's settings and every knob of its block.
 void checkUndoCopyChannel() {
-    PolyQuanta* m = addedModule();
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-        m->settings.channels[c].detuneCents = (float)c;
-        m->params[(size_t)PolyQuanta::OFF_PARAM[c]].setValue(0.25f * (float)c - 2.f);
-        m->params[(size_t)PolyQuanta::SL_PARAM[c]].setValue(0.05f * (float)c);
-    }
-    setChannelOffDefaults(m, 3);
+    PolyQuanta* m = copyModule(3);
     const hi::dsp::ChannelSettings before = m->settings.channels[1];
-    const float offsetBefore = m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue();
-    const float slewBefore = m->params[(size_t)PolyQuanta::SL_PARAM[1]].getValue();
-    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[3]);
-    hi::ui::menu::StayOpenItem* applyAll = itemStarting(menu, "Apply all settings to");
-    rack::ui::Menu* sub = applyAll ? applyAll->createChildMenu() : nullptr;
+    const std::vector<float> knobsBefore = knobValues(m);
+    rack::ui::Menu* menu = nameBoxMenu(m, 3);
+    hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
+    rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* ch2 = sub ? itemNamed(sub, "Ch. 2") : nullptr;
     if (ch2) {
-        checkOneStep(m, applyAll->getText() + " " + ch2->getText(), [ch2]{ click(ch2); }, "copying channel 4 to channel 2");
+        checkOneStep(m, copy->getText() + " " + ch2->getText(), [ch2]{ click(ch2); }, "copying channel 4 to channel 2");
         APP->history->undo();
-        check(sameChannel(m->settings.channels[1], before) && m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue() == offsetBefore &&
-                  m->params[(size_t)PolyQuanta::SL_PARAM[1]].getValue() == slewBefore,
-              "Undo puts back channel 2's settings and its offset and slew knobs");
+        check(sameChannel(m->settings.channels[1], before) && knobValues(m) == knobsBefore,
+              "Undo puts back channel 2's settings and every knob of its block");
         APP->history->redo();
-        check(sameChannel(m->settings.channels[1], m->settings.channels[3]) &&
-                  m->params[(size_t)PolyQuanta::OFF_PARAM[1]].getValue() == m->params[(size_t)PolyQuanta::OFF_PARAM[3]].getValue(),
+        bool knobsCopied = true;
+        for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k)
+            knobsCopied = knobsCopied && m->params[(size_t)PolyQuanta::blockKnob(1, k).id].getValue() == m->params[(size_t)PolyQuanta::blockKnob(3, k).id].getValue();
+        check(sameChannel(m->settings.channels[1], m->settings.channels[3]) && knobsCopied,
               "Redo copies channel 4's settings and knobs to channel 2 again");
     }
-    check(ch2, "channel 4's menu has Apply all settings to ▸ Ch. 2");
+    check(ch2, "channel 4's name box menu has Copy settings to ▸ Ch. 2");
     delete sub; delete menu; removeModule(m);
 }
 
@@ -1951,7 +2002,7 @@ void checkSlewOptionItems() {
         PolyQuanta* m = addedModule();
         const std::string what = std::string("channel 6's \"") + o.text + "\"";
         bool defaults = true;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) defaults = defaults && m->settings.channels[c].*o.field == o.byDefault;
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) defaults = defaults && m->settings.channels[c].*o.field == o.byDefault;
         rack::ui::Menu* menu = knobMenu(m, PolyQuanta::SL_PARAM[ch]);
         hi::ui::menu::StayOpenItem* item = itemInSection(menu, "Slew Processing", o.text);
         if (item) item->refresh();
@@ -1959,7 +2010,7 @@ void checkSlewOptionItems() {
               std::string("a new module has every channel's ") + o.text + (o.byDefault ? " on" : " off") + ", and its item shows it");
         if (item) checkOneStep(m, o.text, [item]{ click(item); }, std::string("flipping channel 6's ") + o.text);
         bool only = true;
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) only = only && m->settings.channels[c].*o.field == (c == ch ? !o.byDefault : o.byDefault);
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) only = only && m->settings.channels[c].*o.field == (c == ch ? !o.byDefault : o.byDefault);
         if (item) item->refresh();
         check(item && only && item->isChecked() == !o.byDefault, what + " flips only channel 6's, and its tick");
         if (item) click(item);
@@ -1990,7 +2041,7 @@ void checkSlewSectionApplyTo() {
     const int from = 3;
     for (const PanelSet& row : applyToRows(from)) {
         PolyQuanta* m = addedModule();
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) {
             m->settings.channels[c].slew = c != from;          // channel 4 the other way round from the rest, so a
             m->settings.channels[c].everyNote = c == from;     // swapped or missing setting shows
             m->settings.channels[c].constantTime = c != from;
@@ -2001,7 +2052,7 @@ void checkSlewSectionApplyTo() {
         check(sub && textsOf(sub) == namesOf(applyToRows(from)), "the slew section's Apply to offers All, Odd and Even, then each other channel");
         hi::ui::menu::StayOpenItem* item = sub ? itemNamed(sub, row.name) : nullptr;
         if (item) checkOneStep(m, "Apply slew processing to " + row.name, [item]{ click(item); }, "giving channel 4's slew settings to " + row.name);
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) {
             const bool given = inSet(row, c) || c == from;
             const hi::dsp::ChannelSettings& s = m->settings.channels[c];
             check(item && s.slew == !given && s.everyNote == given && s.constantTime == !given,
@@ -2060,10 +2111,9 @@ void checkGoneModuleMenus() {
     delete m;
 }
 
-// A channel's shift items read the tuning every frame, so once an undo changes the tuning's period while their menus
-// are open, they read, and name their steps, as menus built then do (Period shift, Menus stay open).
-void checkShiftWordsFollowUndo() {
-    PolyQuanta* m = addedModule();
+// Picks Bohlen-Pierce, whose period is a tritave, from module m's Tuning menu, as a user does, and returns whether the
+// menu offered it.
+bool pickBohlenPierce(PolyQuanta* m) {
     rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
     hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
     rack::ui::Menu* tuningSub = tuning ? tuning->createChildMenu() : nullptr;
@@ -2071,6 +2121,15 @@ void checkShiftWordsFollowUndo() {
     rack::ui::Menu* nonOctaveSub = nonOctave ? nonOctave->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* bohlenPierce = nonOctaveSub ? itemStarting(nonOctaveSub, "Bohlen-Pierce") : nullptr;
     if (bohlenPierce) click(bohlenPierce);
+    delete nonOctaveSub; delete tuningSub; delete tuningMenu;
+    return bohlenPierce != nullptr;
+}
+
+// A channel's shift items read the tuning every frame, so once an undo changes the tuning's period while their menus
+// are open, they read, and name their steps, as menus built then do (Period shift, Menus stay open).
+void checkShiftWordsFollowUndo() {
+    PolyQuanta* m = addedModule();
+    const bool bohlenPierce = pickBohlenPierce(m);
     rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
     hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Period shift");
     rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
@@ -2091,7 +2150,6 @@ void checkShiftWordsFollowUndo() {
     }
     check(bohlenPierce && up, "Bohlen-Pierce plays from the Tuning menu, and the shift submenu offers +1 in periods");
     delete shiftSub; delete menu;
-    delete nonOctaveSub; delete tuningSub; delete tuningMenu;
     removeModule(m);
 }
 
@@ -2336,7 +2394,7 @@ void checkBackgroundSizes() {
 // The panel shows every output and every input once, IN 1-8, POLY IN, MOD 1-8, MOD ALL, CHANGE 1-8, CHANGES, OUT 1-8
 // and POLY OUT, each channel block's light, name box and readout for channels 1-8, the global strip's four boxes once
 // each, each between a left and a right arrow, and each param once, in its ring, but never the params left off the
-// panel: channels 9-16's slew and offset knobs and the Rise and Fall shape knobs. Each block's 16 knobs read row by row
+// panel: the Rise and Fall shape knobs. Each block's 16 knobs read row by row
 // from the left in the order a MOD input's poly channels follow, STEP first, so a mono cable moves the steps, then
 // OCTAVE, STRENGTH, DETUNE, the slew row and the vibrato's two rows (MOD inputs in docs/design.md), which is
 // PolyQuanta::blockKnob's.
@@ -2348,8 +2406,7 @@ void checkPanelControls() {
         for (const Item& it : t) n += it.kind == kind && it.id == id;
         return n;
     };
-    std::set<int> offPanel = {P::RISE_SHAPE_PARAM, P::FALL_SHAPE_PARAM};
-    for (int c = P::kPanelChannels; c < hi::dsp::kChannelCount; ++c) { offPanel.insert(P::SL_PARAM[c]); offPanel.insert(P::OFF_PARAM[c]); }
+    const std::set<int> offPanel = {P::RISE_SHAPE_PARAM, P::FALL_SHAPE_PARAM};
     {
         const Table t = polyQuantaLayout();
         for (int id = 0; id < P::PARAMS_LEN; ++id) {
@@ -2364,7 +2421,7 @@ void checkPanelControls() {
                     check(ringCentre(ring).minus(rack::math::Vec(knob.x, knob.y)).norm() < 1e-4f && ringRadiusMM(ring) > knob.w * 0.5f,
                           layoutItemName(ring) + " is drawn around its knob");
         }
-        for (int c = 0; c < P::kPanelChannels; ++c) {
+        for (int c = 0; c < P::kChannels; ++c) {
             int block = -1;
             for (const Item& it : t) if (it.kind == Kind::NameBox && it.id == c) block = it.frame;
             std::vector<const Item*> knobs;
@@ -2384,10 +2441,7 @@ void checkPanelControls() {
         }
         for (int id = 0; id < P::INPUTS_LEN; ++id) check(count(t, Kind::Input, id) == 1, "the panel shows input " + std::to_string(id) + " once");
         for (int id = 0; id < P::OUTPUTS_LEN; ++id) check(count(t, Kind::Output, id) == 1, "the panel shows output " + std::to_string(id) + " once");
-        for (int id = 0; id < P::LIGHTS_LEN; id += 2) {
-            const bool onPanel = id < P::CH_LIGHT + 2 * P::kPanelChannels;
-            check(count(t, Kind::Light, id) == (onPanel ? 1 : 0), "the panel shows light " + std::to_string(id) + (onPanel ? " once" : " never"));
-        }
+        for (int id = 0; id < P::LIGHTS_LEN; id += 2) check(count(t, Kind::Light, id) == 1, "the panel shows light " + std::to_string(id) + " once");
         for (int b = 0; b < kGlobalStripBoxes; ++b) check(count(t, Kind::MenuBox, b) == 1, "the global strip shows box " + std::to_string(b) + " once");
         for (const Item& box : t) {
             if (box.kind != Kind::MenuBox) continue;
@@ -2401,19 +2455,16 @@ void checkPanelControls() {
         }
         check(count(t, Kind::Arrow, kArrowLeft) == kGlobalStripBoxes && count(t, Kind::Arrow, kArrowRight) == kGlobalStripBoxes,
               "the global strip has one left and one right arrow for each box");
-        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
-            check(count(t, Kind::Readout, c) == (c < P::kPanelChannels ? 1 : 0), "channel " + std::to_string(c + 1) + "'s readout shows as its block does");
-            check(count(t, Kind::NameBox, c) == (c < P::kPanelChannels ? 1 : 0), "channel " + std::to_string(c + 1) + "'s name box shows as its block does");
+        for (int c = 0; c < P::kChannels; ++c) {
+            check(count(t, Kind::Readout, c) == 1, "channel " + std::to_string(c + 1) + "'s readout shows once");
+            check(count(t, Kind::NameBox, c) == 1, "channel " + std::to_string(c + 1) + "'s name box shows once");
         }
     }
 }
 
-// Each channel's name box first reads "CHANNEL 01" to "CHANNEL 08", and is its readout's size, as wide as 10
-// characters.
+// Each channel's name box is its readout's size, beside it, and holds its default name, "CHANNEL 01" to "CHANNEL 08".
 void checkNameBoxes() {
     using namespace hi::ui::layout;
-    for (int c = 0; c < PolyQuanta::kPanelChannels; ++c)
-        check(defaultChannelName(c) == rack::string::f("CHANNEL 0%d", c + 1), "channel " + std::to_string(c + 1) + "'s name box first reads its number");
     const Table t = polyQuantaLayout();
     for (const Item& name : t) {
         if (name.kind != Kind::NameBox) continue;
@@ -2421,22 +2472,28 @@ void checkNameBoxes() {
             if (readout.kind == Kind::Readout && readout.id == name.id)
                 check(std::fabs(name.w - readout.w) < 1e-4f && std::fabs(name.h - readout.h) < 1e-4f && std::fabs(name.y - readout.y) < 1e-4f,
                       "channel " + std::to_string(name.id + 1) + "'s name box is its readout's size, beside it");
-        check(name.text == defaultChannelName(name.id), "channel " + std::to_string(name.id + 1) + "'s name box starts with its default name");
+        check(name.text == hi::dsp::defaultChannelName(name.id), "channel " + std::to_string(name.id + 1) + "'s name box starts with its default name");
         check(name.w >= textWidthMM(name.text, name.textPx), "channel " + std::to_string(name.id + 1) + "'s name box holds its name");
     }
 }
 
 // The label below each jack names that jack, so a jack placed over another's label fails: POLY IN on the input today's
-// patches use, IN 1-8 on their own, MOD 1-8 and MOD ALL, CHANGE 1-8 and CHANGES, and OUT 1-8 and POLY OUT. Each jack's
-// label is its port's name too, which its tooltip shows.
+// patches use, IN 1-8 on their own, MOD 1-8 and MOD ALL, CHANGE 1-8 and CHANGES, and OUT 1-8 and POLY OUT. MOD ALL's
+// and CHANGES' labels are their ports' names too, which their tooltips show, while POLY IN and POLY OUT are named "POLY
+// V/oct", to which Rack adds "input" or "output", so their tooltips repeat no word (Channel names).
 void checkJackLabels() {
     using namespace hi::ui::layout;
     typedef PolyQuanta P;
-    std::map<std::pair<Kind, int>, std::string> want = {
-        {{Kind::Input, P::IN_INPUT}, "POLY IN"}, {{Kind::Output, P::OUT_OUTPUT}, "POLY OUT"},
+    const std::map<std::pair<Kind, int>, std::string> ofNoChannel = {
+        {{Kind::Input, P::POLY_INPUT}, "POLY IN"}, {{Kind::Output, P::POLY_OUTPUT}, "POLY OUT"},
         {{Kind::Input, P::MOD_ALL_INPUT}, "MOD ALL"}, {{Kind::Output, P::CHANGES_OUTPUT}, "CHANGES"},
     };
-    for (int n = 1; n <= P::kPanelChannels; ++n) {
+    const std::map<std::pair<Kind, int>, std::string> portNames = {
+        {{Kind::Input, P::POLY_INPUT}, "POLY V/oct"}, {{Kind::Output, P::POLY_OUTPUT}, "POLY V/oct"},
+        {{Kind::Input, P::MOD_ALL_INPUT}, "MOD ALL"}, {{Kind::Output, P::CHANGES_OUTPUT}, "CHANGES"},
+    };
+    std::map<std::pair<Kind, int>, std::string> want = ofNoChannel;
+    for (int n = 1; n <= P::kChannels; ++n) {
         want[{Kind::Input, P::CH_INPUT + n - 1}] = "IN " + std::to_string(n);
         want[{Kind::Output, P::CH_OUTPUT + n - 1}] = "OUT " + std::to_string(n);
         want[{Kind::Input, P::MOD_INPUT + n - 1}] = "MOD " + std::to_string(n);
@@ -2453,11 +2510,48 @@ void checkJackLabels() {
         const auto expected = want.find({jack.kind, jack.id});
         check(expected != want.end() && below && below->text == expected->second,
               layoutItemName(jack) + "'s label reads \"" + (below ? below->text : std::string("(none)")) + "\", naming another jack or none");
-        if (below) {
-            const std::string port = jack.kind == Kind::Input ? h.m->inputInfos[(size_t)jack.id]->name : h.m->outputInfos[(size_t)jack.id]->name;
-            check(port == below->text, layoutItemName(jack) + "'s port is named \"" + port + "\", as its label reads");
+        const auto portName = portNames.find({jack.kind, jack.id});
+        if (portName != portNames.end()) {
+            const std::string port = jack.kind == Kind::Input ? h.m->inputInfos[(size_t)jack.id]->getName() : h.m->outputInfos[(size_t)jack.id]->getName();
+            check(port == portName->second, layoutItemName(jack) + "'s port is named \"" + port + "\", not \"" + portName->second + "\"");
         }
     }
+}
+
+// Each channel's jacks take its name (Channel names), its default included: IN 3 and OUT 3 are named "CHANNEL 03 V/oct",
+// MOD 3 "CHANNEL 03 mod" and CHANGE 3 "CHANNEL 03 change", to which Rack's tooltip adds "input" or "output" through its
+// translations, which the harness doesn't load, and they follow a rename and a patch's load at once. Each keeps the
+// description it was given, which names its channel.
+void checkJackNames() {
+    typedef PolyQuanta P;
+    PolyQuanta* m = new PolyQuanta();
+    auto checkNames = [m](int c, const std::string& name, const std::string& when) {
+        const std::vector<std::string> got = {m->inputInfos[(size_t)(P::CH_INPUT + c)]->getName(), m->outputInfos[(size_t)(P::CH_OUTPUT + c)]->getName(),
+                                              m->inputInfos[(size_t)(P::MOD_INPUT + c)]->getName(), m->outputInfos[(size_t)(P::CHANGE_OUTPUT + c)]->getName()};
+        const std::vector<std::string> want = {name + " V/oct", name + " V/oct", name + " mod", name + " change"};
+        check(got == want, when + ", channel " + std::to_string(c + 1) + "'s jacks read \"" + got[0] + "\", \"" + got[1] + "\", \"" + got[2] +
+                               "\" and \"" + got[3] + "\", not \"" + want[0] + "\" and so on");
+    };
+    for (int c = 0; c < P::kChannels; ++c) checkNames(c, rack::string::f("CHANNEL %02d", c + 1), "in a new module");
+    for (int c = 0; c < P::kChannels; ++c) {
+        rack::engine::PortInfo* const infos[] = {m->inputInfos[(size_t)(P::CH_INPUT + c)], m->outputInfos[(size_t)(P::CH_OUTPUT + c)],
+                                                 m->inputInfos[(size_t)(P::MOD_INPUT + c)], m->outputInfos[(size_t)(P::CHANGE_OUTPUT + c)]};
+        for (rack::engine::PortInfo* info : infos)
+            check(info->description.find("hannel " + std::to_string(c + 1) + "'s") != std::string::npos,
+                  "\"" + info->getName() + "\" keeps the description naming channel " + std::to_string(c + 1) + ", not \"" + info->description + "\"");
+    }
+    m->renameChannel(2, "BASS");                                    // as the name box renames it
+    checkNames(2, "BASS", "renamed BASS");
+    checkNames(3, "CHANNEL 04", "beside a rename");
+    PolyQuanta* saved = new PolyQuanta();
+    saved->names.names[7] = "LEAD";
+    json_t* patch = saved->dataToJson();
+    m->dataFromJson(patch);
+    checkNames(7, "LEAD", "loaded as LEAD");
+    checkNames(2, "CHANNEL 03", "after a load of a patch naming it so");
+    json_decref(patch);
+    delete saved;
+    delete m;
 }
 
 // The Panel section offers the panel's theme, Dark, Orange or Auto, showing the one in effect as its value and
@@ -2818,28 +2912,28 @@ void checkMenuBoxClicks() {
     }
 }
 
-// A channel's name holds at most 10 characters, a UTF-8 character counting as one.
-void checkNameFits() {
-    struct Name { const char* what; std::string name; bool fits; };
-    const Name names[] = {
-        {"CHANNEL 01", "CHANNEL 01", true}, {"an emptied name", "", true}, {"CHANNEL X01", "CHANNEL X01", false},
-        {"a name with a cent sign in its 10th place", "CHANNEL 1¢", true}, {"a name with a cent sign in its 11th place", "CHANNEL 01¢", false},
-    };
-    for (const Name& n : names) check(nameFits(n.name) == n.fits, std::string(n.what) + (n.fits ? " fits" : " doesn't fit"));
+// The layout table's name box of channel `c`, counted from 0, or nullptr.
+const hi::ui::layout::Item* nameBoxItem(const hi::ui::layout::Table& t, int c) {
+    for (const hi::ui::layout::Item& it : t)
+        if (it.kind == hi::ui::layout::Kind::NameBox && it.id == c) return &it;
+    return nullptr;
 }
 
-// A name box's handlers keep its name within 10 characters: an X typed into "CHANNEL 01" leaves it as it was, the cursor
-// where it was, rather than pushing its end off, and a paste too long for the box leaves the name, cursor and selection
-// as they were before it, whether it replaces a selection or fills an emptied box, or follows a change that fitted
-// within the same frame.
+// Clicking into `box`, as Rack selects a text field, and out of it.
+void selectBox(rack::ui::TextField* box) { APP->event->setSelectedWidget(box); }
+void leaveBox() { APP->event->setSelectedWidget(nullptr); }
+
+// A name box's handlers keep its name within 10 characters while it's typed in: an X typed into "CHANNEL 01" leaves it
+// as it was, the cursor where it was, rather than pushing its end off, and a paste too long for the box leaves the
+// name, cursor and selection as they were before it, whether it replaces a selection or fills an emptied box, or
+// follows a change that fitted within the same frame. The box has no module, as in the module browser.
 void checkNameBoxEdits() {
-    using namespace hi::ui::layout;
-    const Table t = polyQuantaLayout();
-    const Item* item = nullptr;
-    for (const Item& it : t) if (it.kind == Kind::NameBox && it.id == 0) item = &it;
+    const hi::ui::layout::Table t = polyQuantaLayout();
+    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
     check(item != nullptr, "channel 1 has a name box");
     if (!item) return;
-    PolyQuantaWidget::NameBox box(*item);
+    PolyQuantaWidget::NameBox box(*item, nullptr);
+    selectBox(&box);
     box.cursor = box.selection = 8;
     box.step();
     rack::widget::Widget::SelectTextEvent typed;
@@ -2867,6 +2961,429 @@ void checkNameBoxEdits() {
     box.insertText("LEAD");
     check(box.text == "CHANNEL 10" && box.cursor == 10 && box.selection == 10,
           "a 0 typed after CHANNEL 1, then an over-long paste with no frame between, leaves CHANNEL 10 and the cursor at its end, not \"" + box.text + "\"");
+    leaveBox();
+}
+
+// A Ctrl+Z or Ctrl+Shift+Z pressed in a box, as Rack sends it to the selected widget, returning whether the box took
+// it.
+bool pressUndoKey(rack::ui::TextField* box, bool shift) {
+    rack::widget::EventContext context;
+    rack::widget::Widget::SelectKeyEvent e;
+    e.context = &context;
+    e.key = GLFW_KEY_Z;
+    e.scancode = 0;
+    e.keyName = "z";
+    e.action = GLFW_PRESS;
+    e.mods = RACK_MOD_CTRL | (shift ? GLFW_MOD_SHIFT : 0);
+    box->onSelectKey(e);
+    return e.isConsumed();
+}
+
+// A rename through channel 1's name box (Channel names): the box shows the channel's name, a rename from clicking into
+// the box to leaving it is one undo step, "Rename channel 1", however many edits it holds, which Undo and Redo take
+// back and forth, the box following them and a load; a click in and out records none. A box left empty gives the
+// channel its default name, spaces at either end are trimmed, and a paste's line breaks and tabs are dropped, the
+// cursor staying after the text pasted. Ctrl+Z or Ctrl+Shift+Z while typing leaves the box, which records the rename,
+// and goes on to Rack, which undoes or redoes.
+void checkNameBoxRename() {
+    const hi::ui::layout::Table t = polyQuantaLayout();
+    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
+    if (!item) { check(false, "channel 1 has a name box"); return; }
+    PolyQuanta* m = addedModule();
+    PolyQuantaWidget::NameBox box(*item, m);
+    check(box.text == "CHANNEL 01", "channel 1's box shows its default name, not \"" + box.text + "\"");
+    auto rename = [&box](const std::vector<std::string>& edits) {
+        selectBox(&box);
+        box.selectAll();
+        for (const std::string& edit : edits) box.insertText(edit);
+        leaveBox();
+    };
+    checkOneStep(m, "Rename channel 1", [&rename]{ rename({"", "B", "A", "S", "S"}); }, "renaming channel 1 to BASS, a letter at a time");
+    check(m->names.names[0] == "BASS" && box.text == "BASS", "the rename names channel 1 BASS, which its box shows, not \"" + box.text + "\"");
+    APP->history->undo();
+    box.step();
+    check(m->names.names[0] == "CHANNEL 01" && box.text == "CHANNEL 01", "Undo gives channel 1 its name back, which its box shows, not \"" + box.text + "\"");
+    APP->history->redo();
+    box.step();
+    check(box.text == "BASS", "Redo names channel 1 BASS again, which its box shows, not \"" + box.text + "\"");
+    checkNoStep([&box]{ selectBox(&box); leaveBox(); }, "a click into channel 1's box and out");
+
+    checkOneStep(m, "Rename channel 1", [&rename]{ rename({""}); }, "emptying channel 1's box");
+    check(m->names.names[0] == "CHANNEL 01" && box.text == "CHANNEL 01", "a box left empty gives its channel its default name, not \"" + box.text + "\"");
+    rename({"  LEAD  "});
+    check(m->names.names[0] == "LEAD" && box.text == "LEAD", "a name's spaces at either end are trimmed, not \"" + box.text + "\"");
+    selectBox(&box);
+    box.selectAll();
+    box.insertText("PAD\n\t1");
+    check(box.text == "PAD1" && box.cursor == 4 && box.selection == 4 && m->names.names[0] == "PAD1",
+          "a paste's line break and tab are dropped, the cursor after the text pasted, not \"" + box.text + "\" at " + std::to_string(box.cursor));
+    leaveBox();
+
+    PolyQuanta* saved = new PolyQuanta();
+    saved->names.names[0] = "KICK";
+    json_t* patch = saved->dataToJson();
+    m->dataFromJson(patch);
+    box.step();
+    check(box.text == "KICK", "a load's name shows in channel 1's box, not \"" + box.text + "\"");
+    json_decref(patch);
+    delete saved;
+
+    for (bool shift : {false, true}) {
+        const std::string key = shift ? "Ctrl+Shift+Z" : "Ctrl+Z";
+        const int done = stepsDone();
+        selectBox(&box);
+        box.selectAll();
+        box.insertText("HAT");
+        const bool taken = pressUndoKey(&box, shift);
+        check(APP->event->getSelectedWidget() == nullptr && !taken, key + " while typing leaves the box and goes on to Rack");
+        check(stepsDone() == done + 1 && APP->history->getUndoName() == "Rename channel 1", key + " while typing records the rename first");
+        APP->history->undo();
+        box.step();
+        check(m->names.names[0] == "KICK" && box.text == "KICK", "Rack's Undo after " + key + " takes the rename back, which the box shows, not \"" + box.text + "\"");
+    }
+    removeModule(m);
+}
+
+// Channel 4's name box menu (Channel names, Copy a channel) offers Rack's text items, Cut, Copy, Paste and Select all,
+// and "Copy settings to ▸"; without a module, as in the module browser, it offers the text items alone. A text item
+// selects the box before it acts, as Select all shows, so its change is part of the box's rename, and once the module
+// is gone it does nothing.
+void checkNameBoxMenu() {
+    const hi::ui::layout::Table t = polyQuantaLayout();
+    const hi::ui::layout::Item* item = nameBoxItem(t, 3);
+    if (!item) { check(false, "channel 4 has a name box"); return; }
+    auto itemTexts = [](rack::ui::Menu* menu) {
+        std::vector<std::string> out;
+        for (rack::widget::Widget* w : menu->children)
+            if (auto* stayOpen = dynamic_cast<hi::ui::menu::StayOpenItem*>(w)) out.push_back(stayOpen->getText());
+            else if (auto* menuItem = dynamic_cast<rack::ui::MenuItem*>(w)) out.push_back(menuItem->text);
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    auto textItem = [](rack::ui::Menu* menu, const std::string& text) -> rack::ui::MenuItem* {
+        for (rack::widget::Widget* w : menu->children)
+            if (auto* menuItem = dynamic_cast<rack::ui::MenuItem*>(w))
+                if (!dynamic_cast<hi::ui::menu::StayOpenItem*>(menuItem) && menuItem->text == text) return menuItem;
+        return nullptr;
+    };
+    const std::vector<std::string> textItems = {"Copy", "Cut", "Paste", "Select all"};
+
+    PolyQuantaWidget::NameBox browserBox(*item, nullptr);
+    rack::ui::Menu* browserMenu = nameBoxMenu(nullptr, 3, &browserBox);
+    check(itemTexts(browserMenu) == textItems, "without a module, a name box's menu offers Cut, Copy, Paste and Select all alone");
+    delete browserMenu;
+
+    PolyQuanta* m = addedModule();
+    PolyQuantaWidget::NameBox box(*item, m);
+    rack::ui::Menu* menu = nameBoxMenu(m, 3, &box);
+    std::vector<std::string> all = textItems;
+    all.push_back("Copy settings to");
+    std::sort(all.begin(), all.end());
+    check(itemTexts(menu) == all, "channel 4's name box menu offers Cut, Copy, Paste, Select all and Copy settings to");
+    rack::ui::MenuItem* selectAll = textItem(menu, "Select all");
+    if (selectAll) {
+        click(selectAll);
+        check(APP->event->getSelectedWidget() == &box && box.selection == 0 && box.cursor == (int)box.text.size(),
+              "Select all selects channel 4's box and all its name");
+        leaveBox();
+        APP->engine->removeModule(m);
+        click(selectAll);
+        check(APP->event->getSelectedWidget() == nullptr, "once its module is gone, Select all does nothing");
+        APP->engine->addModule(m);
+    }
+    check(selectAll, "channel 4's name box menu has Select all");
+    delete menu;
+    removeModule(m);
+}
+
+// The Output section's Channels offers Auto, the counts 1 to 8 and no more, Channel spreading and the fade's submenu
+// (Eight channels in docs/design.md). Each count ticks as it plays and is one step, and so is Auto. Spreading is off in
+// a new module, each flip is one step, and a patch brings it back.
+void checkChannelsMenu() {
+    PolyQuanta* m = addedModule();
+    PolyQuantaPanelChoices choices;
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendModuleMenu(menu, m, choices, std::function<void()>());
+    hi::ui::menu::StayOpenItem* channels = itemInSection(menu, "Output", "Channels");
+    rack::ui::Menu* sub = channels ? channels->createChildMenu() : nullptr;
+    std::vector<std::string> offered = {"Auto (match inputs)", "Channel spreading", "Channel switch fade time"};
+    for (int n = 1; n <= PolyQuanta::kChannels; ++n) offered.push_back(std::to_string(n));
+    std::sort(offered.begin(), offered.end());
+    check(sub && sortedTextsOf(sub) == offered, "Channels offers Auto, 1 to 8, Channel spreading and the fade time, and no 9");
+    if (sub) {
+        check(channels->getRightText() == "Auto", "a new module's Channels shows Auto");
+        for (int n = 1; n <= PolyQuanta::kChannels; ++n) {
+            hi::ui::menu::StayOpenItem* count = itemNamed(sub, std::to_string(n));
+            if (!count) continue;
+            checkOneStep(m, "Channels " + std::to_string(n), [count]{ click(count); }, "picking " + std::to_string(n) + " channels");
+            check(m->settings.output.forcedChannels == n && count->isChecked() && channels->getRightText() == std::to_string(n),
+                  "picking " + std::to_string(n) + " channels sets it, ticks it, and Channels shows it");
+        }
+        hi::ui::menu::StayOpenItem* autoCount = itemNamed(sub, "Auto (match inputs)");
+        if (autoCount) checkOneStep(m, "Channels Auto (match inputs)", [autoCount]{ click(autoCount); }, "picking Auto");
+        check(autoCount && m->settings.output.forcedChannels == 0 && autoCount->isChecked(), "picking Auto plays Auto's count again");
+
+        hi::ui::menu::StayOpenItem* spreading = itemNamed(sub, "Channel spreading");
+        check(spreading && !m->settings.output.spreading && !spreading->isChecked(), "a new module's channel spreading is off");
+        if (spreading) {
+            checkOneStep(m, "Channels Channel spreading", [spreading]{ click(spreading); }, "turning channel spreading on");
+            check(m->settings.output.spreading && spreading->isChecked(), "Channel spreading turns on and ticks");
+            json_t* patch = m->dataToJson();
+            PolyQuanta* loaded = new PolyQuanta();
+            loaded->dataFromJson(patch);
+            check(loaded->settings.output.spreading, "a patch saved with channel spreading on loads it on");
+            delete loaded;
+            json_decref(patch);
+            checkOneStep(m, "Channels Channel spreading", [spreading]{ click(spreading); }, "turning channel spreading off");
+            check(!m->settings.output.spreading && !spreading->isChecked(), "Channel spreading turns off again");
+        }
+    }
+    delete sub; delete menu;
+    removeModule(m);
+}
+
+// Each channel's input, through process() with jacks patched, every channel at 0% strength so it plays its input as
+// it is (Eight channels in docs/design.md): its own IN, a poly cable's first voice, in place of POLY IN's voice;
+// otherwise POLY IN's voice, or a mono POLY IN on every channel; otherwise, with channel spreading on, the nearest
+// plugged IN above; otherwise 0 V. Auto plays up to the highest channel with something to play, at most 8. POLY OUT
+// and OUT n carry each playing channel, and OUT n 0 V past the count.
+void checkChannelInputs() {
+    typedef PolyQuanta P;
+    // A module with POLY IN's `poly` voices, at 0.1 V a voice from 0.1 V, and the fade off
+    auto module = [](int poly) {
+        H* h = new H(poly);
+        h->noSlew();
+        h->m->settings.output.fadeSec = 0.f;
+        for (int c = 0; c < P::kChannels; ++c) h->m->settings.channels[c].quantizeStrength = 0.f;
+        for (int v = 0; v < poly; ++v) h->m->inputs[P::POLY_INPUT].setVoltage(0.1f * (float)(v + 1), v);
+        return h;
+    };
+    // After a few samples, whether POLY OUT plays `want`'s channels and each carries its value, as its own OUT does,
+    // and the OUT jacks past them 0 V
+    auto plays = [](H& h, const std::vector<float>& want, const std::string& what) {
+        for (int i = 0; i < 4; ++i) h.step();
+        bool same = h.polyOutChannels() == (int)want.size();
+        for (int c = 0; c < P::kChannels; ++c) {
+            const float expected = c < (int)want.size() ? want[(size_t)c] : 0.f;
+            same = same && std::fabs(h.outJack(c) - expected) < 1e-6f;
+            if (c < (int)want.size()) same = same && std::fabs(h.polyOut(c) - expected) < 1e-6f;
+        }
+        std::string shown;
+        for (int c = 0; c < h.polyOutChannels(); ++c) shown += rack::string::f(" %g", h.polyOut(c));
+        check(same, what + ": POLY OUT plays" + shown);
+    };
+    {
+        H* h = module(4);
+        plays(*h, {0.1f, 0.2f, 0.3f, 0.4f}, "a 4-voice POLY IN plays its 4 voices");
+        h->plugIn(0); h->playIn(0, 1.5f);
+        h->plugIn(2); h->playIn(2, 3.5f);
+        plays(*h, {1.5f, 0.2f, 3.5f, 0.4f}, "IN 1 and IN 3 over a 4-voice POLY IN play in place of its voices 1 and 3");
+        h->plugIn(2, 0);
+        plays(*h, {1.5f, 0.2f, 0.3f, 0.4f}, "IN 3 pulled, channel 3 plays POLY IN's voice 3 again");
+        h->plugIn(2, 3); h->playIn(2, 3.5f, 0); h->playIn(2, 7.f, 1); h->playIn(2, 8.f, 2);
+        plays(*h, {1.5f, 0.2f, 3.5f, 0.4f}, "a 3-voice cable in IN 3 plays its first voice");
+        h->plugIn(5); h->playIn(5, 6.5f);
+        plays(*h, {1.5f, 0.2f, 3.5f, 0.4f, 0.f, 6.5f}, "IN 6 over a 4-voice POLY IN plays 6 channels, channel 5 at 0 V");
+        delete h;
+    }
+    {
+        H* h = module(1);
+        plays(*h, {0.1f}, "a mono POLY IN plays 1 channel");
+        h->plugIn(2); h->playIn(2, 3.5f);
+        plays(*h, {0.1f, 0.1f, 3.5f}, "a mono POLY IN with IN 3 plays 3 channels, the mono cable on channels 1 and 2");
+        delete h;
+    }
+    {
+        H* h = module(16);
+        plays(*h, {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f}, "a 16-voice POLY IN plays its first 8 voices");
+        for (int n = 1; n <= P::kChannels; ++n) {
+            h->m->settings.output.forcedChannels = n;
+            std::vector<float> first;
+            for (int c = 0; c < n; ++c) first.push_back(0.1f * (float)(c + 1));
+            plays(*h, first, "a forced count of " + std::to_string(n) + " over a 16-voice POLY IN");
+        }
+        delete h;
+    }
+    {
+        H* h = module(0);
+        plays(*h, {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f}, "nothing plugged plays 8 channels");
+        h->plugIn(0); h->playIn(0, 1.5f);
+        plays(*h, {1.5f}, "IN 1 alone, spreading off, plays 1 channel");
+        h->m->settings.output.spreading = true;
+        plays(*h, {1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f}, "IN 1 alone, spreading on, plays it on 8 channels");
+        h->plugIn(4); h->playIn(4, 5.5f);
+        plays(*h, {1.5f, 1.5f, 1.5f, 1.5f, 5.5f, 5.5f, 5.5f, 5.5f}, "IN 1 and IN 5, spreading on, play on channels 1-4 and 5-8");
+        h->m->settings.output.spreading = false;
+        plays(*h, {1.5f, 0.f, 0.f, 0.f, 5.5f}, "IN 1 and IN 5, spreading off, play 5 channels, 2-4 at 0 V");
+        delete h;
+    }
+    {
+        H* h = module(3);
+        h->m->settings.output.spreading = true;
+        h->plugIn(3); h->playIn(3, 4.5f);
+        plays(*h, {0.1f, 0.2f, 0.3f, 4.5f, 4.5f, 4.5f, 4.5f, 4.5f}, "a 3-voice POLY IN with IN 4, spreading on, spreads IN 4 past it");
+        h->plugIn(3, 0); h->plugIn(0); h->playIn(0, 1.5f);
+        plays(*h, {1.5f, 0.2f, 0.3f, 1.5f, 1.5f, 1.5f, 1.5f, 1.5f}, "IN 1 over a 3-voice POLY IN, spreading on, spreads IN 1 past POLY IN's voices");
+        delete h;
+    }
+}
+
+// A change of count fades only POLY OUT (Eight channels in docs/design.md): channel 1 gliding with its vibrato on, at 20
+// ms an octave, while IN 3 is plugged and a 5 ms fade switches from 2 channels to 3, plays on OUT 1 exactly as in a
+// module whose count stays, while POLY OUT dips, and channel 3 starts on its own note at the switch, with no glide.
+void checkJacksDuringFade() {
+    typedef PolyQuanta P;
+    auto module = []() {
+        H* h = new H(2);
+        h->m->settings.output.fadeSec = 0.005f;
+        for (int c = 0; c < P::kChannels; ++c) {
+            h->m->settings.channels[c].quantizeStrength = 0.f;
+            h->m->settings.channels[c].constantTime = false;
+            h->m->params[P::SL_PARAM[c]].setValue(0.46f);           // 20 ms an octave
+        }
+        hi::dsp::VibratoSettings& v = h->m->settings.channels[0].vibrato;
+        v.on = true; v.rateHz = 5.f; v.depthCents = 50.f;
+        h->m->inputs[P::POLY_INPUT].setVoltage(0.f, 0);
+        h->m->inputs[P::POLY_INPUT].setVoltage(0.5f, 1);
+        for (int i = 0; i < 2000; ++i) h->step();                  // past any fade a new module starts with
+        h->m->inputs[P::POLY_INPUT].setVoltage(1.f, 0);              // channel 1 glides an octave up
+        return h;
+    };
+    H* fading = module();
+    H* steady = module();
+    fading->plugIn(2); fading->playIn(2, 0.75f);
+    bool sameOut1 = true, dipped = false, silentBefore = true;
+    int switchedAt = -1;
+    float firstOut3 = 0.f;
+    for (int i = 0; i < 1200; ++i) {
+        const bool switched = fading->polyOutChannels() == 3;      // the count the last sample left POLY OUT at
+        fading->step(); steady->step();
+        sameOut1 = sameOut1 && fading->outJack(0) == steady->outJack(0);
+        dipped = dipped || std::fabs(fading->polyOut(0)) < std::fabs(fading->outJack(0)) - 0.05f;
+        if (!switched) silentBefore = silentBefore && fading->outJack(2) == 0.f;
+        else if (switchedAt < 0) { switchedAt = i; firstOut3 = fading->outJack(2); }
+    }
+    check(sameOut1, "during a faded change of count, OUT 1 carries channel 1's glide and vibrato as with no change");
+    check(dipped, "during a faded change of count, POLY OUT's channel 1 dips below OUT 1");
+    check(switchedAt > 0 && silentBefore, "OUT 3 stays at 0 V until the fade-out ends and channel 3 plays");
+    check(std::fabs(firstOut3 - 0.75f) < 1e-6f,
+          "channel 3 starts on its own note at the switch, not gliding from where it last was: " + std::to_string(firstOut3));
+    delete fading; delete steady;
+}
+
+// A channel leaving the count stops at once, while one joining waits for POLY OUT's fade-out (Eight channels): with
+// Auto playing IN 1-5 and a fade time set, pulling IN 5 drops OUT 5 to 0 V on the next sample, rather than playing
+// STEP 5's note from the 0 V left in its place, while POLY OUT still fades channel 5 out.
+void checkOutDropsDuringFade() {
+    typedef PolyQuanta P;
+    H h(0);
+    h.m->settings.output.fadeSec = 0.1f;
+    h.m->params[P::OFF_PARAM[4]].setValue(7.f / 12.f);             // STEP 5 at +7
+    for (int c = 0; c < 5; ++c) { h.plugIn(c); h.playIn(c, 1.f); }
+    for (int i = 0; i < 20000; ++i) h.step();                      // past the fades the plugging starts
+    check(h.polyOutChannels() == 5 && std::fabs(h.outJack(4) - (1.f + 7.f / 12.f)) < 1e-4f,
+          "with IN 1-5 plugged, Auto plays 5 channels and OUT 5 plays C5 seven steps up: " + std::to_string(h.outJack(4)));
+    h.plugIn(4, 0);
+    h.step();
+    check(h.outJack(4) == 0.f, "on the sample after IN 5 is pulled, OUT 5 reads 0 V, not " + std::to_string(h.outJack(4)));
+    check(h.polyOutChannels() == 5 && std::fabs(h.polyOut(4) - 7.f / 12.f) < 1e-4f,
+          "on the sample after IN 5 is pulled, POLY OUT still carries channel 5, whose fade-out starts: " + std::to_string(h.polyOut(4)));
+    for (int i = 0; i < 100; ++i) h.step();
+    check(h.outJack(4) == 0.f && h.polyOutChannels() == 5 && h.polyOut(4) > 0.f && h.polyOut(4) < 7.f / 12.f - 1e-3f,
+          "100 samples on, OUT 5 stays at 0 V while POLY OUT fades channel 5 out: " + std::to_string(h.polyOut(4)));
+    for (int i = 0; i < 10000; ++i) h.step();
+    check(h.polyOutChannels() == 4 && h.outJack(4) == 0.f, "once the fade-out ends, POLY OUT carries 4 channels and OUT 5 stays at 0 V");
+}
+
+// Rack's bypass passes POLY IN to POLY OUT and each IN to its own OUT (Eight channels in docs/design.md).
+void checkBypass() {
+    typedef PolyQuanta P;
+    H h(3);
+    for (int v = 0; v < 3; ++v) h.m->inputs[P::POLY_INPUT].setVoltage(0.1f * (float)(v + 1), v);
+    for (int c = 0; c < P::kChannels; ++c) { h.plugIn(c); h.playIn(c, 1.f + (float)c); }
+    h.m->processBypass(h.args);
+    check(h.polyOutChannels() == 3 && h.polyOut(0) == 0.1f && h.polyOut(1) == 0.2f && h.polyOut(2) == 0.3f,
+          "a bypassed module passes POLY IN to POLY OUT");
+    for (int c = 0; c < P::kChannels; ++c)
+        check(h.outJack(c) == 1.f + (float)c, "a bypassed module passes IN " + std::to_string(c + 1) + " to OUT " + std::to_string(c + 1));
+}
+
+// Each channel's knobs take its name, its default included, as Rack's MIDI-Map shows a mapped knob by its
+// ParamQuantity::name (Channel names): STEP 1 is "CHANNEL 01 step", OCTAVE 3 "CHANNEL 03 octave shift", and so for
+// every knob of a channel's block, each its channel's name followed by the words it had, OCTAVE's "period shift" in a
+// tuning whose period isn't an octave, as its tooltip reads (Period shift). They follow a rename through the name box,
+// Undo and Redo, a patch's load, a tuning change and its Undo, and Initialize, and each knob's label, which its tooltip
+// shows, reads its name. The Rise and Fall shapes, which are no channel's, keep theirs.
+void checkKnobNames() {
+    typedef PolyQuanta P;
+    struct Knob { int id; int channel; std::string word; };
+    std::vector<Knob> knobs;
+    for (int c = 0; c < P::kChannels; ++c) {
+        knobs.push_back({P::OFF_PARAM[c], c, "step"});
+        knobs.push_back({P::SL_PARAM[c], c, "slew (rise & fall)"});
+    }
+    const std::vector<std::pair<int, std::string>> blockWords = {
+        {P::CH_OCTAVE_PARAM, "octave shift"}, {P::CH_STRENGTH_PARAM, "quantize strength"}, {P::CH_DETUNE_PARAM, "detune"},
+        {P::VIB_RATE_PARAM, "vibrato rate"}, {P::VIB_DEPTH_PARAM, "vibrato depth"}, {P::VIB_DELAY_PARAM, "vibrato delay"},
+        {P::CH_RISE_SHAPE_PARAM, "slew rise curve"}, {P::CH_FALL_TIME_PARAM, "slew fall time"}, {P::CH_FALL_SHAPE_PARAM, "slew fall curve"},
+        {P::VIB_OFFSET_PARAM, "vibrato offset"}, {P::VIB_SWELL_PARAM, "vibrato swell"}, {P::VIB_WAVE_PARAM, "vibrato wave"},
+        {P::VIB_WIDTH_PARAM, "vibrato width"}, {P::VIB_DRIFT_PARAM, "vibrato drift"}};
+    for (const auto& w : blockWords)
+        for (int c = 0; c < P::kChannels; ++c) knobs.push_back({w.first + c, c, w.second});
+    check((int)knobs.size() + 2 == P::PARAMS_LEN, "every param but the Rise and Fall shapes is a channel's knob");
+    PolyQuanta* m = addedModule();
+    // That every channel knob's name, and its label, reads its channel's name in `want`, or its default, each OCTAVE
+    // knob's followed by `shift`, and the shapes keep theirs.
+    auto checkNames = [m, &knobs](const std::map<int, std::string>& want, const std::string& when, const std::string& shift = "octave shift") {
+        int wrong = 0;
+        std::string first;
+        for (const Knob& k : knobs) {
+            const auto named = want.find(k.channel);
+            const bool octave = k.id >= P::CH_OCTAVE_PARAM && k.id < P::CH_OCTAVE_PARAM + P::kChannels;
+            const std::string expected = (named != want.end() ? named->second : rack::string::f("CHANNEL %02d", k.channel + 1)) + " " + (octave ? shift : k.word);
+            rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)k.id];
+            const std::string label = q->getLabel();
+            if (q->name != expected || label != expected) {
+                if (!wrong++) first = "param " + std::to_string(k.id) + " is named \"" + q->name + "\" and labelled \"" + label + "\", not \"" + expected + "\"";
+            }
+        }
+        check(wrong == 0, when + ", " + std::to_string(wrong) + " channel knobs' names or labels read wrong: " + first);
+        check(m->paramQuantities[P::RISE_SHAPE_PARAM]->name == "Rise shape" && m->paramQuantities[P::FALL_SHAPE_PARAM]->name == "Fall shape",
+              when + ", the Rise and Fall shapes keep their names");
+    };
+    checkNames({}, "in a new module");
+
+    const hi::ui::layout::Table t = polyQuantaLayout();
+    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
+    if (!item) { check(false, "channel 1 has a name box"); removeModule(m); return; }
+    PolyQuantaWidget::NameBox box(*item, m);
+    selectBox(&box);
+    box.selectAll();
+    box.insertText("BASS");
+    checkNames({{0, "BASS"}}, "while channel 1 is typed as BASS");
+    leaveBox();
+    checkNames({{0, "BASS"}}, "once channel 1 is renamed BASS");
+    APP->history->undo();
+    checkNames({}, "after Undo of the rename");
+    APP->history->redo();
+    checkNames({{0, "BASS"}}, "after Redo of the rename");
+
+    PolyQuanta* saved = new PolyQuanta();
+    saved->names.names[2] = "LEAD";
+    json_t* patch = saved->dataToJson();
+    m->dataFromJson(patch);
+    checkNames({{2, "LEAD"}}, "after a load naming channel 3 LEAD");
+    json_decref(patch);
+    delete saved;
+
+    check(pickBohlenPierce(m), "Bohlen-Pierce plays from the Tuning menu");
+    checkNames({{2, "LEAD"}}, "in Bohlen-Pierce", "period shift");
+    APP->history->undo();
+    checkNames({{2, "LEAD"}}, "after Undo of Bohlen-Pierce");
+
+    APP->engine->resetModule(m);
+    checkNames({}, "after Initialize");
+    removeModule(m);
 }
 
 } // namespace
@@ -2886,7 +3403,7 @@ int main() {
     checkScalePresetsFollowTheTuning();
     checkSaveAndLoad();
     checkMissingKeysLoadDefaults();
-    checkResetKeepsSettings();
+    checkInitialize();
     checkTuningMenu();
     checkNoteRows();
     checkStickinessMenu();
@@ -2934,16 +3451,24 @@ int main() {
     checkPanelControls();
     checkNameBoxes();
     checkJackLabels();
+    checkJackNames();
+    checkKnobNames();
     checkBackgroundSizes();
     checkStripBoxWidths();
     checkStripBoxes();
     checkStripMenusFollowUndo();
     checkMenuBoxClicks();
     checkKnobRings();
-    checkNameFits();
     checkNameBoxEdits();
+    checkNameBoxRename();
+    checkNameBoxMenu();
     checkPanelMenu();
     checkModuleMenu();
+    checkChannelsMenu();
+    checkChannelInputs();
+    checkJacksDuringFade();
+    checkOutDropsDuringFade();
+    checkBypass();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");
     return 0;

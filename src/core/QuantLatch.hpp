@@ -1,11 +1,12 @@
 #pragma once
 // QuantLatch: PolyQuanta's per-channel quantizer latch, in cents against the tuning table's notes, and
-// the config-change detector the 16 channels share, with no Rack dependency so core_tests can drive it.
+// the config-change detector every channel shares, with no Rack dependency so core_tests can drive it.
 // The trajectory goldens in tests/golden/ pin its output.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include "PolyQuantaCore.hpp"
+#include "QuantaSettings.hpp"   // kChannelCount, the most channels a module can have
 #include "TuningTable.hpp"
 
 namespace hi { namespace dsp {
@@ -91,9 +92,10 @@ struct LatchCall {
     float stepTolSteps = 0.f;
 };
 
-// The 16 channel latches, the config-change detector they share, and what they share in one call.
+// A latch for each of the most channels a module can have, the config-change detector they share, and what they share
+// in one call.
 struct QuantLatch {
-    QuantChannel ch[16];
+    QuantChannel ch[kChannelCount];
     uint32_t calls = 0;                    // beginCall's calls, wrapping, which tell when Every note last ran
 
     const TuningTable* prevTable = nullptr; // the table at the detector's last run

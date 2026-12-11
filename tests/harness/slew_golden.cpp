@@ -40,7 +40,7 @@ std::vector<Scenario> scenarios() {
     const int Post = (int)hi::dsp::QuantizerSettings::Post, Pre = (int)hi::dsp::QuantizerSettings::Pre;
     std::vector<Scenario> s;
     auto steps = [](PolyQuanta& m, int i) {
-        m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, E4, G4, C5, A3}, 50, i), 0);
+        m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, E4, G4, C5, A3}, 50, i), 0);
     };
     s.push_back({"knobs0/Post", "every slew knob at 0: each note lands on its first sample", Post, 0, 250,
                  [](PolyQuanta&) {}, steps});
@@ -51,13 +51,13 @@ std::vector<Scenario> scenarios() {
                      "a fresh module's first call, as when a patch loads, with a slew knob above 0: the output starts on its note",
                      pos, 0, 200,
                      [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms); },
-                     [](PolyQuanta& m, int) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(G4, 0); }});
+                     [](PolyQuanta& m, int) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(G4, 0); }});
     }
     s.push_back({"held50/Post", "a 1 ms/oct slew to a held A3, then 50% strength: the output stays on A3", Post, 0, 3360,
                  [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); },
                  [](PolyQuanta& m, int i) {
                      if (i == 2880) m.settings.channels[0].quantizeStrength = 0.5f;
-                     m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 480 ? C4 : A3, 0);
+                     m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 480 ? C4 : A3, 0);
                  }});
     for (int pos : {Post, Pre}) {
         s.push_back({pos == Post ? "offOn/Post" : "offOn/Pre",
@@ -65,7 +65,7 @@ std::vector<Scenario> scenarios() {
                      [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob1ms); m.settings.channels[0].slew = false; },
                      [](PolyQuanta& m, int i) {
                          if (i == 300) m.settings.channels[0].slew = true;
-                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 100 ? C4 : i < 500 ? G4 : F4, 0);
+                         m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 100 ? C4 : i < 500 ? G4 : F4, 0);
                      }});
     }
     for (float fade : {0.f, 0.1f}) for (int pos : {Post, Pre}) {
@@ -77,13 +77,13 @@ std::vector<Scenario> scenarios() {
                      pos, 1, fade == 0.f ? 1200 : 11000,
                      [fade, post](PolyQuanta& m) {
                          m.settings.output.fadeSec = fade;
-                         for (int c = 0; c < 16; ++c) {
+                         for (int c = 0; c < PolyQuanta::kChannels; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                              if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          if (i == 200) in.channels = 2;
                          in.setVoltage(E4, 0); in.setVoltage(G4, 1);
                      }});
@@ -93,11 +93,11 @@ std::vector<Scenario> scenarios() {
                      "2 to 3 channels with no fade while channel 1 glides: channel 1 keeps gliding", pos, 0, 500,
                      [](PolyQuanta& m) {
                          m.settings.output.fadeSec = 0.f;
-                         m.inputs[PolyQuanta::IN_INPUT].channels = 2;
-                         for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob3ms);
+                         m.inputs[PolyQuanta::POLY_INPUT].channels = 2;
+                         for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob3ms);
                      },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          if (i == 150) in.channels = 3;
                          in.setVoltage(i < 100 ? C4 : G4, 0); in.setVoltage(E4, 1); in.setVoltage(C5, 2);
                      }});
@@ -111,15 +111,15 @@ std::vector<Scenario> scenarios() {
                      [post](PolyQuanta& m) {
                          m.settings.output.fadeSec = 0.f;
                          m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
-                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
+                         m.inputs[PolyQuanta::POLY_INPUT].channels = 3;
                          m.settings.channels[2].quantizeStrength = 0.f;          // so the output shows the ramp, not its note
-                         for (int c = 0; c < 16; ++c) {
+                         for (int c = 0; c < PolyQuanta::kChannels; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                              if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          if (i == 200) in.channels = 2;
                          if (i == 300) in.channels = 3;
                          // Channel 3 last played G4; it rejoins on a ramp slower than strum's change threshold,
@@ -133,14 +133,14 @@ std::vector<Scenario> scenarios() {
                      [post](PolyQuanta& m) {
                          m.settings.output.fadeSec = 0.f;
                          m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
-                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
-                         for (int c = 0; c < 16; ++c) {
+                         m.inputs[PolyQuanta::POLY_INPUT].channels = 3;
+                         for (int c = 0; c < PolyQuanta::kChannels; ++c) {
                              m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                              if (!post) m.settings.channels[c].periodShift = 1;
                          }
                      },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          if (i == 400) in.channels = 2;   // channel 3's strum delay is still counting
                          if (i == 600) in.channels = 3;
                          const bool second = i >= 300;
@@ -154,12 +154,12 @@ std::vector<Scenario> scenarios() {
                      pos, 2, 700,
                      [](PolyQuanta& m) {
                          m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
-                         m.inputs[PolyQuanta::IN_INPUT].channels = 3;
+                         m.inputs[PolyQuanta::POLY_INPUT].channels = 3;
                          m.settings.channels[2].quantizeStrength = 0.f;
-                         for (int c = 0; c < 16; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
+                         for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms);
                      },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          // A ramp slower than strum's change threshold, from sample 400
                          in.setVoltage(C4, 0); in.setVoltage(E4, 1); in.setVoltage(C5 + 5e-5f * (float)(i < 400 ? 0 : i - 400), 2);
                      }});
@@ -169,11 +169,11 @@ std::vector<Scenario> scenarios() {
                  Pre, 1, 600,
                  [](PolyQuanta& m) {
                      m.settings.strum.enabled = true; m.settings.strum.direction = 0; m.settings.strum.spreadMs = 2.f;  // Up, 2 ms apart
-                     m.inputs[PolyQuanta::IN_INPUT].channels = 2;
-                     for (int c = 0; c < 16; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.settings.channels[c].periodShift = 1; }
+                     m.inputs[PolyQuanta::POLY_INPUT].channels = 2;
+                     for (int c = 0; c < PolyQuanta::kChannels; ++c) { m.params[PolyQuanta::SL_PARAM[c]].setValue(kKnob1ms); m.settings.channels[c].periodShift = 1; }
                  },
                  [](PolyQuanta& m, int i) {
-                     auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                     auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                      // C3 plays C4; G4 then glides from C4 to G5, through G4's own 0.583 V
                      in.setVoltage(C4, 0); in.setVoltage(i < 100 ? C3 : G4, 1);
                  }});
@@ -184,7 +184,7 @@ std::vector<Scenario> scenarios() {
                  "from 110 cents, which plays D4, G4 plays every semitone from D4 up",
                  Post, 0, 1000,
                  [](PolyQuanta& m) { m.params[PolyQuanta::SL_PARAM[0]].setValue(kKnob3ms); m.settings.channels[0].everyNote = true; },
-                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5, Cs4, C4Plus110c, G4}, 200, i), 0); }});
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, C5, Cs4, C4Plus110c, G4}, 200, i), 0); }});
     for (int pos : {Post, Pre}) {
         s.push_back({pos == Post ? "constantTime/Post" : "constantTime/Pre",
                      "Constant time, rise shape 0.6 and fall -0.6: C4 to C5 and C5 to B4 each take 152 samples along the rise "
@@ -197,7 +197,7 @@ std::vector<Scenario> scenarios() {
                          m.settings.channels[0].constantTime = true;
                      },
                      [](PolyQuanta& m, int i) {
-                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 50 ? C4 : i < 250 ? C5 : i < 450 ? B4 : i < 520 ? A3 : E4, 0);
+                         m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 50 ? C4 : i < 250 ? C5 : i < 450 ? B4 : i < 520 ? A3 : E4, 0);
                      }});
     }
     s.push_back({"constantTimeRamps/Post",
@@ -212,7 +212,7 @@ std::vector<Scenario> scenarios() {
                  [](PolyQuanta& m, int i) {
                      const float slow = 30.f / 48000.f * (float)std::min(std::max(i - 50, 0), 300);
                      const float fast = 50.f / 48000.f * (float)std::min(std::max(i - 400, 0), 300);
-                     m.inputs[PolyQuanta::IN_INPUT].setVoltage(slow + fast, 0);
+                     m.inputs[PolyQuanta::POLY_INPUT].setVoltage(slow + fast, 0);
                  }});
     s.push_back({"everyNoteConstantTime/Post",
                  "Every note and Constant time: C4 to E4 and E4 to C5 each play every semitone over 152 samples",
@@ -222,7 +222,7 @@ std::vector<Scenario> scenarios() {
                      m.settings.channels[0].everyNote = true;
                      m.settings.channels[0].constantTime = true;
                  },
-                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, E4, C5}, 200, i), 0); }});
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, E4, C5}, 200, i), 0); }});
     return s;
 }
 
@@ -231,8 +231,8 @@ void runScenario(const Scenario& sc) {
     rack::engine::Module::ProcessArgs args;
     args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
     // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
-    m->inputs[PolyQuanta::IN_INPUT].channels = 1;
-    m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
+    m->inputs[PolyQuanta::POLY_INPUT].channels = 1;
+    m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
     setTuning(*m, [](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningEdo; t.edo = 12; t.rootNote = 0; t.mask = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     });

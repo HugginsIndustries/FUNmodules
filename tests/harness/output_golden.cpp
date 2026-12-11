@@ -1,6 +1,7 @@
-// Writes the output goldens to stdout from the real PolyQuanta module: the output port, its channel count and every
-// channel's voltage, through process() in scenarios that exercise what the latch trajectory and slew goldens leave
-// out: the poly-width ramp, the channel count and inputs, the output limit, each channel's offset in steps, in an
+// Writes the output goldens to stdout from the real PolyQuanta module: POLY OUT, its channel count and every
+// channel's voltage, and in a scenario that patches them, OUT 1-8, through process() in scenarios that exercise what
+// the latch trajectory and slew goldens leave out: the poly-width ramp, the channel count and inputs, each channel's own
+// IN and OUT and channel spreading, the output limit, each channel's offset in steps, in an
 // unequal tuning too, its period shift, scale and detune, the quantize strength, 0% included, the glide shapes, strum's directions, the hold of a
 // detuned note and the vibrato under a start-delay strum, Initialize, the lights and each channel's last output.
 // `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
@@ -47,20 +48,34 @@ float rampAt(float from, float to, int n, int i) { return from + (to - from) * (
 
 void playChord(PolyQuanta& m, std::initializer_list<float> notes) {
     int c = 0;
-    for (float v : notes) m.inputs[PolyQuanta::IN_INPUT].setVoltage(v, c++);
+    for (float v : notes) m.inputs[PolyQuanta::POLY_INPUT].setVoltage(v, c++);
 }
 
 void playAll(PolyQuanta& m, int channels, float v) {
-    for (int c = 0; c < channels; ++c) m.inputs[PolyQuanta::IN_INPUT].setVoltage(v, c);
+    for (int c = 0; c < channels; ++c) m.inputs[PolyQuanta::POLY_INPUT].setVoltage(v, c);
 }
 
 void slewAll(PolyQuanta& m, float knob) {
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(knob);
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::SL_PARAM[c]].setValue(knob);
 }
 
 // Every channel at 0% quantize strength, playing its input (Raw voices at 0%).
 void rawVoices(PolyQuanta& m) {
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.settings.channels[c].quantizeStrength = 0.f;
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.settings.channels[c].quantizeStrength = 0.f;
+}
+
+// Channel c's own IN patched with a cable of `voices` voices, 0 to pull it, as Rack's engine marks a port.
+void plugIn(PolyQuanta& m, int c, int voices = 1) { m.inputs[PolyQuanta::CH_INPUT + c].channels = voices; }
+void playIn(PolyQuanta& m, int c, float v, int voice = 0) { m.inputs[PolyQuanta::CH_INPUT + c].setVoltage(v, voice); }
+
+// OUT 1 to OUT n patched, which the scenario records after POLY OUT.
+void patchOuts(PolyQuanta& m, int n) {
+    for (int c = 0; c < n; ++c) m.outputs[PolyQuanta::CH_OUTPUT + c].channels = 1;
+}
+
+// Each channel's offset knob c semitones up, so each channel plays a note of its own.
+void semitoneOffsets(PolyQuanta& m) {
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue((float)c / 12.f);
 }
 
 void otonalEveryNote(PolyQuanta& m) {
@@ -81,7 +96,8 @@ void strum(PolyQuanta& m, int direction) {
     s.enabled = true; s.direction = direction; s.spreadMs = 2.f;  // 2 ms apart
 }
 
-// Rack's Initialize: its params to their defaults, then the module's own onReset().
+// Rack's Initialize: its params to their defaults, then the module's own onReset(), which returns every setting to a
+// new module's.
 void initialize(PolyQuanta& m) {
     rack::engine::Module::ResetEvent e;
     static_cast<rack::engine::Module&>(m).onReset(e);
@@ -101,7 +117,7 @@ void outputStage(std::vector<Scenario>& s) {
     s.push_back({"widthDown/Post", "4 to 2 channels with no fade: channels 3 and 4 leave the output and their lights go dark", Post, 4, 400,
                  [](PolyQuanta& m) { m.settings.output.fadeSec = 0.f; },
                  [](PolyQuanta& m, int i) {
-                     if (i == 200) m.inputs[PolyQuanta::IN_INPUT].channels = 2;
+                     if (i == 200) m.inputs[PolyQuanta::POLY_INPUT].channels = 2;
                      playChord(m, {C4, E4, G4, C5});
                  }});
     for (int pos : {Post, Pre})
@@ -110,7 +126,7 @@ void outputStage(std::vector<Scenario>& s) {
                      pos, 3, 500,
                      [](PolyQuanta& m) { m.settings.output.fadeSec = 0.f; m.settings.quantizer.stickinessCents = 20.f; },
                      [](PolyQuanta& m, int i) {
-                         auto& in = m.inputs[PolyQuanta::IN_INPUT];
+                         auto& in = m.inputs[PolyQuanta::POLY_INPUT];
                          if (i == 150) in.channels = 2;
                          if (i == 300) in.channels = 3;
                          playChord(m, {C4, G4, i < 200 ? D4 : 0.26f});
@@ -120,15 +136,15 @@ void outputStage(std::vector<Scenario>& s) {
                      m.settings.output.forcedChannels = 3;
                      m.params[PolyQuanta::OFF_PARAM[1]].setValue(E4); m.params[PolyQuanta::OFF_PARAM[2]].setValue(G4);
                  },
-                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 150 ? C4 : F4, 0); }});
-    s.push_back({"unplugged/Post", "no input cable: 16 channels, each playing its own offset's note", Post, 0, 50,
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 150 ? C4 : F4, 0); }});
+    s.push_back({"unplugged/Post", "no input cable: 8 channels, each playing its own offset's note", Post, 0, 50,
                  [](PolyQuanta& m) {
-                     for (int c = 0; c < hi::dsp::kChannelCount; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(0.1f * (float)c - 0.75f);
+                     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.params[PolyQuanta::OFF_PARAM[c]].setValue(0.1f * (float)c - 0.75f);
                  },
                  [](PolyQuanta&, int) {}});
     s.push_back({"outClip/Post", "strength 0%, period shift +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V", Post, 1, 250,
                  [](PolyQuanta& m) { rawVoices(m); m.settings.channels[0].periodShift = 1; },
-                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(rampAt(8.5f, 9.5f, 200, i), 0); }});
+                 [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(rampAt(8.5f, 9.5f, 200, i), 0); }});
     for (int pos : {Post, Pre})
         s.push_back({chained("pastTen", pos),
                      "both channels at scale x2 on a ramp from 4.5 V to 5.5 V, channel 1 with its period shift at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)",
@@ -197,7 +213,7 @@ void channels(std::vector<Scenario>& s) {
                      pos, 1, 600,
                      [](PolyQuanta& m) { m.settings.channels[0].quantizeStrength = 0.3f; slewAll(m, kKnob1ms); },
                      [](PolyQuanta& m, int i) {
-                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5Plus30c, E4 + 0.04f, A3, G4 - 0.03f}, 120, i), 0);
+                         m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, C5Plus30c, E4 + 0.04f, A3, G4 - 0.03f}, 120, i), 0);
                      }});
     for (int pos : {Post, Pre})
         s.push_back({chained("strengthZeroAndBack", pos),
@@ -206,7 +222,7 @@ void channels(std::vector<Scenario>& s) {
                      [](PolyQuanta& m, int i) {
                          if (i == 150) m.settings.channels[0].quantizeStrength = 0.f;
                          if (i == 400) m.settings.channels[0].quantizeStrength = 1.f;
-                         m.inputs[PolyQuanta::IN_INPUT].setVoltage(i < 150 ? D4 : rampAt(0.26f, 0.5f, 200, std::max(i - 400, 0)), 0);
+                         m.inputs[PolyQuanta::POLY_INPUT].setVoltage(i < 150 ? D4 : rampAt(0.26f, 0.5f, 200, std::max(i - 400, 0)), 0);
                      }});
     for (int pos : {Post, Pre})
         s.push_back({chained("shapes", pos), "rise shape 0.6 and fall shape -0.6 with a 3.16 ms/oct slew, an octave up and back: the rise starts slow and speeds up, the fall starts fast and slows, and each takes the slew's time",
@@ -215,7 +231,50 @@ void channels(std::vector<Scenario>& s) {
                          slewAll(m, kKnob3ms);
                          m.params[PolyQuanta::RISE_SHAPE_PARAM].setValue(0.6f); m.params[PolyQuanta::FALL_SHAPE_PARAM].setValue(-0.6f);
                      },
-                     [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::IN_INPUT].setVoltage(noteAt({C4, C5, C4}, 300, i) , 0); }});
+                     [](PolyQuanta& m, int i) { m.inputs[PolyQuanta::POLY_INPUT].setVoltage(noteAt({C4, C5, C4}, 300, i) , 0); }});
+}
+
+void jacks(std::vector<Scenario>& s) {
+    s.push_back({"jacks/Post",
+                 "IN 1 at D4 and IN 3 at A4 over POLY IN's C4, E4, G4 and C5, with OUT 1-4 patched: channels 1 and 3 play their own INs and 2 and 4 POLY IN's voices, each on POLY OUT and its own OUT; at sample 150 IN 3 is pulled and channel 3 plays POLY IN's G4",
+                 Post, 4, 300,
+                 [](PolyQuanta& m) { plugIn(m, 0); plugIn(m, 2); patchOuts(m, 4); },
+                 [](PolyQuanta& m, int i) {
+                     if (i == 150) plugIn(m, 2, 0);
+                     playChord(m, {C4, E4, G4, C5});
+                     playIn(m, 0, D4); playIn(m, 2, A4);
+                 }});
+    s.push_back({"spreading/Post",
+                 "channel spreading on, no fade, each channel's offset c semitones up, IN 1 at E4 and IN 5 at G4 with POLY IN unplugged and OUT 1-8 patched: channels 1-4 play IN 1 and 5-8 IN 5, each plus its offset, 8 playing; at sample 200 spreading goes off: Auto plays 5, channels 2-4 play 0 V plus their offsets, and OUT 6-8 go to 0 V",
+                 Post, 0, 400,
+                 [](PolyQuanta& m) {
+                     m.settings.output.spreading = true; m.settings.output.fadeSec = 0.f;
+                     semitoneOffsets(m); plugIn(m, 0); plugIn(m, 4); patchOuts(m, 8);
+                 },
+                 [](PolyQuanta& m, int i) {
+                     if (i == 200) m.settings.output.spreading = false;
+                     playIn(m, 0, E4); playIn(m, 4, G4);
+                 }});
+    s.push_back({"polyInIn/Post",
+                 "a 3-voice cable in IN 2 at E4, G4 and C5 over POLY IN's C4 and D4, with OUT 1-2 patched: channel 2 plays IN 2's first voice, E4; at sample 100 its first voice goes to F4 and its others move, and channel 2 plays F4",
+                 Post, 2, 200,
+                 [](PolyQuanta& m) { plugIn(m, 1, 3); patchOuts(m, 2); },
+                 [](PolyQuanta& m, int i) {
+                     playChord(m, {C4, D4});
+                     playIn(m, 1, i < 100 ? E4 : F4, 0); playIn(m, 1, i < 100 ? G4 : A4, 1); playIn(m, 1, i < 100 ? C5 : D5, 2);
+                 }});
+    s.push_back({"fadeKeepsJacks/Post",
+                 "channel 1 gliding from C4 to C5 at 20 ms an octave from sample 50 over a 2-voice POLY IN, with OUT 1-3 patched and a 5 ms fade, then IN 3 plugged at G4 at sample 100: Auto plays 3, POLY OUT fades out, switches and fades in, while OUT 1 carries channel 1's glide unfaded and unrestarted, and OUT 3 starts at G4 at the switch",
+                 Post, 2, 1100,
+                 [](PolyQuanta& m) {
+                     m.settings.output.fadeSec = 0.005f; patchOuts(m, 3);
+                     m.params[PolyQuanta::SL_PARAM[0]].setValue(0.46f);  // 20 ms an octave
+                 },
+                 [](PolyQuanta& m, int i) {
+                     if (i == 100) plugIn(m, 2);
+                     playChord(m, {i < 50 ? C4 : C5, E4});
+                     playIn(m, 2, G4);
+                 }});
 }
 
 void strums(std::vector<Scenario>& s) {
@@ -243,7 +302,7 @@ void strums(std::vector<Scenario>& s) {
                  }});
     for (int pos : {Post, Pre})
         s.push_back({chained("initialize", pos),
-                     "start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2 at half scale, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: the knobs, delays and scales reset, channel 1's latch starts again on E4, and the channels carry on from there",
+                     "start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2 at half scale, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: every knob and setting returns to a new module's, with the strum off and 12-EDO's every note in the scale, so channel 1's latch starts again on D#4, its nearest note, and the channels carry on from there",
                      pos, 3, 500,
                      [](PolyQuanta& m) {
                          strum(m, 0); slewAll(m, kKnob1ms); m.settings.quantizer.stickinessCents = 20.f;
@@ -271,6 +330,7 @@ std::vector<Scenario> scenarios() {
     std::vector<Scenario> s;
     outputStage(s);
     channels(s);
+    jacks(s);
     strums(s);
     return s;
 }
@@ -280,8 +340,8 @@ void runScenario(const Scenario& sc) {
     rack::engine::Module::ProcessArgs args;
     args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
     // Mark the ports patched the way the engine does (see harness_common.hpp).
-    m->inputs[PolyQuanta::IN_INPUT].channels = sc.inChannels;
-    m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
+    m->inputs[PolyQuanta::POLY_INPUT].channels = sc.inChannels;
+    m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
     setTuning(*m, [](hi::dsp::TuningSettings& t) {
         t.tuningMode = hi::dsp::kTuningEdo; t.edo = 12; t.rootNote = 0; t.mask = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     });
@@ -292,31 +352,35 @@ void runScenario(const Scenario& sc) {
     sc.setup(*m);
     rack::random::local().seed(1, 2);
     std::printf("S %s %d %s\n", sc.name.c_str(), sc.samples, sc.behavior.c_str());
-    rack::engine::Output& out = m->outputs[PolyQuanta::OUT_OUTPUT];
+    rack::engine::Output& out = m->outputs[PolyQuanta::POLY_OUTPUT];
+    // The OUT jacks the setup patched, recorded after POLY OUT
+    int jacks = 0;
+    while (jacks < PolyQuanta::kChannels && m->outputs[PolyQuanta::CH_OUTPUT + jacks].isConnected()) ++jacks;
     int lastChannels = 0;
-    float last[16] = {0};
+    float last[PolyQuanta::kChannels] = {0};
+    float lastJacks[PolyQuanta::kChannels] = {0};
+    // Bitwise change test so the golden records every distinct output value.
+    auto record = [](float v, float& kept) { const bool moved = std::memcmp(&v, &kept, sizeof v) != 0; kept = v; return moved; };
     for (int i = 0; i < sc.samples; ++i) {
         sc.atSample(*m, i);
         m->process(args); args.frame++;
         const int channels = out.getChannels();
-        // Bitwise change test so the golden records every distinct output value.
         bool changed = i == 0 || channels != lastChannels;
-        for (int c = 0; c < channels; ++c) {
-            const float v = out.getVoltage(c);
-            if (std::memcmp(&v, &last[c], sizeof v) != 0) changed = true;
-            last[c] = v;
-        }
+        for (int c = 0; c < channels; ++c) changed = record(out.getVoltage(c), last[c]) || changed;
+        for (int c = 0; c < jacks; ++c) changed = record(m->outputs[PolyQuanta::CH_OUTPUT + c].getVoltage(), lastJacks[c]) || changed;
         lastChannels = channels;
         if (changed) {
             std::printf("%d %d", i, channels);
             for (int c = 0; c < channels; ++c) std::printf(" %.9g", last[c]);
+            if (jacks > 0) std::printf(" |");
+            for (int c = 0; c < jacks; ++c) std::printf(" %.9g", lastJacks[c]);
             std::printf("\n");
         }
     }
     std::printf("L");
     for (int l = 0; l < PolyQuanta::LIGHTS_LEN; ++l) std::printf(" %.9g", m->lights[l].getBrightness());
     std::printf("\nV");
-    for (int c = 0; c < hi::dsp::kChannelCount; ++c) std::printf(" %.9g", m->engine.lastOut(c));
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) std::printf(" %.9g", m->engine.lastOut(c));
     std::printf("\nE\n");
     delete m;
 }
@@ -330,8 +394,9 @@ int main() {
     std::printf("# Scenarios: 12-EDO C major, Nearest, stickiness 5 cents, every channel quantized, unless a scenario's\n");
     std::printf("# setup in output_golden.cpp says otherwise; Rack's random generator seeded before the first call.\n");
     std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <channels> <V>...\" with the output's channel\n");
-    std::printf("# count and each channel's voltage, after the poly-width ramp, for sample 0 and every sample\n");
-    std::printf("# where any of them changes. After the last sample: \"L\" with each light's brightness, green and red\n");
+    std::printf("# count and each channel's voltage, after the poly-width ramp, then in a scenario that patches OUT 1 on,\n");
+    std::printf("# \" |\" and each patched OUT jack's voltage, for sample 0 and every sample where any of them changes.\n");
+    std::printf("# After the last sample: \"L\" with each light's brightness, green and red\n");
     std::printf("# for channel 1 first; \"V\" with each channel's last output, before the ramp; then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     return 0;

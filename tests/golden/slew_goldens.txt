@@ -2808,12 +2808,12 @@ S everyNoteConstantTime/Post 600 Every note and Constant time: C4 to E4 and E4 t
 543 1
 E
 Q channel
-T "5 ms" 0.5 "Ch 1 slew (rise & fall): 31.623 ms"
-T "250ms" 0.5 "Ch 1 slew (rise & fall): 31.623 ms"
-T "0.5" 0.139794 "Ch 1 slew (rise & fall): 0.5 ms"
-T "5" 0.339794 "Ch 1 slew (rise & fall): 5 ms"
-T "0" 0 "Ch 1 slew (rise & fall): 0 ms"
-K 0 "Ch 1 slew (rise & fall): 0 ms"
-K 0.001 "Ch 1 slew (rise & fall): 0.10116 ms"
-K 0.06 "Ch 1 slew (rise & fall): 0.19953 ms"
+T "5 ms" 0.5 "CHANNEL 01 slew (rise & fall): 31.623 ms"
+T "250ms" 0.5 "CHANNEL 01 slew (rise & fall): 31.623 ms"
+T "0.5" 0.139794 "CHANNEL 01 slew (rise & fall): 0.5 ms"
+T "5" 0.339794 "CHANNEL 01 slew (rise & fall): 5 ms"
+T "0" 0 "CHANNEL 01 slew (rise & fall): 0 ms"
+K 0 "CHANNEL 01 slew (rise & fall): 0 ms"
+K 0.001 "CHANNEL 01 slew (rise & fall): 0.10116 ms"
+K 0.06 "CHANNEL 01 slew (rise & fall): 0.19953 ms"
 E

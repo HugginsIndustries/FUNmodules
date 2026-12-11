@@ -223,8 +223,8 @@ namespace hi { namespace ui { namespace menu {
     // All, Odd and Even of `count` channels, in the one order every "Apply to ▸" lists them (Batch menus in
     // docs/design.md).
     std::vector<ChannelSet> channelSets(int count);
-    // Each channel of `count` but `self`, counted from 0, as a set of its own named by the panel's number, "Ch. 1" to
-    // "Ch. 16", short so "Apply to ▸" stays narrow (Batch menus).
+    // Each channel of `count` but `self`, counted from 0, as a set of its own named by the panel's number, "Ch. 1" on,
+    // short so "Apply to ▸" stays narrow (Batch menus).
     std::vector<ChannelSet> otherChannels(int count, int self);
     // A row for each set, named after it, that calls apply(c) for each channel c of the set below `count`, through
     // hi::dsp::forEachChannel.

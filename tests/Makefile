@@ -29,10 +29,14 @@ SRCS := main.cpp \
 	TuningModelTests.cpp \
 	PatchJsonTests.cpp \
 	ChannelSetsTests.cpp \
+	ChannelInputsTests.cpp \
+	ChannelNamesTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
+	../src/core/ChannelInputs.cpp \
 	../src/core/CentsText.cpp \
 	../src/core/SettingsJson.cpp \
+	../src/core/ChannelNames.cpp \
 	../src/core/QuantLatch.cpp \
 	../src/core/QuantaEngine.cpp \
 	../src/core/ScaleDefs.cpp \

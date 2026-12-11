@@ -18,11 +18,11 @@ struct PatchKey {
     std::function<json_t*(const PolyQuanta&)> value;
 };
 
-// Each channel's value of one of its settings, as an array of 16.
+// Each channel's value of one of its settings, as an array of the module's 8.
 template <typename Value>
 json_t* perChannel(const PolyQuanta& m, Value (*value)(const hi::dsp::ChannelSettings&)) {
     json_t* a = json_array();
-    for (int i = 0; i < hi::dsp::kChannelCount; ++i) json_array_append_new(a, value(m.settings.channels[i]));
+    for (int i = 0; i < PolyQuanta::kChannels; ++i) json_array_append_new(a, value(m.settings.channels[i]));
     return a;
 }
 
@@ -34,9 +34,10 @@ inline std::vector<PatchKey> patchKeys() {
     auto add = [&keys](const std::string& name, std::function<json_t*(M)> value) { keys.push_back(PatchKey{name, value}); };
     auto channel = [](const char* name, int i) { return std::string(name) + std::to_string(i + 1); };
 
-    // The channel count and its fade
+    // The channel count, its fade and channel spreading
     add("forcedChannels", [](M m) { return json_integer(m.settings.output.forcedChannels); });
     add("polyFadeSec", [](M m) { return json_real(m.settings.output.fadeSec); });
+    add("channelSpreading", [](M m) { return json_boolean(m.settings.output.spreading); });
 
     // The quantizer
     add("quantizerPos", [](M m) { return json_integer(m.settings.quantizer.position); });
@@ -50,7 +51,7 @@ inline std::vector<PatchKey> patchKeys() {
 
     // Each channel: its quantize strength, period shift, detune, vibrato and slew options under their own keys, its scale
     // in an array, and its slew as a mask with the channel's bit set when it's off
-    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
+    for (int i = 0; i < PolyQuanta::kChannels; ++i) {
         add(channel("quantStrength", i), [i](M m) { return json_real(m.settings.channels[i].quantizeStrength); });
         add(channel("periodShift", i), [i](M m) { return json_integer(m.settings.channels[i].periodShift); });
         add(channel("detuneCents", i), [i](M m) { return json_real(m.settings.channels[i].detuneCents); });
@@ -64,8 +65,15 @@ inline std::vector<PatchKey> patchKeys() {
     add("preScale", [](M m) { return perChannel(m, +[](C c) { return json_real(c.preScale); }); });
     add("slewDisabledMask", [](M m) -> json_t* {
         int mask = 0;
-        for (int i = 0; i < hi::dsp::kChannelCount; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
+        for (int i = 0; i < PolyQuanta::kChannels; ++i) if (!m.settings.channels[i].slew) mask |= 1 << i;
         return json_integer(mask);
+    });
+
+    // The channels' names, as an array (Channel names)
+    add("channelNames", [](M m) {
+        json_t* a = json_array();
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) json_array_append_new(a, json_string(m.names.names[c].c_str()));
+        return a;
     });
 
     // The tuning; an unequal tuning's notes, period and name only while one plays, and the scale only once one is set

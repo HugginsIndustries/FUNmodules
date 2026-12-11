@@ -103,14 +103,13 @@ void appendVibratoItems(Menu* menu, hi::dsp::ChannelSettings* channels, int coun
         [channels, c](int other){ channels[other].vibrato = channels[c].vibrato; })->withStepName("Apply vibrato to"));
 }
 
-void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, int count, int c,
-                            std::function<void(int, int)> copyKnobs) {
+hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, int count, int c,
+                                                   std::function<void(int, int)> copyKnobs) {
     hi::dsp::QuantaSettings* s = &settings;
-    hi::ui::menu::addSection(menu, "Copy Channel");
-    menu->addChild(applyToItem("Apply all settings to", count, c, [s, c, copyKnobs](int other){
+    return applyToItem("Copy settings to", count, c, [s, c, copyKnobs](int other){
         hi::dsp::copyChannelSettings(*s, c, other);
         copyKnobs(c, other);
-    }));
+    });
 }
 
 }} // namespace hi::ui

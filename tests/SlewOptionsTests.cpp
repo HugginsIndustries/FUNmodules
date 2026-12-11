@@ -35,7 +35,7 @@ float noRandom() { return 0.f; }
 struct Rig {
     hi::dsp::QuantaSettings s;
     hi::dsp::QuantizerTables tables;
-    hi::dsp::QuantaEngine engine{noRandom};
+    hi::dsp::QuantaEngine engine{noRandom, hi::dsp::kChannelCount};
     hi::dsp::QuantaEngine::Inputs in;
     hi::dsp::QuantaEngine::Outputs out;
 
@@ -43,8 +43,7 @@ struct Rig {
         : tables(hi::dsp::quantizerTables(table)) {
         s.quantizer.roundMode = 1;
         constantTime(false);
-        in.inputConnected = true;
-        in.inputChannels = channels;
+        in.autoWidth = channels;
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) in.slewKnob[c] = hi::dsp::glide::secToKnob(0.1f);
         in.sampleTime = 1.f / (float)kRate;
         in.sampleRate = (float)kRate;
@@ -366,7 +365,7 @@ void testConstantTimeStrumAndWidth() {
     w.s.quantizer.position = hi::dsp::QuantizerSettings::Pre;
     w.s.output.fadeSec = 0.f;
     for (int i = 0; i < kRate / 5; ++i) w.step(1.f);
-    w.in.inputChannels = 2;
+    w.in.autoWidth = 2;
     check(w.step(1.f, 1) == 1.f, "with Constant time, a channel a width change adds starts on its note");
 }
 

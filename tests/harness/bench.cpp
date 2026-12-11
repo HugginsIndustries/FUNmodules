@@ -1,4 +1,5 @@
-// CPU benchmark for PolyQuanta::process() with 16 channels (real module code, SDK flags).
+// CPU benchmark for PolyQuanta::process() with its 8 channels (real module code, SDK flags), from one poly cable in
+// POLY IN, and a few rows again from 8 mono cables in IN 1-8.
 // Build with -DCOUNT and --wrap to count core-helper calls per process() instead of timing.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
@@ -17,9 +18,10 @@ hi::dsp::TableNote __wrap__ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE(f
 struct Scn { const char* name; int pos; int rm; int N; int maskKind; int input; float strength; bool slew; const char* unequal; bool offsets; float slewSec; float riseShape; float fallShape; };
 // A setting a scenario changes before its warm-up, beyond what Scn sets, or nullptr.
 typedef void (*Setup)(PolyQuanta&);
-static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].vibrato.on = true; }
-static void everyNoteOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].everyNote = true; }
-static void constantTimeOn(PolyQuanta& m) { for (int c = 0; c < 16; ++c) m.settings.channels[c].constantTime = true; }
+static const int kCh = PolyQuanta::kChannels;
+static void vibratoOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].vibrato.on = true; }
+static void everyNoteOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].everyNote = true; }
+static void constantTimeOn(PolyQuanta& m) { for (int c = 0; c < kCh; ++c) m.settings.channels[c].constantTime = true; }
 static void bothSlewOptionsOn(PolyQuanta& m) { everyNoteOn(m); constantTimeOn(m); }
 // maskKind: 0 chromatic (all on), 1 seven-note (12: major; else MOS via findBestGenerator(N,7)), 2 empty mask (none stored)
 // input: 0 moving LFOs (different per channel), 1 held exact notes, 2 sequencer (new random scale note every 250 ms)
@@ -39,22 +41,32 @@ static std::vector<uint8_t> makeMask(int N, int kind) {
 
 static const int SR = 48000;
 static std::vector<float> makeInputs(int kind, int nS, int N, const std::vector<uint8_t>& mask) {
-    std::vector<float> in((size_t)nS * 16);
+    std::vector<float> in((size_t)nS * kCh);
     std::mt19937 rng(1234);
     std::vector<int> allowed; for (int i = 0; i < N; ++i) if (mask.empty() || mask[(size_t)i]) allowed.push_back(i);
-    float held[16]; for (int c = 0; c < 16; ++c) held[c] = (allowed[(size_t)(c % allowed.size())] + N * (c / 7 - 1)) / (float)N;
-    for (int s = 0; s < nS; ++s) for (int c = 0; c < 16; ++c) {
+    float held[kCh]; for (int c = 0; c < kCh; ++c) held[c] = (allowed[(size_t)(c % allowed.size())] + N * (c / 7 - 1)) / (float)N;
+    for (int s = 0; s < nS; ++s) for (int c = 0; c < kCh; ++c) {
         float v;
         if (kind == 0) v = 1.2f * std::sin(2.f * 3.14159265f * (0.3f + 0.05f * c) * s / SR + 0.4f * c) + 0.1f * c - 0.8f;
         else if (kind == 1) v = held[c];
         else { if (s % (SR / 4) == 0) held[c] = (allowed[rng() % allowed.size()] + N * (int)(rng() % 3 - 1)) / (float)N; v = held[c]; }
-        in[(size_t)s * 16 + c] = v;
+        in[(size_t)s * kCh + c] = v;
     }
     return in;
 }
 
-static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr) {
-    H h; std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
+// Where a row's inputs go: every channel through POLY IN, or each channel's own IN from a mono cable.
+enum Feed { kPolyIn, kOwnIns };
+
+// Writes sample s of `in` to the jacks `feed` names.
+static void feedSample(PolyQuanta& m, Feed feed, const std::vector<float>& in, int s) {
+    if (feed == kPolyIn) { auto& port = m.inputs[PolyQuanta::POLY_INPUT]; for (int c = 0; c < kCh; ++c) port.setVoltage(in[(size_t)s * kCh + c], c); }
+    else for (int c = 0; c < kCh; ++c) m.inputs[PolyQuanta::CH_INPUT + c].setVoltage(in[(size_t)s * kCh + c]);
+}
+
+static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr, Feed feed = kPolyIn) {
+    H h(feed == kPolyIn ? kCh : 0); std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
+    if (feed == kOwnIns) for (int c = 0; c < kCh; ++c) h.plugIn(c);
     // Constant time off, so a row's slew is the follower unless its setup turns Constant time on
     for (hi::dsp::ChannelSettings& c : h.m->settings.channels) c.constantTime = false;
     if (k.unequal) setTuning(*h.m, [&](hi::dsp::TuningSettings& t) {
@@ -63,23 +75,22 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup =
     else h.cfgEDO(k.N, 0, mk);
     h.mode(k.pos, k.rm, 5.f);
     const float stepsPerOct = hi::dsp::stepsPerOctave(h.m->tuning.latest());
-    if (k.offsets) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::OFF_PARAM[c]].setValue((c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / stepsPerOct);
-    for (int c = 0; c < 16; ++c) h.m->settings.channels[c].quantizeStrength = k.strength;
+    if (k.offsets) for (int c = 0; c < kCh; ++c) h.m->params[PolyQuanta::OFF_PARAM[c]].setValue((c % 2 ? -1.f : 1.f) * (float)(1 + c % 4) / stepsPerOct);
+    for (int c = 0; c < kCh; ++c) h.m->settings.channels[c].quantizeStrength = k.strength;
     // Slew on: each channel's knob at the row's slew time, or 0.2 ms an octave, which every knob at 0 gave before a knob
     // at 0 meant no slew, so builds from before and after that do the same work.
-    if (k.slew) for (int c = 0; c < 16; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f));
+    if (k.slew) for (int c = 0; c < kCh; ++c) h.m->params[PolyQuanta::SL_PARAM[c]].setValue(hi::dsp::glide::secToKnob(k.slewSec > 0.f ? k.slewSec : 2e-4f));
     else h.noSlew();
     h.m->params[PolyQuanta::RISE_SHAPE_PARAM].setValue(k.riseShape); h.m->params[PolyQuanta::FALL_SHAPE_PARAM].setValue(k.fallShape);
     if (setup) setup(*h.m);
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
-    auto& port = h.m->inputs[PolyQuanta::IN_INPUT];
     // warm-up 0.25 s
-    for (int s = 0; s < SR / 4; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)(s % nS) * 16 + c], c); h.step(); }
+    for (int s = 0; s < SR / 4; ++s) { feedSample(*h.m, feed, in, s % nS); h.step(); }
 #ifdef COUNT
     cNearest = 0;
 #endif
     auto t0 = std::chrono::steady_clock::now();
-    for (int s = 0; s < nS; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)s * 16 + c], c); h.step(); }
+    for (int s = 0; s < nS; ++s) { feedSample(*h.m, feed, in, s); h.step(); }
     auto t1 = std::chrono::steady_clock::now();
 #ifdef COUNT
     if (counts) counts[0] = cNearest;
@@ -89,11 +100,13 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup =
     return std::chrono::duration<double, std::nano>(t1 - t0).count() / nS;
 }
 
-// Input-copy-only baseline so the harness overhead can be subtracted.
-static double baseline(int nS) {
-    H h; auto& port = h.m->inputs[PolyQuanta::IN_INPUT]; std::vector<float> in((size_t)nS * 16, 0.1f); volatile float sink = 0;
+// Input-copy-only baseline for `feed` so the harness overhead can be subtracted.
+static double baseline(int nS, Feed feed) {
+    H h; std::vector<float> in((size_t)nS * kCh, 0.1f); volatile float sink = 0;
     auto t0 = std::chrono::steady_clock::now();
-    for (int s = 0; s < nS; ++s) { for (int c = 0; c < 16; ++c) port.setVoltage(in[(size_t)s * 16 + c], c); sink = sink + port.getVoltage(3); }
+    rack::engine::Input& read = h.m->inputs[feed == kPolyIn ? (int)PolyQuanta::POLY_INPUT : (int)PolyQuanta::CH_INPUT + 3];
+    const int voice = feed == kPolyIn ? 3 : 0;
+    for (int s = 0; s < nS; ++s) { feedSample(*h.m, feed, in, s); sink = sink + read.getVoltage(voice); }
     auto t1 = std::chrono::steady_clock::now();
     return std::chrono::duration<double, std::nano>(t1 - t0).count() / nS;
 }
@@ -160,19 +173,34 @@ int main(int argc, char** argv) {
         {{"Pre Dir 12 major seq +-0.5 constant",    0, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, constantTimeOn},
         {{"Post Dir 12 major seq +-0.5 both",       1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, bothSlewOptionsOn},
     };
+    // A few rows again from 8 mono cables in IN 1-8, which process() routes as the module does (routeChannelInputs)
+    std::vector<Scn> ownSc = {
+        {"strength 0% (slew/offset only)",  1, 0, 12, 0, 0, 0.f, true},
+        {"Post Dir 12 major LFO",           1, 0, 12, 1, 0, 1.f, true},
+        {"Pre Dir 12 major LFO",            0, 0, 12, 1, 0, 1.f, true},
+        {"Post Dir 120 7-note LFO",         1, 0, 120, 1, 0, 1.f, true},
+    };
 #ifdef COUNT
     std::printf("%-34s %10s   (calls per process())\n", "scenario", "nearest");
-    auto row = [&](const Scn& k, Setup setup) { long c[1] = {0}; runScn(k, nS, c, setup);
+    auto row = [&](const Scn& k, Setup setup, Feed feed) { long c[1] = {0}; runScn(k, nS, c, setup, feed);
         std::printf("%-34s %10.2f\n", k.name, c[0] / (double)nS); };
+    auto heading = [](Feed) {};
 #else
-    double base = 1e9; for (int r = 0; r < 3; ++r) base = std::min(base, baseline(nS));
-    std::printf("harness input-copy overhead: %.1f ns/sample (subtracted below)\n", base);
+    double base[2] = {1e9, 1e9};
+    for (Feed feed : {kPolyIn, kOwnIns}) for (int r = 0; r < 3; ++r) base[feed] = std::min(base[feed], baseline(nS, feed));
     std::printf("%-34s %10s %10s   (min of 3 runs, %d samples each, 48 kHz budget %.0f ns)\n", "scenario", "ns/sample", "% budget", nS, budget);
-    auto row = [&](const Scn& k, Setup setup) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS, nullptr, setup));
-        best -= base; std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); };
+    auto heading = [&](Feed feed) {
+        std::printf("-- %s: harness input-copy overhead %.1f ns/sample, subtracted below --\n",
+                    feed == kPolyIn ? "8 channels in POLY IN" : "8 mono cables in IN 1-8", base[feed]);
+    };
+    auto row = [&](const Scn& k, Setup setup, Feed feed) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS, nullptr, setup, feed));
+        best -= base[feed]; std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); };
 #endif
-    for (auto& k : sc) row(k, nullptr);
-    for (auto& e : setSc) row(e.scn, e.setup);
+    heading(kPolyIn);
+    for (auto& k : sc) row(k, nullptr, kPolyIn);
+    for (auto& e : setSc) row(e.scn, e.setup, kPolyIn);
+    heading(kOwnIns);
+    for (auto& k : ownSc) row(k, nullptr, kOwnIns);
 #ifndef COUNT
     micro();
 #endif

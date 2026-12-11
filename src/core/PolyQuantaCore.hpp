@@ -9,9 +9,9 @@
 #include <set>
 
 
-// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (the quantize strength's blend and the poly width),
-// the MOS helpers the Scale menu uses, and small pure utilities such as isDevVersion, with no Rack dependency, so
-// core_tests checks them.
+// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (clamp and the quantize strength's blend), the MOS
+// helpers the Scale menu uses, and small pure utilities such as isDevVersion, with no Rack dependency, so core_tests
+// checks them.
 
 namespace hi { namespace consts {
 // Constants the module and its helpers share
@@ -36,7 +36,7 @@ inline float strengthBlend(float note, float input, float strength) { return not
 
 // -----------------------------------------------------------------------------
 // MOS (Moment of Symmetry) helpers, which the Scale menu's MOS presets and its
-// header's MOS detection use, and the poly width.
+// header's MOS detection use.
 // -----------------------------------------------------------------------------
 namespace hi { namespace music { namespace mos {
 // Curated generator-count suggestions per division N (read-only map)
@@ -52,11 +52,6 @@ std::string patternLS(const std::vector<int>& pcs, int N); // sorted steps of N 
 // found stacks up from the root over most of the scale, the smaller one on a tie. Needs 2 to 24 notes.
 bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut);
 }}} // namespace hi::music::mos
-
-namespace hi { namespace dsp { namespace poly {
-// The channels to process: the input's when it's connected, otherwise maxCh, at most maxCh.
-int processWidth(bool inputConnected, int inputChannels, int maxCh = 16);
-}}} // namespace hi::dsp::poly
 
 namespace hi { namespace util {
 // Whether a plugin version is a dev build's, one with a "-dev" suffix such as "2.1.0-dev.12", which the module

@@ -1,11 +1,13 @@
 #pragma once
-// SettingsJson: every key a module's patch holds. Each group of QuantaSettings, and TuningSettings, has its own pair,
-// so a module saves and loads the groups it has; settingsToJson and settingsFromJson take every group of
-// QuantaSettings. Only a module's save and load code and the patch JSON tests include this, since it brings in
-// Jansson: the Rack SDK's copy in the plugin, and the system's in the headless core tests.
+// SettingsJson: every key a module's patch holds. Each group of QuantaSettings, TuningSettings and ChannelNames has its
+// own pair, so a module saves and loads the groups it has; settingsToJson and settingsFromJson take every group of
+// QuantaSettings. The channels' pairs and those two take the module's channel count, so a patch holds only the
+// channels the module has, such as PolyQuanta's 8. Only a module's save and load code and the patch JSON tests include
+// this, since it brings in Jansson: the Rack SDK's copy in the plugin, and the system's in the headless core tests.
 // Each reader leaves a field as it was when the patch lacks its key, so settings loaded into new ones keep their
-// defaults (Old patches in docs/design.md). Booleans and integers load only from their own JSON type, and reals from
-// any number.
+// defaults (Old patches in docs/design.md). Booleans, integers and names load only from their own JSON type, and reals
+// from any number.
+#include "ChannelNames.hpp"
 #include "QuantaSettings.hpp"
 #include "TuningSettings.hpp"
 #include <jansson.h>
@@ -21,14 +23,20 @@ void strumFromJson(const json_t* root, StrumSettings& strum) noexcept;
 void outputToJson(json_t* root, const OutputSettings& out) noexcept;
 void outputFromJson(const json_t* root, OutputSettings& out) noexcept;
 
-// The 16 channels' settings: each quantize strength, period shift, detune, vibrato setting and slew option under its own
-// key, each scale in an array of 16, and the slews as one mask with a channel's bit set when its slew is off.
-void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCount]) noexcept;
-void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept;
+// The first `count` channels' settings, `count` at most kChannelCount: each quantize strength, period shift, detune,
+// vibrato setting and slew option under its own key, each scale in an array of `count`, and the slews as one mask with
+// a channel's bit set when its slew is off. A load leaves the channels past `count` as they were.
+void channelsToJson(json_t* root, const ChannelSettings* channels, int count) noexcept;
+void channelsFromJson(const json_t* root, ChannelSettings* channels, int count) noexcept;
 
-// Every group of QuantaSettings.
-void settingsToJson(json_t* root, const QuantaSettings& s) noexcept;
-void settingsFromJson(const json_t* root, QuantaSettings& s) noexcept;
+// Every group of QuantaSettings, with the module's first `channels` channels.
+void settingsToJson(json_t* root, const QuantaSettings& s, int channels) noexcept;
+void settingsFromJson(const json_t* root, QuantaSettings& s, int channels) noexcept;
+
+// The first `count` channels' names, the module's channels, under "channelNames", an array of them in channel order
+// (Channel names in docs/design.md). A name the patch lacks, or holds as anything but a string, keeps the one it had.
+void channelNamesToJson(json_t* root, const ChannelNames& names, int count) noexcept;
+void channelNamesFromJson(const json_t* root, ChannelNames& names, int count) noexcept;
 
 // The tuning: an unequal tuning's notes, period and name only while it plays, and the scale only once one is set
 // (Patches hold their tunings in docs/design.md).

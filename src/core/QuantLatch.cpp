@@ -1,5 +1,5 @@
 // Per-channel quantizer latch for PolyQuanta's Pre and Post positions, in cents against the tuning
-// table's notes, and the config-change detector the 16 channels share. The trajectory goldens in
+// table's notes, and the config-change detector every channel shares. The trajectory goldens in
 // tests/golden/ pin its output, and tests/golden/latch_scenarios.hpp says what each scenario shows.
 #include "QuantLatch.hpp"
 #include <algorithm>
@@ -26,7 +26,7 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     ++calls;
     // Every note's landings depend on the stickiness and the round mode, so a change of either works them out again
     if (s.stickinessCents != call.settings.stickinessCents || s.quantRoundMode != call.settings.quantRoundMode)
-        for (int k = 0; k < 16; ++k) ch[k].landingInit = false;
+        for (int k = 0; k < kChannelCount; ++k) ch[k].landingInit = false;
     call.settings = s;
     const TuningTable& t = *s.table;
     const int N = t.size();
@@ -37,7 +37,7 @@ void QuantLatch::beginCall(const LatchSettings& s) {
     call.stepTolSteps = std::max(1e-5f, call.voltsPerStep * 1e-3f) / call.voltsPerStep;   // 0.1% of a step, at least 1e-5 V
 
     if (s.table == prevTable) return;
-    for (int k = 0; k < 16; ++k) ch[k].reseed();
+    for (int k = 0; k < kChannelCount; ++k) ch[k].reseed();
     prevTable = s.table;
 }
 

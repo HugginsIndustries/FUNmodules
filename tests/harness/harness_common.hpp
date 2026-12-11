@@ -17,12 +17,12 @@ void initRackContext();
 struct H {
     PolyQuanta* m;
     rack::engine::Module::ProcessArgs args;
-    explicit H(int ch = 16) {
+    explicit H(int ch = PolyQuanta::kChannels) {
         m = new PolyQuanta();
         args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
         // Rack 2 ignores setChannels() on a disconnected port; mark both ports patched the way the engine does.
-        m->inputs[PolyQuanta::IN_INPUT].channels = ch;
-        m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
+        m->inputs[PolyQuanta::POLY_INPUT].channels = ch;
+        m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
         step();
     }
     ~H() { delete m; }
@@ -30,7 +30,13 @@ struct H {
     // Configure tuning + scale. mask is root-relative (index 0 = root), as stored by the module.
     void cfgEDO(int edo, int root, const std::vector<uint8_t>& mask);
     // Every channel's "Slew processing enabled" menu option off, so no knob setting glides.
-    void noSlew() { for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].slew = false; }
+    void noSlew() { for (int c = 0; c < PolyQuanta::kChannels; ++c) m->settings.channels[c].slew = false; }
+    // Channel c's own IN patched with a cable of `channels` voices, 0 to pull it, as Rack's engine marks a port
+    void plugIn(int c, int channels = 1) { m->inputs[PolyQuanta::CH_INPUT + c].channels = channels; }
+    void playIn(int c, float v, int voice = 0) { m->inputs[PolyQuanta::CH_INPUT + c].setVoltage(v, voice); }
+    float outJack(int c) const { return m->outputs[PolyQuanta::CH_OUTPUT + c].getVoltage(0); }
+    float polyOut(int c) const { return m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(c); }
+    int polyOutChannels() const { return m->outputs[PolyQuanta::POLY_OUTPUT].getChannels(); }
     void mode(int pos, int round, float stick) {
         hi::dsp::QuantizerSettings& q = m->settings.quantizer;
         q.position = pos; q.roundMode = round; q.stickinessCents = stick;

@@ -7,11 +7,12 @@
 
 namespace hi { namespace dsp {
 
-// The channels a module has, each with its ChannelSettings.
+// The most channels a module can have, each with its ChannelSettings: 16, as many as a Rack cable carries. A module
+// with fewer, such as PolyQuanta with 8, uses the first ones, and its engine and patches take its own count.
 const int kChannelCount = 16;
 
 // One channel's vibrato, after the quantizer (Vibrato in docs/design.md). Its keys end in the channel's number, such
-// as "vibratoOn1" to "vibratoOn16".
+// as "vibratoOn1" to "vibratoOn8" for a module of 8 channels.
 struct VibratoSettings {
     bool  on = false;                 // "vibratoOn"
     float rateHz = 5.f;               // "vibratoRateHz": 0.1 to 20 Hz
@@ -21,20 +22,20 @@ struct VibratoSettings {
 
 // One channel's settings.
 struct ChannelSettings {
-    float quantizeStrength = 1.f; // "quantStrength1" to "quantStrength16": 0 to 1 (Quantize strength in
+    float quantizeStrength = 1.f; // "quantStrength1" and on, one per channel: 0 to 1 (Quantize strength in
                                // docs/design.md); at 0 the channel plays its input (Raw voices at 0%)
     bool  slew = true;         // off sets the channel's bit in "slewDisabledMask"
     // The slew options (Slew options in docs/design.md): Every note, a glide through every note of the tuning in
     // Slew → Quantize, off by default, and Constant time, each move taking the slew's time whatever its distance, on
-    bool  everyNote = false;   // "everyNote1" to "everyNote16"
-    bool  constantTime = true; // "constantTime1" to "constantTime16"
-    int   periodShift = 0;     // "periodShift1" to "periodShift16": whole periods of the tuning, -5 to +5, before the
+    bool  everyNote = false;   // "everyNote1" and on
+    bool  constantTime = true; // "constantTime1" and on
+    int   periodShift = 0;     // "periodShift1" and on: whole periods of the tuning, -5 to +5, before the
                                // quantizer (Period shift in docs/design.md)
     float preScale = 1.f;      // "preScale": the input's scale before the offsets, -10 to 10 (Channel scale before
                                // the offsets in docs/design.md)
-    float detuneCents = 0.f;   // "detuneCents1" to "detuneCents16": cents added to the output after every other stage,
+    float detuneCents = 0.f;   // "detuneCents1" and on: cents added to the output after every other stage,
                                // -100 to 100 (Detune in docs/design.md)
-    VibratoSettings vibrato;   // "vibratoOn1" to "vibratoOn16", and the same for its rate, depth and delay
+    VibratoSettings vibrato;   // "vibratoOn1" and on, and the same for its rate, depth and delay
 };
 
 // The quantizer: where it sits in the signal chain, its round mode and its stickiness.
@@ -53,10 +54,12 @@ struct StrumSettings {
     float spreadMs = 0.f;             // "strumMs": the delay between channels, in milliseconds
 };
 
-// The channel count.
+// The channels: their count, its fade, and spreading (Eight channels in docs/design.md).
 struct OutputSettings {
-    int   forcedChannels = 0;         // "forcedChannels": 0 follows the input, 1 to 16 forces that count
-    float fadeSec = 0.1f;             // "polyFadeSec": the fade out and in at a channel count change
+    int   forcedChannels = 0;         // "forcedChannels": 0 plays Auto's width, 1 to the module's count forces that count
+    float fadeSec = 0.1f;             // "polyFadeSec": POLY OUT's fade out and in at a channel count change
+    bool  spreading = false;          // "channelSpreading": a channel with neither its own IN nor a POLY IN voice plays
+                                      // the nearest plugged IN above it
 };
 
 // Every setting of a module but its tuning (TuningModel).

@@ -23,8 +23,8 @@ int main() {
         rack::engine::Module::ProcessArgs args;
         args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
         // Mark the ports patched the way the engine does (see harness_common.hpp); 1 channel.
-        m->inputs[PolyQuanta::IN_INPUT].channels = 1;
-        m->outputs[PolyQuanta::OUT_OUTPUT].channels = 1;
+        m->inputs[PolyQuanta::POLY_INPUT].channels = 1;
+        m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
         m->settings.channels[0].slew = false;
         setTuning(*m, [&s](hi::dsp::TuningSettings& t) {
             t.tuningMode = s.tuningMode; t.edo = s.edo; t.nonOctaveSteps = s.nonOctaveSteps;
@@ -35,10 +35,10 @@ int main() {
         std::printf("S %s %d %s\n", s.name.c_str(), (int)s.in.size(), s.behavior.c_str());
         int lastNote = 0; float lastOut = 0.f;
         for (size_t i = 0; i < s.in.size(); ++i) {
-            m->inputs[PolyQuanta::IN_INPUT].setVoltage(s.in[i], 0);
+            m->inputs[PolyQuanta::POLY_INPUT].setVoltage(s.in[i], 0);
             m->process(args); args.frame++;
             const int note = hi::dsp::noteNumber(m->engine.latch().ch[0].latched, m->tuning.latest());
-            const float out = m->outputs[PolyQuanta::OUT_OUTPUT].getVoltage(0);
+            const float out = m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
             // Bitwise change test so the golden records every distinct output value.
             if (i == 0 || note != lastNote || std::memcmp(&out, &lastOut, sizeof out) != 0)
                 std::printf("%d %d %.9g\n", (int)i, note, out);

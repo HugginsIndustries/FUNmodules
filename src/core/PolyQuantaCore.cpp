@@ -9,7 +9,7 @@
 #include <map>
 
 // -----------------------------------------------------------------------------
-// MOS helpers and poly::processWidth.
+// MOS helpers.
 // -----------------------------------------------------------------------------
 namespace hi { namespace music { namespace mos {
 const std::map<int, std::vector<int>> curated = {
@@ -55,12 +55,6 @@ bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut) {
 }
 }}} // namespace hi::music::mos
 
-namespace hi { namespace dsp { namespace poly {
-int processWidth(bool inputConnected, int inputChannels, int maxCh) {
-    return std::min(inputConnected ? inputChannels : maxCh, maxCh);
-}
-}}} // namespace hi::dsp::poly
-
 namespace hi { namespace util {
 bool isDevVersion(const std::string& version) { return version.find("-dev") != std::string::npos; }
 }} // namespace hi::util
@@ -77,7 +71,7 @@ bool isDevVersion(const std::string& version) { return version.find("-dev") != s
 #include "Strum.hpp" // the strum helpers these tests check
 
 namespace pqtests {
-    // Runs deterministic assertions on the MOS, poly width, strum, strength blend and dev version
+    // Runs deterministic assertions on the MOS, strum, strength blend and dev version
     // helpers. Returns 0 on success (assert failures abort).
     int run_core_tests();
 }
@@ -99,11 +93,10 @@ static float strumUniform() {
 
 int pqtests::run_core_tests() {
     using namespace hi::dsp;
-    // The MOS helpers and the poly width
+    // The MOS helpers
     {
         int g = hi::music::mos::gcdInt(53, 12); assert(g==1);
         auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
-        int w = hi::dsp::poly::processWidth(false, 0, 16); assert(w==16);
     }
     // --- B1..B5: the strum helpers ---
     {

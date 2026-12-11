@@ -1,7 +1,8 @@
 #pragma once
-// QuantaEngine: a quantizer module's per-sample chain for up to 16 channels, with no Rack dependency, so any module
-// can run it (Features shared through the core in docs/design.md) and core_tests builds it. The module reads its
-// ports and knobs into Inputs, calls process() once per sample, and writes Outputs to its port and lights. The
+// QuantaEngine: a quantizer module's per-sample chain for up to 16 channels, its own count given at construction, with
+// no Rack dependency, so any module can run it (Features shared through the core in docs/design.md) and core_tests
+// builds it. The module reads its ports and knobs into Inputs, picking each channel's input with ChannelInputs, calls
+// process() once per sample, and writes Outputs to its ports and lights. The
 // trajectory, slew and output goldens in tests/golden/ pin what it plays through PolyQuanta, and docs/architecture.md's
 // signal path section gives each channel's order.
 #include "PolyQuantaCore.hpp"
@@ -33,14 +34,13 @@ struct State {
 
 struct QuantaEngine {
     // What a module reads for one sample. A per-sample value a module adds, such as a CV input's, goes here and never
-    // into the settings, so the menus and patches keep the base values. A module with several inputs passes their
-    // merged connection and channel count, and each channel's input after the merge. Every field has a default, so
-    // one a module never sets holds its default, never garbage.
+    // into the settings, so the menus and patches keep the base values. Every field has a default, so one a module
+    // never sets holds its default, never garbage.
     struct Inputs {
-        bool inputConnected = false;        // whether the input is patched; with its channel count, sets the width
-        int inputChannels = 0;              // the input's channel count, 0 when unpatched
-        float in[kChannelCount] = {};       // each channel's input in volts: a mono input on every channel, and 0 V
-                                            // past a narrower input's channels
+        int autoWidth = kChannelCount;      // the channels the Channels menu's Auto plays, 1 or more, at most the
+                                            // engine's count; by default every channel (routeChannelInputs)
+        float in[kChannelCount] = {};       // each channel's input in volts, as the module picked it from its jacks
+                                            // (routeChannelInputs)
         float offsetKnob[kChannelCount] = {};  // each channel's offset knob, in volts, which plays its steps (offsetSteps)
         float slewKnob[kChannelCount] = {};    // each channel's slew knob, 0 to 1 (glide::knobToSec)
         float riseShape = 0.f;              // the rise and fall shape knobs, -1 to 1 (glide::shapePower and glide::Curve)
@@ -49,18 +49,24 @@ struct QuantaEngine {
         float sampleRate = 48000.f;         // Hz
     };
 
-    // What one sample plays. The module sets the output's channel count to width, writes volts[0] to
-    // volts[width - 1], then sets the count to widthAfter.
+    // What one sample plays. The module sets POLY OUT's channel count to width, writes volts[0] to volts[width - 1],
+    // then sets the count to widthAfter. A playing channel's own output jack carries lastOut(), which no width fade
+    // touches, and the others 0 V.
     struct Outputs {
-        float volts[kChannelCount] = {};    // each channel's voltage, after the width fade's gain
+        float volts[kChannelCount] = {};    // each channel's voltage on POLY OUT, after the width fade's gain
         int width = 0;                      // the channels the chain ran, whose lights show their lastOut(), and the
                                             // output's channel count while their voltages are written
         int widthAfter = 0;                 // the output's channel count after the sample: a finished fade-out switches it
+        int playing = 0;                    // the channels whose own jacks carry their lastOut(): the width, but during a
+                                            // fade-out to fewer channels the new count, so a channel leaving stops at once
+                                            // while one joining waits for the switch (Eight channels in docs/design.md)
     };
 
     // uniform is the module's random generator, which Random strum draws its delays from (strum::assign), such as
-    // Rack's rack::random::uniform.
-    explicit QuantaEngine(strum::Uniform uniform) : uniform(uniform) {}
+    // Rack's rack::random::uniform. channelCount is the module's count of channels, 1 to kChannelCount, which bounds
+    // the width, such as PolyQuanta's 8.
+    QuantaEngine(strum::Uniform uniform, int channelCount)
+        : uniform(uniform), channelCount(std::min(std::max(channelCount, 1), kChannelCount)) {}
 
     // Runs one sample of the chain on the settings and the tuning tables the module acquired for this call, which
     // stay as they are: the engine never writes them.
@@ -80,6 +86,7 @@ struct QuantaEngine {
 
 private:
     strum::Uniform uniform;                     // the module's random generator, for Random strum
+    const int channelCount;                     // the module's count of channels, the most the width can be
     glide::Slew slews[kChannelCount];          // each channel's slew stage
     // Each slew knob's slew time, recomputed only when the knob moves
     glide::KnobTime slewKnobTime[kChannelCount];
@@ -95,8 +102,8 @@ private:
     Vibrato vibrato;                            // each channel's vibrato
     // Whether each channel's vibrato was on on its last pass, so turning it on restarts it
     bool vibratoWasOn[kChannelCount] = {};
-    // Set after a width change: the channel's next pass starts its last output, strum change detector and slew from
-    // its target instead of from stale values, and restarts its vibrato
+    // Set when a channel starts playing: its next pass starts its last output, strum change detector and slew from its
+    // target instead of from stale values, and restarts its vibrato
     bool seedFromTarget[kChannelCount] = {false};
 
     // Strum's state, which patches don't save
@@ -109,7 +116,7 @@ private:
 
     // A width change switched the channel count: channels from..to-1 start from their targets on their next pass
     void seedChannelsFromTargets(int from, int to) {
-        for (int c = std::max(from, 0); c < std::min(to, kChannelCount); ++c) seedFromTarget[c] = true;
+        for (int c = std::max(from, 0); c < std::min(to, channelCount); ++c) seedFromTarget[c] = true;
     }
 };
 

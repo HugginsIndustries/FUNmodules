@@ -42,15 +42,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     const QuantizerSettings& quantizer = settings.quantizer;
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
-    // The width: forced or following the input, with a fade at each change
+    // The width: forced or Auto's, at most the module's count, with a fade at each change
     // ───────────────────────────────────────────────────────────────────────────────────────────────
-    const bool inConn = inputs.inputConnected;
-    const int inCh = inputs.inputChannels;
-    int desiredProcN = 0;
-    if (out.forcedChannels > 0)
-        desiredProcN = clamp(out.forcedChannels, 1, kChannelCount);
-    else
-        desiredProcN = poly::processWidth(inConn, inCh, kChannelCount);
+    const int desiredProcN = clamp(out.forcedChannels > 0 ? out.forcedChannels : inputs.autoWidth, 1, channelCount);
 
     // The first call: as at a width change, the channels start from their targets, so a patch loads without gliding
     // up from 0 V
@@ -77,8 +71,10 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         }
     }
 
-    // The output's channel count while this sample's voltages are written; during a fade-out, the old one
+    // The output's channel count while this sample's voltages are written; during a fade-out, the old one. The channels
+    // a fade-out drops have stopped playing, though POLY OUT fades them out.
     outputs.width = polyTrans.curProcN;
+    outputs.playing = polyTrans.transPhase == TRANS_FADE_OUT ? std::min(polyTrans.curProcN, polyTrans.pendingProcN) : polyTrans.curProcN;
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // What every channel shares this sample
@@ -265,7 +261,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
 
     // The channels past the width release their latches, so one that comes back after a width change re-seeds from
     // its input
-    for (int c = polyTrans.curProcN; c < kChannelCount; ++c) {
+    for (int c = polyTrans.curProcN; c < channelCount; ++c) {
         quantLatch.release(c);
     }
 
@@ -279,9 +275,11 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             polyTrans.polyRamp = std::max(0.f, polyTrans.polyRamp - inputs.sampleTime / out.fadeSec);
         }
         if (polyTrans.polyRamp <= 0.f + 1e-6f) {
-            // The fade-out ended: switch the width while silent
+            // The fade-out ended: switch the width while POLY OUT is silent. Only the channels it adds start from
+            // their targets: the playing ones carry on, since each channel's own jack never faded (Eight channels in
+            // docs/design.md)
+            seedChannelsFromTargets(polyTrans.curProcN, polyTrans.pendingProcN);
             polyTrans.curProcN = polyTrans.pendingProcN;
-            seedChannelsFromTargets(0, kChannelCount);                        // every channel is silent: all start from their targets
             polyTrans.polyRamp = 0.f;                              // fade in from silence
             polyTrans.transPhase = TRANS_FADE_IN;
         }

@@ -5,7 +5,7 @@ Only what this project needs. The developer's standard rules, in `~/.claude/CLAU
 ## Project
 
 - FUNmodules is a VCV Rack 2 plugin, released on GitHub as `.vcvplugin` packages.
-- Its one module, PolyQuanta, is a 16-channel polyphonic quantizer with slew and strum.
+- Its one module, PolyQuanta, is an 8-channel polyphonic quantizer with slew and strum.
 - The developer plays it in VCV Rack Pro 2.6.6 on Linux and builds it against the official Rack SDK of the same version.
 - `template/` is a starting point for new modules, and `helpers/` holds the scale converter tool.
 
@@ -22,7 +22,7 @@ Each doc has one job. Move text found in the wrong doc.
 - `CHANGELOG.md`: what users notice in each release. `plugin.json`'s `changelogUrl` points at it.
 - `RELEASE-NOTES.md`: the notes published with each GitHub release, newest first, in the release skill's format.
 - `docs/checklists/testing-checklist.md`: the release pass's checks, in the tracker skill's format.
-- `docs/performance.md`: PolyQuanta's current CPU use with 16 channels, with the date and machine of each measurement.
+- `docs/performance.md`: PolyQuanta's current CPU use with 8 channels, with the date and machine of each measurement.
 - `src/core/ui/README.md`: how the shared menu items in `MenuHelpers.*` work, their undo steps included, which `docs/architecture.md` links to.
 - `tests/README.md`: what the core tests, the golden files and the module harness check, and how, which `docs/architecture.md`'s Tests section links to.
 - `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
@@ -66,7 +66,7 @@ Checks for a change:
 - **Core:** `src/core` holds the module's pure logic, which `core_tests` tests without Rack. Anything `core_tests` compiles builds without the Rack SDK.
 - **Compilers:** the plugin builds as C++11 with the SDK's flags (`-O3 -funsafe-math-optimizations`), while `core_tests` builds as C++17 without them, once with the compiler's defaults and once with fused multiply-adds, as CI's GCC and the Apple Silicon package compile. Core code must compile as C++11, a test comparing its output with the module's allows a small tolerance, and a value a test checks exactly must hold whether or not a product rounds before its sum.
 - **Audio thread:** every module's `process()` and `QuantaEngine::process` (`src/core/QuantaEngine.cpp`) allocate nothing, take no locks, and build no strings or logs.
-- **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. A one-off action that closes the menu, such as importing a file, uses the shared `createClosingItem`, so a change it makes to the module is an undo step, as **Menu changes undo** says. Only an action that changes nothing in the module, such as exporting the panel layout, uses Rack's own closing item.
+- **Menus:** every module's menu items are the shared `hi::ui::menu` items in `src/core/ui/MenuHelpers.hpp`, so a setting keeps the menu open and everything shown follows each change, as **Menus stay open** in `docs/design.md` says. A one-off action that closes the menu, such as importing a file, uses the shared `createClosingItem`, so a change it makes to the module is an undo step, as **Menu changes undo** says. Only an action that changes nothing in the module, such as exporting the panel layout, uses Rack's own closing item. A text field's own menu items, such as Cut and Paste in a name box, change its text through the field's own edit, which is already one undo step, so they use Rack's own items.
 
 ## Worktrees
 

@@ -69,17 +69,19 @@ void strumFromJson(const json_t* root, StrumSettings& strum) noexcept {
 void outputToJson(json_t* root, const OutputSettings& out) noexcept {
     setInt(root, "forcedChannels", out.forcedChannels);
     setReal(root, "polyFadeSec", out.fadeSec);
+    setBool(root, "channelSpreading", out.spreading);
 }
 
 void outputFromJson(const json_t* root, OutputSettings& out) noexcept {
     getInt(root, "forcedChannels", out.forcedChannels);
     getFloat(root, "polyFadeSec", out.fadeSec);
+    getBool(root, "channelSpreading", out.spreading);
 }
 
-void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCount]) noexcept {
+void channelsToJson(json_t* root, const ChannelSettings* channels, int count) noexcept {
     json_t* scales = json_array();
     int slewDisabledMask = 0;
-    for (int i = 0; i < kChannelCount; ++i) {
+    for (int i = 0; i < count; ++i) {
         const ChannelSettings& c = channels[i];
         setReal(root, channelKey("quantStrength", i), c.quantizeStrength);
         setInt(root, channelKey("periodShift", i), c.periodShift);
@@ -98,9 +100,9 @@ void channelsToJson(json_t* root, const ChannelSettings (&channels)[kChannelCoun
 }
 
 // An array's entries load in channel order.
-void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCount]) noexcept {
+void channelsFromJson(const json_t* root, ChannelSettings* channels, int count) noexcept {
     const json_t* slewMask = json_object_get(root, "slewDisabledMask");
-    for (int i = 0; i < kChannelCount; ++i) {
+    for (int i = 0; i < count; ++i) {
         ChannelSettings& c = channels[i];
         getFloat(root, channelKey("quantStrength", i), c.quantizeStrength);
         getInt(root, channelKey("periodShift", i), c.periodShift);
@@ -116,18 +118,31 @@ void channelsFromJson(const json_t* root, ChannelSettings (&channels)[kChannelCo
     }
 }
 
-void settingsToJson(json_t* root, const QuantaSettings& s) noexcept {
+void settingsToJson(json_t* root, const QuantaSettings& s, int channels) noexcept {
     quantizerToJson(root, s.quantizer);
     strumToJson(root, s.strum);
     outputToJson(root, s.output);
-    channelsToJson(root, s.channels);
+    channelsToJson(root, s.channels, channels);
 }
 
-void settingsFromJson(const json_t* root, QuantaSettings& s) noexcept {
+void settingsFromJson(const json_t* root, QuantaSettings& s, int channels) noexcept {
     quantizerFromJson(root, s.quantizer);
     strumFromJson(root, s.strum);
     outputFromJson(root, s.output);
-    channelsFromJson(root, s.channels);
+    channelsFromJson(root, s.channels, channels);
+}
+
+void channelNamesToJson(json_t* root, const ChannelNames& names, int count) noexcept {
+    json_t* a = json_array();
+    for (int c = 0; c < count; ++c) json_array_append_new(a, json_string(names.names[c].c_str()));
+    json_object_set_new(root, "channelNames", a);
+}
+
+void channelNamesFromJson(const json_t* root, ChannelNames& names, int count) noexcept {
+    for (int c = 0; c < count; ++c) {
+        const json_t* j = entry(root, "channelNames", c);
+        if (j && json_is_string(j)) names.names[c] = json_string_value(j);
+    }
 }
 
 void tuningToJson(json_t* root, const TuningSettings& t) noexcept {

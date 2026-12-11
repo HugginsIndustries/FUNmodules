@@ -22,8 +22,8 @@ namespace patchsaves {
 const int kRuns = 8;
 
 // Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their
-// codes, and every other number its own value, away from its default and from every other setting's and each
-// setup's tuning settings.
+// codes, every other number its own value, away from its default and from every other setting's and each setup's
+// tuning settings, and the channels' names.
 inline void setEverySetting(PolyQuanta& m, int run) {
     std::vector<bool> used((size_t)1 << kRuns, false);
     auto on = [run, &used](int code) {
@@ -42,8 +42,9 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     q.roundMode = 3; q.stickinessCents = 7.5f;
     setTuning(m, [](hi::dsp::TuningSettings& t) { t.scaleIndex = 8; });
     out.fadeSec = 0.1875f;
+    out.spreading = on(15);
     q.position = on(25) ? 1 : 0;
-    for (int i = 0; i < hi::dsp::kChannelCount; ++i) {
+    for (int i = 0; i < PolyQuanta::kChannels; ++i) {
         const int c = 26 + 8 * i;     // the channel's eight codes, of which c + 1 and c + 3 to c + 6 are free
         hi::dsp::ChannelSettings& ch = m.settings.channels[i];
         ch.slew = on(c + 2);
@@ -62,6 +63,8 @@ inline void setEverySetting(PolyQuanta& m, int run) {
         ch.everyNote = on(170 + i);
         ch.constantTime = on(186 + i);
     }
+    // The channels' names, each different in every channel and run, and from every tuning's name
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) m.names.names[c] = "R" + std::to_string(run + 1) + " CH" + std::to_string(c + 1);
 }
 
 // A tuning setup, named for the failed checks and the golden.

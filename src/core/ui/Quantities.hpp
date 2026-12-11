@@ -62,15 +62,17 @@ namespace hi { namespace ui {
         std::string getUnit() override;
     };
 
-    // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, which reads "Ch 1 octave shift" with
-    // " oct" in a tuning whose period is an octave, and "Ch 1 period shift" with " period" or " periods" in others, as
-    // its channel's shift items do (Period shift in docs/design.md).
+    // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, in " oct" in a tuning whose period is
+    // an octave, and " period" or " periods" in others, as its channel's shift items do (Period shift in
+    // docs/design.md). The module names it after its channel with nameWords(), such as "CHANNEL 01 period shift"
+    // (Channel names), and its label, which its tooltip shows, is that name.
     struct PeriodShiftQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
-        int channel = 0;                              // counted from 0
         // Whether the playing tuning's period is an octave, as it is without a module
         bool byOctave() const;
-        std::string getLabel() override;
+        // The words after the channel's name in the knob's name: "octave shift" while the period is an octave, and
+        // "period shift" in other tunings
+        const char* nameWords() const;
         std::string getUnit() override;
     };
 }} // namespace hi::ui

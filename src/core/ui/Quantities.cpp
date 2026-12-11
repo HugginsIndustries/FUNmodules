@@ -30,9 +30,7 @@ namespace hi { namespace ui {
     std::string OffAtZeroQuantity::getUnit() { return getValue() == 0.f ? "" : ParamQuantity::getUnit(); }
 
     bool PeriodShiftQuantity::byOctave() const { return !tuning || hi::dsp::periodIsOctave(tuning->latest().periodCents); }
-    std::string PeriodShiftQuantity::getLabel() {
-        return rack::string::f("Ch %d %s shift", channel + 1, byOctave() ? "octave" : "period");
-    }
+    const char* PeriodShiftQuantity::nameWords() const { return byOctave() ? "octave shift" : "period shift"; }
     std::string PeriodShiftQuantity::getUnit() {
         if (byOctave()) return " oct";
         return std::fabs(getValue()) == 1.f ? " period" : " periods";
