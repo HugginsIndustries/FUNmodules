@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-10
 
+### Docs: Run module-check for changes to the panel layout
+
+- `CLAUDE.md` lists the panel layout's geometry among what `module-check` checks, and asks for `module-check` after any change to the panel's layout, since the layout table's check is the only one on its geometry and every later milestone in v2.3.0 edits it (the developer's: "Yes, make the edit").
+
 ### M3b - New Panel Layout
 
 - PolyQuanta's panel is 48 HP, every control placed from one table of positions in mm that `module-check` checks without a window: IN 1–8 and POLY IN with a MOD strip on the left, a CHANGE strip and OUT 1–8 and POLY OUT on the right, a global strip of PRESET, TUNING, ROOT and SCALE boxes under the title, and 8 channel blocks of 16 knobs. The new controls do nothing yet, so patches play as before, every golden unchanged. It grew from 32 HP through 42 HP (the developer's: "might want to push the panel size up to 42 HP.", then "increase panel to 48 HP").
