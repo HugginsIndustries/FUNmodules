@@ -6,7 +6,39 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a gate on each note change, and its randomize section removed.
 
-### M3h - New Panel Art
+### M3h - Tweaks and Shipped Presets
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuanta gets the tweaks the developer asks for after playing it, and its shipped presets are tuned by ear.
+- **Starts when**: Once the developer has played the new PolyQuanta and has a list of tweaks.
+- **Design**: **Presets of its own** in `docs/design.md`.
+
+#### Decisions
+
+- This milestone is open: each tweak is settled with the developer as it comes up, added to this entry's Scope with its acceptance before it's built, and recorded in `docs/design.md` when it changes a lasting decision.
+- The developer tunes the shipped presets in VCV Rack, and the session carries each change into the presets table the harness's `presets` target writes them from, so the target reproduces the files that are copied into `presets/PolyQuanta/` (**Presets of its own**).
+
+#### Scope
+
+- The tweaks the developer lists after playing the module, each added here as it's settled.
+- The shipped presets tuned by ear, with presets added or dropped as the developer decides, in the table in `tests/harness/shipped_presets.cpp`.
+- Named scales for the tunings that lack them, if the developer picks some, from `TODO.md`'s ongoing line on named scales, which stays there.
+- Update the docs each change touches, and `CHANGELOG.md`'s `[Unreleased]`.
+
+#### Traps
+
+- A preset the developer saves in VCV Rack goes to Rack's user folder, which sessions never read, as `CLAUDE.md` says, so the developer copies each tuned file into the scratch folder, or gives its values, for the session to carry into the table.
+- The shipped presets hold each knob by its param's id and each setting by its key, so a tweak that changes an id or a key remakes them with the `presets` target, as `CLAUDE.md` says.
+
+#### Acceptance
+
+- The shipped presets load and play: `module-check`.
+- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`: a diff of its output against them.
+- Each tweak meets the acceptance added with it to this entry.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
+- Spot check: the developer steps through the shipped presets with the PRESET box's ▶ and approves how each plays.
+
+### M3i - New Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's finished panel gets its final look pass: each module's theme saved with the patch, the README's panel image, and the polish the developer asks for once every control works.
