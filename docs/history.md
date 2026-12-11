@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-10
 
+### Docs: Group v2.3.0's milestones to test in pairs
+
+- v2.3.0's milestones are grouped by what can be built side by side and tested in one sitting, 6 test rounds instead of 10: Remove the Global Settings with Remove Randomize, Eight Channels with Channel Names, Change Triggers with Channel Knobs, then Vibrato Shapes, Mod Inputs with Presets, and New Panel Art. Only milestones that don't need each other's code share a group, so no build waits untested for another, and Channel Names moves ahead of Change Triggers (the developer's: "do you think any of this releases milestones can be grouped and run together to be tested at the same time?", then "we'd have to give the milestones their grouped IDs first.").
+
 ### Docs: Run module-check for changes to the panel layout
 
 - `CLAUDE.md` lists the panel layout's geometry among what `module-check` checks, and asks for `module-check` after any change to the panel's layout, since the layout table's check is the only one on its geometry and every later milestone in v2.3.0 edits it (the developer's: "Yes, make the edit").

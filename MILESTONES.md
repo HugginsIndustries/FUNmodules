@@ -6,7 +6,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a trigger on each note change, and its randomize section removed.
 
-### M3c - Remove the Global Settings
+### M3c1 - Remove the Global Settings
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta has no global settings over its channels' own: the global quantize strength, the attenuverter, slew add, the global offset and the Range stage with its offset go, with their params, switches, menus and patch keys, and so do the module menu's items for every channel at once.
@@ -60,7 +60,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - The global rise and fall shapes, which is Channel Knobs.
 
-### M3d - Remove Randomize
+### M3c2 - Remove Randomize
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta has no randomizing of its own: PUSH ME, TRIG, Amount, Chance, the timer and clock sync with Auto and Sync, the Amount and Chance CV inputs and each knob's Randomize section go, with their params, inputs, menus and patch keys.
@@ -111,7 +111,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - The randomizer module, whose design pass comes once the developer has played the new PolyQuanta, as **Randomizer module's form** in `docs/design.md` asks.
 
-### M3e - Eight Channels
+### M3d1 - Eight Channels
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta plays up to 8 channels, each from its own IN and to its own OUT, or through POLY IN and POLY OUT, and its knobs, menus and patches hold 8.
@@ -164,44 +164,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick` and `make core_tests` pass.
 - Spot check: the developer patches 4 to 7 voices into IN 1–7 and out of OUT 1–7, and plays them as before.
 
-### M3f - Change Triggers
-
-- **Status**: ⏳ Planned
-- **Goal**: CHANGE 1–8 each send a trigger when their channel's note changes, and CHANGES sends all 8 on one poly cable.
-- **Depends on**: Eight Channels, whose 8 channels the outputs follow.
-- **Design**: **Change triggers**, **Glissando and portamento**, **Strum delays the start** and **Vibrato** in `docs/design.md`.
-
-#### Decisions
-
-- The pulses are a core piece, without Rack, holding each channel's pulse as Rack's `dsp::PulseGenerator` does, so PolyQuantaXL's trigger out and PolyFlux's GATE reuse it.
-- The engine reports each channel's note change through its per-call struct at the sample its output starts moving, after any strum delay, the sample its vibrato restarts.
-- Each note a Slew → Quantize glide steps through fires a trigger, as **Change triggers** says.
-
-#### Scope
-
-- The core's pulses and the engine's report of each channel's note changes.
-- CHANGE 1–8 and CHANGES written in `process()`, CHANGES with 8 channels, and their descriptions no longer saying they do nothing.
-- Add a scenario with notes changing on every channel to the benchmark, and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- Rack's voltage standards give a trigger's level and length (https://vcvrack.com/manual/VoltageStandards).
-- Rack's `dsp::PulseGenerator` holds one float of state, the pulse's time left (read in the Rack SDK's `include/dsp/digital.hpp`), and core code can't include Rack.
-- Strum delays a channel's output after its input changes note, as **Strum on note changes** says, so the note change and the output's move apart while a strum delay runs.
-- The core's `Vibrato` restarts a channel when the note it's given changes (read in `src/core/Vibrato.hpp`), so the engine already finds the sample a trigger fires at (inferred).
-- A channel at 0% strength skips the latch, as **Raw voices at 0%** says, so it has no note to change (inferred).
-
-#### Acceptance
-
-- A note change gives one trigger on its channel, 10 V for 1 ms, when its output starts moving, after any strum delay, each note of a Slew → Quantize glide gives one, and a held note none: core tests of the engine's report and the pulses.
-- CHANGE 1–8 and CHANGES carry each channel's triggers: `module-check`.
-- The goldens stay unchanged: `golden-check`.
-- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: CHANGE 1 into an envelope plays on each new note of channel 1.
-
-### M3g - Channel Names
+### M3d2 - Channel Names
 
 - **Status**: ⏳ Planned
 - **Goal**: Each PolyQuanta channel's name, typed into its block's name box, is saved with the patch and names its IN and OUT jacks, so each cable's tooltip says which voice it carries, and a right click on the name box offers "Copy settings to ▸".
@@ -238,7 +201,44 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick`, `make core_tests` and `make -C tests/harness golden-check` pass.
 - Spot check: the developer names channel 1 "BASS", hovers IN 1 and OUT 1, then saves and reopens the patch.
 
-### M3h - Channel Knobs
+### M3e1 - Change Triggers
+
+- **Status**: ⏳ Planned
+- **Goal**: CHANGE 1–8 each send a trigger when their channel's note changes, and CHANGES sends all 8 on one poly cable.
+- **Depends on**: Eight Channels, whose 8 channels the outputs follow.
+- **Design**: **Change triggers**, **Glissando and portamento**, **Strum delays the start** and **Vibrato** in `docs/design.md`.
+
+#### Decisions
+
+- The pulses are a core piece, without Rack, holding each channel's pulse as Rack's `dsp::PulseGenerator` does, so PolyQuantaXL's trigger out and PolyFlux's GATE reuse it.
+- The engine reports each channel's note change through its per-call struct at the sample its output starts moving, after any strum delay, the sample its vibrato restarts.
+- Each note a Slew → Quantize glide steps through fires a trigger, as **Change triggers** says.
+
+#### Scope
+
+- The core's pulses and the engine's report of each channel's note changes.
+- CHANGE 1–8 and CHANGES written in `process()`, CHANGES with 8 channels, and their descriptions no longer saying they do nothing.
+- Add a scenario with notes changing on every channel to the benchmark, and update `docs/performance.md`.
+- Update `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s `[Unreleased]`.
+
+#### Traps
+
+- Rack's voltage standards give a trigger's level and length (https://vcvrack.com/manual/VoltageStandards).
+- Rack's `dsp::PulseGenerator` holds one float of state, the pulse's time left (read in the Rack SDK's `include/dsp/digital.hpp`), and core code can't include Rack.
+- Strum delays a channel's output after its input changes note, as **Strum on note changes** says, so the note change and the output's move apart while a strum delay runs.
+- The core's `Vibrato` restarts a channel when the note it's given changes (read in `src/core/Vibrato.hpp`), so the engine already finds the sample a trigger fires at (inferred).
+- A channel at 0% strength skips the latch, as **Raw voices at 0%** says, so it has no note to change (inferred).
+
+#### Acceptance
+
+- A note change gives one trigger on its channel, 10 V for 1 ms, when its output starts moving, after any strum delay, each note of a Slew → Quantize glide gives one, and a held note none: core tests of the engine's report and the pulses.
+- CHANGE 1–8 and CHANGES carry each channel's triggers: `module-check`.
+- The goldens stay unchanged: `golden-check`.
+- The benchmark, with old and new builds run alternately, has its figures in `docs/performance.md`.
+- `make quick` and `make core_tests` pass.
+- Spot check: CHANGE 1 into an envelope plays on each new note of channel 1.
+
+### M3e2 - Channel Knobs
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel's Octave, Strength, Detune and vibrato Rate, Depth and Delay knobs set what its offset knob's menu set before, those items leave the menu, its own rise and fall times and curves replace its slew knob and the global shapes, and its STEP knob spans ±1 period.
@@ -298,7 +298,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick` and `make core_tests` pass.
 - Spot check: the developer detunes two voices, gives them vibrato and an octave apart from their knobs, and sets each one's rise and fall.
 
-### M3i - Vibrato Shapes
+### M3f - Vibrato Shapes
 
 - **Status**: ⏳ Planned
 - **Goal**: Each channel's vibrato OFFSET, SWELL, WAVE, WIDTH and DRIFT knobs shape its wobble, as **Vibrato** says.
@@ -333,7 +333,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick` and `make core_tests` pass.
 - Spot check: a held note's vibrato swells in, and a square WAVE trills.
 
-### M3j - Mod Inputs
+### M3g1 - Mod Inputs
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's MOD 1–8 add CV to their channel's 16 knobs, poly channel k to knob k, MOD ALL adds to every channel's, and each knob's ring shows where CV moves it.
@@ -381,7 +381,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick` and `make core_tests` pass.
 - Spot check: a poly LFO into MOD 1 moves channel 1's knobs' orange arcs and its sound.
 
-### M3k - Presets
+### M3g2 - Presets
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
@@ -418,7 +418,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick` and `make core_tests` pass.
 - Spot check: the developer saves a preset, changes the module, and recalls it from the PRESET box.
 
-### M3l - New Panel Art
+### M3h - New Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's finished panel gets its final look pass: each module's theme saved with the patch, the README's panel image, and the polish the developer asks for once every control works.
