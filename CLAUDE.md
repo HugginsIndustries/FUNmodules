@@ -5,7 +5,7 @@ Only what this project needs. The developer's standard rules, in `~/.claude/CLAU
 ## Project
 
 - FUNmodules is a VCV Rack 2 plugin, released on GitHub as `.vcvplugin` packages.
-- Its one module, PolyQuanta, is a 16-channel polyphonic quantizer with slew, strum, and randomizing.
+- Its one module, PolyQuanta, is a 16-channel polyphonic quantizer with slew and strum.
 - The developer plays it in VCV Rack Pro 2.6.6 on Linux and builds it against the official Rack SDK of the same version.
 - `template/` is a starting point for new modules, and `helpers/` holds the scale converter tool.
 
@@ -35,7 +35,7 @@ These run without approval:
 
 - `make quick`: the plugin build, in parallel, against the SDK that `.env` names.
 - `make core_tests`: builds the headless core tests twice through `tests/Makefile`, with the compiler's defaults and at `-march=x86-64-v3` with fused multiply-adds, and runs both, without the SDK but linking the system's Jansson for the patch-saving tests. Success prints `All core tests passed.` once both pass; otherwise a line names each build that failed.
-- `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, `make -C tests/harness module-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives the module. `golden` writes every golden to `build/harness/`, `golden-check` records them all and fails on any difference from `tests/golden/`, as `docs/dev-setup.md` lists them, `module-check` drives the module's tuning switches, its menus and knobs, its Range offset and period shift through `process()`, and its patch save and load, and checks the panel layout's geometry, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
+- `make -C tests/harness`, `make -C tests/harness golden`, `make -C tests/harness golden-check`, `make -C tests/harness module-check`, and `make -C tests/harness run`: the harness that compiles the real `src/PolyQuanta.cpp` with the plugin's flags, links the SDK's `libRack`, and drives the module. `golden` writes every golden to `build/harness/`, `golden-check` records them all and fails on any difference from `tests/golden/`, as `docs/dev-setup.md` lists them, `module-check` drives the module's tuning switches, its menus and knobs, its period shift through `process()`, and its patch save and load, and checks the panel layout's geometry, and `run` runs the CPU benchmark pinned to one core, which takes a few minutes.
 - `make dist`, which packages the plugin into `dist/`, and `make compiledb`, which regenerates `compile_commands.json` with `bear`.
 - `scripts/set-version.sh`, the version command in the Release section.
 - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`: checks that no line of a tracked current-state doc is over 800 characters and that `docs/architecture.md` is within 50,000 characters.
@@ -46,7 +46,7 @@ Checks for a change:
 
 - `make quick` and `make core_tests`, for any code change.
 - `make -C tests/harness golden-check`, for any change to code a golden records.
-- `make -C tests/harness module-check`, for any change to patch JSON (`src/core/SettingsJson.*`), the tuning model and its switches, the code in `dataFromJson` that sets the knobs and switches from a loaded patch, or the menus in `src/core/ui/`, which only it covers, their undo steps included, or the panel's layout, whose geometry only it checks.
+- `make -C tests/harness module-check`, for any change to patch JSON (`src/core/SettingsJson.*`), the tuning model and its switches, or the menus in `src/core/ui/`, which only it covers, their undo steps included, or the panel's layout, whose geometry only it checks.
 - The benchmark, with old and new builds run alternately, for any change that can move CPU use. The new numbers replace the old ones in `docs/performance.md`.
 - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`, for any docs change.
 

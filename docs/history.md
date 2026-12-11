@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-11
 
+### Docs: Drop removed features from CLAUDE.md
+
+- `CLAUDE.md` no longer describes PolyQuanta's randomizing, the Range offset that `module-check` drove, or the `dataFromJson` code that set knobs from a patch, all removed with the global settings and randomize section (the developer's: "1 - a" and "2 - a", then "Yes, drop it").
+
 ### M3c1 - Remove the Global Settings
 
 - PolyQuanta has no global settings over its channels' own: the global quantize strength, the Global slew and offset knobs with their mode switches, so the attenuverter, slew add, global offset and Range offset, the Range stage and the soft clip go, so each channel plays from its own block alone.
