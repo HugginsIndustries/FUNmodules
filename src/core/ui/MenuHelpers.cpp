@@ -160,6 +160,11 @@ namespace hi { namespace ui { namespace menu {
     Menu* StayOpenItem::createChildMenu() {
         if (!buildSubmenu || owner.gone()) return nullptr;
         Menu* sub = new Menu;
+        buildRows(sub);
+        return sub;
+    }
+
+    void StayOpenItem::buildRows(Menu* into) {
         // The rows' path reads this item's step name when they record, through copies of what it reads, so it
         // follows a change to its text, and needs this item to outlive none of them
         StepPath rowsPath = undoPath;
@@ -173,8 +178,34 @@ namespace hi { namespace ui { namespace menu {
         }
         ModuleScope scope(owner, rowsPath);
         builtRowsKey = rowsKey ? rowsKey() : std::string();
-        buildSubmenu(sub);
-        return sub;
+        buildSubmenu(into);
+    }
+
+    SourcedMenu::SourcedMenu(StayOpenItem* s) : source(s) {
+        if (source->buildSubmenu && !source->owner.gone()) source->buildRows(this);
+    }
+
+    // Its rows replaced as an item's open submenu is replaced, its open submenu, if any, closed with them
+    void SourcedMenu::followRows() {
+        if (!source->rowsKey || source->owner.gone() || source->rowsKey() == source->builtRowsKey) return;
+        setChildMenu(nullptr);
+        activeEntry = nullptr;
+        clearChildren();
+        source->buildRows(this);
+    }
+
+    void SourcedMenu::step() {
+        followRows();
+        Menu::step();
+    }
+
+    SourcedMenu* openSourcedMenu(StayOpenItem* source) {
+        SourcedMenu* menu = new SourcedMenu(source);
+        menu->box.pos = APP->scene->mousePos;
+        rack::ui::MenuOverlay* overlay = new rack::ui::MenuOverlay;
+        overlay->addChild(menu);
+        APP->scene->addChild(overlay);
+        return menu;
     }
 
     static StayOpenItem* createWithText(std::string text, std::string rightText) {

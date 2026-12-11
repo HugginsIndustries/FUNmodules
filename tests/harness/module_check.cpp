@@ -13,11 +13,15 @@
 // and a menu's items doing nothing once the engine no longer has their module. `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each
 // failed check.
 #include "harness_common.hpp"
+#include <cstring>
+#include <new>
 #include <set>
 #include <type_traits>
 #include "../../src/core/ScaleDefs.hpp"
 #include "../../src/core/ScaleMask.hpp"
+#include "../../src/core/TuningPresets.hpp"
 #include "patch_keys.hpp"
+#include <nanosvg.h>
 #include "patch_saves.hpp"
 #include "../TableCompare.hpp"
 #include "../TuningLookups.hpp"
@@ -332,6 +336,16 @@ hi::ui::menu::StayOpenItem* itemInSection(rack::ui::Menu* menu, const std::strin
     }
     return nullptr;
 }
+// The item of Rack's own, which closes the menu, in the menu's section labelled `section` whose text is `text`.
+rack::ui::MenuItem* closingItemInSection(rack::ui::Menu* menu, const std::string& section, const std::string& text) {
+    bool inSection = false;
+    for (rack::widget::Widget* w : menu->children) {
+        if (auto* label = dynamic_cast<rack::ui::MenuLabel*>(w)) inSection = label->text == section;
+        else if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
+            if (inSection && !dynamic_cast<hi::ui::menu::StayOpenItem*>(item) && item->text == text) return item;
+    }
+    return nullptr;
+}
 std::vector<std::string> textsOf(rack::ui::Menu* menu) {
     std::vector<std::string> out;
     for (hi::ui::menu::StayOpenItem* item : itemsOf(menu)) out.push_back(item->getText());
@@ -341,24 +355,24 @@ std::vector<std::string> textsOf(rack::ui::Menu* menu) {
 // A Tuning menu's import that opens no file dialog and imports nothing.
 void noImport(const hi::ui::menu::RecordStep&) {}
 
-// The Tuning menu's header, the value its item shows.
+// The Tuning item's value, as the TUNING box shows it.
 std::string tuningHeader(PolyQuanta* m) {
     rack::ui::Menu* menu = new rack::ui::Menu;
-    hi::ui::appendTuningMenu(menu, m->tuning, noImport);
+    menu->addChild(hi::ui::createTuningItem(m->tuning, noImport));
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     const std::string header = tuning ? tuning->getRightText() : std::string("(no Tuning item)");
     delete menu;
     return header;
 }
 
-// The Tuning menu (One Tuning menu), built by appendTuningMenu and driven through its items' own text, value,
+// The Tuning menu (One Tuning menu), built by createTuningItem and driven through its items' own text, value,
 // tick and action, since MenuItem::step needs a window: it offers each group's tunings, picking one plays it,
 // the header names it, and only the playing group shows a pick.
 void checkTuningMenu() {
     PolyQuanta* m = new PolyQuanta();
     const std::vector<uint8_t> major = maskFrom(12, {0, 2, 4, 5, 7, 9, 11});
     rack::ui::Menu* menu = new rack::ui::Menu;
-    hi::ui::appendTuningMenu(menu, m->tuning, noImport);
+    menu->addChild(hi::ui::createTuningItem(m->tuning, noImport));
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     if (!tuning) { check(false, "the menu has a Tuning item"); return; }
     check(tuning->getRightText() == "12-EDO (100.00¢)", "a new module's Tuning header names 12-EDO, with its step");
@@ -456,7 +470,7 @@ void checkTuningMenu() {
     if (fiveLimit) fiveLimit->action();
     m->tuning.setRoot(0); m->tuning.setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     rack::ui::Menu* scaleMenu = new rack::ui::Menu;
-    hi::ui::appendScaleMenu(scaleMenu, m->tuning);
+    scaleMenu->addChild(hi::ui::createScaleItem(m->tuning));
     hi::ui::menu::StayOpenItem* scaleItem = itemStarting(scaleMenu, "Scale");
     rack::ui::Menu* scaleSub = scaleItem ? scaleItem->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* degreesItem = scaleSub ? itemStarting(scaleSub, "Degrees") : nullptr;
@@ -484,7 +498,7 @@ std::vector<std::string> rowsOf(rack::ui::Menu* menu) {
     return out;
 }
 
-// The Root menu's rows and value, and the Degrees menu's rows, as appendRootMenu and appendScaleMenu build them.
+// The Root menu's rows and value, and the Degrees menu's rows, as createRootItem and createScaleItem build them.
 struct NoteRows {
     std::vector<std::string> root, degrees;
     std::string rootValue;
@@ -492,7 +506,7 @@ struct NoteRows {
 NoteRows noteRowsOf(PolyQuanta* m) {
     NoteRows out;
     rack::ui::Menu* rootMenu = new rack::ui::Menu;
-    hi::ui::appendRootMenu(rootMenu, m->tuning);
+    rootMenu->addChild(hi::ui::createRootItem(m->tuning));
     if (hi::ui::menu::StayOpenItem* root = itemStarting(rootMenu, "Root")) {
         rack::ui::Menu* sub = root->createChildMenu();
         out.root = rowsOf(sub);
@@ -500,7 +514,7 @@ NoteRows noteRowsOf(PolyQuanta* m) {
         delete sub;
     }
     rack::ui::Menu* scaleMenu = new rack::ui::Menu;
-    hi::ui::appendScaleMenu(scaleMenu, m->tuning);
+    scaleMenu->addChild(hi::ui::createScaleItem(m->tuning));
     if (hi::ui::menu::StayOpenItem* scale = itemStarting(scaleMenu, "Scale")) {
         rack::ui::Menu* scaleSub = scale->createChildMenu();
         if (hi::ui::menu::StayOpenItem* degrees = itemStarting(scaleSub, "Degrees")) {
@@ -563,7 +577,7 @@ void checkNoteRows() {
     // 53 rows split into two submenus, titled by their rows' numbers from 0
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 53, 1.f);
     rack::ui::Menu* scaleMenu = new rack::ui::Menu;
-    hi::ui::appendScaleMenu(scaleMenu, m->tuning);
+    scaleMenu->addChild(hi::ui::createScaleItem(m->tuning));
     rack::ui::Menu* scaleSub = itemStarting(scaleMenu, "Scale")->createChildMenu();
     rack::ui::Menu* degreesSub = itemStarting(scaleSub, "Degrees")->createChildMenu();
     check(textsOf(degreesSub) == std::vector<std::string>({"0..26", "27..52"}), "53-EDO's Degrees submenus are titled from row 0");
@@ -638,16 +652,16 @@ void checkPeriodShift() {
         check(itemStarting(sub, c.octave ? "-2 oct" : "-2 periods") != nullptr, where + "-2 reads in the tuning's unit");
         reset->action();
         check(m->settings.channels[3].periodShift == 0 && shift->getRightText() == "0", where + "the reset sets the shift to 0");
-        // The Global offset knob's reset of every channel's shift reads in the same word
-        rack::ui::Menu* globalMenu = new rack::ui::Menu;
-        hi::ui::appendResetAllShiftsItem(globalMenu, m->settings.channels, hi::dsp::kChannelCount, m->tuning);
+        // The module menu's reset of every channel's shift reads in the same word
+        rack::ui::Menu* batchMenu = new rack::ui::Menu;
+        hi::ui::appendChannelBatchItems(batchMenu, m->settings.channels, hi::dsp::kChannelCount, m->tuning, []{}, []{});
         for (int i = 0; i < hi::dsp::kChannelCount; ++i) m->settings.channels[i].periodShift = i % 3 - 1;
-        hi::ui::menu::StayOpenItem* resetAll = itemStarting(globalMenu, c.octave ? "Reset all oct shifts" : "Reset all period shifts");
+        hi::ui::menu::StayOpenItem* resetAll = itemStarting(batchMenu, c.octave ? "Reset all oct shifts" : "Reset all period shifts");
         if (resetAll) resetAll->action();
         bool allZero = true;
         for (int i = 0; i < hi::dsp::kChannelCount; ++i) allZero = allZero && m->settings.channels[i].periodShift == 0;
         check(resetAll && allZero, where + "resetting all shifts, in the tuning's word, sets every channel's shift to 0");
-        delete globalMenu; delete sub; delete menu; delete m;
+        delete batchMenu; delete sub; delete menu; delete m;
     }
 }
 
@@ -722,17 +736,24 @@ std::vector<std::string> sortedNames(const std::vector<PanelSet>& rows) {
     return out;
 }
 
+// The module menu's items for every channel at once (appendChannelBatchMenu), for a module in the engine.
+rack::ui::Menu* batchMenuOf(PolyQuanta* m) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendChannelBatchMenu(menu, m);
+    return menu;
+}
+
 // Each on/off batch menu offers each set's "on" and "off" rows, and each row, picked while every channel holds the
 // other value, sets exactly its set's channels (Batch menus).
-void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettings::* field) {
+void checkOnOffBatch(const char* title, bool hi::dsp::ChannelSettings::* field) {
     const std::string where = std::string(title) + ": ";
     for (const PanelSet& set : panelSets()) {
         for (bool value : {true, false}) {
             PolyQuanta* m = addedModule();
             for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->settings.channels[c].*field = !value;
-            rack::ui::Menu* menu = knobMenu(m, paramId);
+            rack::ui::Menu* menu = batchMenuOf(m);
             hi::ui::menu::StayOpenItem* batch = itemStarting(menu, title);
-            if (!batch) { check(false, where + "the knob's menu has it"); delete menu; removeModule(m); return; }
+            if (!batch) { check(false, where + "the module menu has it"); delete menu; removeModule(m); return; }
             rack::ui::Menu* sub = batch->createChildMenu();
             check(sortedTextsOf(sub) == std::vector<std::string>({"All off", "All on", "Even off", "Even on", "Odd off", "Odd on"}),
                   where + "offers All, Odd and Even, on and off");
@@ -747,18 +768,25 @@ void checkOnOffBatch(int paramId, const char* title, bool hi::dsp::ChannelSettin
     }
 }
 
-// The Global slew knob's "Batch: Slew processing" sets exactly the channels of the row picked. "Set all slews to 0"
-// and "Set all offsets to 0" set every channel's knob to 0.
+// The module menu offers the items for every channel at once, "Set all slews to 0", "Batch: Slew processing", "Set all
+// offsets to 0" and "Reset all oct shifts". "Batch: Slew processing" sets exactly the channels of the row picked, and
+// the two resets set every channel's knob to 0.
 void checkBatchMenus() {
-    checkOnOffBatch(PolyQuanta::GLOBAL_SLEW_PARAM, "Batch: Slew processing", &hi::dsp::ChannelSettings::slew);
+    {
+        PolyQuanta* m = addedModule();
+        rack::ui::Menu* menu = batchMenuOf(m);
+        check(sortedTextsOf(menu) == std::vector<std::string>({"Batch: Slew processing", "Reset all oct shifts", "Set all offsets to 0", "Set all slews to 0"}),
+              "the module menu offers the slew and offset resets, the slews' batch menu and the shifts' reset");
+        delete menu; removeModule(m);
+    }
+    checkOnOffBatch("Batch: Slew processing", &hi::dsp::ChannelSettings::slew);
 
-    struct Reset { int paramId; const char* text; const int* knobs; };
-    const Reset resets[] = {{PolyQuanta::GLOBAL_SLEW_PARAM, "Set all slews to 0", PolyQuanta::SL_PARAM},
-                            {PolyQuanta::GLOBAL_OFFSET_PARAM, "Set all offsets to 0", PolyQuanta::OFF_PARAM}};
+    struct Reset { const char* text; const int* knobs; };
+    const Reset resets[] = {{"Set all slews to 0", PolyQuanta::SL_PARAM}, {"Set all offsets to 0", PolyQuanta::OFF_PARAM}};
     for (const Reset& r : resets) {
         PolyQuanta* m = addedModule();
         for (int c = 0; c < hi::dsp::kChannelCount; ++c) m->params[(size_t)r.knobs[c]].setValue(0.5f);
-        rack::ui::Menu* menu = knobMenu(m, r.paramId);
+        rack::ui::Menu* menu = batchMenuOf(m);
         hi::ui::menu::StayOpenItem* item = itemStarting(menu, r.text);
         if (item) item->action();
         bool allZero = true;
@@ -897,7 +925,7 @@ void checkQuantizeStrength() {
 }
 
 // A channel's knobs' items reach only that channel: channel 6's slew item, its Scale, Quantize strength, Detune and
-// vibrato sliders and its shift. The Global knobs' always-on items set their flags.
+// vibrato sliders and its shift.
 void checkChannelItems() {
     const int ch = 5;
     auto onlyChannel = [ch](PolyQuanta* m, std::function<bool(const hi::dsp::ChannelSettings&)> changed) {
@@ -936,22 +964,6 @@ void checkChannelItems() {
         if (up) up->action();
         check(up && onlyChannel(m, [](const hi::dsp::ChannelSettings& s) { return s.periodShift == 1; }), "channel 6's shift sets only channel 6's");
         delete shiftSub; delete menu; removeModule(m);
-    }
-    struct Flag { int paramId; const char* text; bool hi::dsp::GlobalKnobSettings::* flag; };
-    const Flag flags[] = {
-        {PolyQuanta::GLOBAL_SLEW_PARAM, "Attenuverter always on", &hi::dsp::GlobalKnobSettings::attenuverterAlwaysOn},
-        {PolyQuanta::GLOBAL_SLEW_PARAM, "Global slew always on", &hi::dsp::GlobalKnobSettings::slewAddAlwaysOn},
-        {PolyQuanta::GLOBAL_OFFSET_PARAM, "Global offset always on", &hi::dsp::GlobalKnobSettings::globalOffsetAlwaysOn},
-        {PolyQuanta::GLOBAL_OFFSET_PARAM, "Range offset always on", &hi::dsp::GlobalKnobSettings::rangeOffsetAlwaysOn},
-    };
-    for (const Flag& f : flags) {
-        PolyQuanta* m = addedModule();
-        rack::ui::Menu* menu = knobMenu(m, f.paramId);
-        hi::ui::menu::StayOpenItem* item = itemStarting(menu, f.text);
-        const bool before = m->settings.globals.*f.flag;
-        if (item) item->action();
-        check(item && m->settings.globals.*f.flag == !before && item->isChecked() == !before, std::string("\"") + f.text + "\" flips its flag and its tick");
-        delete menu; removeModule(m);
     }
 }
 
@@ -1453,6 +1465,10 @@ void freeTime(PolyQuanta& m) { m.settings.randomizeTiming.sync = false; }
 void syncTime(PolyQuanta& m) { m.settings.randomizeTiming.sync = true; }
 void rangeOffset(PolyQuanta& m) { m.settings.globals.offset.mode = true; }
 void globalOffset(PolyQuanta& m) { m.settings.globals.offset.mode = false; }
+// Bohlen-Pierce, whose period is a tritave, so the shifts read in periods
+void bohlenPierce(PolyQuanta& m) {
+    setTuning(m, [](hi::dsp::TuningSettings& t) { t.tuningMode = hi::dsp::kTuningNonOctave; t.nonOctaveSteps = 13; t.nonOctavePeriodOct = std::log2(3.f); });
+}
 // The steps an offset knob plays in 12-EDO
 float playsSteps(float volts) { return (float)hi::dsp::offsetSteps(volts, 12.f); }
 // The Randomize time knob in free mode, 1 ms at 0 to 10000 s at 1 on a log scale
@@ -1463,16 +1479,17 @@ float syncKnob(int index) { return (float)index / 126.f; }
 
 // Every knob splits its value into a label, a number and a unit, as Rack's own knobs do, so its menu's first line and
 // tooltip read "label: number unit" and its field shows only the number, to Rack's 5 significant digits; a dual
-// knob's label is its mode's name, and the Randomize time in sync mode shows its clock ratio (Knobs read like
-// Rack's). In 12-EDO, where the offsets' steps are semitones.
+// knob's label is its mode's name, an octave knob's names the tuning's period and so does its unit, and the Randomize
+// time in sync mode shows its clock ratio (Knobs read like Rack's, Period shift). In 12-EDO, where the offsets' steps
+// are semitones, but where it says otherwise.
 void checkKnobDisplays() {
     using namespace knobs;
     using hi::dsp::glide::secToKnob;
     struct Shown { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float value; const char* label; const char* number; const char* unit; };
     const Shown shown[] = {
-        {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "Ch 1 offset", "3", " st"},
-        {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "Ch 1 offset", "-12", " st"},
-        {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "Ch 1 offset", "0", " st"},
+        {"a channel's offset between steps 3 and 4", PolyQuanta::OFF_PARAM[0], none, 3.3f / 12.f, "Ch 1 step", "3", " st"},
+        {"a channel's offset at -12 steps", PolyQuanta::OFF_PARAM[0], none, -1.f, "Ch 1 step", "-12", " st"},
+        {"a channel's offset a little below 0", PolyQuanta::OFF_PARAM[0], none, -0.01f, "Ch 1 step", "0", " st"},
         {"Global offset", PolyQuanta::GLOBAL_OFFSET_PARAM, globalOffset, 3.f / 12.f, "Global offset", "3", " st"},
         {"Range offset", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, -1.5f, "Range offset", "-1.5", " V"},
         {"Range offset past its 5 V, which plays 5 V", PolyQuanta::GLOBAL_OFFSET_PARAM, rangeOffset, 8.f, "Range offset", "5", " V"},
@@ -1495,6 +1512,24 @@ void checkKnobDisplays() {
         {"Randomize time on the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "Time", "1×", ""},
         {"Randomize time multiplying the clock", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(66), "Time", "×4", ""},
         {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 0.75f, "Amount", "75", "%"},
+        {"a channel's quantize strength", PolyQuanta::CH_STRENGTH_PARAM + 0, none, 0.5f, "Ch 1 quantize strength", "50", "%"},
+        {"a channel's detune", PolyQuanta::CH_DETUNE_PARAM + 1, none, -25.f, "Ch 2 detune", "-25", "¢"},
+        {"a channel's vibrato rate at 0", PolyQuanta::VIB_RATE_PARAM + 0, none, 0.f, "Ch 1 vibrato rate", "Off", ""},
+        {"a channel's vibrato rate", PolyQuanta::VIB_RATE_PARAM + 0, none, 5.5f, "Ch 1 vibrato rate", "5.5", " Hz"},
+        {"a channel's vibrato depth", PolyQuanta::VIB_DEPTH_PARAM + 0, none, 20.f, "Ch 1 vibrato depth", "20", "¢"},
+        {"a channel's vibrato delay below 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 0.25f, "Ch 1 vibrato delay", "250", " ms"},
+        {"a channel's vibrato delay from 1 s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 1.5f, "Ch 1 vibrato delay", "1.5", " s"},
+        {"a channel's vibrato offset", PolyQuanta::VIB_OFFSET_PARAM + 0, none, -0.5f, "Ch 1 vibrato offset", "-0.5", ""},
+        {"a channel's vibrato swell below 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 0.25f, "Ch 1 vibrato swell", "250", " ms"},
+        {"a channel's vibrato swell from 1 s", PolyQuanta::VIB_SWELL_PARAM + 0, none, 1.5f, "Ch 1 vibrato swell", "1.5", " s"},
+        {"a channel's vibrato width", PolyQuanta::VIB_WIDTH_PARAM + 0, none, 0.25f, "Ch 1 vibrato width", "25", "%"},
+        {"a channel's vibrato drift", PolyQuanta::VIB_DRIFT_PARAM + 3, none, 0.1f, "Ch 4 vibrato drift", "10", "%"},
+        {"a channel's rise curve", PolyQuanta::CH_RISE_SHAPE_PARAM + 0, none, 0.5f, "Ch 1 slew rise curve", "0.5", ""},
+        {"a channel's octave knob at +2", PolyQuanta::CH_OCTAVE_PARAM + 0, none, 2.f, "Ch 1 octave shift", "2", " oct"},
+        {"a channel's octave knob at +1 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, 1.f, "Ch 3 period shift", "1", " period"},
+        {"a channel's octave knob at -2 in Bohlen-Pierce", PolyQuanta::CH_OCTAVE_PARAM + 2, bohlenPierce, -2.f, "Ch 3 period shift", "-2", " periods"},
+        {"a channel's fall time with Constant time off", PolyQuanta::CH_FALL_TIME_PARAM + 0, constantTimeOff, secToKnob(2.5f), "Ch 1 slew fall time", "2.5", " s/oct"},
+        {"a channel's fall curve", PolyQuanta::CH_FALL_SHAPE_PARAM + 7, none, -0.25f, "Ch 8 slew fall curve", "-0.25", ""},
     };
     for (const Shown& s : shown) {
         H h(1);
@@ -1507,24 +1542,59 @@ void checkKnobDisplays() {
     }
 }
 
-// Each switch is Rack's switch, whose menu lists its two choices with a tick on the one set, and whose tooltip and
+// Each switch is Rack's switch, whose menu lists its choices with a tick on the one set, and whose tooltip and
 // menu line name the choice (Knobs read like Rack's).
 void checkSwitchChoices() {
     struct Switch { const char* name; int paramId; std::vector<std::string> choices; };
     const Switch switches[] = {
         {"Global slew's mode", PolyQuanta::GLOBAL_SLEW_MODE_PARAM, {"Slew add", "Attenuverter"}},
         {"Global offset's mode", PolyQuanta::GLOBAL_OFFSET_MODE_PARAM, {"Global offset", "Range offset"}},
+        {"a channel's vibrato wave", PolyQuanta::VIB_WAVE_PARAM + 0, {"Sine", "Triangle", "Square"}},
         {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, {"Off", "On"}},
         {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, {"Trig", "Sync"}},
     };
     H h(1);
     for (const Switch& sw : switches) {
         auto* q = dynamic_cast<rack::engine::SwitchQuantity*>(h.m->paramQuantities[(size_t)sw.paramId]);
-        check(q && q->labels == sw.choices, std::string(sw.name) + ": is a switch offering its two choices");
+        check(q && q->labels == sw.choices, std::string(sw.name) + ": is a switch offering its choices");
         if (!q) continue;
         for (size_t i = 0; i < sw.choices.size(); ++i) {
             h.m->params[(size_t)sw.paramId].setValue((float)i);
             check(q->getDisplayValueString() == sw.choices[i], std::string(sw.name) + ": at " + std::to_string(i) + " shows " + sw.choices[i]);
+        }
+    }
+}
+
+// The new panel's knobs, which do nothing yet, start at their defaults over their ranges, in their stored units: each
+// channel's octave shift, quantize strength, detune, vibrato rate, depth, delay, offset, swell, wave, width and drift,
+// and its slew row's rise and fall curves and fall time.
+void checkNewKnobDefaults() {
+    typedef PolyQuanta P;
+    struct Knob { const char* name; int first; int count; float min, max, def; };
+    const Knob knobs[] = {
+        {"octave shift, in periods", P::CH_OCTAVE_PARAM, P::kPanelChannels, -5.f, 5.f, 0.f},
+        {"quantize strength", P::CH_STRENGTH_PARAM, P::kPanelChannels, 0.f, 1.f, 1.f},
+        {"detune, in cents", P::CH_DETUNE_PARAM, P::kPanelChannels, -100.f, 100.f, 0.f},
+        {"vibrato rate, in Hz", P::VIB_RATE_PARAM, P::kPanelChannels, 0.f, 20.f, 0.f},
+        {"vibrato depth, in cents", P::VIB_DEPTH_PARAM, P::kPanelChannels, 0.f, 100.f, 20.f},
+        {"vibrato delay, in seconds", P::VIB_DELAY_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
+        {"vibrato offset", P::VIB_OFFSET_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
+        {"vibrato swell, in seconds", P::VIB_SWELL_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
+        {"vibrato wave, sine to square", P::VIB_WAVE_PARAM, P::kPanelChannels, 0.f, 2.f, 0.f},
+        {"vibrato width", P::VIB_WIDTH_PARAM, P::kPanelChannels, 0.f, 1.f, 0.5f},
+        {"vibrato drift", P::VIB_DRIFT_PARAM, P::kPanelChannels, 0.f, 0.5f, 0.f},
+        {"slew rise curve", P::CH_RISE_SHAPE_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
+        {"slew fall time", P::CH_FALL_TIME_PARAM, P::kPanelChannels, 0.f, 1.f, 0.f},
+        {"slew fall curve", P::CH_FALL_SHAPE_PARAM, P::kPanelChannels, -1.f, 1.f, 0.f},
+    };
+    H h(1);
+    for (const Knob& k : knobs) {
+        for (int i = 0; i < k.count; ++i) {
+            rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)(k.first + i)];
+            check(std::fabs(q->getMinValue() - k.min) < 1e-6f && std::fabs(q->getMaxValue() - k.max) < 1e-6f,
+                  std::string(k.name) + " " + std::to_string(i + 1) + ": its range");
+            check(std::fabs(q->getDefaultValue() - k.def) < 1e-6f && std::fabs(h.m->params[(size_t)(k.first + i)].getValue() - k.def) < 1e-6f,
+                  std::string(k.name) + " " + std::to_string(i + 1) + ": a new module starts it at its default");
         }
     }
 }
@@ -1558,6 +1628,9 @@ void checkKnobTyping() {
         {"Randomize time, sync, \"÷100\", past ÷64", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(63), "÷100", syncKnob(0)},
         {"Randomize time, sync, \"-1\"", PolyQuanta::RND_TIME_PARAM, syncTime, syncKnob(56), "-1", syncKnob(63)},
         {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, 1.f, "75", 0.75f},
+        {"a channel's vibrato rate, \"0\"", PolyQuanta::VIB_RATE_PARAM + 0, none, 5.f, "0", 0.f},
+        {"a channel's vibrato delay showing ms", PolyQuanta::VIB_DELAY_PARAM + 0, none, 0.25f, "500", 0.5f},
+        {"a channel's vibrato delay showing s", PolyQuanta::VIB_DELAY_PARAM + 0, none, 1.5f, "2", 2.f},
         // A number with a unit after it isn't read
         {"a channel's offset, \"2 st\"", PolyQuanta::OFF_PARAM[0], none, 0.25f, "2 st", 0.25f},
         {"a channel's slew, \"5 ms\"", PolyQuanta::SL_PARAM[0], none, secToKnob(2.5f), "5 ms", secToKnob(2.5f)},
@@ -1606,6 +1679,8 @@ void checkKnobFields() {
         {"Randomize amount", PolyQuanta::RND_AMT_PARAM, none, {0.f, 0.75f, 1.f}},
         {"Randomize auto", PolyQuanta::RND_AUTO_PARAM, none, {0.f, 1.f}},
         {"Randomize sync", PolyQuanta::RND_SYNC_PARAM, none, {0.f, 1.f}},
+        {"a channel's vibrato rate", PolyQuanta::VIB_RATE_PARAM + 0, none, {0.f, 5.5f, 20.f}},
+        {"a channel's vibrato delay", PolyQuanta::VIB_DELAY_PARAM + 0, none, {0.f, 0.25f, 1.5f}},
     };
     for (const Field& f : fields) {
         f.mode(*h.m);
@@ -1898,6 +1973,35 @@ struct WindowStandIn {
     }
 };
 
+// While it lives, APP->scene is a stand-in for Rack's scene, which a panel box's click opens its menu on
+// (openSourcedMenu), reading the mouse's place from the scene and adding the menu's overlay to it, as Rack's createMenu
+// does (the SDK's include/helpers.hpp): a plain widget, which Rack's scene starts with, since it derives from it
+// through OpaqueWidget alone, in storage the size of a scene whose other members are zero, so the mouse is at the top
+// left. The harness can't build Rack's scene, whose constructor Rack keeps to itself (PRIVATE in the SDK's
+// include/app/Scene.hpp). The overlays added are deleted with it.
+struct SceneStandIn {
+    std::aligned_storage<sizeof(rack::app::Scene), alignof(rack::app::Scene)>::type storage;
+    rack::widget::Widget* widget;
+    rack::app::Scene* was;
+    SceneStandIn() : was(APP->scene) {
+        std::memset(&storage, 0, sizeof(storage));
+        widget = new (&storage) rack::widget::Widget;
+        APP->scene = reinterpret_cast<rack::app::Scene*>(&storage);
+        check(static_cast<rack::widget::Widget*>(APP->scene) == widget, "Rack's scene is its widget at its start, as the stand-in has it");
+    }
+    ~SceneStandIn() {
+        APP->scene = was;
+        widget->~Widget();
+    }
+    // The sourced menu the last overlay added holds, or nullptr.
+    hi::ui::menu::SourcedMenu* lastMenu() const {
+        if (widget->children.empty()) return nullptr;
+        rack::widget::Widget* overlay = widget->children.back();
+        if (!dynamic_cast<rack::ui::MenuOverlay*>(overlay) || overlay->children.empty()) return nullptr;
+        return dynamic_cast<hi::ui::menu::SourcedMenu*>(overlay->children.front());
+    }
+};
+
 // Drags `slider` with mouse `button` through Rack's drag events, `moves` moves of `dx` pixels each.
 void dragSlider(hi::ui::menu::MenuSlider* slider, int button, int moves, float dx) {
     WindowStandIn window;
@@ -2005,11 +2109,11 @@ void checkUndoCopyChannel() {
     delete sub; delete menu; removeModule(m);
 }
 
-// The Tuning menu, built for the module as its menu builds it.
+// A menu holding the Tuning item, built for the module as the TUNING box builds it, with `importScala` for its import.
 rack::ui::Menu* tuningMenuFor(PolyQuanta* m, std::function<void(const hi::ui::menu::RecordStep&)> importScala) {
     rack::ui::Menu* menu = new rack::ui::Menu;
     hi::ui::menu::ModuleScope owner(m);
-    hi::ui::appendTuningMenu(menu, m->tuning, std::move(importScala));
+    menu->addChild(hi::ui::createTuningItem(m->tuning, std::move(importScala)));
     return menu;
 }
 
@@ -2214,9 +2318,9 @@ void checkGoneModuleMenus() {
     delete m;
 }
 
-// A channel's shift items and the Global offset's reset read the tuning every frame, so once an undo changes the
-// tuning's period while their knob's menu is open, they read, and name their steps, as menus built then do (Period
-// shift, Menus stay open).
+// A channel's shift items and the module menu's reset of every shift read the tuning every frame, so once an undo
+// changes the tuning's period while their menus are open, they read, and name their steps, as menus built then do
+// (Period shift, Menus stay open).
 void checkShiftWordsFollowUndo() {
     PolyQuanta* m = addedModule();
     rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
@@ -2227,7 +2331,7 @@ void checkShiftWordsFollowUndo() {
     hi::ui::menu::StayOpenItem* bohlenPierce = nonOctaveSub ? itemStarting(nonOctaveSub, "Bohlen-Pierce") : nullptr;
     if (bohlenPierce) click(bohlenPierce);
     rack::ui::Menu* menu = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
-    rack::ui::Menu* global = knobMenu(m, PolyQuanta::GLOBAL_OFFSET_PARAM);
+    rack::ui::Menu* batch = batchMenuOf(m);
     hi::ui::menu::StayOpenItem* shift = itemStarting(menu, "Period shift");
     rack::ui::Menu* shiftSub = shift ? shift->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* up = shiftSub ? itemStarting(shiftSub, "+1") : nullptr;
@@ -2235,19 +2339,19 @@ void checkShiftWordsFollowUndo() {
         const std::vector<std::string> inPeriods = textsOf(menu);
         APP->history->undo();
         rack::ui::Menu* fresh = knobMenu(m, PolyQuanta::OFF_PARAM[2]);
-        rack::ui::Menu* freshGlobal = knobMenu(m, PolyQuanta::GLOBAL_OFFSET_PARAM);
+        rack::ui::Menu* freshBatch = batchMenuOf(m);
         hi::ui::menu::StayOpenItem* freshShift = itemStarting(fresh, "Octave shift");
         rack::ui::Menu* freshSub = freshShift ? freshShift->createChildMenu() : nullptr;
         hi::ui::menu::StayOpenItem* freshUp = freshSub ? itemStarting(freshSub, "+1") : nullptr;
-        check(textsOf(menu) != inPeriods && textsOf(menu) == textsOf(fresh) && textsOf(global) == textsOf(freshGlobal),
-              "after Undo puts 12-EDO back, the open offset knobs' menus read as menus built then do");
+        check(textsOf(menu) != inPeriods && textsOf(menu) == textsOf(fresh) && textsOf(batch) == textsOf(freshBatch),
+              "after Undo puts 12-EDO back, the open offset knob's menu and the module menu's batch items read as menus built then do");
         check(freshSub && textsOf(shiftSub) == textsOf(freshSub), "after Undo, the open shift submenu's rows read as rows built then do");
         if (freshUp) checkOneStep(m, freshShift->getText() + " " + freshUp->getText(), [up]{ click(up); }, "shifting channel 3 up after the Undo");
         check(freshUp, "a shift submenu built after the Undo offers +1");
-        delete freshSub; delete fresh; delete freshGlobal;
+        delete freshSub; delete fresh; delete freshBatch;
     }
     check(bohlenPierce && up, "Bohlen-Pierce plays from the Tuning menu, and the shift submenu offers +1 in periods");
-    delete shiftSub; delete menu; delete global;
+    delete shiftSub; delete menu; delete batch;
     delete nonOctaveSub; delete tuningSub; delete tuningMenu;
     removeModule(m);
 }
@@ -2269,9 +2373,9 @@ void checkSubmenusFollowUndo() {
     overlay->addChild(menu);
     {
         hi::ui::menu::ModuleScope owner(m);
-        hi::ui::appendTuningMenu(menu, m->tuning, noImport);
-        hi::ui::appendRootMenu(menu, m->tuning);
-        hi::ui::appendScaleMenu(menu, m->tuning);
+        menu->addChild(hi::ui::createTuningItem(m->tuning, noImport));
+        menu->addChild(hi::ui::createRootItem(m->tuning));
+        menu->addChild(hi::ui::createScaleItem(m->tuning));
     }
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     hi::ui::menu::StayOpenItem* root = itemStarting(menu, "Root");
@@ -2317,15 +2421,13 @@ void checkSubmenusFollowUndo() {
     delete menu; delete overlay; removeModule(m);
 }
 
-// The knobs whose Randomize sections the checks below drive: channel 6's slew and offset knobs and the two shapes,
-// each with its section in the module's randomize settings.
-struct RandomizedKnob { const char* name; int paramId; hi::dsp::KnobRandomize& (*section)(PolyQuanta&); bool channel; };
+// The knobs whose Randomize sections the checks below drive: channel 6's slew and offset knobs, each with its section
+// in the module's randomize settings.
+struct RandomizedKnob { const char* name; int paramId; hi::dsp::KnobRandomize& (*section)(PolyQuanta&); };
 const std::vector<RandomizedKnob>& randomizedKnobs() {
     static const std::vector<RandomizedKnob> knobs = {
-        {"channel 6's slew", PolyQuanta::SL_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.slews[5]; }, true},
-        {"channel 6's offset", PolyQuanta::OFF_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.offsets[5]; }, true},
-        {"the rise shape", PolyQuanta::RISE_SHAPE_PARAM, [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.shapes[hi::dsp::kRiseShape]; }, false},
-        {"the fall shape", PolyQuanta::FALL_SHAPE_PARAM, [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.shapes[hi::dsp::kFallShape]; }, false},
+        {"channel 6's slew", PolyQuanta::SL_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.slews[5]; }},
+        {"channel 6's offset", PolyQuanta::OFF_PARAM[5], [](PolyQuanta& m) -> hi::dsp::KnobRandomize& { return m.knobRandomize.offsets[5]; }},
     };
     return knobs;
 }
@@ -2344,10 +2446,9 @@ int changedSections(const std::vector<hi::dsp::KnobRandomize>& a, const std::vec
     return n;
 }
 
-// Each slew, offset and shape knob's menu has its Randomize section (Randomize per knob): "Please randomize me :)",
-// unticked in a new module, the Amount and Chance sliders at 100 %, its range's Min and Max, and "Apply to ▸" with All,
-// Odd, Even and each other channel, or "Apply to both shapes" on a shape knob. The tick and the sliders change only
-// their own knob's section.
+// Each slew and offset knob's menu has its Randomize section (Randomize per knob): "Please randomize me :)", unticked
+// in a new module, the Amount and Chance sliders at 100 %, its range's Min and Max, and "Apply to ▸" with All, Odd,
+// Even and each other channel. The tick and the sliders change only their own knob's section.
 void checkRandomizeSections() {
     for (const RandomizedKnob& k : randomizedKnobs()) {
         PolyQuanta* m = addedModule();
@@ -2358,14 +2459,10 @@ void checkRandomizeSections() {
         const bool hasSliders = sliders.count("Amount") && sliders.count("Chance") && sliders.count("Min") && sliders.count("Max");
         check(tick && !tick->isChecked() && hasSliders && sliders["Amount"]->getValue() == 100.f && sliders["Chance"]->getValue() == 100.f,
               where + "the Randomize section has its tick, unticked, its Amount and Chance at 100 %, and its Min and Max");
-        if (k.channel) {
-            hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Randomize", "Apply to");
-            rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
-            check(sub && textsOf(sub) == namesOf(applyToRows(5)), where + "Apply to offers All, Odd and Even, then each other channel");
-            delete sub;
-        } else {
-            check(itemInSection(menu, "Randomize", "Apply to both shapes") != nullptr, where + "the section offers Apply to both shapes");
-        }
+        hi::ui::menu::StayOpenItem* applyTo = itemInSection(menu, "Randomize", "Apply to");
+        rack::ui::Menu* sub = applyTo ? applyTo->createChildMenu() : nullptr;
+        check(sub && textsOf(sub) == namesOf(applyToRows(5)), where + "Apply to offers All, Odd and Even, then each other channel");
+        delete sub;
         const std::vector<hi::dsp::KnobRandomize> before = allSections(m);
         if (tick) tick->action();
         if (hasSliders) { sliders["Amount"]->setValue(40.f); sliders["Chance"]->setValue(30.f); }
@@ -2379,8 +2476,7 @@ void checkRandomizeSections() {
 
 // A range's sliders show the knob's unit (Randomize ranges): a slew's times as the knob shows them, per octave only
 // with its channel's Constant time off; an offset's whole steps of the playing tuning, ±24 st by default in 12-EDO and
-// ±26 st in Bohlen-Pierce after a reset; a shape's -1 to 1. Each stops at the other's value, so a min never passes its
-// max. An offset's snaps to whole steps, keeps its share of the period across a tuning change, +7 st of 12-EDO reading
+// ±26 st in Bohlen-Pierce after a reset. Each stops at the other's value, so a min never passes its max. An offset's snaps to whole steps, keeps its share of the period across a tuning change, +7 st of 12-EDO reading
 // +8 st in Bohlen-Pierce, and a drag moves it at most a step a pixel, so in 120-EDO, where Rack's 0.001 of its range
 // a pixel is 2.4 steps, a drag lands on every step.
 void checkRangeSliders() {
@@ -2389,7 +2485,6 @@ void checkRangeSliders() {
         {PolyQuanta::SL_PARAM[5], [](PolyQuanta&) {}, "Min: 0 ms", "Max: 10 s"},
         {PolyQuanta::SL_PARAM[5], [](PolyQuanta& m) { m.settings.channels[5].constantTime = false; }, "Min: 0 ms/oct", "Max: 10 s/oct"},
         {PolyQuanta::OFF_PARAM[5], [](PolyQuanta&) {}, "Min: -24 st", "Max: 24 st"},
-        {PolyQuanta::RISE_SHAPE_PARAM, [](PolyQuanta&) {}, "Min: -1", "Max: 1"},
     };
     for (const Shown& sh : shown) {
         PolyQuanta* m = addedModule();
@@ -2451,8 +2546,7 @@ void checkRangeSliders() {
 }
 
 // "Apply to ▸" in channel 4's slew and offset knobs' Randomize sections gives the knob's section to the same kind of
-// knob of exactly the row's channels, and to no other knob (Apply to); a shape's "Apply to both shapes" gives it to the
-// other shape alone. Every knob starts with a section of its own.
+// knob of exactly the row's channels, and to no other knob (Apply to). Every knob starts with a section of its own.
 void checkRandomizeApplyTo() {
     const int from = 3;
     struct Kind { const char* name; int paramId; hi::dsp::KnobRandomize* (*knobs)(PolyQuanta&); };
@@ -2485,16 +2579,6 @@ void checkRandomizeApplyTo() {
             delete sub; delete menu; removeModule(m);
         }
     }
-    PolyQuanta* m = addedModule();
-    distinct(m);
-    const std::vector<hi::dsp::KnobRandomize> before = allSections(m);
-    rack::ui::Menu* menu = knobMenu(m, PolyQuanta::FALL_SHAPE_PARAM);
-    hi::ui::menu::StayOpenItem* both = itemInSection(menu, "Randomize", "Apply to both shapes");
-    if (both) both->action();
-    check(both && sameKnobRandomize(m->knobRandomize.shapes[0], m->knobRandomize.shapes[1]) && m->knobRandomize.shapes[0].amount == 0.875f &&
-              changedSections(before, allSections(m)) == 1,
-          "the fall shape's Apply to both shapes gives its section to the rise shape alone");
-    delete menu; removeModule(m);
 }
 
 // The module menu's Randomize submenu has a batch menu for the slews, the offsets and the shapes (Batch ticks), as
@@ -2697,10 +2781,6 @@ void checkUndoRandomize() {
     hi::ui::menu::StayOpenItem* odd = sub ? itemNamed(sub, "Odd") : nullptr;
     if (odd) checkOneStep(m, "Apply randomize settings to Odd", [odd]{ click(odd); }, "giving channel 3's offset section to the odd channels");
     check(tick && amount && max && odd, "channel 3's offset knob's Randomize section has its tick, Amount, Max and Apply to ▸ Odd");
-    rack::ui::Menu* shapeMenu = knobMenu(m, PolyQuanta::RISE_SHAPE_PARAM);
-    hi::ui::menu::StayOpenItem* both = itemInSection(shapeMenu, "Randomize", "Apply to both shapes");
-    m->knobRandomize.shapes[0].amount = 0.5f;
-    if (both) checkOneStep(m, "Apply randomize settings to both shapes", [both]{ click(both); }, "giving the rise shape's section to the fall shape");
     rack::ui::Menu* moduleMenu = new rack::ui::Menu;
     {
         hi::ui::menu::ModuleScope owner(m);
@@ -2716,7 +2796,7 @@ void checkUndoRandomize() {
         checkOneStep(m, "Randomize Offsets Odd on", [oddOn]{ click(oddOn); }, "ticking the odd channels' offsets");
         checkNoStep([oddOn]{ click(oddOn); }, "Randomize ▸ Offsets ▸ Odd on with the odd offsets already ticked");
     }
-    check(both && oddOn, "the shapes offer Apply to both shapes, and Randomize ▸ Offsets offers Odd on");
+    check(oddOn, "Randomize ▸ Offsets offers Odd on");
 
     m->params[PolyQuanta::OFF_PARAM[2]].setValue(7.f / 12.f);
     rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
@@ -2737,7 +2817,620 @@ void checkUndoRandomize() {
     }
     check(bp, "Tuning ▸ Non-octave offers Bohlen-Pierce");
     delete nonOctaveSub; delete tuningSub; delete tuningMenu;
-    delete offsetRows; delete batch; delete moduleMenu; delete shapeMenu; delete sub; delete menu; removeModule(m);
+    delete offsetRows; delete batch; delete moduleMenu; delete sub; delete menu; removeModule(m);
+}
+
+// The panel's layout table (hi::ui::layout): no two controls, lights, readouts, name boxes, strip boxes, arrows,
+// dividers, labels or screws overlap, labels sit at least 0.6 mm from each other and from the dividers, no two frames
+// overlap and none covers a screw, everything has a size and sits within the panel, and each control, light, readout,
+// box, arrow and label within its frame, but the title, the one label on the panel's background, which keeps the
+// labels' 0.6 mm from every section, reads "POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER", and has its capitals centred
+// between the panel's top edge and the global strip's, the highest section (Title between the screws). The capitals'
+// middle is worked out apart from capitalsMiddleMM, from Share Tech Mono's ascent, descent and cap height as fontTools
+// reads them: 885, -242 and 700 units.
+// Each label's box is its text's widest as Rack draws it (textWidthMM), since the harness measures no font, and every
+// label is in capitals.
+std::string layoutItemName(const hi::ui::layout::Item& it) {
+    using hi::ui::layout::Kind;
+    switch (it.kind) {
+        case Kind::Screw: return "screw " + std::to_string(it.id);
+        case Kind::Frame: return rack::string::f("the frame at %.2f, %.2f mm", it.x, it.y);
+        case Kind::Divider: return rack::string::f("the divider at %.2f, %.2f mm", it.x, it.y);
+        case Kind::Ring: return "param " + std::to_string(it.id) + "'s ring";
+        case Kind::Param: return "param " + std::to_string(it.id);
+        case Kind::Input: return "input " + std::to_string(it.id);
+        case Kind::Output: return "output " + std::to_string(it.id);
+        case Kind::Light: return "light " + std::to_string(it.id);
+        case Kind::Readout: return "channel " + std::to_string(it.id + 1) + "'s readout";
+        case Kind::NameBox: return "channel " + std::to_string(it.id + 1) + "'s name box";
+        case Kind::MenuBox: return "the global strip's box " + std::to_string(it.id);
+        case Kind::Arrow: return rack::string::f("the %s arrow at %.2f, %.2f mm", it.id == hi::ui::layout::kArrowLeft ? "left" : "right", it.x, it.y);
+        case Kind::Label: return rack::string::f("the label \"%s\" at %.2f, %.2f mm", it.text.c_str(), it.x, it.y);
+    }
+    return "";
+}
+void checkPanelLayout() {
+    using namespace hi::ui::layout;
+    const float panelW = pqlayout::kWidth, panelH = kPanelHeightMM;
+    const float labelClearance = 0.6f;
+    // Whether a and b come closer than `gap`
+    auto closer = [](const Item& a, const Item& b, float gap) {
+        return a.left() < b.right() + gap && b.left() < a.right() + gap && a.top() < b.bottom() + gap && b.top() < a.bottom() + gap;
+    };
+    auto inside = [](const Item& a, const Item& outer) {
+        return a.left() >= outer.left() && a.right() <= outer.right() && a.top() >= outer.top() && a.bottom() <= outer.bottom();
+    };
+    auto text = [](const Item& it) { return it.kind == Kind::Label; };
+    const Table t = polyQuantaLayout();
+    std::vector<std::string> unframed;
+    for (const Item& it : t) if (it.kind == Kind::Label && it.frame < 0) unframed.push_back(it.text);
+    check(unframed == std::vector<std::string>({"POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER"}),
+          "the one label on the panel's background is the title, not " + std::to_string(unframed.size()) + " label(s)");
+    float stripTop = panelH;
+    for (const Item& it : t) if (it.kind == Kind::Frame) stripTop = std::min(stripTop, it.top());
+    for (const Item& it : t) {
+        if (it.kind != Kind::Label || it.frame >= 0) continue;
+        const float capitalsMiddle = it.top() + pxToMM(it.textPx) * (885.f - 350.f) / (885.f + 242.f);
+        check(std::fabs(capitalsMiddle - stripTop * 0.5f) < 1e-3f,
+              rack::string::f("the title's capitals are centred at %.3f mm, between the panel's top and the strip's at %.3f mm, not at %.3f mm",
+                              stripTop * 0.5f, stripTop, capitalsMiddle));
+    }
+    for (size_t i = 0; i < t.size(); ++i) {
+        const Item& a = t[i];
+        check(a.left() >= 0.f && a.right() <= panelW && a.top() >= 0.f && a.bottom() <= panelH, layoutItemName(a) + " sits within the panel");
+        check(a.w > 0.f && a.h > 0.f, layoutItemName(a) + rack::string::f(" has a size, not %.2f x %.2f mm", a.w, a.h));
+        const bool frameless = a.kind == Kind::Frame || a.kind == Kind::Screw;
+        if (frameless || a.kind != Kind::Label)
+            check(frameless == (a.frame < 0), layoutItemName(a) + (frameless ? " has no frame" : " has a frame"));
+        if (a.kind == Kind::Label && a.frame < 0)
+            for (const Item& f : t)
+                if (f.kind == Kind::Frame) check(!closer(a, f, labelClearance), layoutItemName(a) + " keeps 0.6 mm from every section");
+        if (a.frame >= 0 && a.frame < (int)t.size())
+            check(t[(size_t)a.frame].kind == Kind::Frame && inside(a, t[(size_t)a.frame]), layoutItemName(a) + " sits within its frame");
+        if (text(a))
+            check(std::fabs(a.w - textWidthMM(a.text, a.textPx)) < 1e-4f, layoutItemName(a) + "'s box is its text's widest");
+        if (a.kind == Kind::Label)
+            check(std::none_of(a.text.begin(), a.text.end(), [](char c) { return c >= 'a' && c <= 'z'; }), layoutItemName(a) + " is in capitals");
+        for (size_t j = i + 1; j < t.size(); ++j) {
+            const Item& b = t[j];
+            // A frame holds what sits in it, so a frame is compared only with the other frames and the screws
+            const bool aFrame = a.kind == Kind::Frame, bFrame = b.kind == Kind::Frame;
+            if (aFrame != bFrame && a.kind != Kind::Screw && b.kind != Kind::Screw) continue;
+            // A ring is drawn around its own knob
+            if ((a.kind == Kind::Ring && b.kind == Kind::Param && a.id == b.id) || (b.kind == Kind::Ring && a.kind == Kind::Param && a.id == b.id)) continue;
+            // Labels, and a divider and a label, keep the labels' clearance, which the dividers are built at exactly, so
+            // it's checked within a micrometre for the floats' rounding
+            const bool clear = (text(a) || a.kind == Kind::Divider) && (text(b) || b.kind == Kind::Divider) && (text(a) || text(b));
+            check(!closer(a, b, clear ? labelClearance - 1e-3f : 0.f),
+                  layoutItemName(a) + " and " + layoutItemName(b) + (clear ? " are at least 0.6 mm apart" : " don't overlap"));
+        }
+    }
+}
+
+// A label's box is as wide as Rack draws it at its widest, at a zoom times pixel ratio from 0.75 to 2, where fontstash
+// rounds each glyph's advance to whole pixels: "Attenuverter" at 7 px, a channel number and the widest readout at 9 px,
+// against widths worked out apart from textWidthMM, in Python, from fontstash's rounding and Share Tech Mono's advance.
+void checkLabelWidths() {
+    struct Width { const char* text; float px; float mm; };
+    const Width widths[] = {{"Attenuverter", 7.f, 16.0421f}, {"8", 9.f, 1.6321f}, {"-12000.00¢", 9.f, 16.3213f}};
+    for (const Width& w : widths) {
+        const float got = hi::ui::layout::textWidthMM(w.text, w.px);
+        check(std::fabs(got - w.mm) < 1e-3f, rack::string::f("\"%s\" at %g px is %.4f mm wide as Rack draws it, not %.4f", w.text, w.px, w.mm, got));
+    }
+}
+
+// Each theme's plain background is the table's panel size, which the widget draws it at, read with Rack's nanosvg.
+void checkBackgroundSizes() {
+    using hi::ui::layout::kPanelHeightMM;
+    for (hi::ui::layout::Theme theme : {hi::ui::layout::Theme::Dark, hi::ui::layout::Theme::Orange}) {
+        const char* file = themeFile(theme);
+        const std::string path = std::string(PQ_REPO) + "/" + file;
+        NSVGimage* image = nsvgParseFromFile(path.c_str(), "mm", 96.f);
+        check(image != nullptr, std::string(file) + " reads");
+        if (!image) continue;
+        // nanosvg gives the image's size in pixels at the dpi given
+        const float widthMM = image->width * 25.4f / 96.f, heightMM = image->height * 25.4f / 96.f;
+        check(std::fabs(widthMM - pqlayout::kWidth) < 1e-3f && std::fabs(heightMM - kPanelHeightMM) < 1e-3f,
+              rack::string::f("%s is the table's %.2f x %.2f mm, not %.2f x %.2f", file, pqlayout::kWidth, kPanelHeightMM, widthMM, heightMM));
+        nsvgDelete(image);
+    }
+}
+
+// The panel shows every output once, and every input but the randomize section's, IN 1-8, POLY IN, MOD 1-8, MOD ALL,
+// CHANGE 1-8, CHANGES, OUT 1-8 and POLY OUT among them, each channel block's light, name box and readout for channels
+// 1-8, the global strip's four boxes once each, each between a left and a right arrow, and each param once, in its ring,
+// but never the params left off the panel: channels 9-16's slew and offset knobs, the Global knobs and their mode
+// switches, the Rise and Fall shape knobs, the randomize section's knobs and switches, and the quantize-button
+// placeholders. Each block's 16 knobs read row by row from the left in the order a MOD input's poly channels follow,
+// STEP first, so a mono cable moves the steps, then OCTAVE, STRENGTH, DETUNE, the slew row and the vibrato's two rows
+// (MOD inputs in docs/design.md), which is PolyQuanta::blockKnob's.
+void checkPanelControls() {
+    using namespace hi::ui::layout;
+    typedef PolyQuanta P;
+    auto count = [](const Table& t, Kind kind, int id) {
+        int n = 0;
+        for (const Item& it : t) n += it.kind == kind && it.id == id;
+        return n;
+    };
+    std::set<int> offPanel = {P::GLOBAL_SLEW_PARAM, P::GLOBAL_OFFSET_PARAM, P::GLOBAL_SLEW_MODE_PARAM, P::GLOBAL_OFFSET_MODE_PARAM,
+                              P::RISE_SHAPE_PARAM, P::FALL_SHAPE_PARAM, P::RND_PARAM, P::RND_TIME_PARAM, P::RND_AMT_PARAM,
+                              P::RND_AUTO_PARAM, P::RND_SYNC_PARAM};
+    const std::set<int> inputsOffPanel = {P::RND_TRIG_INPUT, P::AMOUNT_CV_INPUT, P::CHANCE_CV_INPUT};
+    for (int c = P::kPanelChannels; c < hi::dsp::kChannelCount; ++c) { offPanel.insert(P::SL_PARAM[c]); offPanel.insert(P::OFF_PARAM[c]); }
+    for (int id = P::QZ1_PARAM; id <= P::QZ16_PARAM; ++id) offPanel.insert(id);
+    {
+        const Table t = polyQuantaLayout();
+        for (int id = 0; id < P::PARAMS_LEN; ++id) {
+            const int want = offPanel.count(id) ? 0 : 1;
+            check(count(t, Kind::Param, id) == want, "the panel shows param " + std::to_string(id) + " " + std::to_string(want) + " time(s)");
+            check(count(t, Kind::Ring, id) == want, "the panel shows param " + std::to_string(id) + "'s ring " + std::to_string(want) + " time(s)");
+        }
+        for (const Item& ring : t) {
+            if (ring.kind != Kind::Ring) continue;
+            for (const Item& knob : t)
+                if (knob.kind == Kind::Param && knob.id == ring.id)
+                    check(ringCentre(ring).minus(rack::math::Vec(knob.x, knob.y)).norm() < 1e-4f && ringRadiusMM(ring) > knob.w * 0.5f,
+                          layoutItemName(ring) + " is drawn around its knob");
+        }
+        for (int c = 0; c < P::kPanelChannels; ++c) {
+            int block = -1;
+            for (const Item& it : t) if (it.kind == Kind::NameBox && it.id == c) block = it.frame;
+            std::vector<const Item*> knobs;
+            for (const Item& it : t) if (it.kind == Kind::Param && it.frame == block) knobs.push_back(&it);
+            std::sort(knobs.begin(), knobs.end(), [](const Item* a, const Item* b) {
+                return std::fabs(a->y - b->y) > 1e-3f ? a->y < b->y : a->x < b->x;
+            });
+            std::vector<int> read, list;
+            for (const Item* k : knobs) read.push_back(k->id);
+            for (int k = 0; k < P::kBlockKnobs; ++k) list.push_back(P::blockKnob(c, k).id);
+            const std::vector<int> want = {P::OFF_PARAM[c], P::CH_OCTAVE_PARAM + c, P::CH_STRENGTH_PARAM + c, P::CH_DETUNE_PARAM + c,
+                                           P::SL_PARAM[c], P::CH_RISE_SHAPE_PARAM + c, P::CH_FALL_TIME_PARAM + c, P::CH_FALL_SHAPE_PARAM + c,
+                                           P::VIB_RATE_PARAM + c, P::VIB_DEPTH_PARAM + c, P::VIB_OFFSET_PARAM + c, P::VIB_DELAY_PARAM + c,
+                                           P::VIB_SWELL_PARAM + c, P::VIB_WAVE_PARAM + c, P::VIB_WIDTH_PARAM + c, P::VIB_DRIFT_PARAM + c};
+            check(list == want, "channel " + std::to_string(c + 1) + "'s knobs take the MOD inputs' channels STEP first");
+            check(read == want, "channel " + std::to_string(c + 1) + "'s block shows its 16 knobs in the MOD inputs' order");
+        }
+        for (int id = 0; id < P::INPUTS_LEN; ++id) {
+            const int want = inputsOffPanel.count(id) ? 0 : 1;
+            check(count(t, Kind::Input, id) == want, "the panel shows input " + std::to_string(id) + " " + std::to_string(want) + " time(s)");
+        }
+        for (int id = 0; id < P::OUTPUTS_LEN; ++id) check(count(t, Kind::Output, id) == 1, "the panel shows output " + std::to_string(id) + " once");
+        for (int id = 0; id < P::LIGHTS_LEN; id += 2) {
+            const bool onPanel = id < P::CH_LIGHT + 2 * P::kPanelChannels;
+            check(count(t, Kind::Light, id) == (onPanel ? 1 : 0), "the panel shows light " + std::to_string(id) + (onPanel ? " once" : " never"));
+        }
+        for (int b = 0; b < kGlobalStripBoxes; ++b) check(count(t, Kind::MenuBox, b) == 1, "the global strip shows box " + std::to_string(b) + " once");
+        for (const Item& box : t) {
+            if (box.kind != Kind::MenuBox) continue;
+            int left = 0, right = 0;
+            for (const Item& a : t)
+                if (a.kind == Kind::Arrow && a.frame == box.frame && std::fabs(a.y - box.y) < 1e-3f) {
+                    const float gap = a.x < box.x ? box.left() - a.right() : a.left() - box.right();
+                    if (gap >= 0.f && gap <= pqlayout::kArrowGap + 1e-3f) (a.x < box.x ? left : right) += a.id == (a.x < box.x ? kArrowLeft : kArrowRight);
+                }
+            check(left == 1 && right == 1, layoutItemName(box) + " sits between a left arrow and a right arrow");
+        }
+        check(count(t, Kind::Arrow, kArrowLeft) == kGlobalStripBoxes && count(t, Kind::Arrow, kArrowRight) == kGlobalStripBoxes,
+              "the global strip has one left and one right arrow for each box");
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            check(count(t, Kind::Readout, c) == (c < P::kPanelChannels ? 1 : 0), "channel " + std::to_string(c + 1) + "'s readout shows as its block does");
+            check(count(t, Kind::NameBox, c) == (c < P::kPanelChannels ? 1 : 0), "channel " + std::to_string(c + 1) + "'s name box shows as its block does");
+        }
+    }
+}
+
+// Each channel's name box first reads "CHANNEL 01" to "CHANNEL 08", and is its readout's size, as wide as 10
+// characters.
+void checkNameBoxes() {
+    using namespace hi::ui::layout;
+    for (int c = 0; c < PolyQuanta::kPanelChannels; ++c)
+        check(defaultChannelName(c) == rack::string::f("CHANNEL 0%d", c + 1), "channel " + std::to_string(c + 1) + "'s name box first reads its number");
+    const Table t = polyQuantaLayout();
+    for (const Item& name : t) {
+        if (name.kind != Kind::NameBox) continue;
+        for (const Item& readout : t)
+            if (readout.kind == Kind::Readout && readout.id == name.id)
+                check(std::fabs(name.w - readout.w) < 1e-4f && std::fabs(name.h - readout.h) < 1e-4f && std::fabs(name.y - readout.y) < 1e-4f,
+                      "channel " + std::to_string(name.id + 1) + "'s name box is its readout's size, beside it");
+        check(name.text == defaultChannelName(name.id), "channel " + std::to_string(name.id + 1) + "'s name box starts with its default name");
+        check(name.w >= textWidthMM(name.text, name.textPx), "channel " + std::to_string(name.id + 1) + "'s name box holds its name");
+    }
+}
+
+// The label below each jack names that jack, so a jack placed over another's label fails: POLY IN on the input today's
+// patches use, IN 1-8 on their own, MOD 1-8 and MOD ALL, CHANGE 1-8 and CHANGES, and OUT 1-8 and POLY OUT. Each jack's
+// label is its port's name too, which its tooltip shows.
+void checkJackLabels() {
+    using namespace hi::ui::layout;
+    typedef PolyQuanta P;
+    std::map<std::pair<Kind, int>, std::string> want = {
+        {{Kind::Input, P::IN_INPUT}, "POLY IN"}, {{Kind::Output, P::OUT_OUTPUT}, "POLY OUT"},
+        {{Kind::Input, P::MOD_ALL_INPUT}, "MOD ALL"}, {{Kind::Output, P::CHANGES_OUTPUT}, "CHANGES"},
+    };
+    for (int n = 1; n <= P::kPanelChannels; ++n) {
+        want[{Kind::Input, P::CH_INPUT + n - 1}] = "IN " + std::to_string(n);
+        want[{Kind::Output, P::CH_OUTPUT + n - 1}] = "OUT " + std::to_string(n);
+        want[{Kind::Input, P::MOD_INPUT + n - 1}] = "MOD " + std::to_string(n);
+        want[{Kind::Output, P::CHANGE_OUTPUT + n - 1}] = "CHANGE " + std::to_string(n);
+    }
+    H h(1);
+    const Table t = polyQuantaLayout();
+    for (const Item& jack : t) {
+        if (jack.kind != Kind::Input && jack.kind != Kind::Output) continue;
+        const Item* below = nullptr;
+        for (const Item& l : t)
+            if (l.kind == Kind::Label && l.frame == jack.frame && std::fabs(l.x - jack.x) < 1e-3f && l.top() > jack.bottom() && l.top() - jack.bottom() < 1.f)
+                below = &l;
+        const auto expected = want.find({jack.kind, jack.id});
+        check(expected != want.end() && below && below->text == expected->second,
+              layoutItemName(jack) + "'s label reads \"" + (below ? below->text : std::string("(none)")) + "\", naming another jack or none");
+        if (below) {
+            const std::string port = jack.kind == Kind::Input ? h.m->inputInfos[(size_t)jack.id]->name : h.m->outputInfos[(size_t)jack.id]->name;
+            check(port == below->text, layoutItemName(jack) + "'s port is named \"" + port + "\", as its label reads");
+        }
+    }
+}
+
+// The Panel section offers the panel's theme, Dark, Orange or Auto, showing the one in effect as its value and
+// ticking its row, "Sample CV arcs", unticked at first, and, given the export, as a dev build gives it, the layout
+// export, Rack's own item, which closes the menu; a pick or a tick changes the widget's choice and records no undo
+// step, since it's the widget's, which a patch doesn't save, and the export runs the export given, recording none. A
+// new widget shows Orange with no sample arcs. Auto shows Dark while Rack's dark panel setting is on and Orange while
+// it's off. The widget swaps its background once the theme shown changes, by a pick or by Rack's setting under Auto,
+// and only then. The title, on the panel's background, reads black while Orange shows and light while Dark does, while
+// a label in a section reads light on both. The export itself isn't run, since it writes into Rack's user folder.
+void checkPanelMenu() {
+    using namespace hi::ui::layout;
+    PolyQuanta* m = addedModule();
+    PolyQuantaPanelChoices choices;
+    check(choices.look.theme == Theme::Orange, "a new panel's theme is Orange");
+    const Table t = polyQuantaLayout();
+    const Item* title = nullptr;
+    const Item* inSection = nullptr;
+    for (const Item& it : t) {
+        if (it.kind != Kind::Label) continue;
+        if (it.frame < 0) title = &it;
+        else if (!inSection) inSection = &it;
+    }
+    auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+    const std::string exportText = "Export layout SVG (user folder)";
+    int exports = 0;
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    rack::ui::Menu* releaseMenu = new rack::ui::Menu;
+    {
+        hi::ui::menu::ModuleScope owner(m);
+        appendPanelMenu(menu, choices, [&exports]{ ++exports; });
+        appendPanelMenu(releaseMenu, choices, nullptr);
+    }
+    auto itemCount = [](rack::ui::Menu* in) {
+        int n = 0;
+        for (rack::widget::Widget* w : in->children) if (dynamic_cast<rack::ui::MenuItem*>(w)) ++n;
+        return n;
+    };
+    hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    hi::ui::menu::StayOpenItem* sampleItem = itemInSection(menu, "Panel", "Sample CV arcs");
+    rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
+    check(themeItem && sampleItem && exportItem && itemCount(menu) == 3,
+          "the Panel section has Theme, Sample CV arcs and, given the export, the layout export, which closes the menu");
+    check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Sample CV arcs") && itemCount(releaseMenu) == 2,
+          "without the export, as in a release build, the Panel section has Theme and Sample CV arcs only");
+    if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
+    check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
+    delete releaseMenu;
+    check(!choices.look.sampleCvArcs && sampleItem && !sampleItem->isChecked(), "a new panel shows no sample CV arcs, unticked");
+    for (bool on : {true, false}) {
+        if (!sampleItem) break;
+        checkNoStep([sampleItem]{ click(sampleItem); }, std::string("ticking Sample CV arcs ") + (on ? "on" : "off"));
+        check(choices.look.sampleCvArcs == on && sampleItem->isChecked() == on, std::string("Sample CV arcs turns ") + (on ? "on" : "off"));
+    }
+    if (themeItem) {
+        check(themeItem->getRightText() == "Orange", "Theme shows Orange at first");
+        rack::ui::Menu* rows = themeItem->createChildMenu();
+        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Dark", "Orange"}), "Theme offers Dark, Orange and Auto");
+        const bool preferDark = rack::settings::preferDarkPanels;
+        Theme drawn = shownTheme(choices.look.theme);           // the background a new widget loads
+        // Each pick under Rack's dark panel setting off and on, and the theme it should show then
+        const struct { const char* row; Theme theme; bool rackDark; Theme shown; } picks[] = {
+            {"Dark", Theme::Dark, false, Theme::Dark}, {"Dark", Theme::Dark, true, Theme::Dark},
+            {"Orange", Theme::Orange, false, Theme::Orange}, {"Orange", Theme::Orange, true, Theme::Orange},
+            {"Auto", Theme::Auto, false, Theme::Orange}, {"Auto", Theme::Auto, true, Theme::Dark}};
+        for (const auto& p : picks) {
+            hi::ui::menu::StayOpenItem* row = itemNamed(rows, p.row);
+            if (!row) continue;
+            rack::settings::preferDarkPanels = p.rackDark;
+            const std::string where = std::string(p.row) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
+            checkNoStep([row]{ click(row); }, "picking " + where);
+            check(choices.look.theme == p.theme && row->isChecked() && themeItem->getRightText() == p.row,
+                  "picking " + where + " sets it, ticks it and shows it");
+            const bool orange = p.shown == Theme::Orange;
+            check(shownTheme(choices.look.theme) == p.shown, where + std::string(" shows ") + (orange ? "Orange" : "Dark"));
+            const bool swaps = p.shown != drawn;
+            const char* load = themeFileToLoad(choices.look.theme, drawn);
+            check(std::string(load ? load : "") == (swaps ? themeFile(p.shown) : "") && drawn == p.shown,
+                  where + (swaps ? std::string(" swaps the background for ") + (orange ? "Orange's" : "Dark's") : std::string(" keeps the background")));
+            check(!themeFileToLoad(choices.look.theme, drawn), where + " swaps the background only once");
+            check(title && same(labelColor(*title, choices.look.theme), orange ? nvgRGB(0, 0, 0) : lightText()),
+                  std::string("the title reads ") + (orange ? "black" : "light") + " on " + where);
+            check(inSection && same(labelColor(*inSection, choices.look.theme), lightText()), "a label in a section reads light on " + where);
+        }
+        rack::settings::preferDarkPanels = preferDark;
+        check(std::string(themeFile(Theme::Dark)) != themeFile(Theme::Orange), "Dark and Orange show different backgrounds");
+        delete rows;
+    }
+    delete menu;
+    removeModule(m);
+}
+
+// Each knob's ring draws its setting's arc from the knob's zero, the middle for a knob whose range is centred on 0,
+// such as OCTAVE, DETUNE or a curve, and the left end for the rest, such as STRENGTH or WAVE, to its setting, and its
+// CV arc only while CV moves the knob: nothing gives CV yet, so only while the Panel section's "Sample CV arcs" is on,
+// a quarter of the travel on from the setting, or back from one in the last quarter (Knob rings in docs/design.md).
+// In the module browser a ring draws its dots alone.
+void checkKnobRings() {
+    using namespace hi::ui::layout;
+    typedef PolyQuanta P;
+    PolyQuanta* m = addedModule();
+    const Table t = polyQuantaLayout();
+    Look look;
+    auto ringOf = [&t](int id) {
+        Item ring;
+        ring.kind = Kind::Ring;
+        for (const Item& it : t) if (it.kind == Kind::Ring && it.id == id) ring = it;
+        return ring;
+    };
+    const struct { const char* name; int id; float value; float from, to; } settings[] = {
+        {"OCTAVE at +2", P::CH_OCTAVE_PARAM + 0, 2.f, 0.5f, 0.7f},
+        {"DETUNE at -50 cents", P::CH_DETUNE_PARAM + 1, -50.f, 0.5f, 0.25f},
+        {"a rise curve at +0.5", P::CH_RISE_SHAPE_PARAM + 2, 0.5f, 0.5f, 0.75f},
+        {"STRENGTH at 50%", P::CH_STRENGTH_PARAM + 3, 0.5f, 0.f, 0.5f},
+        {"WAVE at Triangle", P::VIB_WAVE_PARAM + 4, 1.f, 0.f, 0.5f},
+        {"STRENGTH at 90%", P::CH_STRENGTH_PARAM + 5, 0.9f, 0.f, 0.9f},
+    };
+    for (const auto& k : settings) {
+        m->params[(size_t)k.id].setValue(k.value);
+        std::unique_ptr<KnobRing> ring(polyQuantaRing(ringOf(k.id), m, &look));
+        const KnobRing::Arc setting = ring->settingArc();
+        check(std::fabs(setting.from - k.from) < 1e-5f && std::fabs(setting.to - k.to) < 1e-5f,
+              rack::string::f("%s's ring draws its setting from %.2f to %.2f of its travel, not %.2f to %.2f", k.name, k.from, k.to, setting.from, setting.to));
+        look.sampleCvArcs = false;
+        check(ring->cvArc().empty(), std::string(k.name) + "'s ring draws no CV arc while nothing gives CV");
+        look.sampleCvArcs = true;
+        const KnobRing::Arc cv = ring->cvArc();
+        const float moved = k.to <= 0.75f ? k.to + 0.25f : k.to - 0.25f;
+        check(std::fabs(cv.from - k.to) < 1e-5f && std::fabs(cv.to - moved) < 1e-5f,
+              rack::string::f("%s's ring draws the sample CV arc from %.2f to %.2f, not %.2f to %.2f", k.name, k.to, moved, cv.from, cv.to));
+    }
+    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringOf(P::CH_OCTAVE_PARAM), nullptr, &look));
+    check(browser->settingArc().empty() && browser->cvArc().empty(), "a ring in the module browser draws no arcs");
+    removeModule(m);
+}
+
+// Each global strip box is as wide as the longest value it shows, as Rack draws it (textWidthMM), plus its padding, so
+// none is cut short with "…": the TUNING box's every EDO, non-octave preset and built-in unequal tuning, the ROOT box's
+// every root of each, and the SCALE box's every preset scale of each, read through the boxes' own items
+// (globalStripItem), and the PRESET box's "SELECT PRESET".
+void checkStripBoxWidths() {
+    using namespace hi::ui::layout;
+    const Table t = polyQuantaLayout();
+    float room[kGlobalStripBoxes] = {}, px[kGlobalStripBoxes] = {};
+    for (const Item& it : t)
+        if (it.kind == Kind::MenuBox && it.id >= 0 && it.id < kGlobalStripBoxes) { room[it.id] = it.w - 2.f * pqlayout::kBoxPadX; px[it.id] = it.textPx; }
+    std::string widest[kGlobalStripBoxes];
+    auto see = [&widest, &px](int box, const std::string& value) {
+        if (textWidthMM(value, px[box]) > textWidthMM(widest[box], px[box])) widest[box] = value;
+    };
+    PolyQuanta* m = new PolyQuanta();
+    std::unique_ptr<hi::ui::menu::StayOpenItem> tuning(globalStripItem(kTuningBox, m->tuning, nullptr));
+    std::unique_ptr<hi::ui::menu::StayOpenItem> root(globalStripItem(kRootBox, m->tuning, nullptr));
+    std::unique_ptr<hi::ui::menu::StayOpenItem> scale(globalStripItem(kScaleBox, m->tuning, nullptr));
+    auto seeTuning = [&] {
+        see(kTuningBox, tuning->getRightText());
+        rack::ui::Menu* rootRows = root->createChildMenu();
+        for (const std::string& row : rowsOf(rootRows)) see(kRootBox, row);
+        delete rootRows;
+        const hi::music::scale::PresetScales presets = m->tuning.presetScales();
+        for (int i = 0; i < presets.count; ++i) {
+            m->tuning.pickPreset(i);
+            see(kScaleBox, scale->getRightText());
+        }
+    };
+    for (int e = 1; e <= 120; ++e) { m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); seeTuning(); }
+    for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) { m->tuning.changeTuning(hi::dsp::kTuningNonOctave, p.steps, p.periodOct); seeTuning(); }
+    for (const hi::dsp::UnequalTuning* u : hi::music::unequalPresets()) { m->tuning.changeToUnequal(*u); seeTuning(); }
+    see(kPresetBox, pqlayout::kPresetPrompt);
+    for (int b = 0; b < kGlobalStripBoxes; ++b)
+        check(!widest[b].empty() && textWidthMM(widest[b], px[b]) <= room[b] + 1e-4f,
+              rack::string::f("the global strip's box %d holds its widest value, \"%s\", %.2f mm wide, in %.2f mm", b, widest[b].c_str(),
+                              textWidthMM(widest[b], px[b]), room[b]));
+    delete m;
+}
+
+// The global strip's boxes, built from the table as the widget builds them (polyQuantaStripBox, Global strip): the
+// PRESET box shows its prompt and a click on it opens nothing yet, and the TUNING, ROOT and SCALE boxes show the values
+// of the Tuning, Root and Scale items and a click opens that item's submenu as a menu of its own (SourcedMenu). A pick
+// from the TUNING box's menu plays the tuning as one undo step, named after the item and the rows picked, and the box's
+// value follows it, as the ROOT box's follows a root picked from its menu. In the module browser, which has no module,
+// the boxes show a new module's values and a click opens nothing.
+void checkStripBoxes() {
+    using namespace hi::ui::layout;
+    PolyQuanta* m = addedModule();
+    const Table t = polyQuantaLayout();
+    std::unique_ptr<hi::dsp::TuningModel> unused, browserTuning;
+    std::unique_ptr<MenuBox> boxes[kGlobalStripBoxes], browserBoxes[kGlobalStripBoxes];
+    for (const Item& it : t) {
+        if (it.kind != Kind::MenuBox || it.id < 0 || it.id >= kGlobalStripBoxes) continue;
+        boxes[it.id].reset(polyQuantaStripBox(it, m, unused));
+        browserBoxes[it.id].reset(polyQuantaStripBox(it, nullptr, browserTuning));
+    }
+    bool all = true;
+    for (int b = 0; b < kGlobalStripBoxes; ++b) all = all && boxes[b] && browserBoxes[b];
+    check(all, "the table has each of the global strip's boxes");
+    if (!all) { removeModule(m); return; }
+    check(!unused, "a module's boxes show its own tuning, holding none for the module browser");
+
+    check(!boxes[kPresetBox]->openMenu && !browserBoxes[kPresetBox]->openMenu, "a click on the PRESET box opens nothing");
+    check(boxes[kPresetBox]->value() == pqlayout::kPresetPrompt && browserBoxes[kPresetBox]->value() == pqlayout::kPresetPrompt,
+          "the PRESET box shows its prompt");
+    {
+        SceneStandIn scene;
+        hi::ui::menu::SourcedMenu* opened[kGlobalStripBoxes] = {};
+        std::unique_ptr<hi::ui::menu::StayOpenItem> items[kGlobalStripBoxes];
+        for (int b : {kTuningBox, kRootBox, kScaleBox}) {
+            {
+                hi::ui::menu::ModuleScope owner(m);
+                items[b].reset(globalStripItem(b, m->tuning, m));
+            }
+            const std::string name = items[b]->getText();
+            check(boxes[b]->value() == items[b]->getRightText() && browserBoxes[b]->value() == items[b]->getRightText(),
+                  name + "'s box shows the " + name + " item's value, a new module's in the module browser, not " + boxes[b]->value());
+            check(!browserBoxes[b]->openMenu, "in the module browser a click on " + name + "'s box opens nothing");
+            if (boxes[b]->openMenu) boxes[b]->openMenu();
+            opened[b] = scene.lastMenu();
+            rack::ui::Menu* own = items[b]->createChildMenu();
+            check(opened[b] && own && !textsOf(opened[b]).empty() && textsOf(opened[b]) == textsOf(own),
+                  "a click on " + name + "'s box opens the " + name + " item's submenu");
+            delete own;
+        }
+        check(browserTuning != nullptr, "the module browser's boxes show a tuning of their own");
+        check(boxes[kTuningBox]->value() == "12-EDO (100.00¢)", "a new module's TUNING box shows 12-EDO, not " + boxes[kTuningBox]->value());
+        if (opened[kTuningBox] && opened[kRootBox]) {
+            hi::ui::menu::StayOpenItem* edoItem = itemStarting(opened[kTuningBox], "EDO");
+            rack::ui::Menu* edo = edoItem ? openSubmenu(opened[kTuningBox], edoItem) : nullptr;
+            hi::ui::menu::StayOpenItem* nineteen = edo ? itemStarting(edo, "19 ") : nullptr;
+            if (nineteen) checkOneStep(m, "Tuning " + edoItem->getText() + " " + nineteen->getText(), [nineteen]{ click(nineteen); }, "picking 19-EDO from the TUNING box");
+            check(nineteen && m->tuning.settings().edo == 19 && boxes[kTuningBox]->value() == "19-EDO (63.16¢)",
+                  "picking 19-EDO from the TUNING box plays it, and the box shows it, not " + boxes[kTuningBox]->value());
+            check(browserBoxes[kTuningBox]->value() == "12-EDO (100.00¢)", "the module browser's TUNING box still shows 12-EDO");
+            opened[kRootBox]->followRows();
+            hi::ui::menu::StayOpenItem* two = itemStarting(opened[kRootBox], "2 (");
+            if (two) click(two);
+            check(two && m->tuning.settings().rootNote == 2 && boxes[kRootBox]->value() == two->getText(),
+                  "picking root 2 from the ROOT box plays it, and the box shows it, not " + boxes[kRootBox]->value());
+        }
+        for (int b : {kTuningBox, kRootBox, kScaleBox}) if (opened[b]) opened[b]->setChildMenu(nullptr);
+    }
+    for (int b = 0; b < kGlobalStripBoxes; ++b) { boxes[b].reset(); browserBoxes[b].reset(); }
+    removeModule(m);
+}
+
+// A global strip box's menu, open while an undo or redo changes the tuning, is built again for the tuning it plays,
+// closing any submenu open in it, so no row is left for a step the tuning no longer has, while a change from its own
+// rows leaves it as it is (Menus stay open).
+void checkStripMenusFollowUndo() {
+    PolyQuanta* m = addedModule();
+    m->tuning.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    rack::widget::Widget* overlay = new rack::widget::Widget;
+    hi::ui::menu::SourcedMenu* scale = nullptr;
+    hi::ui::menu::SourcedMenu* root = nullptr;
+    rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
+    hi::ui::menu::StayOpenItem* tuningItem = itemStarting(tuningMenu, "Tuning");
+    {
+        hi::ui::menu::ModuleScope owner(m);
+        scale = new hi::ui::menu::SourcedMenu(globalStripItem(kScaleBox, m->tuning, m));
+        root = new hi::ui::menu::SourcedMenu(globalStripItem(kRootBox, m->tuning, m));
+    }
+    overlay->addChild(scale);
+    overlay->addChild(root);
+    // 12-EDO picked from the Tuning menu, then the Scale menu's Degrees opened on its 12 rows, then Undo plays 19-EDO
+    rack::ui::Menu* tuningSub = tuningItem ? tuningItem->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* edoItem = tuningSub ? itemStarting(tuningSub, "EDO") : nullptr;
+    rack::ui::Menu* edoSub = edoItem ? edoItem->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* twelve = edoSub ? itemStarting(edoSub, "12 ") : nullptr;
+    if (twelve) click(twelve);
+    scale->followRows();
+    root->followRows();
+    rack::ui::Menu* degrees = openSubmenu(scale, itemStarting(scale, "Degrees"));
+    check(twelve && m->tuning.settings().edo == 12 && itemsOf(degrees).size() == 12, "the SCALE box's Degrees opens 12-EDO's 12 rows");
+    APP->history->undo();
+    scale->followRows();
+    check(m->tuning.settings().edo == 19 && !scale->childMenu, "after Undo, the SCALE box's menu is built again, without the 12 Degrees rows");
+    degrees = openSubmenu(scale, itemStarting(scale, "Degrees"));
+    check(itemsOf(degrees).size() == 19, "the SCALE box's Degrees then opens 19-EDO's 19 rows");
+    root->followRows();
+    check(rowsOf(root).size() == 19, "after Undo, the ROOT box's menu lists 19-EDO's 19 roots");
+    // A root picked from the ROOT box's own menu leaves it as it is
+    hi::ui::menu::StayOpenItem* two = itemStarting(root, "2 (");
+    if (two) click(two);
+    root->followRows();
+    check(two && m->tuning.settings().rootNote == 2 && std::find(root->children.begin(), root->children.end(), two) != root->children.end(),
+          "picking a root leaves the ROOT box's menu as it is");
+    scale->setChildMenu(nullptr);
+    delete edoSub; delete tuningSub; delete tuningMenu;
+    delete overlay; removeModule(m);
+}
+
+// A strip box's left click opens its menu, and its other clicks go on to the module, so a right click opens the
+// module's menu as it does on the rest of the panel.
+void checkMenuBoxClicks() {
+    hi::ui::layout::Item at;
+    at.kind = hi::ui::layout::Kind::MenuBox;
+    at.x = 20.f; at.y = 5.f; at.w = 20.f; at.h = 4.f; at.textPx = 9.f;
+    hi::ui::layout::MenuBox box(at, pqlayout::kBoxPadX);
+    int opens = 0;
+    box.openMenu = [&opens]{ ++opens; };
+    for (int button : {GLFW_MOUSE_BUTTON_LEFT, GLFW_MOUSE_BUTTON_RIGHT}) {
+        rack::widget::EventContext context;
+        rack::widget::Widget::ButtonEvent e;
+        e.context = &context;
+        e.button = button; e.action = GLFW_PRESS; e.mods = 0;
+        e.pos = box.box.size.div(2.f);
+        const int before = opens;
+        box.onButton(e);
+        const bool left = button == GLFW_MOUSE_BUTTON_LEFT;
+        check((opens == before + 1) == left && (context.target == &box) == left,
+              left ? "a left click on a strip box opens its menu" : "a right click on a strip box goes on to the module");
+    }
+}
+
+// A channel's name holds at most 10 characters, a UTF-8 character counting as one.
+void checkNameFits() {
+    struct Name { const char* what; std::string name; bool fits; };
+    const Name names[] = {
+        {"CHANNEL 01", "CHANNEL 01", true}, {"an emptied name", "", true}, {"CHANNEL X01", "CHANNEL X01", false},
+        {"a name with a cent sign in its 10th place", "CHANNEL 1¢", true}, {"a name with a cent sign in its 11th place", "CHANNEL 01¢", false},
+    };
+    for (const Name& n : names) check(nameFits(n.name) == n.fits, std::string(n.what) + (n.fits ? " fits" : " doesn't fit"));
+}
+
+// A name box's handlers keep its name within 10 characters: an X typed into "CHANNEL 01" leaves it as it was, the cursor
+// where it was, rather than pushing its end off, and a paste too long for the box leaves the name, cursor and selection
+// as they were before it, whether it replaces a selection or fills an emptied box, or follows a change that fitted
+// within the same frame.
+void checkNameBoxEdits() {
+    using namespace hi::ui::layout;
+    const Table t = polyQuantaLayout();
+    const Item* item = nullptr;
+    for (const Item& it : t) if (it.kind == Kind::NameBox && it.id == 0) item = &it;
+    check(item != nullptr, "channel 1 has a name box");
+    if (!item) return;
+    PolyQuantaWidget::NameBox box(*item);
+    box.cursor = box.selection = 8;
+    box.step();
+    rack::widget::Widget::SelectTextEvent typed;
+    typed.codepoint = 'X';
+    box.onSelectText(typed);
+    check(box.text == "CHANNEL 01" && box.cursor == 8 && box.selection == 8, "an X typed before 01 in CHANNEL 01 leaves it, and the cursor, as they were, not \"" + box.text + "\"");
+    box.setText("BASS");
+    box.cursor = 1;
+    box.selection = 3;
+    box.step();
+    box.insertText("LEAD SYNTHS!");
+    check(box.text == "BASS" && box.cursor == 1 && box.selection == 3, "a 12-character paste over BASS's AS leaves BASS, its cursor and selection as they were, not \"" + box.text + "\"");
+    box.selectAll();
+    box.insertText("");
+    box.step();
+    box.insertText("LEAD SYNTHS!");
+    check(box.text.empty() && box.cursor == 0 && box.selection == 0, "a 12-character paste into an emptied box leaves it empty, not \"" + box.text + "\"");
+    box.insertText("LEAD SYNTH");
+    check(box.text == "LEAD SYNTH", "a 10-character paste into an emptied box goes in");
+    // A change that fits is kept at once, with no frame between it and the next, so an over-long one goes back to it
+    box.setText("CHANNEL 1");
+    box.cursor = box.selection = 9;
+    box.step();
+    box.insertText("0");
+    box.insertText("LEAD");
+    check(box.text == "CHANNEL 10" && box.cursor == 10 && box.selection == 10,
+          "a 0 typed after CHANNEL 1, then an over-long paste with no frame between, leaves CHANNEL 10 and the cursor at its end, not \"" + box.text + "\"");
 }
 
 } // namespace
@@ -2796,6 +3489,7 @@ int main() {
     checkSliderOwnsItsQuantity();
     checkKnobDisplays();
     checkSwitchChoices();
+    checkNewKnobDefaults();
     checkKnobTyping();
     checkKnobFields();
     checkUndoCheckItem();
@@ -2808,6 +3502,20 @@ int main() {
     checkSubmenusFollowUndo();
     checkGoneModuleMenus();
     checkShiftWordsFollowUndo();
+    checkPanelLayout();
+    checkLabelWidths();
+    checkPanelControls();
+    checkNameBoxes();
+    checkJackLabels();
+    checkBackgroundSizes();
+    checkStripBoxWidths();
+    checkStripBoxes();
+    checkStripMenusFollowUndo();
+    checkMenuBoxClicks();
+    checkKnobRings();
+    checkNameFits();
+    checkNameBoxEdits();
+    checkPanelMenu();
     if (failures) { std::fprintf(stderr, "Module checks FAILED: %d check(s)\n", failures); return 1; }
     std::printf("Module checks passed.\n");
     return 0;

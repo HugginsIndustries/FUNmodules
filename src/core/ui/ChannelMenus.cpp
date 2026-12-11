@@ -44,16 +44,6 @@ void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const
     menu->addChild(shift);
 }
 
-void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, int count,
-                              const hi::dsp::TuningModel& tuning) {
-    const hi::dsp::TuningModel* tm = &tuning;
-    hi::ui::menu::StayOpenItem* resetAll = hi::ui::menu::createItem("", "", [channels, count]{
-        hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels](int c){ channels[c].periodShift = 0; });
-    });
-    resetAll->getText = [tm]{ return std::string("Reset all ") + shiftWord(shiftsByOctave(tm)) + " shifts"; };
-    menu->addChild(resetAll);
-}
-
 // Channel `c`'s "Apply to ▸" of `count` channels, titled `text`: All, Odd, Even and each other channel, each row
 // calling give(other) for each channel of its set (Batch menus in docs/design.md).
 static hi::ui::menu::StayOpenItem* applyToItem(const char* text, int count, int c, std::function<void(int)> give) {
@@ -126,29 +116,18 @@ void appendCopyChannelItems(Menu* menu, hi::dsp::QuantaSettings& settings, hi::d
     }));
 }
 
-void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
-                           int count, std::function<void()> resetSlews) {
-    hi::ui::menu::addSection(menu, "Controls");
+void appendChannelBatchItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, const hi::dsp::TuningModel& tuning,
+                             std::function<void()> resetSlews, std::function<void()> resetOffsets) {
     menu->addChild(hi::ui::menu::createItem("Set all slews to 0", "", std::move(resetSlews)));
-
-    hi::ui::menu::addSection(menu, "Dual-mode: Global Slew");
-    menu->addChild(hi::ui::menu::createBoolPtrItem("Attenuverter always on", &globals.attenuverterAlwaysOn));
-    menu->addChild(hi::ui::menu::createBoolPtrItem("Global slew always on", &globals.slewAddAlwaysOn));
-
-    menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(hi::ui::menu::createOnOffBatchItem("Batch: Slew processing", hi::ui::menu::channelSets(count), count,
         [channels](int c, bool on){ channels[c].slew = on; }));
-}
-
-void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
-                             int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets) {
-    hi::ui::menu::addSection(menu, "Controls");
     menu->addChild(hi::ui::menu::createItem("Set all offsets to 0", "", std::move(resetOffsets)));
-    appendResetAllShiftsItem(menu, channels, count, tuning);
-
-    hi::ui::menu::addSection(menu, "Dual-mode: Global Offset");
-    menu->addChild(hi::ui::menu::createBoolPtrItem("Global offset always on", &globals.globalOffsetAlwaysOn));
-    menu->addChild(hi::ui::menu::createBoolPtrItem("Range offset always on", &globals.rangeOffsetAlwaysOn));
+    const hi::dsp::TuningModel* tm = &tuning;
+    hi::ui::menu::StayOpenItem* resetShifts = hi::ui::menu::createItem("", "", [channels, count]{
+        hi::dsp::forEachChannel(hi::dsp::allChannels(count), count, [channels](int c){ channels[c].periodShift = 0; });
+    });
+    resetShifts->getText = [tm]{ return std::string("Reset all ") + shiftWord(shiftsByOctave(tm)) + " shifts"; };
+    menu->addChild(resetShifts);
 }
 
 }} // namespace hi::ui

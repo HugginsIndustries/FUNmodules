@@ -2,7 +2,8 @@
  * @file PolyQuanta.cpp
  * @author Christian Huggins (hugginsindustry@gmail.com)
  * @brief PolyQuanta — 16-channel polyphonic Swiss-army quantizer with slew/offset processor, musical quantizer (pre/post),
- *        dual-mode globals, syncable randomization, strum, range conditioning, and pop-free poly fades.
+ *        dual-mode globals, syncable randomization, strum, range conditioning, and pop-free poly fades, on a 48 HP
+ *        panel whose blocks show channels 1-8.
  * @license GPL-3.0-or-later
  * @sdk VCV Rack 2.6.6
  * @ingroup FUNmodules
@@ -78,9 +79,11 @@
  * 3) Directional Snap uses the **latched** step and slope sign to pick the next degree.
  *
  * # Randomization
- * - **Manual**: front-panel button or `RND_TRIG_INPUT` gate.
+ * - **Manual**: PUSH ME (`RND_PARAM`) or a gate at TRIG (`RND_TRIG_INPUT`), both off the panel, so neither fires.
  * - **Auto (free)**: logarithmic time (≈1 ms → 10,000 s).
  * - **Auto (sync)**: ratio grid ÷64..×64 from measured clock with smoothing.
+ * - Auto, Sync and the Randomize time knob are off the panel, so only a loaded patch with Auto on randomizes by itself,
+ *   at the time it saved, and Sync, which follows TRIG's clock, never fires.
  * - **Per knob**: each slew, offset and shape knob's tick, Amount, Chance and range (src/core/Randomizer.hpp); a step
  *   bounces off its range's ends, up to the **Amount** knob × the knob's Amount. PUSH ME skips the Chance, and Rack's
  *   Randomize gives each ticked knob a fresh pick within its range and leaves every other param alone.
@@ -102,8 +105,7 @@
  *   output and lights.
  *
  * **UI/Menu thread**
- * - Context menus for batch operations, dual-mode globals, quantization, range/safety,
- *   the Randomize batch menus, strum, vibrato, and status readouts, and in a dev build the panel layout export.
+ * - The module menu's sections, each knob's own menu items and the global strip's boxes' menus (UI & Menus below).
  *
  * # State & Persistence (JSON)
  * - Every setting is in core: `settings`, a `hi::dsp::QuantaSettings` (src/core/QuantaSettings.hpp), holds the
@@ -115,17 +117,38 @@
  *
  * # UI & Menus (highlights)
  * - **Output**: channel count (Auto or 1–16), poly fade time presets,
- *   soft-clip toggle, Vpp selection, range mode (Clip/Scale), and in a dev build the panel layout export.
- * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, the Tuning menu (EDO, non-octave,
- *   just intonation and historical temperaments, and the Scala .scl import), custom masks, and strum; submenu
- *   headers show their values. Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file
- *   dialog here.
+ *   soft-clip toggle, Vpp selection and range mode (Clip/Scale).
+ * - **Quantization**: PRE vs POST, strength %, rounding & stickiness, and strum; submenu headers show their values.
+ *   Built in core (src/core/ui/QuantizerMenus.hpp).
+ * - **Global strip**: the TUNING, ROOT and SCALE boxes show the tuning (EDO, non-octave, just intonation and
+ *   historical temperaments, and the Scala .scl import), the root and the scale, and a click opens each one's menu
+ *   (globalStripItem). Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here. The PRESET
+ *   box and every box's arrows do nothing yet.
+ * - **Controls**: the items for every channel at once, the slew and offset resets, the slews' batch menu over All,
+ *   Odd and Even channels and the shifts' reset (appendChannelBatchMenu).
  * - **Randomize**: batch menus for the Slews, Offsets and Shapes. Built in core (src/core/ui/RandomizeMenus.hpp).
  * - **Per-knob menus**: each channel's slew on or off and its slew options, Every note and Constant time, its scale
  *   before the offsets, period shift, quantize strength, detune and vibrato, each section with "Apply to ▸", each
- *   slew, offset and shape knob's Randomize section, and "Apply all settings to ▸", which copies the channel to
- *   others; the Global knobs' always-on overrides and the slew's batch menu over All, Odd and Even channels.
- *   Built in core (src/core/ui/ChannelMenus.hpp and RandomizeMenus.hpp), with the knob resets here.
+ *   slew and offset knob's Randomize section, and "Apply all settings to ▸", which copies the channel to others.
+ *   Built in core (src/core/ui/ChannelMenus.hpp and RandomizeMenus.hpp).
+ * - **Panel**: the panel's theme, Dark, Orange or Auto, and the rings' sample CV arcs, the widget's own choices, which a
+ *   patch doesn't save, and in a dev build the panel layout export (appendPanelMenu).
+ * - **Name boxes**: each block's channel name, typed in, kept by the widget only and naming nothing yet (NameBox).
+ *
+ * # Panel
+ * - 48 HP: a plain background, res/PolyQuanta.svg or res/PolyQuanta-orange.svg, under the title, dark sections, the
+ *   global strip's arrows, the knobs' rings and labels drawn in code (src/core/ui/PanelLayout.hpp), with every
+ *   position from one table in mm (polyQuantaLayout).
+ * - New params, inputs and outputs, registered after the ids the module had and doing nothing yet:
+ *   - params: each channel 1-8's octave shift, quantize strength and detune, its slew rise curve, fall time and fall
+ *     curve, and its vibrato rate, depth, delay, offset, swell, wave, width and drift; the channel's slew knob holds
+ *     the slew rise time's place for now;
+ *   - inputs: the randomize Amount CV and Chance CV, IN 1-8, MOD 1-8 and MOD ALL; POLY IN is the input patches had,
+ *     IN_INPUT;
+ *   - outputs: OUT 1-8, CHANGE 1-8 and CHANGES; POLY OUT is the output patches had, OUT_OUTPUT.
+ * - Off the panel but registered, so patches keep them: channels 9-16's slew and offset knobs, the Global knobs and
+ *   their mode switches, the Rise and Fall shape knobs, the randomize section's PUSH ME, Time and Amount knobs, TRIG,
+ *   Amount CV and Chance CV, Auto and Sync, and the quantize-button placeholders.
  *
  * # Failure Modes / Notes
  * - Unticked knobs are not randomized.
@@ -148,10 +171,13 @@
  * - process(const ProcessArgs&), and syncDualKnob(), which copies a Global knob into its bank
  * - onReset()
  * - dataToJson() / dataFromJson()
- * - The Scala import (`importScalaFromDialog`), and each knob's menu items (`appendKnobMenu`), which the module
+ * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`), the module menu's items
+ *   for every channel (`appendChannelBatchMenu`) and the global strip's items (`globalStripItem`), which the module
  *   harness drives
- * - Widget (`struct PolyQuantaWidget`)
- * - UI construction (addParam/addInput/…)
+ * - The panel's layout table (`polyQuantaLayout`) and the Panel section (`appendPanelMenu`), which the module
+ *   harness checks
+ * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes' length rule
+ *   (`nameFits`), which the module harness checks
  * - Widget::appendContextMenu() (main module menu)
  * - Output range & safety options
  * - Quantization menu section
@@ -332,19 +358,47 @@ struct PolyQuanta : Module {
         GLOBAL_SLEW_MODE_PARAM,   // Mode switch: 0=Slew add (time), 1=Attenuverter (gain)
         GLOBAL_OFFSET_PARAM,      // Dual function: global offset OR range offset
         GLOBAL_OFFSET_MODE_PARAM, // Mode switch: 0=Global offset, 1=Range offset
+
+        // The panel's new knobs, registered with their names, ranges, defaults and units, and doing nothing yet: each
+        // channel block's knobs for channels 1-8
+        ENUMS(CH_OCTAVE_PARAM, 8),          // Each channel's shift in whole periods of the tuning, octaves in most
+        ENUMS(CH_STRENGTH_PARAM, 8),        // Each channel's quantize strength
+        ENUMS(CH_DETUNE_PARAM, 8),          // Each channel's detune, in cents
+        ENUMS(VIB_RATE_PARAM, 8),           // Each channel's vibrato rate, in Hz, off at 0
+        ENUMS(VIB_DEPTH_PARAM, 8),          // Each channel's vibrato depth, in cents
+        ENUMS(VIB_DELAY_PARAM, 8),          // Each channel's vibrato delay, in seconds
+        // Each channel block's slew row: its rise's curve, its fall time and its fall's curve; the channel's slew knob,
+        // SL_PARAM, holds the rise time's place for now, setting the rise and the fall
+        ENUMS(CH_RISE_SHAPE_PARAM, 8),
+        ENUMS(CH_FALL_TIME_PARAM, 8),
+        ENUMS(CH_FALL_SHAPE_PARAM, 8),
+        // Each channel's vibrato shape (Vibrato in docs/design.md)
+        ENUMS(VIB_OFFSET_PARAM, 8),         // -1 only below the note, 0 around it, +1 only above it
+        ENUMS(VIB_SWELL_PARAM, 8),          // the time from nothing to its full depth, once its delay has passed
+        ENUMS(VIB_WAVE_PARAM, 8),           // sine, triangle or square
+        ENUMS(VIB_WIDTH_PARAM, 8),          // the wave's climb's share of its cycle, a square's pulse width
+        ENUMS(VIB_DRIFT_PARAM, 8),          // the most each cycle's length varies at random, either way
         PARAMS_LEN
     };
     // Input enumeration - defines all input jacks
-    enum InputId { 
-        IN_INPUT,        // Main polyphonic input signal
+    enum InputId {
+        IN_INPUT,        // POLY IN, every channel from a poly cable, or a mono cable on every channel
         RND_TRIG_INPUT,  // External trigger/clock for randomization
+        AMOUNT_CV_INPUT, // The new panel's jacks, doing nothing yet: the randomize Amount and Chance CV, IN 1-8, each
+        CHANCE_CV_INPUT, // channel's own, MOD 1-8, each channel's knobs, and MOD ALL, every channel's
+        ENUMS(CH_INPUT, 8),
+        ENUMS(MOD_INPUT, 8),
+        MOD_ALL_INPUT,
         INPUTS_LEN       // Total count of inputs
     };
     
     // Output enumeration - defines all output jacks
-    enum OutputId { 
-        OUT_OUTPUT,      // Main polyphonic output signal (processed)
-        OUTPUTS_LEN      // Total count of outputs
+    enum OutputId {
+        OUT_OUTPUT,             // POLY OUT, every channel on one cable
+        ENUMS(CH_OUTPUT, 8),    // OUT 1-8, each channel on its own jack, doing nothing yet
+        ENUMS(CHANGE_OUTPUT, 8),// CHANGE 1-8, a trigger at each of the channel's note changes, doing nothing yet
+        CHANGES_OUTPUT,         // CHANGES, CHANGE 1-8 on one cable, doing nothing yet
+        OUTPUTS_LEN             // Total count of outputs
     };
 
     // Light enumeration - defines all LED indicators
@@ -353,6 +407,29 @@ struct PolyQuanta : Module {
         ENUMS(CH_LIGHT, 32),  // 32 lights total (16 channels × 2 colors each)
         LIGHTS_LEN            // Total count of lights
     };
+
+    // The channels the panel's blocks show
+    static constexpr int kPanelChannels = 8;
+
+    // A channel block's 16 knobs in its reading order, which builds the block's rows and which a MOD input's poly
+    // channels follow, channel k to knob k: the top row, STEP first so a mono cable moves the steps, the slew row, then
+    // the vibrato's two rows. Each knob's param, its label on the panel, and its name in the MOD inputs' descriptions.
+    // The rise time's place holds the channel's slew knob for now, which sets the rise and the fall alike, until each
+    // channel has its own rise and fall.
+    static constexpr int kBlockKnobs = 16;
+    struct BlockKnob { int id; const char* label; const char* name; };
+    static BlockKnob blockKnob(int c, int k) {
+        const BlockKnob knobs[kBlockKnobs] = {
+            {OFF_PARAM[c], "STEP", "step"}, {CH_OCTAVE_PARAM + c, "OCTAVE", "octave"},
+            {CH_STRENGTH_PARAM + c, "STRENGTH", "strength"}, {CH_DETUNE_PARAM + c, "DETUNE", "detune"},
+            {SL_PARAM[c], "TIME", "slew rise time"}, {CH_RISE_SHAPE_PARAM + c, "CURVE", "slew rise curve"},
+            {CH_FALL_TIME_PARAM + c, "TIME", "slew fall time"}, {CH_FALL_SHAPE_PARAM + c, "CURVE", "slew fall curve"},
+            {VIB_RATE_PARAM + c, "RATE", "rate"}, {VIB_DEPTH_PARAM + c, "DEPTH", "depth"},
+            {VIB_OFFSET_PARAM + c, "OFFSET", "offset"}, {VIB_DELAY_PARAM + c, "DELAY", "delay"},
+            {VIB_SWELL_PARAM + c, "SWELL", "swell"}, {VIB_WAVE_PARAM + c, "WAVE", "wave"},
+            {VIB_WIDTH_PARAM + c, "WIDTH", "width"}, {VIB_DRIFT_PARAM + c, "DRIFT", "drift"}};
+        return knobs[k];
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // DSP STATE VARIABLES - Runtime processing state for audio computation
@@ -367,7 +444,7 @@ struct PolyQuanta : Module {
     hi::dsp::QuantaEngine::Outputs engineOut;
 
     // Trigger detection for randomization controls
-    dsp::BooleanTrigger rndBtnTrig;  // Detects front-panel randomize button presses
+    dsp::BooleanTrigger rndBtnTrig;  // Detects PUSH ME's presses (RND_PARAM), off the panel
     dsp::SchmittTrigger rndGateTrig; // Detects external randomization trigger/clock signals
 
     // The channel lights update every kLightDivision samples
@@ -457,7 +534,7 @@ struct PolyQuanta : Module {
     // ┌─ GLOBAL CURVE SHAPING CONTROLS ─────────────────────────────────────────────────────────────────┐
     // │ • Rise shape: the slew while rising, fast then slow (-1) ↔ even (0) ↔ slow then fast (+1)       │
     // │ • Fall shape: the same while falling                                                            │
-    // │ • Each shows its plain value; the panel marks which way is which                                │
+    // │ • Each shows its plain value; both are off the panel, so only a loaded patch sets them          │
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     // ┌─ ADVANCED DUAL-MODE GLOBAL CONTROLS ────────────────────────────────────────────────────────────┐
@@ -518,7 +595,7 @@ struct PolyQuanta : Module {
         for (int i = 0; i < 16; ++i) {
             // Offset parameter: kept in volts, played and read as the tuning's whole steps (Offsets in steps)
             // Range: -10V to +10V, default: 0V (no offset)
-            auto* pq = configParam<hi::ui::StepOffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d offset", i+1), "");
+            auto* pq = configParam<hi::ui::StepOffsetQuantity>(OFF_PARAM[i], -10.f, 10.f, 0.f, string::f("Ch %d step", i+1), "");
             pq->tuning = &tuning;                          // The playing table's steps, which the knob counts
             
             // Slew parameter: exponential time scaling for smooth voltage transitions
@@ -566,9 +643,11 @@ struct PolyQuanta : Module {
         // ═══════════════════════════════════════════════════════════════════════════
         
         // Configure polyphonic input and output ports with descriptive hover text
-        configInput(IN_INPUT, "Poly signal");                           // Main polyphonic audio input
-        configInput(RND_TRIG_INPUT, "Randomize trigger (gate)");        // External randomization trigger
-        configOutput(OUT_OUTPUT, "Poly signal (slewed + offset)");      // Processed polyphonic output
+        // Each jack named as its panel label reads, since Rack adds " input" or " output" (PortInfo::getFullName), and
+        // explained in its description
+        configInput(IN_INPUT, "POLY IN")->description = "Every channel from a poly cable, or a mono cable on every channel";
+        configInput(RND_TRIG_INPUT, "TRIG")->description = "Randomizes the ticked knobs on each trigger, each by its own Chance";
+        configOutput(OUT_OUTPUT, "POLY OUT")->description = "Every channel playing, on one cable";
 
         // ═══════════════════════════════════════════════════════════════════════════
         // BYPASS AND RANDOMIZATION CONFIGURATION - Additional module controls
@@ -634,6 +713,50 @@ struct PolyQuanta : Module {
         configParam(RND_AMT_PARAM, 0.f, 1.f, 1.f, "Amount", "%", 0.f, 100.f);        // Randomization strength (0-100%)
         configSwitch(RND_AUTO_PARAM, 0.f, 1.f, 0.f, "Auto", {"Off", "On"});          // Enable/disable auto-randomization
         configSwitch(RND_SYNC_PARAM, 0.f, 1.f, 0.f, "Sync", {"Trig", "Sync"});       // Sync mode toggle (clock sync vs trigger)
+
+        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+        // The new panel's knobs and jacks, which do nothing yet: each reads as it will, so its tooltip is right
+        // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+        for (int c = 0; c < kPanelChannels; ++c) {
+            // The OCTAVE knob, its label and unit following the tuning's period as the channel's shift items do
+            auto* shift = configParam<hi::ui::PeriodShiftQuantity>(CH_OCTAVE_PARAM + c, -5.f, 5.f, 0.f, string::f("Ch %d octave shift", c + 1));
+            shift->tuning = &tuning;
+            shift->channel = c;
+            shift->snapEnabled = true;
+            configParam(CH_STRENGTH_PARAM + c, 0.f, 1.f, 1.f, string::f("Ch %d quantize strength", c + 1), "%", 0.f, 100.f);
+            configParam(CH_DETUNE_PARAM + c, -100.f, 100.f, 0.f, string::f("Ch %d detune", c + 1), "¢");
+            configParam<hi::ui::OffAtZeroQuantity>(VIB_RATE_PARAM + c, 0.f, 20.f, 0.f, string::f("Ch %d vibrato rate", c + 1), " Hz");
+            configParam(VIB_DEPTH_PARAM + c, 0.f, 100.f, 20.f, string::f("Ch %d vibrato depth", c + 1), "¢");
+            configParam<hi::ui::TimeQuantity>(VIB_DELAY_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato delay", c + 1));
+            // The slew row's knobs, as the channel's slew knob and the Rise and Fall shape knobs read
+            configParam(CH_RISE_SHAPE_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d slew rise curve", c + 1));
+            configParam<hi::ui::SlewTimeQuantity>(CH_FALL_TIME_PARAM + c, 0.f, 1.f, 0.f, string::f("Ch %d slew fall time", c + 1))->constantTime = &settings.channels[c].constantTime;
+            configParam(CH_FALL_SHAPE_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d slew fall curve", c + 1));
+            // The vibrato's shape
+            configParam(VIB_OFFSET_PARAM + c, -1.f, 1.f, 0.f, string::f("Ch %d vibrato offset", c + 1));
+            configParam<hi::ui::TimeQuantity>(VIB_SWELL_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato swell", c + 1));
+            configSwitch(VIB_WAVE_PARAM + c, 0.f, 2.f, 0.f, string::f("Ch %d vibrato wave", c + 1), {"Sine", "Triangle", "Square"});
+            configParam(VIB_WIDTH_PARAM + c, 0.f, 1.f, 0.5f, string::f("Ch %d vibrato width", c + 1), "%", 0.f, 100.f);
+            configParam(VIB_DRIFT_PARAM + c, 0.f, 0.5f, 0.f, string::f("Ch %d vibrato drift", c + 1), "%", 0.f, 100.f);
+        }
+        const char* const nothingYet = "Does nothing yet";
+        configInput(AMOUNT_CV_INPUT, "Amount CV")->description = nothingYet;
+        configInput(CHANCE_CV_INPUT, "Chance CV")->description = nothingYet;
+        // Each MOD input adds to its channel's knobs, MOD ALL to every channel's, one poly channel to each knob in its
+        // block's reading order, which the port's description lists (blockKnob)
+        std::string order;
+        for (int k = 0; k < kBlockKnobs; ++k) order += string::f("%s%d %s", k ? ", " : "", k + 1, blockKnob(0, k).name);
+        for (int c = 0; c < kPanelChannels; ++c) {
+            configInput(CH_INPUT + c, string::f("IN %d", c + 1))->description = nothingYet;
+            configOutput(CH_OUTPUT + c, string::f("OUT %d", c + 1))->description = nothingYet;
+            configInput(MOD_INPUT + c, string::f("MOD %d", c + 1))->description =
+                string::f("Adds to channel %d's knobs, 10 V a knob's full travel, one poly channel each: %s. %s", c + 1, order.c_str(), nothingYet);
+            configOutput(CHANGE_OUTPUT + c, string::f("CHANGE %d", c + 1))->description =
+                string::f("A trigger each time channel %d's note changes. %s", c + 1, nothingYet);
+        }
+        configInput(MOD_ALL_INPUT, "MOD ALL")->description =
+            string::f("Adds to every channel's knobs, with each channel's own MOD, one poly channel each: %s. %s", order.c_str(), nothingYet);
+        configOutput(CHANGES_OUTPUT, "CHANGES")->description = string::f("CHANGE 1-8 on one cable. %s", nothingYet);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1055,28 +1178,15 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
-// Each knob's own menu items, after Rack's: the Global knobs' controls, batch menu and always-on items, a channel's
-// slew or offset settings, its quantize strength, detune and vibrato, each slew, offset and shape knob's Randomize
-// section, and last, on an offset knob, "Apply all settings to ▸". The knob resets and the copy write the knobs, so
-// they're the module's callbacks. Each change is one undo step (Menu changes undo in docs/design.md). A free function,
-// so the module harness can build any knob's menu and drive its items without a window.
+// Each knob's own menu items, after Rack's: a channel's slew or step settings, its quantize strength, detune and
+// vibrato, each slew and step knob's Randomize section, and last, on a step knob, "Apply all settings to ▸". The copy
+// writes the knobs, so it's the module's callback. Each change is one undo step (Menu changes undo in docs/design.md).
+// A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
     hi::dsp::KnobRandomizeSettings& r = m->knobRandomize;
     const int count = hi::dsp::kChannelCount;
-    if (paramId == PolyQuanta::GLOBAL_SLEW_PARAM) {
-        hi::ui::appendGlobalSlewItems(menu, s.globals, s.channels, count, [m]{
-            hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
-                                    [m](int c){ m->params[PolyQuanta::SL_PARAM[c]].setValue(0.f); });
-        });
-    }
-    if (paramId == PolyQuanta::GLOBAL_OFFSET_PARAM) {
-        hi::ui::appendGlobalOffsetItems(menu, s.globals, s.channels, count, m->tuning, [m]{
-            hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
-                                    [m](int c){ m->params[PolyQuanta::OFF_PARAM[c]].setValue(0.f); });
-        });
-    }
     for (int i = 0; i < count; ++i) {
         if (paramId == PolyQuanta::SL_PARAM[i]) {
             hi::ui::appendChannelSlewItems(menu, s.channels, count, i, s.quantizer);
@@ -1096,48 +1206,385 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
             });
         }
     }
-    if (paramId == PolyQuanta::RISE_SHAPE_PARAM) hi::ui::appendShapeRandomizeItems(menu, r.shapes, hi::dsp::kRiseShape);
-    if (paramId == PolyQuanta::FALL_SHAPE_PARAM) hi::ui::appendShapeRandomizeItems(menu, r.shapes, hi::dsp::kFallShape);
+}
+
+// The module menu's items for every channel at once, in its Controls section: "Set all slews to 0", "Batch: Slew
+// processing", "Set all offsets to 0" and the reset of every channel's shift. The resets write the knobs, so they're the
+// module's callbacks. Each change is one undo step. A free function, so the module harness drives its items without a
+// window.
+static void appendChannelBatchMenu(rack::ui::Menu* menu, PolyQuanta* m) {
+    hi::ui::menu::ModuleScope owner(m);
+    auto zero = [m](const int* knobs) {
+        hi::dsp::forEachChannel(hi::dsp::allChannels(hi::dsp::kChannelCount), hi::dsp::kChannelCount,
+                                [m, knobs](int c){ m->params[(size_t)knobs[c]].setValue(0.f); });
+    };
+    hi::ui::appendChannelBatchItems(menu, m->settings.channels, hi::dsp::kChannelCount, m->tuning,
+        [zero]{ zero(PolyQuanta::SL_PARAM); }, [zero]{ zero(PolyQuanta::OFF_PARAM); });
+}
+
+// The global strip's boxes, in its order from the left: the preset, which nothing sets yet, then the tuning, root and
+// scale (Global strip in docs/design.md).
+enum GlobalStripBox { kPresetBox, kTuningBox, kRootBox, kScaleBox, kGlobalStripBoxes };
+
+// The item whose value global strip box `box` shows and whose submenu it opens: the Tuning, Root or Scale item, built on
+// `tuning`, the module's, its Tuning menu's import through `m`'s file dialog, or none without a module; nullptr for the
+// preset box, which opens nothing yet. A free function, so the module harness builds what each box shows and opens.
+static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel& tuning, PolyQuanta* m) {
+    switch (box) {
+        case kTuningBox:
+            return hi::ui::createTuningItem(tuning, [m](const hi::ui::menu::RecordStep& record){ if (m) importScalaFromDialog(m, record); });
+        case kRootBox: return hi::ui::createRootItem(tuning);
+        case kScaleBox: return hi::ui::createScaleItem(tuning);
+        default: return nullptr;
+    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// ModuleWidget - User Interface Layout and Interaction
+// The Panel's Layout - One Table of Positions and Sizes
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// This section implements the complete visual interface for PolyQuanta, including:
-//
-// PANEL LAYOUT SYSTEM:
-// - Millimeter-based coordinate system with automatic HP scaling
-// - Panel center anchoring for consistent layout across different widths
-// - Corner screw mounting hardware
-//
-// GLOBAL CONTROLS (TOP SECTION):
-// - Rise/Fall shape controls for slew curve modification
-// - Global Slew and Global Offset knobs with dual-mode toggle switches
-// - Symmetrical positioning from panel center for visual balance
+// The panel is a plain background, res/PolyQuanta-orange.svg's orange or res/PolyQuanta.svg's dark grey, under dark
+// sections and labels drawn in code, whose new knobs and jacks do nothing yet (Layout modules instead of sketches
+// in CLAUDE.md): the title between the top screws; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD ALL
+// beside them, and OUT 1-8 and POLY OUT down the right with CHANGE 1-8 and CHANGES beside them, on black, so their
+// cables hang clear of the knobs; the global strip along the top, its preset, tuning, root and scale boxes each
+// between arrows; and PolyQuanta's 8 channel blocks in 4 columns of 2 rows, each knob in its ring (The panel's
+// sections, Title between the screws, Global strip, Channels grouped on the panel, Knob rings and Eight channels in
+// docs/design.md). Every position is one of the mm constants below.
+namespace pqlayout {
+    const float kWidth = 48.f * hi::ui::layout::kHpMM;           // 48 HP (The panel's sections)
+    const float kMargin = 1.f;                                    // the panel's sides to the frames, and between frames
+    const float kPad = 0.8f;                                      // a frame's edge to what it holds
+    const float kBandInset = hi::ui::layout::kScrewMM + 0.5f;     // the sections clear the screws above and below them
+    const float kLabelPx = 7.f;                                   // a control's label
+    const float kHeaderPx = 9.f;                                  // a block's name and readout
+    const float kLabelGap = 0.4f;                                 // a control's edge to its label
+    // A block's least gaps between its rows, which each block widens by the same amount to fill its height
+    const float kHeaderGap = 0.8f;                                // a block's header to its first knobs' rings
+    const float kRowGap = 0.8f;                                   // the vibrato's first row's labels to its second's rings
+    const float kBoxPadX = 0.6f, kBoxPadY = 0.4f;                 // a name, readout or strip box around its widest text
+    const float kDividerGap = 0.6f;                               // a block's divider row to the knob rows around it, and
+                                                                  // a divider's line to its labels, the labels' clearance
+    const float kDividerLineMM = 0.3f;                            // a divider's thickness
+    // The title, centred between the top screws, its capitals centred between the panel's top edge and the global
+    // strip's: 12 px, its capitals about 2.5 mm tall, the most whole px that keeps its box the labels' 0.6 mm clear of
+    // the strip
+    const char* const kTitle = "POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER";
+    const float kTitlePx = 12.f;
+    // The global strip's boxes, at 8 px, the size at which the longest scale fits with the gaps between the boxes kept
+    // wider than an arrow, each as wide as the longest value it likely shows, as Share Tech Mono draws it: a preset's
+    // name of up to 16 characters, which nothing names yet, the longest built-in tuning's name, the widest root, a step
+    // of 120-EDO, and the longest preset scale's name with its MOS. A longer value, such as an imported tuning's
+    // description, is cut short with "…" (hi::ui::layout::MenuBox).
+    const float kStripPx = 8.f;
+    const int kPresetNameLength = 16;
+    const char* const kPresetPrompt = "SELECT PRESET";               // the preset box's text until a preset is picked
+    const char* const kTuningWidest = "Quarter-comma meantone";
+    const char* const kRootWidest = "100 (A# +43.48¢)";
+    const char* const kScaleWidest = "Chord: Quartal Triad (1–4–b7), MOS 3/gen 5";
+    const float kArrowW = 1.8f, kArrowH = 2.4f;                   // the ◀ and ▶ beside each box
+    const float kArrowGap = 0.6f;                                 // an arrow to its box
+    const char* const kReadoutWidest = "-12000.00¢";              // the widest readout, CentsDisplay's limit
+    const int kNameLength = 10;                                   // a channel name's characters, "CHANNEL 01"'s
+}
+
+// Channel `c`'s name, counted from 0, as its block's name box first shows it: "CHANNEL 01" to "CHANNEL 08".
+static std::string defaultChannelName(int c) { return rack::string::f("CHANNEL %02d", c + 1); }
+
+// PolyQuanta's panel layout (hi::ui::layout): the screws, the title, every control, knob ring, light, readout, name
+// box, strip box and arrow the panel shows, and each label, divider and section. Every gap between two sections is
+// kMargin, as the blocks have side by side, so the two block rows fill the height the strip leaves, each block's extra
+// height spread evenly over the gaps between its rows (The panel's sections in docs/design.md). A free function, so the
+// module harness checks its geometry without a window.
+static hi::ui::layout::Table polyQuantaLayout() {
+    using namespace hi::ui::layout;
+    using namespace pqlayout;
+    typedef PolyQuanta P;
+    Table t;
+    auto add = [&t](Kind kind, int id, float x, float y, float w, float h, int frame) {
+        Item it;
+        it.kind = kind; it.id = id; it.x = x; it.y = y; it.w = w; it.h = h; it.frame = frame;
+        t.push_back(it);
+        return (int)t.size() - 1;
+    };
+    auto frame = [&add](float left, float top, float right, float bottom) {
+        return add(Kind::Frame, -1, (left + right) * 0.5f, (top + bottom) * 0.5f, right - left, bottom - top, -1);
+    };
+    // A label in capitals at `px`, centred on x, its top at `top`, in frame `fr`, or on the panel's background at -1
+    auto label = [&t, &add](const std::string& text, float px, float x, float top, int fr) {
+        const float w = textWidthMM(text, px), h = textHeightMM(px);
+        const int i = add(Kind::Label, -1, x, top + h * 0.5f, w, h, fr);
+        t[(size_t)i].text = text;
+        t[(size_t)i].textPx = px;
+    };
+    // Knob `k` of channel c's block (PolyQuanta::blockKnob) and its ring, `slot` mm apart from the frame's left, the
+    // first `first` places in, its ring's top at `ringTop`, labelled below the knob
+    Item knob;
+    knob.kind = Kind::Param; knob.w = knob.h = kTrimpotMM;
+    const float ringOver = -knobRing(knob).top();                // a ring's top over its knob's centre
+    auto knobRow = [&](int fr, int c, float left, float slot, float first, float ringTop, int from, int count) {
+        for (int i = 0; i < count; ++i) {
+            const P::BlockKnob k = P::blockKnob(c, from + i);
+            knob.id = k.id; knob.frame = fr;
+            knob.x = left + kPad + slot * ((float)i + first);
+            knob.y = ringTop + ringOver;
+            t.push_back(knobRing(knob));
+            t.push_back(knob);
+            label(k.label, kLabelPx, knob.x, knob.y + kTrimpotMM * 0.5f + kLabelGap, fr);
+        }
+    };
+
+    // The screws in the corners, as Rack's panels have them
+    const float H = kPanelHeightMM, W = kWidth, s = kScrewMM;
+    int screw = 0;
+    for (float sy : {s * 0.5f, H - s * 0.5f})
+        for (float sx : {s * 0.5f, W - s * 0.5f}) add(Kind::Screw, screw++, sx, sy, s, s, -1);
+
+    // The title, centred between the top screws, its capitals centred between the panel's top edge and the strip's,
+    // kBandInset
+    label(kTitle, kTitlePx, W * 0.5f, kBandInset * 0.5f - capitalsMiddleMM(kTitlePx), -1);
+
+    // The heights: every section between the screws' rows, the two block rows filling what the strip leaves, kMargin
+    // under it and apart
+    const float labelH = textHeightMM(kLabelPx), headerH = textHeightMM(kHeaderPx);
+    const float boxW = textWidthMM(kReadoutWidest, kHeaderPx) + 2.f * kBoxPadX;
+    const float top = kBandInset, bottom = H - kBandInset;
+    const float boxH = headerH + 2.f * kBoxPadY;
+    const float knobRowH = ringOver + kTrimpotMM * 0.5f + kLabelGap + labelH;   // a ring's top to its knob's label's foot
+    const float dividerRowH = 2.f * kDividerGap + labelH;                         // a divider row with its gaps
+    const float stripBoxH = textHeightMM(kStripPx) + 2.f * kBoxPadY;
+    const float topBottom = top + 2.f * kPad + stripBoxH;       // the global strip's foot
+    const float blockH = (bottom - topBottom - 2.f * kMargin) / 2.f;
+    // A block's height over its least, its header, four knob rows and two divider rows at their least gaps, added to
+    // each of its six gaps between its header and rows alike
+    const float leastBlockH = 2.f * kPad + boxH + kHeaderGap + 4.f * knobRowH + 2.f * dividerRowH + kRowGap;
+    const float spread = (blockH - leastBlockH) / 6.f;
+
+    // Four strips of jacks, each jack over its label, centred in a ninth of the height, the strips as wide as their
+    // widest label needs: IN 1-8 then POLY IN down the left edge with MOD 1-8 then MOD ALL beside them, and OUT 1-8
+    // then POLY OUT down the right edge with CHANGE 1-8 then CHANGES beside them, the outputs on black
+    const float columnW = std::max(2.f * kPad + kJackMM, 2.f * kPad + textWidthMM("POLY OUT", kLabelPx));
+    const float columnSlot = (bottom - top - 2.f * kPad) / (float)(P::kPanelChannels + 1);
+    const struct { float left; Kind kind; int first, poly; const char* name; const char* polyName; } strips[] = {
+        {kMargin, Kind::Input, P::CH_INPUT, P::IN_INPUT, "IN ", "POLY IN"},
+        {2.f * kMargin + columnW, Kind::Input, P::MOD_INPUT, P::MOD_ALL_INPUT, "MOD ", "MOD ALL"},
+        {W - 2.f * (kMargin + columnW), Kind::Output, P::CHANGE_OUTPUT, P::CHANGES_OUTPUT, "CHANGE ", "CHANGES"},
+        {W - kMargin - columnW, Kind::Output, P::CH_OUTPUT, P::OUT_OUTPUT, "OUT ", "POLY OUT"}};
+    for (const auto& strip : strips) {
+        const int fr = frame(strip.left, top, strip.left + columnW, bottom);
+        t[(size_t)fr].black = strip.kind == Kind::Output;
+        const float x = strip.left + columnW * 0.5f;
+        for (int n = 1; n <= P::kPanelChannels + 1; ++n) {
+            const bool poly = n > P::kPanelChannels;
+            const float y = top + kPad + columnSlot * (float)(n - 1) + (columnSlot - (kJackMM + kLabelGap + labelH)) * 0.5f + kJackMM * 0.5f;
+            add(strip.kind, poly ? strip.poly : strip.first + n - 1, x, y, kJackMM, kJackMM, fr);
+            label(poly ? std::string(strip.polyName) : strip.name + std::to_string(n), kLabelPx, x, y + kJackMM * 0.5f + kLabelGap, fr);
+        }
+    }
+    const float innerLeft = 3.f * kMargin + 2.f * columnW, innerRight = W - innerLeft;
+    const float inner = innerRight - innerLeft;                  // the width the strip and the blocks fill
+
+    // The global strip: the preset, tuning, root and scale boxes, each as wide as its widest value and between a left
+    // and a right arrow, the strip's width left over shared evenly between them
+    const std::string widest[kGlobalStripBoxes] = {std::string((size_t)kPresetNameLength, 'W'), kTuningWidest, kRootWidest, kScaleWidest};
+    float stripBoxW[kGlobalStripBoxes], groupsW = 0.f;
+    for (int b = 0; b < kGlobalStripBoxes; ++b) {
+        stripBoxW[b] = textWidthMM(widest[b], kStripPx) + 2.f * kBoxPadX;
+        groupsW += stripBoxW[b] + 2.f * (kArrowW + kArrowGap);
+    }
+    const int strip = frame(innerLeft, top, innerRight, topBottom);
+    const float stripY = top + kPad + stripBoxH * 0.5f;
+    const float groupGap = (inner - 2.f * kPad - groupsW) / (float)(kGlobalStripBoxes - 1);
+    float x = innerLeft + kPad;
+    for (int b = 0; b < kGlobalStripBoxes; ++b) {
+        add(Kind::Arrow, kArrowLeft, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip);
+        x += kArrowW + kArrowGap;
+        const int box = add(Kind::MenuBox, b, x + stripBoxW[b] * 0.5f, stripY, stripBoxW[b], stripBoxH, strip);
+        t[(size_t)box].text = widest[b];
+        t[(size_t)box].textPx = kStripPx;
+        x += stripBoxW[b] + kArrowGap;
+        add(Kind::Arrow, kArrowRight, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip);
+        x += kArrowW + groupGap;
+    }
+
+    // The channel blocks, channels 1-4 over 5-8: a header of the name box at the left, the readout at the right and the
+    // light centred between them, the Step, Octave, Strength and Detune knobs, then a divider broken by the RISE, SLEW
+    // and FALL labels over the rise's and fall's times and curves, and one broken by the VIBRATO label over the
+    // vibrato's two rows, Rate, Depth, Offset and Delay over Swell, Wave, Width and Drift, every row on the top row's
+    // places (PolyQuanta::blockKnob)
+    const float blockW = (inner - 3.f * kMargin) / 4.f;
+    const float slot = (blockW - 2.f * kPad) / 4.f;
+    for (int c = 0; c < P::kPanelChannels; ++c) {
+        const float left = innerLeft + (float)(c % 4) * (blockW + kMargin), right = left + blockW;
+        const float blockTop = topBottom + kMargin + (float)(c / 4) * (blockH + kMargin);
+        const int fr = frame(left, blockTop, right, blockTop + blockH);
+        const float headerY = blockTop + kPad + boxH * 0.5f;
+        const int name = add(Kind::NameBox, c, left + kPad + boxW * 0.5f, headerY, boxW, boxH, fr);
+        t[(size_t)name].textPx = kHeaderPx;
+        t[(size_t)name].text = defaultChannelName(c);
+        const int readout = add(Kind::Readout, c, right - kPad - boxW * 0.5f, headerY, boxW, boxH, fr);
+        t[(size_t)readout].textPx = kHeaderPx;
+        t[(size_t)readout].text = kReadoutWidest;
+        add(Kind::Light, P::CH_LIGHT + 2 * c, (left + right) * 0.5f, headerY, kSmallLightMM, kSmallLightMM, fr);
+        const float row0 = blockTop + kPad + boxH + kHeaderGap + spread;   // each knob row by its rings' top
+        knobRow(fr, c, left, slot, 0.5f, row0, 0, 4);
+        // A divider broken by its labels, each centred on its x, under the knob row whose rings' top is `above`: a line
+        // from the block's padding to its first label, between each two, and from its last to the padding, each
+        // kDividerGap clear of the labels. Returns the divider's top.
+        const float middle = (left + right) * 0.5f;
+        struct DividerLabel { const char* text; float x; };
+        auto dividerRow = [&](float above, std::initializer_list<DividerLabel> labels) {
+            const float dividerTop = above + knobRowH + kDividerGap + spread, dividerY = dividerTop + labelH * 0.5f;
+            float lineL = left + kPad;
+            for (const DividerLabel& l : labels) {
+                const float w = textWidthMM(l.text, kLabelPx);
+                label(l.text, kLabelPx, l.x, dividerTop, fr);
+                const float lineR = l.x - w * 0.5f - kDividerGap;
+                add(Kind::Divider, -1, (lineL + lineR) * 0.5f, dividerY, lineR - lineL, kDividerLineMM, fr);
+                lineL = l.x + w * 0.5f + kDividerGap;
+            }
+            const float lineR = right - kPad;
+            add(Kind::Divider, -1, (lineL + lineR) * 0.5f, dividerY, lineR - lineL, kDividerLineMM, fr);
+            return dividerTop;
+        };
+        // The next knob row's rings' top under a divider row whose top is `dividerTop`
+        auto rowUnder = [&](float dividerTop) { return dividerTop + labelH + kDividerGap + spread; };
+        // The slew row: RISE, SLEW and FALL on its divider, RISE and FALL centred over their halves and SLEW at the
+        // middle, over each half's time and curve, with a line down the middle between the halves, from kDividerGap
+        // under the SLEW label to the knob labels' foot
+        const float slewTop = dividerRow(row0, {{"RISE", left + kPad + slot}, {"SLEW", middle}, {"FALL", left + kPad + 3.f * slot}});
+        const float row1 = rowUnder(slewTop);
+        knobRow(fr, c, left, slot, 0.5f, row1, 4, 4);
+        const float splitTop = slewTop + labelH + kDividerGap, splitBottom = row1 + knobRowH;
+        add(Kind::Divider, -1, middle, (splitTop + splitBottom) * 0.5f, kDividerLineMM, splitBottom - splitTop, fr);
+        const float row2 = rowUnder(dividerRow(row1, {{"VIBRATO", middle}}));
+        knobRow(fr, c, left, slot, 0.5f, row2, 8, 4);
+        knobRow(fr, c, left, slot, 0.5f, row2 + knobRowH + kRowGap + spread, 12, 4);
+    }
+    return t;
+}
+
+// The panel's look choices, the widget's own: kept until the patch loads again and never saved, so they change
+// nothing in the module and record no undo step (Menu changes undo in docs/design.md).
+struct PolyQuantaPanelChoices {
+    hi::ui::layout::Look look;
+};
+
+// The themes the Panel section offers, by their names.
+struct PolyQuantaTheme { hi::ui::layout::Theme theme; const char* name; };
+static const PolyQuantaTheme kPolyQuantaThemes[] = {
+    {hi::ui::layout::Theme::Dark, "Dark"},
+    {hi::ui::layout::Theme::Orange, "Orange"},
+    {hi::ui::layout::Theme::Auto, "Auto"},
+};
+
+// The panel file of the plain background `theme` shows, Auto's by Rack's dark panel setting.
+static const char* themeFile(hi::ui::layout::Theme theme) {
+    return hi::ui::layout::shownTheme(theme) == hi::ui::layout::Theme::Dark ? "res/PolyQuanta.svg" : "res/PolyQuanta-orange.svg";
+}
+
+// The panel file to load once the theme `theme` shows is no longer `drawn`, the theme whose background the panel
+// shows, which it then becomes, or nullptr while they're the same. A free function, so the module harness checks when
+// the widget's step() swaps the background.
+static const char* themeFileToLoad(hi::ui::layout::Theme theme, hi::ui::layout::Theme& drawn) {
+    const hi::ui::layout::Theme shown = hi::ui::layout::shownTheme(theme);
+    if (shown == drawn) return nullptr;
+    drawn = shown;
+    return themeFile(shown);
+}
+
+// Where a sample CV moves a knob, by its scaled setting, so the rings' CV arcs can be judged before anything gives CV:
+// a quarter of its travel on, or back for a setting in the travel's last quarter, so every knob shows one.
+static float sampleCvMove(float setting) { return setting <= 0.75f ? setting + 0.25f : setting - 0.25f; }
+
+// The ring of table item `ring`, around its knob of module `m`, if any, its CV arc the sample's while the Panel
+// section's "Sample CV arcs" is on. A free function, so the module harness builds it without a window.
+static hi::ui::layout::KnobRing* polyQuantaRing(const hi::ui::layout::Item& ring, PolyQuanta* m, const hi::ui::layout::Look* look) {
+    hi::ui::layout::KnobRing* r = new hi::ui::layout::KnobRing(ring);
+    r->quantity = m ? m->paramQuantities[(size_t)ring.id] : nullptr;
+    r->cvMoves = [look](float setting) { return look->sampleCvArcs ? sampleCvMove(setting) : setting; };
+    return r;
+}
+
+// Global strip box `it` of module `m`, if any: the preset box's prompt, which a click opens nothing from, or the value
+// of its item (globalStripItem), which a click opens the submenu of as a menu of its own, as the item would from a
+// menu, so each change is one undo step. In the module browser, which has no module, a box shows a new module's
+// tuning, which `browserTuning` holds from the first box that needs it, and a click opens nothing. A free function,
+// so the module harness builds each box from the table.
+static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& it, PolyQuanta* m,
+                                                   std::unique_ptr<hi::dsp::TuningModel>& browserTuning) {
+    hi::ui::layout::MenuBox* box = new hi::ui::layout::MenuBox(it, pqlayout::kBoxPadX);
+    const int which = it.id;
+    if (which == kPresetBox) {
+        box->value = []{ return std::string(pqlayout::kPresetPrompt); };
+        return box;
+    }
+    if (!m && !browserTuning) browserTuning.reset(new hi::dsp::TuningModel);
+    hi::dsp::TuningModel& tuning = m ? m->tuning : *browserTuning;
+    std::shared_ptr<hi::ui::menu::StayOpenItem> shown;
+    {
+        hi::ui::menu::ModuleScope owner(m);
+        shown.reset(globalStripItem(which, tuning, m));
+    }
+    box->value = [shown]{ return shown->getRightText(); };
+    if (m) box->openMenu = [m, which]{
+        hi::ui::menu::ModuleScope owner(m);
+        hi::ui::menu::openSourcedMenu(globalStripItem(which, m->tuning, m));
+    };
+    return box;
+}
+
+// The module menu's Panel section: "Theme ▸", Dark, Orange or Auto, the shared stay-open items, so they can be
+// compared without reopening the menu, drawn from the next frame; "Sample CV arcs", which shows a sample CV arc on
+// every knob's ring; and, given `exportLayout`, "Export layout SVG (user folder)", which runs it. The export writes the
+// panel's layout for drawing its art, so only a dev build gives it (Dev-build tools in docs/design.md). It changes
+// nothing in the module, so it's Rack's own item, which closes the menu, and records no undo step (Menu changes undo).
+// A free function, so the module harness builds it without a window.
+static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choices, std::function<void()> exportLayout) {
+    using hi::ui::layout::Theme;
+    hi::ui::menu::addSection(menu, "Panel");
+    hi::ui::layout::Look* look = &choices.look;
+    menu->addChild(hi::ui::menu::createSubmenuItem("Theme", [look](rack::ui::Menu* sub) {
+        for (const PolyQuantaTheme& t : kPolyQuantaThemes) {
+            const Theme theme = t.theme;
+            sub->addChild(hi::ui::menu::createCheckItem(t.name, "",
+                [look, theme]{ return look->theme == theme; },
+                [look, theme]{ look->theme = theme; }));
+        }
+    })->withValue([look]{
+        for (const PolyQuantaTheme& t : kPolyQuantaThemes) if (t.theme == look->theme) return std::string(t.name);
+        return std::string();
+    }));
+    menu->addChild(hi::ui::menu::createBoolPtrItem("Sample CV arcs", &look->sampleCvArcs));
+    if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
+}
+
+// Whether a channel's name holds at most kNameLength characters, counting a UTF-8 character's bytes as one. A free
+// function, so the module harness checks it.
+static bool nameFits(const std::string& name) {
+    int characters = 0;
+    for (unsigned char c : name) if ((c & 0xC0) != 0x80) ++characters;
+    return characters <= pqlayout::kNameLength;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════
+// ModuleWidget - The Panel and the Module Menu
+// ═════════════════════════════════════════════════════════════════════════════════════════
+// The widget loads its theme's plain background, swapping it when the theme shown changes, under Rack's
+// panel border, draws the table's sections, dividers, arrows and labels over it (hi::ui::layout::LayoutDrawing), and
+// places every screw, knob ring, control, light, readout, name box and strip box from the layout table. Off the panel
+// but still registered, so patches keep them: channels 9-16's slew and offset knobs, the Global knobs and their mode
+// switches, the Rise and Fall shape knobs, the randomize section's PUSH ME, Time and Amount knobs, its TRIG and CV
+// inputs and its Auto and Sync switches, and the quantize-button placeholders.
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
-// - CentsDisplay: Real-time voltage readout in cents relative to 0V = middle C
-//
-// PER-CHANNEL CONTROL GRID (8×2 LAYOUT):
-// - 16 channels arranged in 8 rows × 2 columns for optimal density
-// - Left side: Odd channels (1,3,5,7,9,11,13,15) with slew controls and LED
-// - Right side: Even channels (2,4,6,8,10,12,14,16) with offset controls and LED
-// - Bipolar LED indicators (green/red for positive/negative voltage)
-// - Real-time cents displays showing output voltage as musical intervals
-// - Symmetric layout: [Slew][Slew][Cents][LED] | [LED][Cents][Offset][Offset]
-//
-// BOTTOM SECTION I/O:
-// - Main polyphonic input/output jacks (±24V range)
-// - Manual randomization button and trigger input (center position)
-// - Auto-randomization controls (time/amount knobs, auto/sync switches)
-// - Module-conditional rendering (auto-randomization only when not in browser)
+// - CentsDisplay: each channel's output in cents relative to 0 V = middle C
+// - NameBox: each channel's name, typed in, kept by the widget only
+// - hi::ui::layout::MenuBox: the global strip's boxes, the tuning, root and scale opening their menus (globalStripItem)
+// - hi::ui::layout::KnobRing: each knob's ring, its setting's arc and its CV's (polyQuantaRing)
 //
 // CONTEXT MENU INTEGRATION:
-// - Comprehensive per-parameter menus with parameter-specific options
-// - Global vs per-channel control distinction
-// - Each slew, offset and shape knob's Randomize section
-// - Batch menus over All, Odd and Even channels
+// - Each knob's own items (appendKnobMenu), and the module menu's sections, below
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
@@ -1145,246 +1592,187 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
  * @note Creates and positions all visual components including knobs, LEDs, jacks, and buttons
  */
 struct PolyQuantaWidget : ModuleWidget {
-    /**
-     * @brief Constructor - builds the complete user interface layout
-     * @param module Pointer to the PolyQuanta module instance (can be null for library browser)
-     */
-	PolyQuantaWidget(PolyQuanta* module) {
-		setModule(module);                                               // Associate with module instance
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/PolyQuanta.svg"))); // Load panel graphics
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Panel Hardware - Corner Screws
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        addChild(createWidget<ScrewBlack>(Vec(0, 0)));                                      // Top-left
-        addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, 0)));           // Top-right
-        addChild(createWidget<ScrewBlack>(Vec(0, box.size.y - RACK_GRID_WIDTH)));           // Bottom-left
-        addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, box.size.y - RACK_GRID_WIDTH))); // Bottom-right
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // UI Layout Coordinate System and Placement Constants
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // All component positions are defined in millimeters for consistency with panel SVGs.
-        // The coordinate system is centered horizontally (cxMM) and scales automatically with
-        // panel width changes, requiring no code edits when changing HP size.
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        
-        // Coordinate system conversion (1 HP = 5.08 mm in Eurorack standard)
-        const float pxPerMM = RACK_GRID_WIDTH / 5.08f;                          // Pixels per millimeter conversion
-        const float cxMM = (box.size.x * 0.5f) / pxPerMM;                       // Panel center X in millimeters
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Global Control Rows - Top Section Layout
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        const float yShapeMM = 16.0f;                                           // Rise/Fall shape controls Y position
-        const float yGlobalMM = 27.8f;                                          // Global Slew/Offset controls Y position
-        
-        // Horizontal positioning for global controls (separated for independent adjustment)
-        const float dxColShapesMM = 20.2f;                                      // Rise/Fall shape column offset from center
-        const float dxColGlobalsMM = 24.7f;                                     // Global Slew/Offset column offset from center
-        const float dxToggleMM = -12.4f;                                        // Mode toggle switch inset from global knobs
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Control Grid - 8×2 Layout (16 channels total)
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        const float yRow0MM = 41.308f;                                          // First row Y position
-        const float rowDyMM = 8.252f;                                           // Vertical spacing between rows
-        const float ledDxMM = 1.2f;                                             // LED horizontal offset from row center
-        const float knobDx1MM = 19.0f;                                          // Inner knob offset from LED center
-        const float knobDx2MM = 28.0f;                                          // Outer knob offset from LED center
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Text Readouts - Cents Display Positioning
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Horizontal offsets are measured from panel center (cxMM) and include LED inset plus
-        // additional spacing to clear the LED graphics. Vertical offset is relative to row centerline.
-        const float dxCentsLeftMM = -(ledDxMM + 8.5f);                         // Left column cents text X offset
-        const float dxCentsRightMM = (ledDxMM + 8.5f);                         // Right column cents text X offset
-        const float dyCentsMM = 0.0f;                                           // Cents text Y offset from row center
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Bottom Section - I/O Jacks and Control Buttons
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        const float yInOutMM = 122.000f;                                        // Main IN/OUT jacks Y position
-        const float yTrigMM = 122.000f;                                         // Randomize trigger jack Y position
-        const float yBtnMM = 106.000f;                                          // Randomize button Y position
-        const float dxPortsMM = 25.000f;                                        // Horizontal offset for IN/OUT jacks
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Auto-Randomization Controls - Clustered Around Main Randomize Button
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        const float yRndKnobMM = 114.0f;                                        // Time & Amount knobs Y position
-        const float dxRndKnobMM = 10.0f;                                        // Horizontal offset for randomize knobs
-        const float yRndSwMM = 122.0f;                                          // Auto/Sync switches Y position
-        const float dxRndSwMM = 10.0f;                                          // Horizontal offset for randomize switches
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Custom Widget Classes - Enhanced UI Components
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        
-        // A Trimpot whose menu adds the knob's own items after Rack's (appendKnobMenu)
-        struct KnobMenuTrimpot : Trimpot {
-            void appendContextMenu(Menu* menu) override {
-                Trimpot::appendContextMenu(menu);                               // Rack's own knob items first
-                auto* pq = getParamQuantity();
-                auto* m = pq ? dynamic_cast<PolyQuanta*>(pq->module) : nullptr;
-                if (m) appendKnobMenu(menu, m, pq->paramId);                    // None in the module browser
-            }
-        };
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Global Shape Controls - Rise/Fall Curve Parameters
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // These controls affect the slew curve shape for all channels, positioned symmetrically
-        // from panel center for visual balance
-        {
-            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - dxColShapesMM, yShapeMM)), module, PolyQuanta::RISE_SHAPE_PARAM));  // Left: Rise shape
-            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + dxColShapesMM, yShapeMM)), module, PolyQuanta::FALL_SHAPE_PARAM)); // Right: Fall shape
+    // A Trimpot whose menu adds the knob's own items after Rack's (appendKnobMenu)
+    struct KnobMenuTrimpot : Trimpot {
+        void appendContextMenu(Menu* menu) override {
+            Trimpot::appendContextMenu(menu);                               // Rack's own knob items first
+            auto* pq = getParamQuantity();
+            auto* m = pq ? dynamic_cast<PolyQuanta*>(pq->module) : nullptr;
+            if (m) appendKnobMenu(menu, m, pq->paramId);                    // None in the module browser
         }
-        
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Global Control Parameters - Slew and Offset with Dual-Mode Toggles
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Main global controls positioned below the shape controls, with mode toggle switches
-        // inset to provide dual-mode functionality (knob vs CV control)
-        {
-            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_SLEW_PARAM));   // Left: Global slew
-            addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + dxColGlobalsMM, yGlobalMM)), module, PolyQuanta::GLOBAL_OFFSET_PARAM)); // Right: Global offset
-            
-            // Dual-mode toggle switches (inset from main knobs)
-            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM - dxColGlobalsMM - dxToggleMM, yGlobalMM)), module, PolyQuanta::GLOBAL_SLEW_MODE_PARAM));   // Slew mode toggle
-            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM + dxColGlobalsMM + dxToggleMM, yGlobalMM)), module, PolyQuanta::GLOBAL_OFFSET_MODE_PARAM)); // Offset mode toggle
+    };
+
+    // A channel's output in cents from middle C (0 V), 1 V to 1200 cents, to two decimals with its sign, centred in a
+    // black box filling its layout box, or "—" while the channel isn't playing. The text draws on the light layer, so
+    // it stays lit as the room dims, while the box is the panel's, dimming with it.
+    struct CentsDisplay : TransparentWidget {
+        PolyQuanta* mod = nullptr;
+        int ch = 0;
+        float textPx = 9.f;
+        CentsDisplay(const hi::ui::layout::Item& at, PolyQuanta* m) {
+            box.size = mm2px(Vec(at.w, at.h));
+            box.pos = mm2px(Vec(at.left(), at.top()));
+            mod = m;
+            ch = at.id;
+            textPx = at.textPx;
         }
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // CentsDisplay Widget - Per-Channel Voltage Readout in Cents
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Custom widget that displays the current output voltage of each channel as cents
-        // relative to 0V = middle C. Shows "—" when channel is inactive.
-        /**
-         * @brief Custom widget for displaying per-channel output voltage in cents
-         * @note Displays relative to 0V = middle C, with 1V = 1200 cents
-         */
-        struct CentsDisplay : TransparentWidget {
-            PolyQuanta* mod = nullptr;                                   // Module reference
-            int ch = 0;                                                  // Channel index
-            std::shared_ptr<Font> font;                                  // Font for text rendering
-            
-            /**
-             * @brief Constructor - sets up display widget positioning and module reference
-             * @param centerPx Center position in pixels
-             * @param sizePx Widget size in pixels
-             * @param m Module pointer
-             * @param channel Channel index (0-15)
-             */
-            CentsDisplay(Vec centerPx, Vec sizePx, PolyQuanta* m, int channel) {
-                box.size = sizePx; 
-                box.pos = centerPx.minus(sizePx.div(2));                 // Center the widget
-                mod = m; 
-                ch = channel;
+        void draw(const DrawArgs& args) override { hi::ui::layout::drawTextBox(args.vg, box.size); }
+        void drawLayer(const DrawArgs& args, int layer) override {
+            if (layer != 1) return;
+            // Loaded at each draw, as Rack's window/Window.hpp asks, since a font isn't kept across frames
+            std::shared_ptr<Font> font = APP->window->loadFont(asset::system(hi::ui::layout::kLabelFontFile));
+            if (!font) return;
+            nvgFontFaceId(args.vg, font->handle);
+            nvgFontSize(args.vg, textPx);
+            nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+            nvgFillColor(args.vg, hi::ui::layout::lightText());
+            std::string txt = "—";
+            if (mod && ch < std::max(0, mod->engine.processedChannels())) {
+                // Clamped to ±10 V, kReadoutWidest's width
+                const float cents = rack::clamp(mod->engine.lastOut(ch) * 1200.f, -12000.f, 12000.f);
+                txt = hi::ui::centsText(cents, true);
             }
-            
-            /**
-             * @brief Renders the cents value text on the foreground layer
-             * @param args Drawing arguments with NanoVG context
-             * @param layer Rendering layer (only draws on layer 1)
-             */
-            void drawLayer(const DrawArgs& args, int layer) override {
-                if (layer != 1) return;                                  // Only draw on foreground layer
-                
-                // Load monospace font for consistent number display
-                if (!font) font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
-                if (!font) return;
-                
-                // Set up text rendering properties
-                nvgFontFaceId(args.vg, font->handle);
-                nvgFontSize(args.vg, 9.f);                               // Small font size for compact display
-                nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-                NVGcolor col = nvgRGB(220, 220, 220);                    // Light gray text
-                nvgFillColor(args.vg, col);
-                
-                std::string txt = "—";                                   // Default inactive display
-                if (mod) {
-                    // Only show cents value when channel is active
-                    int activeN = std::max(0, mod->engine.processedChannels());
-                    if (ch < activeN) {
-                        float v = mod->engine.lastOut(ch);               // Get channel output voltage
-                        float cents = v * 1200.f;                       // Convert to cents (1V = 1200 cents)
-                        
-                        // Clamp to practical bounds, then show it to 2 decimals with its sign
-                        if (cents > 12000.f) cents = 12000.f;           // Clamp to ±10V equivalent
-                        else if (cents < -12000.f) cents = -12000.f;
-                        txt = hi::ui::centsText(cents, true);
-                    }
-                }
-                // Render the text centered in the widget
-                nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, txt.c_str(), nullptr);
+            nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, txt.c_str(), nullptr);
+        }
+    };
+
+    // A channel's name box: its name centred in the light text on a black box, as its readout beside it, which a click
+    // lets the user type into, up to kNameLength characters, and Enter or a click elsewhere leaves. A change that
+    // would pass them, whether typed, pasted with Ctrl+V or from its text menu, is taken back, with the cursor and
+    // selection as they were, since every one of them goes through TextField::insertText, which isn't virtual, and
+    // then onChange. The widget keeps the name only until the patch loads again: it isn't saved and names nothing yet.
+    struct NameBox : ui::TextField {
+        float textPx = 9.f;
+        // The name, cursor and selection as they last fitted, kept at each change and each frame
+        std::string kept;
+        int keptCursor = 0, keptSelection = 0;
+        NameBox(const hi::ui::layout::Item& at) {
+            box.size = mm2px(Vec(at.w, at.h));
+            box.pos = mm2px(Vec(at.left(), at.top()));
+            textPx = at.textPx;
+            text = kept = at.text;
+        }
+        void keep() {
+            kept = text;
+            keptCursor = cursor;
+            keptSelection = selection;
+        }
+        void step() override {
+            if (nameFits(text)) keep();
+            TextField::step();
+        }
+        // Sets `vg` to draw the name, centred: its font, size and alignment, returning its left edge in px, or a
+        // negative value without the font. The font is loaded at each use, as Rack's window/Window.hpp asks.
+        float setUpText(NVGcontext* vg) {
+            std::shared_ptr<Font> font = APP->window->loadFont(asset::system(hi::ui::layout::kLabelFontFile));
+            if (!font) return -1.f;
+            nvgFontFaceId(vg, font->handle);
+            nvgFontSize(vg, textPx);
+            nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            const float width = nvgTextBounds(vg, 0.f, 0.f, text.c_str(), nullptr, nullptr);
+            return (box.size.x - width) * 0.5f;
+        }
+        // The x of each place between characters, from before the first to after the last, by byte index, for the
+        // name drawn from `left`.
+        std::vector<std::pair<int, float>> places(NVGcontext* vg, float left) {
+            std::vector<NVGglyphPosition> glyphs(text.size() + 1);
+            const int n = nvgTextGlyphPositions(vg, left, 0.f, text.c_str(), nullptr, glyphs.data(), (int)glyphs.size());
+            std::vector<std::pair<int, float>> out;
+            for (int i = 0; i < n; ++i) out.push_back({(int)(glyphs[(size_t)i].str - text.c_str()), glyphs[(size_t)i].x});
+            out.push_back({(int)text.size(), n > 0 ? glyphs[(size_t)n - 1].maxx : left});
+            return out;
+        }
+        float placeX(const std::vector<std::pair<int, float>>& at, int index) {
+            for (const auto& p : at) if (p.first >= index) return p.second;
+            return at.back().second;
+        }
+        void draw(const DrawArgs& args) override {
+            NVGcontext* vg = args.vg;
+            hi::ui::layout::drawTextBox(vg, box.size);
+            const float left = setUpText(vg);
+            if (left < 0.f) return;
+            const float middle = box.size.y * 0.5f;
+            if (APP->event->getSelectedWidget() == this) {
+                const std::vector<std::pair<int, float>> at = places(vg, left);
+                const float a = placeX(at, std::min(cursor, selection)), b = placeX(at, std::max(cursor, selection));
+                nvgBeginPath(vg);
+                if (cursor == selection) nvgRect(vg, a - 0.5f, middle - textPx * 0.5f, 1.f, textPx);
+                else nvgRect(vg, a, middle - textPx * 0.5f, b - a, textPx);
+                NVGcolor mark = hi::ui::layout::lightText();
+                if (cursor != selection) mark.a = 0.35f;
+                nvgFillColor(vg, mark);
+                nvgFill(vg);
             }
-        };
+            nvgFillColor(vg, hi::ui::layout::lightText());
+            nvgText(vg, left, middle, text.c_str(), nullptr);
+        }
+        // The place between characters nearest a click, for the name as it's drawn
+        int getTextPosition(math::Vec mousePos) override {
+            NVGcontext* vg = APP->window->vg;
+            nvgSave(vg);
+            nvgReset(vg);
+            const float left = setUpText(vg);
+            int nearest = 0;
+            if (left >= 0.f) {
+                float best = INFINITY;
+                for (const auto& p : places(vg, left))
+                    if (std::fabs(p.second - mousePos.x) < best) { best = std::fabs(p.second - mousePos.x); nearest = p.first; }
+            }
+            nvgRestore(vg);
+            return nearest;
+        }
+        // A change that passes the name's length is taken back, the cursor and selection with it
+        void onChange(const ChangeEvent& e) override {
+            if (nameFits(text)) keep();
+            else {
+                text = kept;
+                cursor = keptCursor;
+                selection = keptSelection;
+            }
+            TextField::onChange(e);
+        }
+        // Enter leaves the box, as a click elsewhere does
+        void onAction(const ActionEvent& e) override { APP->event->setSelectedWidget(nullptr); }
+    };
 
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Per-Channel Control Grid - 8×2 Layout Implementation
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Creates 8 rows with 2 channels each (16 total), arranged as:
-        // Left side: [Odd Slew][Even Slew][Odd Cents][Odd LED] | Right side: [Even LED][Even Cents][Odd Offset][Even Offset]
-        // This layout provides visual symmetry and logical grouping of controls (and it looks nice :) very important for the user experience)
-        {
-            for (int row = 0; row < 8; ++row) {
-                int chL = row * 2 + 0;                                   // Left channel (odd: 1,3,5,7,9,11,13,15)
-                int chR = row * 2 + 1;                                   // Right channel (even: 2,4,6,8,10,12,14,16)
-                float y = yRow0MM + row * rowDyMM;                       // Calculate Y position for this row
-                
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Left Side Components - Two Slew Controls, Cents Display, and LED Indicator
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // LED indicator for odd channels (green/red for positive/negative)
-                addChild(createLightCentered<SmallLight<GreenRedLight>>(mm2px(Vec(cxMM - ledDxMM, y)), module, PolyQuanta::CH_LIGHT + 2*chL));
-                // Slew controls: far-left knob for odd channels, inner-left knob for even channels
-                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx2MM, y)), module, PolyQuanta::SL_PARAM[chL])); // Far-left slew
-                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM - ledDxMM - knobDx1MM, y)), module, PolyQuanta::SL_PARAM[chR])); // Inner-left slew
-                // Cents display for odd channels output
-                addChild(new CentsDisplay(mm2px(Vec(cxMM + dxCentsLeftMM, y + dyCentsMM)), Vec(28.f, 12.f), module, chL));
+    PolyQuantaPanelChoices choices;
+    hi::ui::layout::Table table;
+    hi::ui::layout::Theme drawnTheme;      // the theme whose background the panel's file shows, Dark or Orange
+    // The tuning the strip's boxes show in the module browser, which has no module: a new module's
+    std::unique_ptr<hi::dsp::TuningModel> browserTuning;
 
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Right Side Components - LED Indicator, Cents Display, and Two Offset Controls
-                // ───────────────────────────────────────────────────────────────────────────────────────
-                // Offset controls: inner-right knob for odd channels, far-right knob for even channels
-                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx1MM, y)), module, PolyQuanta::OFF_PARAM[chL])); // Inner-right offset
-                addParam(createParamCentered<KnobMenuTrimpot>(mm2px(Vec(cxMM + ledDxMM + knobDx2MM, y)), module, PolyQuanta::OFF_PARAM[chR])); // Far-right offset
-                // LED indicator for even channels (green/red for positive/negative)
-                addChild(createLightCentered<SmallLight<GreenRedLight>>(mm2px(Vec(cxMM + ledDxMM, y)), module, PolyQuanta::CH_LIGHT + 2*chR));
-                // Cents display for even channels output
-                addChild(new CentsDisplay(mm2px(Vec(cxMM + dxCentsRightMM, y + dyCentsMM)), Vec(28.f, 12.f), module, chR));
+    PolyQuantaWidget(PolyQuanta* module) {
+        using hi::ui::layout::Kind;
+        setModule(module);
+        drawnTheme = hi::ui::layout::shownTheme(choices.look.theme);
+        setPanel(createPanel(asset::plugin(pluginInstance, themeFile(drawnTheme))));
+        table = polyQuantaLayout();
+        addChild(new hi::ui::layout::LayoutDrawing(&table, box.size, &choices.look));
+        for (const hi::ui::layout::Item& it : table) {
+            const Vec at = mm2px(Vec(it.x, it.y));
+            switch (it.kind) {
+                case Kind::Screw: addChild(createWidgetCentered<ScrewBlack>(at)); break;
+                case Kind::Ring: addChild(polyQuantaRing(it, module, &choices.look)); break;   // before its knob, under it
+                case Kind::Param: addParam(createParamCentered<KnobMenuTrimpot>(at, module, it.id)); break;
+                case Kind::Input: addInput(createInputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
+                case Kind::Output: addOutput(createOutputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
+                case Kind::Light: addChild(createLightCentered<SmallLight<GreenRedLight>>(at, module, it.id)); break;
+                case Kind::Readout: addChild(new CentsDisplay(it, module)); break;
+                case Kind::NameBox: addChild(new NameBox(it)); break;
+                case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning)); break;
+                case Kind::Frame: case Kind::Divider: case Kind::Arrow: case Kind::Label: break;   // LayoutDrawing draws them
             }
         }
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Bottom Section - I/O Ports and Randomization Controls
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // All components anchored to panel center for automatic scaling with HP changes
-        {
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Main I/O Ports - Polyphonic Input and Output
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            addInput(createInputCentered<ThemedPJ301MPort>(mm2px(Vec(cxMM - dxPortsMM, yInOutMM)), module, PolyQuanta::IN_INPUT));   // Polyphonic input
-            addOutput(createOutputCentered<ThemedPJ301MPort>(mm2px(Vec(cxMM + dxPortsMM, yInOutMM)), module, PolyQuanta::OUT_OUTPUT)); // Polyphonic output
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Manual Randomization Controls - Center Position
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            addParam(createParamCentered<VCVButton>(mm2px(Vec(cxMM, yBtnMM)), module, PolyQuanta::RND_PARAM));              // Manual randomize button
-            addInput(createInputCentered<ThemedPJ301MPort>(mm2px(Vec(cxMM, yTrigMM)), module, PolyQuanta::RND_TRIG_INPUT)); // Randomize trigger input
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Auto-Randomization Controls
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Randomization timing and amount knobs
-            addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM - dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_TIME_PARAM)); // Time interval
-            addParam(createParamCentered<Trimpot>(mm2px(Vec(cxMM + dxRndKnobMM, yRndKnobMM)), module, PolyQuanta::RND_AMT_PARAM));  // Amount/intensity
-            
-            // Randomization behavior switches
-            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM - dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_AUTO_PARAM)); // Auto-randomize enable
-            addParam(createParamCentered<CKSS>(mm2px(Vec(cxMM + dxRndSwMM, yRndSwMM)), module, PolyQuanta::RND_SYNC_PARAM)); // Sync to external clock
-        }
-	}
+    }
+
+    // Swaps the panel's background when the theme shown changes, by the Panel section's pick or, under Auto, by Rack's
+    // dark panel setting, keeping Rack's panel border over it
+    void step() override {
+        if (const char* file = themeFileToLoad(choices.look.theme, drawnTheme))
+            if (auto* panel = dynamic_cast<app::SvgPanel*>(getPanel()))
+                panel->setBackground(Svg::load(asset::plugin(pluginInstance, file)));
+        ModuleWidget::step();
+    }
 
     // ═════════════════════════════════════════════════════════════════════════════════════════
     // Main Module Context Menu Implementation
@@ -1399,10 +1787,14 @@ struct PolyQuantaWidget : ModuleWidget {
     // - Range mode selection (Clip vs Scale pre-quantization)
     //
     // CONTROLS SECTION:
-    // - Panel layout SVG export utility, in a dev build
+    // - The items for every channel at once: the slew and offset resets, the slew's batch menu, and the shifts' reset
     // - Randomize: the batch menus of the slews, offsets and shapes
     //
-    // QUANTIZATION SECTION: the core's menus, in src/core/ui/QuantizerMenus.hpp
+    // QUANTIZATION SECTION: the core's menus, in src/core/ui/QuantizerMenus.hpp, but the tuning, root and scale, which
+    // the global strip's boxes open
+    //
+    // PANEL SECTION: the panel's theme, the rings' sample CV arcs and, in a dev build, the panel layout SVG export
+    // (appendPanelMenu)
     // ═════════════════════════════════════════════════════════════════════════════════════════
 
         /**
@@ -1494,22 +1886,12 @@ struct PolyQuantaWidget : ModuleWidget {
                     [m]{ m->settings.output.rangeMode = 1; }));
             })->withValue([m]{ return std::string(m->settings.output.rangeMode == 0 ? "Clip" : m->settings.output.rangeMode == 1 ? "Scale" : ""); }));
             // ───────────────────────────────────────────────────────────────────────────────────────
-            // Controls Section - Module Configuration and Utility Functions
+            // Controls Section - The Items for Every Channel at Once and Randomize
             // ───────────────────────────────────────────────────────────────────────────────────────
             hi::ui::menu::addSection(menu, "Controls");
-            
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Panel Layout Export Utility, a Dev Build's Tool
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Writes the panel's artwork with each control drawn over it, for drawing panel art, so only a
-            // dev build shows it (Dev-build tools in docs/design.md). A one-off action outside the module,
-            // so it's Rack's own item, which closes the menu, and it records no undo step, since it changes
-            // nothing in the module (Menu changes undo).
-            if (hi::util::isDevVersion(pluginInstance->version)) {
-                menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", [this]{
-                    PanelExport::exportPanelSnapshot(this, "PolyQuanta", "res/PolyQuanta.svg");
-                }));
-            }
+
+            // The items for every channel at once, which the Global knobs' menus held
+            appendChannelBatchMenu(menu, m);
             
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Randomize: a batch menu for each kind of knob, from the core (RandomizeMenus.hpp)
@@ -1521,15 +1903,21 @@ struct PolyQuantaWidget : ModuleWidget {
             // ───────────────────────────────────────────────────────────────────────────────────────
             hi::ui::menu::addSection(menu, "Quantization");
             
-            // The quantizer's and strum's menus, from the core (QuantizerMenus.hpp)
+            // The quantizer's and strum's menus, from the core (QuantizerMenus.hpp); the tuning, root and scale are the
+            // global strip's (globalStripItem)
             hi::ui::appendSignalChainMenu(menu, m->settings.quantizer);
-            hi::ui::appendTuningMenu(menu, m->tuning, [m](const hi::ui::menu::RecordStep& record){ importScalaFromDialog(m, record); });
-            hi::ui::appendRootMenu(menu, m->tuning);
-            hi::ui::appendScaleMenu(menu, m->tuning);
             hi::ui::appendGlobalStrengthSlider(menu, m->settings.quantizer);
             hi::ui::appendRoundMenu(menu, m->settings.quantizer);
             hi::ui::appendStickinessMenu(menu, m->settings.quantizer, m->tuning);
             hi::ui::appendStrumMenu(menu, m->settings.strum);
+
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            // Panel Section - The Panel's Look Choices, the Widget's Own, and a Dev Build's Layout Export
+            // ───────────────────────────────────────────────────────────────────────────────────────
+            std::function<void()> exportLayout;
+            if (hi::util::isDevVersion(pluginInstance->version))
+                exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta", themeFile(choices.look.theme)); };
+            appendPanelMenu(menu, choices, exportLayout);
     }
 };
 

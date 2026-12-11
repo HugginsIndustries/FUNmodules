@@ -73,10 +73,10 @@ $(OUT)/slew_golden $(OUT)/output_golden: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 # module_check and patch_golden import the Scala parser's .scl files in tests/scala/, named by absolute path so they
-# run from any directory.
+# run from any directory, and module_check reads each theme's plain background from the repo's res/.
 $(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
-	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
+	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 $(OUT)/patch_golden: $(HERE)/patch_golden.cpp $(OBJS)
 	@mkdir -p $(OUT)

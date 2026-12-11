@@ -1,11 +1,11 @@
 #pragma once
 /*
- * ChannelMenus.hpp — the knobs' menus for the channels' settings, as free functions taking the settings they show
- * and set: a channel's own items, from its ChannelSettings, and the Global knobs' items, from GlobalKnobSettings and
- * every channel's settings with their count, whose batch menus go through the channel sets of MenuHelpers.hpp. A
- * module adds Rack's own knob items before them and passes what writes its knobs, such as resetting every slew
- * knob, as a callback, so the knobs stay the module's. The module harness builds them and drives their items without
- * a window.
+ * ChannelMenus.hpp — the menus for the channels' settings, as free functions taking the settings they show and set: a
+ * channel's own items in its knobs' menus, from its ChannelSettings, and the module menu's items for every channel at
+ * once, from every channel's settings with their count, whose batch menus go through the channel sets of
+ * MenuHelpers.hpp. A module adds Rack's own knob items before a knob's and passes what writes its knobs, such as
+ * resetting every slew knob, as a callback, so the knobs stay the module's. The module harness builds them and drives
+ * their items without a window.
  */
 #include "MenuHelpers.hpp"
 #include "../QuantaSettings.hpp"
@@ -41,15 +41,9 @@ namespace hi { namespace ui {
     // A channel's period shift items: its reset, and its submenu from -5 to +5, which read "Octave shift" or "Period
     // shift" as the playing tuning's period is, every frame, so they follow an undo (Period shift in docs/design.md).
     void appendPeriodShiftItems(Menu* menu, hi::dsp::ChannelSettings& channel, const hi::dsp::TuningModel& tuning);
-    // The reset of every channel's shift, named in the same word as each channel's items.
-    void appendResetAllShiftsItem(Menu* menu, hi::dsp::ChannelSettings* channels, int count,
-                                  const hi::dsp::TuningModel& tuning);
-    // The Global slew knob: "Set all slews to 0", which calls `resetSlews`, its always-on items, and the batch menu of
-    // the channels' slew.
-    void appendGlobalSlewItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
-                               int count, std::function<void()> resetSlews);
-    // The Global offset knob: "Set all offsets to 0", which calls `resetOffsets`, the reset of every shift, and its
-    // always-on items.
-    void appendGlobalOffsetItems(Menu* menu, hi::dsp::GlobalKnobSettings& globals, hi::dsp::ChannelSettings* channels,
-                                 int count, const hi::dsp::TuningModel& tuning, std::function<void()> resetOffsets);
+    // The module menu's items for every one of `count` channels at once: "Set all slews to 0", which calls
+    // `resetSlews`, "Batch: Slew processing", "Set all offsets to 0", which calls `resetOffsets`, and the reset of every
+    // channel's shift, named in the same word as each channel's shift items.
+    void appendChannelBatchItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, const hi::dsp::TuningModel& tuning,
+                                 std::function<void()> resetSlews, std::function<void()> resetOffsets);
 }} // namespace hi::ui

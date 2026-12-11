@@ -49,6 +49,33 @@ namespace hi { namespace ui {
         std::string getUnit() override;
     };
 
+    // A plain time in seconds, such as a vibrato's Delay, shown and typed as shownTime says.
+    struct TimeQuantity : rack::engine::ParamQuantity {
+        float getDisplayValue() override;
+        void setDisplayValue(float shown) override;
+        std::string getUnit() override;
+    };
+
+    // A knob whose 0 is off, such as a vibrato's Rate, which reads "Off" there, with no unit, since that's what plays,
+    // and its number and unit elsewhere. A typed "0" still reads as 0, and its field's "Off", which Rack can't read as
+    // a number, changes nothing (Knobs take plain numbers and Knob fields keep their value in docs/design.md).
+    struct OffAtZeroQuantity : rack::engine::ParamQuantity {
+        std::string getDisplayValueString() override;
+        std::string getUnit() override;
+    };
+
+    // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, which reads "Ch 1 octave shift" with
+    // " oct" in a tuning whose period is an octave, and "Ch 1 period shift" with " period" or " periods" in others, as
+    // its channel's shift items do (Period shift in docs/design.md).
+    struct PeriodShiftQuantity : rack::engine::ParamQuantity {
+        const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread
+        int channel = 0;                              // counted from 0
+        // Whether the playing tuning's period is an octave, as it is without a module
+        bool byOctave() const;
+        std::string getLabel() override;
+        std::string getUnit() override;
+    };
+
     // The Global slew knob: in Slew add mode the added time, shown and typed as the channel slews' are, in its plain
     // unit, never per octave, since it adds to each channel's own time, every move's with its Constant time on and an
     // octave's with it off, and in Attenuverter mode the gain, -10 × to 10 ×, as a channel's Scale (attenuverter)

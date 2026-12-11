@@ -38,14 +38,6 @@ void appendOffsetRandomizeItems(Menu* menu, hi::dsp::KnobRandomize* offsets, int
     menu->addChild(applyToItem(offsets, count, c));
 }
 
-void appendShapeRandomizeItems(Menu* menu, hi::dsp::KnobRandomize* shapes, int k) {
-    appendSection(menu, shapes[k], new RangeEndQuantity(&shapes[k], false, hi::dsp::kShapeTravel),
-                  new RangeEndQuantity(&shapes[k], true, hi::dsp::kShapeTravel));
-    const int other = k == hi::dsp::kRiseShape ? hi::dsp::kFallShape : hi::dsp::kRiseShape;
-    menu->addChild(hi::ui::menu::createItem("Apply to both shapes", "", [shapes, k, other]{ shapes[other] = shapes[k]; })
-                       ->withStepName("Apply randomize settings to both shapes"));
-}
-
 // Whether every one, or any one, of `count` knobs is ticked.
 static bool allTicked(const hi::dsp::KnobRandomize* knobs, int count) {
     for (int i = 0; i < count; ++i) if (!knobs[i].on) return false;

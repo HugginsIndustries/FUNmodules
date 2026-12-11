@@ -32,6 +32,7 @@
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the batch menus
 #include "core/ui/RandomizeMenus.hpp" // The knobs' Randomize sections and the module menu's Randomize submenu
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
+#include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
 
  using namespace rack;
 

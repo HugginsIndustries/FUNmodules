@@ -8,6 +8,7 @@
 #include "../CentsText.hpp"
 #include "../ChannelSets.hpp"
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 namespace hi { namespace ui { namespace menu {
@@ -129,10 +130,29 @@ namespace hi { namespace ui { namespace menu {
         // Reads its text, right-hand text, tick and enabled state from its functions, as step() does each
         // frame, or once its module is gone, disables itself and reads nothing.
         void refresh();
+        // Builds its submenu's rows into `into`, as createChildMenu does for the submenu it opens: in a ModuleScope
+        // of its module whose path reads its own step name, so each row's step reads like the menus the user went
+        // through, such as "Tuning EDO 31 (38.71¢)".
+        void buildRows(Menu* into);
         void step() override;
         void onAction(const ActionEvent& e) override;
         Menu* createChildMenu() override;
     };
+
+    // A menu of its own holding `source`'s submenu, as a panel display opens it on a click, such as PolyQuanta's TUNING
+    // box opening the Tuning item's: built as the item builds its submenu, so its rows read, act and name their undo
+    // steps as the item's do, and built again while it's open once the item's rowsKey changes, as the item's open
+    // submenu is (Menus stay open in docs/design.md). It owns `source`, which no menu holds.
+    struct SourcedMenu : rack::ui::Menu {
+        std::unique_ptr<StayOpenItem> source;
+        explicit SourcedMenu(StayOpenItem* source);
+        // Builds its rows again if the source's rowsKey changed since they were built, as step() does each frame.
+        void followRows();
+        void step() override;
+    };
+    // Opens `source`'s submenu at the mouse in a SourcedMenu, as Rack's createMenu opens a menu, for a panel display's
+    // click. Takes `source`.
+    SourcedMenu* openSourcedMenu(StayOpenItem* source);
 
     // The factories, which mirror Rack's createMenuItem helpers. Each item's text and right-hand
     // text are fixed; set getText or getRightText for text that changes while the menu is open.

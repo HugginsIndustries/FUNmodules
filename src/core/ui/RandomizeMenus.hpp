@@ -1,8 +1,8 @@
 #pragma once
 /*
  * RandomizeMenus.hpp — the knobs' Randomize sections and the module menu's Randomize submenu, as free functions taking
- * the knob settings of the core's randomizer (Randomizer.hpp) they show and set, so a module with slew, offset and
- * shape knobs builds them, and the module harness drives their items without a window.
+ * the knob settings of the core's randomizer (Randomizer.hpp) they show and set, so a module with slew and offset knobs
+ * builds them, and the module harness drives their items without a window.
  */
 #include "MenuHelpers.hpp"
 #include "../Randomizer.hpp"
@@ -19,9 +19,6 @@ namespace hi { namespace ui {
     // tuning, and "Apply to ▸", which gives the section to the offset knobs of the set or the channel picked.
     void appendOffsetRandomizeItems(Menu* menu, hi::dsp::KnobRandomize* offsets, int count, int c,
                                     const hi::dsp::TuningModel& tuning);
-    // Shape `k` of the rise and fall shapes: its Randomize section, its range from -1 to 1, and "Apply to both shapes",
-    // which gives the section to the other shape.
-    void appendShapeRandomizeItems(Menu* menu, hi::dsp::KnobRandomize* shapes, int k);
     // The module menu's "Randomize" submenu: a batch menu each for the slews, the offsets and the shapes, whose rows turn
     // the "Please randomize me :)" tick of all, the odd or the even channels' knobs on or off, or both shapes', and whose
     // values say whether every knob of the kind is ticked (Batch ticks in docs/design.md).

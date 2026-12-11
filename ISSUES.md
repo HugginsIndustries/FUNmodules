@@ -25,4 +25,4 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 - **How much it matters**: Rare, since most trigger sources fall to 0 V, but with a source whose low stays above it, TRIG works only once (inferred).
 - **Since**: v2.0.0.
 - **Where**: `process()` in `src/PolyQuanta.cpp` reads TRIG with `rndGateTrig.process`, whose `dsp::SchmittTrigger` defaults are a 0 V low threshold and a 1 V high one.
-- **Intended fix**: Read TRIG with a low threshold of 0.1 V and a high one of 1 V, as **Trigger thresholds** in `docs/design.md` says.
+- **Intended fix**: Remove TRIG with PolyQuanta's randomize section, as **No randomizing on PolyQuanta** in `docs/design.md` says.

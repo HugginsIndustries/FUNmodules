@@ -21,6 +21,24 @@ namespace hi { namespace ui {
     void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / stepsPerOctave()); }
     std::string StepOffsetQuantity::getUnit() { return " st"; }
 
+    float TimeQuantity::getDisplayValue() { return shownTime(getValue()); }
+    void TimeQuantity::setDisplayValue(float shown) { setValue(typedTime(shown, getValue())); }
+    std::string TimeQuantity::getUnit() { return timeUnit(getValue()); }
+
+    std::string OffAtZeroQuantity::getDisplayValueString() {
+        return getValue() == 0.f ? "Off" : ParamQuantity::getDisplayValueString();
+    }
+    std::string OffAtZeroQuantity::getUnit() { return getValue() == 0.f ? "" : ParamQuantity::getUnit(); }
+
+    bool PeriodShiftQuantity::byOctave() const { return !tuning || hi::dsp::periodIsOctave(tuning->latest().periodCents); }
+    std::string PeriodShiftQuantity::getLabel() {
+        return rack::string::f("Ch %d %s shift", channel + 1, byOctave() ? "octave" : "period");
+    }
+    std::string PeriodShiftQuantity::getUnit() {
+        if (byOctave()) return " oct";
+        return std::fabs(getValue()) == 1.f ? " period" : " periods";
+    }
+
     std::string GlobalSlewDualQuantity::getLabel() { return attenuverter() ? "Attenuverter" : "Slew add"; }
     std::string GlobalSlewDualQuantity::getUnit() {
         return attenuverter() ? " ×" : timeUnit(hi::dsp::glide::knobToSec(getValue()));
