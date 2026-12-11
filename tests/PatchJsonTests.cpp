@@ -1,8 +1,8 @@
 // Round trips of the tuning and the quantizer's settings through patch JSON (tuningToJson, tuningFromJson,
 // settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
 // Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
-// period and name, and each loads back exactly, and a module of 8 channels saves and loads only its own. module_check
-// checks every key the module's patch holds.
+// period and name, and each loads back exactly, a module of 8 channels saves and loads only its own, and the preset
+// picked saves only while one is. module_check checks every key the module's patch holds.
 #include "../src/core/SettingsJson.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TableCompare.hpp"
@@ -195,6 +195,87 @@ void testMissingKeysKeepDefaults() {
     check(preset && std::string(preset->name) == "Carlos Alpha", "a patch without the non-octave keys loads Carlos Alpha, a preset");
 }
 
+// The preset picked saves its folder by name, its file and its fingerprint, and loads back exactly; none picked saves no
+// key; and a patch without both a folder and a file, or with a folder of another name, loads none picked, as a preset
+// the PRESET box saved does, while a pick without a fingerprint of 16 digits loads with none.
+void testPresetPick() {
+    struct Case { std::string what; int folder; std::string file; uint64_t fingerprint; };
+    const Case cases[] = {
+        {"a user preset", hi::dsp::kUserPresets, "My pad.vcvm", 0x0123456789abcdefULL},
+        {"a factory preset in a subfolder", hi::dsp::kFactoryPresets, "02_Chords/01_Major triad.vcvm", 0xfedcba9876543210ULL},
+        {"a user preset named with a quote and a cent sign", hi::dsp::kUserPresets, "Pad \"5¢\".vcvm", 1},
+    };
+    for (const Case& c : cases) {
+        hi::dsp::PresetPick pick;
+        pick.folder = c.folder;
+        pick.file = c.file;
+        pick.fingerprint = c.fingerprint;
+        std::string text;
+        const hi::dsp::PresetPick loaded = roundTrip(pick, &hi::dsp::presetToJson, &hi::dsp::presetFromJson, &text);
+        check(loaded == pick, c.what + " loads back as saved");
+        check(text.find(c.folder == hi::dsp::kUserPresets ? "\"presetFolder\": \"user\"" : "\"presetFolder\": \"factory\"") != std::string::npos,
+              c.what + " saves its folder by name");
+    }
+    json_t* none = json_object();
+    hi::dsp::presetToJson(none, hi::dsp::PresetPick());
+    check(json_object_size(none) == 0, "none picked saves no key");
+    json_decref(none);
+    struct Load { const char* patch; bool picked; uint64_t fingerprint; };
+    const Load loads[] = {
+        {"{}", false, 0}, {"{\"presetFile\": \"Pad.vcvm\"}", false, 0}, {"{\"presetFolder\": \"user\"}", false, 0},
+        {"{\"presetFolder\": \"other\", \"presetFile\": \"Pad.vcvm\"}", false, 0},
+        {"{\"presetFolder\": 0, \"presetFile\": \"Pad.vcvm\"}", false, 0},
+        {"{\"presetFolder\": \"user\", \"presetFile\": \"Pad.vcvm\"}", true, 0},
+        {"{\"presetFolder\": \"user\", \"presetFile\": \"Pad.vcvm\", \"presetFingerprint\": \"12\"}", true, 0},
+    };
+    for (const Load& l : loads) {
+        json_error_t error;
+        json_t* j = json_loads(l.patch, 0, &error);
+        hi::dsp::PresetPick loaded;
+        hi::dsp::presetFromJson(j, loaded);
+        json_decref(j);
+        check(loaded.picked() == l.picked && loaded.fingerprint == l.fingerprint,
+              std::string("the patch ") + l.patch + (l.picked ? " loads its pick with no fingerprint" : " loads none picked"));
+    }
+}
+
+// A module's JSON from its text.
+json_t* moduleJson(const char* text) {
+    json_error_t error;
+    return json_loads(text, 0, &error);
+}
+
+// The fingerprint of what a preset holds changes with any knob, setting or channel name, but not with the pick,
+// bypass or the order of the data's keys, and a preset's data loses the pick and keeps the names.
+void testPresetFingerprint() {
+    const char* base = "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}";
+    struct Case { std::string what; const char* text; bool same; };
+    const Case cases[] = {
+        {"a knob turned", "{\"params\": [{\"id\": 0, \"value\": 0.25}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", false},
+        {"a setting changed", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 7.0, \"channelNames\": [\"A\"]}}", false},
+        {"a channel renamed", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"BASS\"]}}", false},
+        {"a preset picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"presetFolder\": \"user\", \"presetFile\": \"P.vcvm\", \"presetFingerprint\": \"0000000000000001\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"the module bypassed", "{\"bypass\": true, \"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"the data's keys in another order", "{\"data\": {\"channelNames\": [\"A\"], \"stickinessCents\": 5.0}, \"params\": [{\"id\": 0, \"value\": 0.5}]}", true},
+    };
+    json_t* b = moduleJson(base);
+    const uint64_t print = hi::dsp::presetFingerprint(b);
+    for (const Case& c : cases) {
+        json_t* j = moduleJson(c.text);
+        check(j && (hi::dsp::presetFingerprint(j) == print) == c.same, c.what + (c.same ? " leaves the fingerprint" : " changes the fingerprint"));
+        json_decref(j);
+    }
+    json_t* data = json_object_get(b, "data");
+    json_object_set_new(data, "presetFolder", json_string("user"));
+    json_object_set_new(data, "presetFile", json_string("P.vcvm"));
+    json_object_set_new(data, "presetFingerprint", json_string("0000000000000001"));
+    hi::dsp::dropNonPresetKeys(data);
+    check(!json_object_get(data, "presetFolder") && !json_object_get(data, "presetFile") && !json_object_get(data, "presetFingerprint"),
+          "a preset's data loses the pick");
+    check(json_object_get(data, "channelNames") && json_object_get(data, "stickinessCents"), "a preset's data keeps the names and the settings");
+    json_decref(b);
+}
+
 } // namespace
 
 namespace pqtests {
@@ -205,6 +286,8 @@ int run_patch_json_tests() {
     testQuantizerRoundTrip();
     testModuleChannelsOnly();
     testMissingKeysKeepDefaults();
+    testPresetPick();
+    testPresetFingerprint();
     if (failures) std::fprintf(stderr, "Patch JSON tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

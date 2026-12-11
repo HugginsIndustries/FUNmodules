@@ -36,7 +36,8 @@
  * - `CH_INPUT` — IN 1-8, each channel's own, a poly cable's first voice; with channel spreading on, a channel with
  *   neither its own IN nor a POLY IN voice plays the nearest plugged IN above it (hi::dsp::routeChannelInputs).
  * - `POLY_INPUT` — POLY IN, every channel without its own IN (typically ±10 V).
- * - `MOD_INPUT` and `MOD_ALL_INPUT` — MOD 1-8 and MOD ALL, which do nothing yet.
+ * - `MOD_INPUT` and `MOD_ALL_INPUT` — MOD 1-8, each adding CV to its channel's knobs, poly channel k to knob k, and
+ *   MOD ALL to every channel's; a knob past a cable's channels stays unmoved (MOD inputs in docs/design.md).
  *
  * **Outputs**, in the panel's order from the left
  * - `CHANGE_OUTPUT` — CHANGE 1-8, a 10 V gate the channel's gate length long at each of a playing channel's note
@@ -74,8 +75,9 @@
  * 3) Directional Snap uses the **latched** step and slope sign to pick the next degree.
  *
  * # Randomization
- * - None of its own (No randomizing on PolyQuanta in docs/design.md): Rack's Randomize gives each knob and switch on
- *   the panel a fresh value, as Rack's default does (Rack's Randomize on PolyQuanta).
+ * - Rack's Randomize gives each knob on the panel a fresh value, as Rack's default does, then plays a random tuning
+ *   from TUNING's arrows' list and picks a random root and named scale of it (onRandomize, Rack's Randomize on
+ *   PolyQuanta in docs/design.md).
  *
  * # Strum
  * - Enable/disable; **Direction**: Up/Down/Random;
@@ -103,7 +105,8 @@
  * - Every setting but the knobs, which Rack saves as params, is in core: `settings`, a `hi::dsp::QuantaSettings`
  *   (src/core/QuantaSettings.hpp), holds the quantizer, strum, output, and each channel's slew options, and `tuning`, a
  *   `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and scale, whose every writer publishes the
- *   quantizer's table, and `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name.
+ *   quantizer's table, `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name, and
+ *   `preset`, a `hi::dsp::PresetPick` (src/core/PresetList.hpp), the preset picked.
  * - dataToJson() and dataFromJson() save and load them through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns every one of them, and every knob, to a new module's.
  *
@@ -115,12 +118,17 @@
  * - **Output**: channel count (Auto or 1–8), channel spreading, and poly fade time presets.
  * - **Global strip**: the TUNING, ROOT and SCALE boxes show the tuning (EDO, non-octave, just intonation and
  *   historical temperaments, and the Scala .scl import), the root and the scale, and a click opens each one's menu
- *   (globalStripItem). Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here. The PRESET
- *   box and every box's arrows do nothing yet.
+ *   (globalStripItem). Built in core (src/core/ui/QuantizerMenus.hpp), with the import's file dialog here.
+ * - **Presets**: the PRESET box shows the preset picked, with a "*" while the module differs from it, and opens its
+ *   menu: the user's and the shipped presets, Save, "Save as…" and "Open presets folder". Built in core
+ *   (src/core/ui/PresetMenus.hpp), with Save as's file dialog here (savePresetFromDialog).
+ * - **Arrows**: each strip box's ◀ and ▶ step it to its menu's previous or next row, wrapping, greyed with a tooltip
+ *   while there's nothing else to step to. Built in core (src/core/ui/QuantizerMenus.hpp and PresetMenus.hpp), each
+ *   box's arrows by its own filler, which polyQuantaArrow picks.
  * - **Per-knob menus**: each knob that plays has its own "Apply to ▸", and each TIME knob its direction's slew
  *   options, Every note and Constant time, with theirs. Built in core (src/core/ui/ChannelMenus.hpp).
- * - **Panel**: the panel's theme, Dark, Orange or Auto, and the rings' sample CV arcs, the widget's own choices, which a
- *   patch doesn't save, and in a dev build the panel layout export (appendPanelMenu).
+ * - **Panel**: the panel's theme, Dark, Orange or Auto, the widget's own choice, which a patch doesn't save, and in a
+ *   dev build the panel layout export (appendPanelMenu).
  * - **Name boxes**: each block's channel name, typed in, which names the channel's IN, OUT, MOD and CHANGE jacks
  *   and its knobs (nameChannelControls), a rename one undo step, and a right click's menu of
  *   Rack's text items, the channel's Change gate length with its "Apply to ▸", and "Copy settings to ▸", which copies
@@ -130,7 +138,7 @@
  * - 48 HP: a plain background, res/PolyQuanta.svg or res/PolyQuanta-orange.svg, under the title, dark sections, the
  *   global strip's arrows, the knobs' rings and labels drawn in code (src/core/ui/PanelLayout.hpp), with every
  *   position from one table in mm (polyQuantaLayout).
- * - Inputs that do nothing yet: MOD 1-8 and MOD ALL.
+ * - Each knob's ring shows where CV through the MOD inputs moves it (polyQuantaRing).
  *
  * # Failure Modes / Notes
  * - A STEP knob in periods keeps its share of the period across a tuning change (Offsets in steps in docs/design.md).
@@ -149,10 +157,11 @@
  * - InputId / OutputId / LightId enums
  * - Constructor
  * - process(const ProcessArgs&)
- * - onReset(const ResetEvent&)
+ * - onReset(const ResetEvent&) and onRandomize(const RandomizeEvent&)
  * - dataToJson() / dataFromJson()
- * - The Scala import (`importScalaFromDialog`), each knob's menu items (`appendKnobMenu`), the name box's menu
- *   (`appendNameBoxMenu`) and the global strip's items (`globalStripItem`), which the module harness drives
+ * - The Scala import (`importScalaFromDialog`), the preset's Save as (`savePresetFromDialog`), each knob's menu items
+ *   (`appendKnobMenu`), the name box's menu (`appendNameBoxMenu`), the global strip's items (`globalStripItem`), boxes
+ *   (`polyQuantaStripBox`) and arrows (`polyQuantaArrow`), which the module harness drives
  * - The panel's layout table (`polyQuantaLayout`), the Panel section (`appendPanelMenu`) and the module menu
  *   (`appendModuleMenu`), which the module harness checks
  * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes (`NameBox`), which
@@ -281,7 +290,7 @@ struct PolyQuanta : Module {
         ENUMS(CH_INPUT, kChannels),         // IN 1-8, each channel's own, played in place of POLY IN's voice (Eight channels)
         POLY_INPUT,                         // POLY IN, every channel without its own IN, from a poly cable, or a mono
                                             // cable on every channel
-        // MOD 1-8, each channel's knobs, and MOD ALL, every channel's, which do nothing yet
+        // MOD 1-8, each adding CV to its channel's knobs, and MOD ALL to every channel's (MOD inputs)
         ENUMS(MOD_INPUT, kChannels),
         MOD_ALL_INPUT,
         INPUTS_LEN
@@ -303,8 +312,11 @@ struct PolyQuanta : Module {
         LIGHTS_LEN
     };
 
-    // Knob k of channel c's block, both counted from 0.
+    // Knob k of channel c's block, both counted from 0, and the channel and the knob, both counted from 0, of a block's
+    // knob `id`.
     static int blockParam(int c, int k) { return BLOCK_PARAM + kBlockKnobs * c + k; }
+    static int blockChannel(int id) { return (id - BLOCK_PARAM) / kBlockKnobs; }
+    static int blockKnobOf(int id) { return (id - BLOCK_PARAM) % kBlockKnobs; }
 
     // Knob k of channel c's block: its param, the ChannelKnob its words' row is for, which the module check checks is
     // k, its label on the panel, its words in the MOD inputs' descriptions, and its words after the channel's name in
@@ -354,7 +366,9 @@ struct PolyQuanta : Module {
     // and last output, in core (src/core/QuantaEngine.hpp)
     hi::dsp::QuantaEngine engine{rack::random::uniform, kChannels};
     // The engine's per-call structs, kept here so their defaults are set once, not on every sample, which costs a few
-    // percent of process() (measured), and the jacks that route each channel's input (src/core/ChannelInputs.hpp)
+    // percent of process() (measured), and the jacks that route each channel's input (src/core/ChannelInputs.hpp).
+    // Each knob's ring reads its CV from engineIn on the UI thread each frame, without synchronisation, as Rack's
+    // Light's value is read.
     hi::dsp::QuantaEngine::Inputs engineIn;
     hi::dsp::QuantaEngine::Outputs engineOut;
     hi::dsp::ChannelJacks jacks;
@@ -378,6 +392,10 @@ struct PolyQuanta : Module {
     // Each channel's name, which its name box shows and writes and its jacks and knobs are named after (Channel names
     // in docs/design.md). UI thread only: process() never reads them.
     hi::dsp::ChannelNames names;
+    // The preset picked, which the PRESET box shows, with the fingerprint of what the module held of it just after its
+    // recall or save, which marks it changed once the module differs (Presets of its own in docs/design.md). UI thread
+    // only.
+    hi::dsp::PresetPick preset;
 
     // Names each channel's knobs and jacks after the channel (Channel names in docs/design.md): every knob of its block
     // its name and then the knob's words, such as "CHANNEL 01 step" and "CHANNEL 01 period shift" in a tuning whose
@@ -463,38 +481,40 @@ struct PolyQuanta : Module {
         // docs/design.md).
         tuning.onPeriodChange = [this]{ nameChannelControls(); };
 
-        // Each channel's 16 knobs, each named after its channel by nameChannelControls below, with the defaults an engine
-        // nobody sets up plays (hi::dsp::ChannelKnob::defaultValue)
+        // Each channel's 16 knobs, each named after its channel by nameChannelControls below, with the ends a MOD
+        // input's CV stops at, the defaults an engine nobody sets up plays, and the snap of OCTAVE and WAVE, which play
+        // their nearest place (hi::dsp::ChannelKnob)
         typedef hi::dsp::ChannelKnob K;
         for (int c = 0; c < kChannels; ++c) {
             auto id = [c](int k) { return blockParam(c, k); };
+            auto low = [](int k) { return K::minValue(k); };
+            auto high = [](int k) { return K::maxValue(k); };
             auto def = [](int k) { return K::defaultValue(k); };
             // STEP: one period either way, played and read as the tuning's nearest whole step (Offsets in steps)
-            configParam<hi::ui::StepOffsetQuantity>(id(K::Step), -1.f, 1.f, def(K::Step), "", "")->tuning = &tuning;
+            configParam<hi::ui::StepOffsetQuantity>(id(K::Step), low(K::Step), high(K::Step), def(K::Step), "", "")->tuning = &tuning;
             // OCTAVE: whole periods, its label and unit following the tuning's period (Period shift)
-            auto* shift = configParam<hi::ui::PeriodShiftQuantity>(id(K::Octave), -5.f, 5.f, def(K::Octave));
-            shift->tuning = &tuning;
-            shift->snapEnabled = true;
-            configParam(id(K::Strength), 0.f, 1.f, def(K::Strength), "", "%", 0.f, 100.f);
-            configParam(id(K::Detune), -100.f, 100.f, def(K::Detune), "", "¢");
+            configParam<hi::ui::PeriodShiftQuantity>(id(K::Octave), low(K::Octave), high(K::Octave), def(K::Octave))->tuning = &tuning;
+            configParam(id(K::Strength), low(K::Strength), high(K::Strength), def(K::Strength), "", "%", 0.f, 100.f);
+            configParam(id(K::Detune), low(K::Detune), high(K::Detune), def(K::Detune), "", "¢");
             // The slew row: each direction's time, read plainly with its own Constant time on, and its curve
-            configParam<hi::ui::SlewTimeQuantity>(id(K::RiseTime), 0.f, 1.f, def(K::RiseTime), "")->constantTime =
+            configParam<hi::ui::SlewTimeQuantity>(id(K::RiseTime), low(K::RiseTime), high(K::RiseTime), def(K::RiseTime), "")->constantTime =
                 &settings.channels[c].constantTime[hi::dsp::kRise];
-            configParam(id(K::RiseCurve), -1.f, 1.f, def(K::RiseCurve), "");
-            configParam<hi::ui::SlewTimeQuantity>(id(K::FallTime), 0.f, 1.f, def(K::FallTime), "")->constantTime =
+            configParam(id(K::RiseCurve), low(K::RiseCurve), high(K::RiseCurve), def(K::RiseCurve), "");
+            configParam<hi::ui::SlewTimeQuantity>(id(K::FallTime), low(K::FallTime), high(K::FallTime), def(K::FallTime), "")->constantTime =
                 &settings.channels[c].constantTime[hi::dsp::kFall];
-            configParam(id(K::FallCurve), -1.f, 1.f, def(K::FallCurve), "");
+            configParam(id(K::FallCurve), low(K::FallCurve), high(K::FallCurve), def(K::FallCurve), "");
             // RATE: its turn, off at 0 and in Hz on its log taper (Vibrato)
-            configParam<hi::ui::RateQuantity>(id(K::Rate), 0.f, 1.f, def(K::Rate), "", " Hz");
+            configParam<hi::ui::RateQuantity>(id(K::Rate), low(K::Rate), high(K::Rate), def(K::Rate), "", " Hz");
             // DEPTH: its turn, in cents on its taper or in the tuning's steps (Vibrato)
-            configParam<hi::ui::DepthQuantity>(id(K::Depth), 0.f, 1.f, def(K::Depth), "")->inSteps =
+            configParam<hi::ui::DepthQuantity>(id(K::Depth), low(K::Depth), high(K::Depth), def(K::Depth), "")->inSteps =
                 &settings.channels[c].depthInSteps;
-            configParam(id(K::Offset), -1.f, 1.f, def(K::Offset), "");
-            configParam<hi::ui::TimeQuantity>(id(K::Delay), 0.f, 2.f, def(K::Delay), "");
-            configParam<hi::ui::TimeQuantity>(id(K::Swell), 0.f, 2.f, def(K::Swell), "");
-            configSwitch(id(K::Wave), 0.f, 2.f, def(K::Wave), "", {"Sine", "Triangle", "Square"});
-            configParam(id(K::Width), 0.f, 1.f, def(K::Width), "", "%", 0.f, 100.f);
-            configParam(id(K::Drift), 0.f, 0.5f, def(K::Drift), "", "%", 0.f, 100.f);
+            configParam(id(K::Offset), low(K::Offset), high(K::Offset), def(K::Offset), "");
+            configParam<hi::ui::TimeQuantity>(id(K::Delay), low(K::Delay), high(K::Delay), def(K::Delay), "");
+            configParam<hi::ui::TimeQuantity>(id(K::Swell), low(K::Swell), high(K::Swell), def(K::Swell), "");
+            configSwitch(id(K::Wave), low(K::Wave), high(K::Wave), def(K::Wave), "", {"Sine", "Triangle", "Square"});
+            configParam(id(K::Width), low(K::Width), high(K::Width), def(K::Width), "", "%", 0.f, 100.f);
+            configParam(id(K::Drift), low(K::Drift), high(K::Drift), def(K::Drift), "", "%", 0.f, 100.f);
+            for (int k = 0; k < kBlockKnobs; ++k) paramQuantities[(size_t)id(k)]->snapEnabled = K::snaps(k);
         }
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -511,7 +531,6 @@ struct PolyQuanta : Module {
         // Rack's bypass passes POLY IN straight to POLY OUT, and each IN to its OUT below
         configBypass(POLY_INPUT, POLY_OUTPUT);
 
-        const char* const nothingYet = "Does nothing yet";
         // Each MOD input adds to its channel's knobs, MOD ALL to every channel's, one poly channel to each knob in its
         // block's reading order, which the port's description lists (blockKnob)
         std::string order;
@@ -523,29 +542,34 @@ struct PolyQuanta : Module {
             configOutput(CH_OUTPUT + c)->description = string::f("Channel %d's output", c + 1);
             configBypass(CH_INPUT + c, CH_OUTPUT + c);
             configInput(MOD_INPUT + c)->description =
-                string::f("Adds to channel %d's knobs, 10 V a knob's full travel, one poly channel each: %s. %s", c + 1, order.c_str(), nothingYet);
+                string::f("Adds to channel %d's knobs, 10 V a knob's full travel, one poly channel each: %s", c + 1, order.c_str());
             configOutput(CHANGE_OUTPUT + c)->description = string::f("A gate each time channel %d's note changes, as long as its name box menu's Change gate Length", c + 1);
         }
         // Every channel's knobs and jacks named after it
         nameChannelControls();
         configInput(MOD_ALL_INPUT, "MOD ALL")->description =
-            string::f("Adds to every channel's knobs, with each channel's own MOD, one poly channel each: %s. %s", order.c_str(), nothingYet);
+            string::f("Adds to every channel's knobs, with each channel's own MOD, one poly channel each: %s", order.c_str());
         configOutput(CHANGES_OUTPUT, "CHANGES")->description = "CHANGE 1-8 on one cable";
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // JSON Persistence: dataToJson() and dataFromJson() - Save and Restore the Settings
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Every setting a patch holds, and the channels' names, through the core's SettingsJson, which names each key.
+    // Every setting a patch holds, the channels' names and the preset picked, through the core's SettingsJson, which
+    // names each key.
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         hi::dsp::settingsToJson(rootJ, settings, kChannels);
         hi::dsp::channelNamesToJson(rootJ, names, kChannels);
         hi::dsp::tuningToJson(rootJ, tuning.settings());
+        hi::dsp::presetToJson(rootJ, preset);
         return rootJ;
     }
 
-    // Loads every setting and name from the patch, a key it lacks keeping its default (Old patches in docs/design.md).
+    // Loads every setting, name and the preset picked from the patch, a key it lacks keeping its default (Old patches
+    // in docs/design.md), so a preset the PRESET box saved, which holds no pick, leaves none picked wherever it's loaded,
+    // while one Rack's own Preset menu saved, a default preset or a duplicate brings back the pick it holds (Presets of
+    // its own).
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
         hi::dsp::settingsFromJson(rootJ, loaded, kChannels);
@@ -553,6 +577,9 @@ struct PolyQuanta : Module {
         hi::dsp::ChannelNames loadedNames;
         hi::dsp::channelNamesFromJson(rootJ, loadedNames, kChannels);
         names = loadedNames;
+        hi::dsp::PresetPick loadedPick;
+        hi::dsp::presetFromJson(rootJ, loadedPick);
+        preset = loadedPick;
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table if it differs, which resets the latches
@@ -563,12 +590,13 @@ struct PolyQuanta : Module {
     // Module Lifecycle: onReset(const ResetEvent&) - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): every setting the
-    // patch holds, the names and the tuning, root and scale as a new module has them, then every knob, which
+    // patch holds, the names, no preset picked and the tuning, root and scale as a new module has them, then every knob, which
     // Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and the
     // lights. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in steps.
     void onReset(const ResetEvent& e) override {
         settings = hi::dsp::QuantaSettings();
         names = hi::dsp::ChannelNames();
+        preset = hi::dsp::PresetPick();
         tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
         Module::onReset(e);                                             // every knob to its default
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
@@ -581,8 +609,28 @@ struct PolyQuanta : Module {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+    // Module Lifecycle: onRandomize(const RandomizeEvent&) - Randomize
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+    // Rack's Randomize (Rack's Randomize on PolyQuanta in docs/design.md): every knob a fresh value, as Rack's default
+    // does, then a random tuning from TUNING's arrows' list, then a random root and named scale of that tuning
+    // (hi::music::randomizeStrip). Rack runs it on the UI thread under the engine's lock, and records the module's JSON
+    // before and after it, so Undo puts everything back.
+    void onRandomize(const RandomizeEvent& e) override {
+        Module::onRandomize(e);
+        hi::music::randomizeStrip(tuning, rack::random::uniform);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Audio/DSP: process()
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
+    // MOD input `port`'s CV for each knob of a block, added to `add`'s and written to `cv`: its poly channel k for knob
+    // k, and 0 V for a knob past its channels, a knob it has no channel for.
+    static void readMod(rack::engine::Input& port, const float* add, float* cv) {
+        const int n = port.getChannels();
+        const float* volts = port.getVoltages();    // all 16 channels, each read only below the count
+        for (int k = 0; k < kBlockKnobs; ++k) cv[k] = (k < n ? volts[k] : 0.f) + add[k];
+    }
+
     // Reads the ports and knobs, runs the per-sample chain in core (hi::dsp::QuantaEngine, which
     // src/core/QuantaEngine.hpp describes), and writes the outputs and the channel lights. It allocates nothing and
     // takes no locks.
@@ -608,6 +656,18 @@ struct PolyQuanta : Module {
         in.autoWidth = hi::dsp::routeChannelInputs(jacks, kChannels, in.in);
         for (int c = 0; c < kChannels; ++c)
             for (int k = 0; k < kBlockKnobs; ++k) in.knob[c][k] = params[(size_t)blockParam(c, k)].getValue();
+        // Each channel's CV, its own MOD's added to MOD ALL's, poly channel k to knob k, a knob past the cable's
+        // channels unmoved, so a mono cable moves only STEP, rather than every knob as Rack's getPolyVoltage would give
+        // it (MOD inputs), read only while one of them is patched, as the engine adds it only then
+        bool modPatched = inputs[MOD_ALL_INPUT].isConnected();
+        for (int c = 0; c < kChannels; ++c) modPatched = modPatched || inputs[MOD_INPUT + c].isConnected();
+        in.knobCvPatched = modPatched;
+        if (modPatched) {
+            static const float none[kBlockKnobs] = {};
+            float all[kBlockKnobs];
+            readMod(inputs[MOD_ALL_INPUT], none, all);
+            for (int c = 0; c < kChannels; ++c) readMod(inputs[MOD_INPUT + c], all, in.knobCv[c]);
+        }
         in.sampleTime = args.sampleTime;
         in.sampleRate = args.sampleRate;
         hi::dsp::QuantaEngine::Outputs& out = engineOut;
@@ -673,6 +733,30 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
     if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
 }
 
+// Shows why a preset's recall or save failed in a warning dialog, as Rack shows its own load errors. The module harness
+// swaps it for one that keeps the words, since a dialog opens a window.
+static hi::ui::ShowFailure showPresetFailure = [](const std::string& failure) {
+    osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
+};
+
+// The PRESET menu's "Save as…" (Presets of its own in docs/design.md): the system's save dialog, from the Rack SDK's
+// osdialog as Rack's own Save as is, with Rack's preset filter, opening where hi::ui::saveAsStart says, and saving to
+// hi::ui::presetSavePath of the path picked. The file is then written and picked through `record`, as the menu's undo
+// step, or why it failed shows in a warning dialog. The dialog asks before replacing a file, and its wait is no part of
+// the step.
+static void savePresetFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& record) {
+    const hi::ui::SaveAsStart start = hi::ui::saveAsStart(m, m->preset);
+    osdialog_filters* filters = osdialog_filters_parse("VCV Rack module preset (.vcvm):vcvm");
+    char* chosen = osdialog_file(OSDIALOG_SAVE, start.folder.c_str(), start.name.c_str(), filters);
+    osdialog_filters_free(filters);
+    if (!chosen) return;           // cancelled
+    const std::string path = hi::ui::presetSavePath(chosen);
+    std::free(chosen);
+    std::string failure;
+    record([m, &path, &failure]{ failure = hi::ui::savePreset(m, m->preset, path); });
+    if (!failure.empty()) showPresetFailure(failure);
+}
+
 // Each knob's own menu items, after Rack's (Channel menu sections in docs/design.md): its "Apply to ▸", which gives its
 // value alone to the channels picked, DEPTH's with its mode, in a TIME knob's menu its direction's slew options, and in
 // DEPTH's its Depth in steps and Steps stay in scale (Vibrato). Each change is one undo
@@ -680,8 +764,8 @@ static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep&
 // A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     typedef hi::dsp::ChannelKnob K;
-    const int c = (paramId - PolyQuanta::BLOCK_PARAM) / PolyQuanta::kBlockKnobs;
-    const int k = (paramId - PolyQuanta::BLOCK_PARAM) % PolyQuanta::kBlockKnobs;
+    const int c = PolyQuanta::blockChannel(paramId);
+    const int k = PolyQuanta::blockKnobOf(paramId);
     if (paramId < PolyQuanta::BLOCK_PARAM || c >= PolyQuanta::kChannels) return;
     hi::ui::menu::ModuleScope owner(m);                               // Every item reads and changes the module
     hi::dsp::QuantaSettings& s = m->settings;
@@ -730,15 +814,20 @@ static void appendNameBoxMenu(rack::ui::Menu* menu, PolyQuanta* m, int c, rack::
     }));
 }
 
-// The global strip's boxes, in its order from the left: the preset, which nothing sets yet, then the tuning, root and
-// scale (Global strip in docs/design.md).
+// The global strip's boxes, in its order from the left: the preset, the tuning, the root and the scale (Global strip in
+// docs/design.md).
 enum GlobalStripBox { kPresetBox, kTuningBox, kRootBox, kScaleBox, kGlobalStripBoxes };
 
-// The item whose value global strip box `box` shows and whose submenu it opens: the Tuning, Root or Scale item, built on
-// `tuning`, the module's, its Tuning menu's import through `m`'s file dialog, or none without a module; nullptr for the
-// preset box, which opens nothing yet. A free function, so the module harness builds what each box shows and opens.
+// The item whose submenu global strip box `box` opens, and for the tuning, root and scale whose value it shows: `m`'s
+// Preset item, its "Save as…" through the module's save dialog, or nullptr without a module, or the Tuning, Root or
+// Scale item, built on `tuning`, the module's, its Tuning menu's import through `m`'s file dialog, or none without a
+// module. A free function, so the module harness builds what each box shows and opens.
 static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel& tuning, PolyQuanta* m) {
     switch (box) {
+        case kPresetBox:
+            if (!m) return nullptr;
+            return hi::ui::createPresetItem(m, m->preset, showPresetFailure,
+                                            [m](const hi::ui::menu::RecordStep& record){ savePresetFromDialog(m, record); });
         case kTuningBox:
             return hi::ui::createTuningItem(tuning, [m](const hi::ui::menu::RecordStep& record){ if (m) importScalaFromDialog(m, record); });
         case kRootBox: return hi::ui::createRootItem(tuning);
@@ -751,13 +840,13 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
 // The Panel's Layout - One Table of Positions and Sizes
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The panel is a plain background, res/PolyQuanta-orange.svg's orange or res/PolyQuanta.svg's dark grey, under dark
-// sections and labels drawn in code, whose MOD jacks do nothing yet (Layout modules instead of sketches
-// in CLAUDE.md): the title between the top screws; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD ALL
-// beside them, and OUT 1-8 and POLY OUT down the right with CHANGE 1-8 and CHANGES beside them, on black, so their
-// cables hang clear of the knobs; the global strip along the top, its preset, tuning, root and scale boxes each
-// between arrows; and PolyQuanta's 8 channel blocks in 4 columns of 2 rows, each knob in its ring (The panel's
-// sections, Title between the screws, Global strip, Channels grouped on the panel, Knob rings and Eight channels in
-// docs/design.md). Every position is one of the mm constants below.
+// sections and labels drawn in code (Layout modules instead of sketches in CLAUDE.md): the title between the top
+// screws; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD ALL beside them, and OUT 1-8 and POLY OUT down the
+// right with CHANGE 1-8 and CHANGES beside them, on black, so their cables hang clear of the knobs; the global strip
+// along the top, its preset, tuning, root and scale boxes each between arrows; and PolyQuanta's 8 channel blocks in 4
+// columns of 2 rows, each knob in its ring (The panel's sections, Title between the screws, Global strip, Channels
+// grouped on the panel, Knob rings and Eight channels in docs/design.md). Every position is one of the mm constants
+// below.
 namespace pqlayout {
     const float kWidth = 48.f * hi::ui::layout::kHpMM;           // 48 HP (The panel's sections)
     const float kMargin = 1.f;                                    // the panel's sides to the frames, and between frames
@@ -780,8 +869,8 @@ namespace pqlayout {
     const float kTitlePx = 12.f;
     // The global strip's boxes, at 8 px, the size at which the longest scale fits with the gaps between the boxes kept
     // wider than an arrow, each as wide as the longest value it likely shows, as Share Tech Mono draws it: a preset's
-    // name of up to 16 characters, which nothing names yet, the longest built-in tuning's name, the widest root, a step
-    // of 120-EDO, and the longest preset scale's name with its MOS. A longer value, such as an imported tuning's
+    // name of up to 16 characters, the longest built-in tuning's name, the widest root, a step of 120-EDO, and the
+    // longest preset scale's name with its MOS. A longer value, such as a longer preset's name or an imported tuning's
     // description, is cut short with "…" (hi::ui::layout::MenuBox).
     const float kStripPx = 8.f;
     const int kPresetNameLength = 16;
@@ -900,13 +989,13 @@ static hi::ui::layout::Table polyQuantaLayout() {
     const float groupGap = (inner - 2.f * kPad - groupsW) / (float)(kGlobalStripBoxes - 1);
     float x = innerLeft + kPad;
     for (int b = 0; b < kGlobalStripBoxes; ++b) {
-        add(Kind::Arrow, kArrowLeft, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip);
+        t[(size_t)add(Kind::Arrow, kArrowLeft, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
         x += kArrowW + kArrowGap;
         const int box = add(Kind::MenuBox, b, x + stripBoxW[b] * 0.5f, stripY, stripBoxW[b], stripBoxH, strip);
         t[(size_t)box].text = widest[b];
         t[(size_t)box].textPx = kStripPx;
         x += stripBoxW[b] + kArrowGap;
-        add(Kind::Arrow, kArrowRight, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip);
+        t[(size_t)add(Kind::Arrow, kArrowRight, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
         x += kArrowW + groupGap;
     }
 
@@ -996,40 +1085,61 @@ static const char* themeFileToLoad(hi::ui::layout::Theme theme, hi::ui::layout::
     return themeFile(shown);
 }
 
-// Where a sample CV moves a knob, by its scaled setting, so the rings' CV arcs can be judged before anything gives CV:
-// a quarter of its travel on, or back for a setting in the travel's last quarter, so every knob shows one.
-static float sampleCvMove(float setting) { return setting <= 0.75f ? setting + 0.25f : setting - 0.25f; }
-
-// The ring of table item `ring`, around its knob of module `m`, if any, its CV arc the sample's while the Panel
-// section's "Sample CV arcs" is on. A free function, so the module harness builds it without a window.
-static hi::ui::layout::KnobRing* polyQuantaRing(const hi::ui::layout::Item& ring, PolyQuanta* m, const hi::ui::layout::Look* look) {
+// The ring of table item `ring`, around its knob of module `m`, if any, and its CV arc while a MOD input is patched,
+// from the knob's setting to where its CV moves it, stopping at its ends and snapped for a knob that snaps, as WAVE and
+// OCTAVE play (Knob rings and MOD inputs in docs/design.md). The arc adds the CV to the setting the knob shows, not
+// to the value the engine last played, which lags a knob Rack smooths while it's dragged, and it hides while the
+// module is bypassed, when process() doesn't run. A free function, so the module harness builds it without a window.
+static hi::ui::layout::KnobRing* polyQuantaRing(const hi::ui::layout::Item& ring, PolyQuanta* m) {
     hi::ui::layout::KnobRing* r = new hi::ui::layout::KnobRing(ring);
-    r->quantity = m ? m->paramQuantities[(size_t)ring.id] : nullptr;
-    r->cvMoves = [look](float setting) { return look->sampleCvArcs ? sampleCvMove(setting) : setting; };
+    if (!m) return r;
+    rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)ring.id];
+    r->quantity = q;
+    const int c = PolyQuanta::blockChannel(ring.id);
+    const int k = PolyQuanta::blockKnobOf(ring.id);
+    r->cvMoves = [m, q, c, k](float setting) {
+        if (m->isBypassed() || !m->engine.modulated()) return setting;
+        return q->toScaled(hi::dsp::ChannelKnob::withCv(k, q->getValue(), m->engineIn.knobCv[c][k]));
+    };
     return r;
 }
 
-// Global strip box `it` of module `m`, if any: the preset box's prompt, which a click opens nothing from, or the value
-// of its item (globalStripItem), which a click opens the submenu of as a menu of its own, as the item would from a
-// menu, so each change is one undo step. In the module browser, which has no module, a box shows a new module's
-// tuning, which `browserTuning` holds from the first box that needs it, and a click opens nothing. A free function,
-// so the module harness builds each box from the table.
+// What module `m`'s PRESET box and its arrows show (hi::ui::PresetView), its prompt "SELECT PRESET", or the prompt
+// alone in the module browser, which has no module. The widget makes one, which the box and the arrows share.
+static std::shared_ptr<hi::ui::PresetView> polyQuantaPresetView(PolyQuanta* m) {
+    std::shared_ptr<hi::ui::PresetView> view = std::make_shared<hi::ui::PresetView>();
+    view->module = m;
+    view->pick = m ? &m->preset : nullptr;
+    view->prompt = pqlayout::kPresetPrompt;
+    return view;
+}
+
+// Global strip box `it` of module `m`, if any: the PRESET box's text, from `presets`, the picked preset's name, with a
+// "*" before it while the module differs from it, or "SELECT PRESET", or the value of its item (globalStripItem), and
+// a click opens the item's submenu as a menu of its own, as the item would from a menu, so each change is one undo
+// step. In the module browser, which has no module, a box shows a new module's tuning, which `browserTuning` holds
+// from the first box that needs it, or the prompt, and a click opens nothing. A free function, so the module harness
+// builds each box from the table.
 static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& it, PolyQuanta* m,
-                                                   std::unique_ptr<hi::dsp::TuningModel>& browserTuning) {
+                                                   std::unique_ptr<hi::dsp::TuningModel>& browserTuning,
+                                                   const std::shared_ptr<hi::ui::PresetView>& presets) {
     hi::ui::layout::MenuBox* box = new hi::ui::layout::MenuBox(it, pqlayout::kBoxPadX);
     const int which = it.id;
     if (which == kPresetBox) {
-        box->value = []{ return std::string(pqlayout::kPresetPrompt); };
-        return box;
+        box->value = [presets]{
+            presets->update(rack::system::getTime());
+            return presets->text();
+        };
+    } else {
+        if (!m && !browserTuning) browserTuning.reset(new hi::dsp::TuningModel);
+        hi::dsp::TuningModel& tuning = m ? m->tuning : *browserTuning;
+        std::shared_ptr<hi::ui::menu::StayOpenItem> shown;
+        {
+            hi::ui::menu::ModuleScope owner(m);
+            shown.reset(globalStripItem(which, tuning, m));
+        }
+        box->value = [shown]{ return shown->getRightText(); };
     }
-    if (!m && !browserTuning) browserTuning.reset(new hi::dsp::TuningModel);
-    hi::dsp::TuningModel& tuning = m ? m->tuning : *browserTuning;
-    std::shared_ptr<hi::ui::menu::StayOpenItem> shown;
-    {
-        hi::ui::menu::ModuleScope owner(m);
-        shown.reset(globalStripItem(which, tuning, m));
-    }
-    box->value = [shown]{ return shown->getRightText(); };
     if (m) box->openMenu = [m, which]{
         hi::ui::menu::ModuleScope owner(m);
         hi::ui::menu::openSourcedMenu(globalStripItem(which, m->tuning, m));
@@ -1037,12 +1147,34 @@ static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& i
     return box;
 }
 
+// Global strip arrow `it` of module `m`, if any (Strip arrows in docs/design.md): its box's own filler, by it.box, makes
+// its click step the box to its menu's next or previous row as one undo step, and greys it while there's no other row,
+// with its reason as its tooltip. PRESET's share `presets` with its box, and a failed recall shows in a warning dialog
+// (showPresetFailure, read at the click). In the module browser, which has no module, a click does nothing. A free
+// function, so the module harness builds each arrow from the table and clicks it.
+static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& it, PolyQuanta* m,
+                                                    const std::shared_ptr<hi::ui::PresetView>& presets) {
+    hi::ui::layout::ArrowButton* arrow = new hi::ui::layout::ArrowButton(it);
+    if (!m) return arrow;
+    hi::ui::menu::ModuleScope owner(m);
+    switch (it.box) {
+        case kPresetBox:
+            hi::ui::fillPresetArrow(*arrow, presets, [](const std::string& failure) { showPresetFailure(failure); });
+            break;
+        case kTuningBox: hi::ui::fillTuningArrow(*arrow, m->tuning); break;
+        case kRootBox: hi::ui::fillRootArrow(*arrow, m->tuning); break;
+        case kScaleBox: hi::ui::fillScaleArrow(*arrow, m->tuning); break;
+        default: break;
+    }
+    return arrow;
+}
+
 // The module menu's Panel section: "Theme ▸", Dark, Orange or Auto, the shared stay-open items, so they can be
-// compared without reopening the menu, drawn from the next frame; "Sample CV arcs", which shows a sample CV arc on
-// every knob's ring; and, given `exportLayout`, "Export layout SVG (user folder)", which runs it. The export writes the
-// panel's layout for drawing its art, so only a dev build gives it (Dev-build tools in docs/design.md). It changes
-// nothing in the module, so it's Rack's own item, which closes the menu, and records no undo step (Menu changes undo).
-// A free function, so the module harness builds it without a window.
+// compared without reopening the menu, drawn from the next frame; and, given `exportLayout`, "Export layout SVG (user
+// folder)", which runs it. The export writes the panel's layout for drawing its art, so only a dev build gives it
+// (Dev-build tools in docs/design.md). It changes nothing in the module, so it's Rack's own item, which closes the
+// menu, and records no undo step (Menu changes undo). A free function, so the module harness builds it without a
+// window.
 static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choices, std::function<void()> exportLayout) {
     using hi::ui::layout::Theme;
     hi::ui::menu::addSection(menu, "Panel");
@@ -1058,7 +1190,6 @@ static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choice
         for (const PolyQuantaTheme& t : kPolyQuantaThemes) if (t.theme == look->theme) return std::string(t.name);
         return std::string();
     }));
-    menu->addChild(hi::ui::menu::createBoolPtrItem("Sample CV arcs", &look->sampleCvArcs));
     if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
 }
 
@@ -1120,14 +1251,16 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPane
 // ModuleWidget - The Panel and the Module Menu
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The widget loads its theme's plain background, swapping it when the theme shown changes, under Rack's
-// panel border, draws the table's sections, dividers, arrows and labels over it (hi::ui::layout::LayoutDrawing), and
-// places every screw, knob ring, control, light, readout, name box and strip box from the layout table.
+// panel border, draws the table's sections, dividers and labels over it (hi::ui::layout::LayoutDrawing), and
+// places every screw, knob ring, control, light, readout, name box, strip box and arrow from the layout table.
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
 // - CentsDisplay: each channel's output in cents relative to 0 V = middle C
 // - NameBox: each channel's name, typed in, which the module keeps and its jacks are named after
-// - hi::ui::layout::MenuBox: the global strip's boxes, the tuning, root and scale opening their menus (globalStripItem)
+// - hi::ui::layout::MenuBox: the global strip's boxes, each opening its menu (globalStripItem), the PRESET box showing
+//   the preset picked (polyQuantaStripBox)
+// - hi::ui::layout::ArrowButton: each box's ◀ and ▶, which step it (polyQuantaArrow)
 // - hi::ui::layout::KnobRing: each knob's ring, its setting's arc and its CV's (polyQuantaRing)
 //
 // CONTEXT MENU INTEGRATION:
@@ -1351,6 +1484,8 @@ struct PolyQuantaWidget : ModuleWidget {
     hi::ui::layout::Theme drawnTheme;      // the theme whose background the panel's file shows, Dark or Orange
     // The tuning the strip's boxes show in the module browser, which has no module: a new module's
     std::unique_ptr<hi::dsp::TuningModel> browserTuning;
+    // What the PRESET box and its arrows show
+    std::shared_ptr<hi::ui::PresetView> presetView;
 
     PolyQuantaWidget(PolyQuanta* module) {
         using hi::ui::layout::Kind;
@@ -1358,20 +1493,22 @@ struct PolyQuantaWidget : ModuleWidget {
         drawnTheme = hi::ui::layout::shownTheme(choices.look.theme);
         setPanel(createPanel(asset::plugin(pluginInstance, themeFile(drawnTheme))));
         table = polyQuantaLayout();
+        presetView = polyQuantaPresetView(module);
         addChild(new hi::ui::layout::LayoutDrawing(&table, box.size, &choices.look));
         for (const hi::ui::layout::Item& it : table) {
             const Vec at = mm2px(Vec(it.x, it.y));
             switch (it.kind) {
                 case Kind::Screw: addChild(createWidgetCentered<ScrewBlack>(at)); break;
-                case Kind::Ring: addChild(polyQuantaRing(it, module, &choices.look)); break;   // before its knob, under it
+                case Kind::Ring: addChild(polyQuantaRing(it, module)); break;   // before its knob, under it
                 case Kind::Param: addParam(createParamCentered<KnobMenuTrimpot>(at, module, it.id)); break;
                 case Kind::Input: addInput(createInputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
                 case Kind::Output: addOutput(createOutputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
                 case Kind::Light: addChild(createLightCentered<SmallLight<GreenRedLight>>(at, module, it.id)); break;
                 case Kind::Readout: addChild(new CentsDisplay(it, module)); break;
                 case Kind::NameBox: addChild(new NameBox(it, module)); break;
-                case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning)); break;
-                case Kind::Frame: case Kind::Divider: case Kind::Arrow: case Kind::Label: break;   // LayoutDrawing draws them
+                case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning, presetView)); break;
+                case Kind::Arrow: addChild(polyQuantaArrow(it, module, presetView)); break;
+                case Kind::Frame: case Kind::Divider: case Kind::Label: break;   // LayoutDrawing draws them
             }
         }
     }

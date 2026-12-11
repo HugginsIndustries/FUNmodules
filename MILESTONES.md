@@ -6,97 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a gate on each note change, and its randomize section removed.
 
-### M3g1 - Mod Inputs
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta's MOD 1–8 add CV to their channel's 16 knobs, poly channel k to knob k, MOD ALL adds to every channel's, and each knob's ring shows where CV moves it.
-- **Design**: **MOD inputs**, **CV through the MOD inputs** and **Knob rings** in `docs/design.md`.
-
-#### Decisions
-
-- The CPU cost comes first: before the rest is built, a build that reads MOD 1–8 and MOD ALL and adds their values to every channel's 16 knob values each sample runs in the benchmark against main's, old and new alternately, and its figures go to the developer.
-- MOD 1–8 and MOD ALL work as **MOD inputs** says, with no menus, depths or attenuverters.
-- A cable moves only the knobs it has channels for, so a mono cable into MOD n moves only channel n's STEP, and into MOD ALL every channel's STEP, as **MOD inputs** says.
-- The engine adds each channel's modulation to its knob values through its per-call struct every sample, and never writes the settings or the params.
-- A modulated value stops at its knob's ends, and a modulated WAVE snaps as its knob does.
-- Each ring's CV arc runs from its knob's setting to its modulated value, and "Sample CV arcs" leaves the Panel section.
-
-#### Open questions
-
-- Whether a modulated Rate that crosses 0 Hz restarts the vibrato, as raising the Rate knob from 0 does (**Vibrato**).
-
-#### Scope
-
-- The engine's modulation of each channel's 16 knob values, and `process()` reading MOD 1–8 and MOD ALL with `getVoltage(k)` for each knob k below the cable's `getChannels()`, so a knob past its count stays unmodulated.
-- The rings' CV arcs from each knob's modulated value, and the Panel section without "Sample CV arcs".
-- The ports' descriptions no longer saying they do nothing.
-- Add a scenario with every MOD input patched to the benchmark, and update `docs/performance.md`.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- `Port::getPolyVoltage` gives a mono cable's voltage for every channel and 0 V for a channel a poly cable lacks, since `Port::setChannels` clears the channels above the count (read in the Rack SDK's `engine/Port.hpp`), as Rack's polyphony standard asks (https://vcvrack.com/manual/VoltageStandards), so it would move every knob from a mono cable.
-- Every channel's 16 knob values, each with its limit, are 128 sums and limits a sample, so the cost is measured before the rest is built (inferred).
-- Modulating a channel's rise and fall times bypasses the `KnobTime` cache, which runs `knobToSec`, a `powf`, only when a knob moves, so modulating all 8 channels adds up to 16 calls a sample (inferred).
-- Menus write settings on the UI thread while `QuantaEngine::process` reads them, and the `TablePublisher` is the only hand-off that needs ordering, so modulation kept inside the engine adds none (inferred).
-- A channel at 0% strength skips and releases its latch, and starts again from its input when raised, so a CV sweeping a channel's strength through 0% re-seeds its latch each time (inferred).
-- Limiting a value with `hi::dsp::clamp` takes two calls to `fminf` and `fmaxf` under the plugin's flags, so an inline limit is cheaper, as `TODO.md`'s Engine line says.
-- Rack's `Light` keeps its value as a plain float that the module writes and its widget reads each frame (read in the Rack SDK's `include/engine/Light.hpp`), so a knob's modulated value can reach its ring the same way.
-
-#### Acceptance
-
-- The engine adds each MOD input's channel k to knob k of its channel, and MOD ALL's to every channel's, 10 V a knob's full travel, stopping at its ends: core tests.
-- A poly cable into MOD n moves channel n's knobs in the engine, a cable with fewer channels leaves the rest unmodulated, so a mono cable moves only STEP, and each ring's CV arc follows: `module-check`.
-- Modulation leaves the saved settings and knob values at their base: `module-check`.
-- The goldens stay unchanged with nothing patched into the MOD inputs: `golden-check`.
-- The benchmark, run first for the cost and again with every MOD input patched, old and new builds alternately, has its figures in `docs/performance.md`.
-- `make quick` and `make core_tests` pass.
-- Spot check: a poly LFO into MOD 1 moves channel 1's knobs' orange arcs and its sound.
-
-### M3g2 - Presets
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta saves and recalls whole-module presets of its own from the global strip's PRESET box, the user's and some shipped with it, and each strip box's ◀ and ▶ step through its choices.
-- **Design**: **Presets of its own**, **Global strip** and **Rack's Randomize on PolyQuanta** in `docs/design.md`.
-
-#### Decisions
-
-- It starts with a design pass with the developer that settles **Presets** and **Randomizing the strip** in `docs/design.md`, before any code.
-
-#### Open questions
-
-- Where the user's presets are stored, what a preset holds, how the shipped presets are grouped, and what each box's arrows step through, as **Presets** in `docs/design.md` asks.
-- Whether Rack's Randomize also picks the tuning, root and scale from the lists the arrows step through, as **Randomizing the strip** in `docs/design.md` asks.
-
-#### Scope
-
-- The PRESET box's menu of the user's and the shipped presets, saving the module as a preset and recalling one, as the design pass settles, with the box showing the preset picked.
-- The ◀ and ▶ arrows on all four boxes, each a widget stepping through its box's choices.
-- The shipped presets.
-- Initialize clearing the preset picked, so the PRESET box reads "SELECT PRESET" again, as **Initialize** says.
-- Rack's Randomize picking the tuning, root and scale, if the design pass keeps it.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `src/core/ui/README.md` if the presets' items are shared, and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- The arrows are table items that `LayoutDrawing` draws, with no widget, so a click on one reaches the module widget (read in `src/PolyQuanta.cpp`).
-- Sessions never read or write Rack's user folder, `~/.local/share/Rack2`, as `CLAUDE.md` says, so the module harness saves and reads presets in a test temp folder.
-- The PRESET box is a `hi::ui::layout::MenuBox` whose value reads "SELECT PRESET" and whose click opens nothing (read in `src/PolyQuanta.cpp`).
-- Each milestone that retires params shifts the ids after them, as **The panel's sections** says, so the shipped presets are made once the ids are final, after the milestones this depends on, or a preset recalls its knobs into the wrong params (inferred).
-
-#### Acceptance
-
-- A preset saved from the module recalls what the design pass says it holds, as one undo step: `module-check`.
-- The shipped presets load and play: `module-check`.
-- Each box's arrows step through its choices as the design pass settles: `module-check`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer saves a preset, changes the module, and recalls it from the PRESET box.
-
 ### M3h - New Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's finished panel gets its final look pass: each module's theme saved with the patch, the README's panel image, and the polish the developer asks for once every control works.
-- **Depends on**: Mod Inputs and Presets, which make the last changes to what the panel shows: the rings' CV arcs, the PRESET box and the strip's arrows.
 - **Design**: **Title between the screws**, **Panel theme**, **Global strip**, **Labels drawn by the module**, **The panel's sections** and **Channels grouped on the panel** in `docs/design.md`, and the layout approved in New Panel Layout.
 
 #### Decisions
@@ -116,6 +29,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - Labels, sections, the title, the strip's boxes and its arrows are drawn by the module from the layout table, and the panel SVGs hold only a plain background (read in `src/PolyQuanta.cpp`).
 - "Export layout SVG (user folder)", in dev builds only, writes the layout into Rack's user folder, which sessions never touch, so only the developer runs it.
 - Until this milestone the theme is the widget's `PolyQuantaPanelChoices`, which a module has no access to (read in `src/PolyQuanta.cpp`), so saving it moves it into the module, where `dataToJson` and `dataFromJson` reach it, and the widget reads it from there, or Orange in the module browser, which has no module.
+- A preset the PRESET box saves leaves out the pick by `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the theme's key goes in that list too, or a preset holds the theme and its fingerprint follows it, as **Presets of its own** says.
 
 #### Acceptance
 
@@ -320,7 +234,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuantaXL's MOD 1–4 each modulate the targets ticked in its menu by its own depth for each, per channel from a poly cable and on every channel from a mono one.
-- **Depends on**: PolyQuantaXL on the Shared Engine, whose engine the MOD inputs modulate, and Mod Inputs, whose engine adds CV to each channel's knob values.
+- **Depends on**: PolyQuantaXL on the Shared Engine, whose engine the MOD inputs modulate.
 - **Design**: **Assignable CV inputs** in `docs/design.md`.
 
 #### Decisions

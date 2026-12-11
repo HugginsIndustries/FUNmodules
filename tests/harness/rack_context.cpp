@@ -14,3 +14,10 @@ void initRackContext() {
     APP->engine = new rack::engine::Engine;
     APP->history = new rack::history::State;
 }
+
+// Empties Rack's undo history, as a new patch starts it. Rack keeps only its newest steps, dropping the oldest as each
+// is added, so a check that counts steps after many others starts from here.
+void freshHistory() {
+    delete APP->history;
+    APP->history = new rack::history::State;
+}

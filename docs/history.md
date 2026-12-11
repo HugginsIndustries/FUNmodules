@@ -4,6 +4,28 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-11
 
+### M3g1 - Mod Inputs
+
+- MOD 1–8 add CV to their channel's 16 knobs, poly channel k to knob k in the block's reading order, and MOD ALL to every channel's, 10 V a knob's full travel, stopping at its ends, with WAVE and OCTAVE snapping as their knobs do, and a cable moves only the knobs it has channels for, so a mono cable moves only STEP.
+- The engine adds the CV to its own copy of the knobs, so the settings, the knobs and saved patches keep their base values, and each knob's ring draws an orange arc from its setting to where CV moves it, hidden while the module is bypassed. "Sample CV arcs" left the Panel section.
+- The cost came first: with CV moving every knob of every channel on every sample, the plain build took 572 ns a sample against main's 214, and 519 once its limit was written to vectorize. The engine skips the work while no MOD jack is patched, so an idle MOD strip costs nothing, and otherwise follows CV on every sample, since updating the TIME, RATE and CURVE knobs every 32 samples would have cut the worst case to 330 ns but made audio-rate CV on RATE alias.
+- A Rate that CV raises from 0 restarts the vibrato from the note, after its delay and swell, as the knob raised from 0 does.
+- The review before the test found the rings trailing a dragged knob, since Rack smooths a drag and the engine played the smoothed value, and freezing while bypassed, so each ring now draws its setting moved by its CV. Each knob's ends and snap got one home, shared by the module, the engine and the rings, and MOD ALL is folded into each channel's CV before the shared engine, which takes per-channel CV in volts for PolyQuantaXL and PolyFlux to reuse.
+- Measured 2026-12-11 on a Ryzen 9 7950X with VCV Rack open, 30 runs each alternated with main's build: every row with nothing patched within -2 to +14 ns of main's, and every MOD input moving every knob 502 against 209 ns with the vibrato and 526 against 175 ns with Constant time glides, 2.5% of a sample's budget.
+- `CLAUDE.md` names the MOD inputs and the rings among what `module-check` covers.
+- Tested with Presets on v2.3.0-dev.9 (the developer's: "it's good enough for now").
+
+### M3g2 - Presets
+
+- The PRESET box keeps the user's presets in Rack's own preset folder for PolyQuanta, as `.vcvm` files that Rack's Preset menu lists too, and its menu lists the user's presets, or "(None)", and the factory presets by group, then Save, "Save as…" and "Open presets folder". A recall is one undo step.
+- A preset holds everything the patch saves, the channel names included, as Rack's presets do (the developer's: "2 - b"). A preset saved from Rack's own Preset menu or as its default brings back the pick it was saved with, and a duplicated module keeps its pick, which the review found and Rack's v2.6.6 source confirmed (the developer's: "1 - b").
+- The box shows the preset's name with a `*` while the module differs from it, by a fingerprint the patch saves, so the mark is right after an undo and a reload, and a patch saved with a pick reopens with the `*` after an update adds a knob or a setting.
+- Each strip box's ◀ and ▶ wrap through its choices, greyed with a reason when there's nothing to step to: TUNING through a list of 54, the Tuning menu's 39 quick-pick EDOs and the non-octave, just and historical tunings, ROOT through every step, SCALE through the tuning's named scales, and PRESET through the user's then the factory presets. Only 6 tunings have more named scales than Chromatic, which `TODO.md` now aims at (the developer's: "6 - a, i'll probably add at least a few scales to every one of the quick picks eventually. this is an ongoing TODO.").
+- Rack's Randomize gives the knobs fresh values, then picks a random tuning from TUNING's list and a random root and named scale of it, all undone in one step (the developer's: "9 - c").
+- 15 presets ship in four groups, Chords, Glides and strums, Vibrato, and Tunings, written by `make -C tests/harness presets` from a table and copied into `presets/PolyQuanta/` by hand, which `CLAUDE.md` now lists. They're a first pass, to be tuned by ear next.
+- The review before the test moved the arrows' rules and "Save as…"'s folder and name rules into shared code, gave the menu titles one home, and renamed the saved fingerprint's key while it hadn't shipped.
+- Tested with Mod Inputs on v2.3.0-dev.9 (the developer's: "it's good enough for now").
+
 ### M3f - Vibrato Shapes
 
 - Each channel's vibrato OFFSET, SWELL, WAVE, WIDTH and DRIFT knobs shape its wobble, each with its own "Apply to ▸": Offset moves the wobble below, around or above the note with Depth the farthest it goes from the note, a note's cycle starts on the note, Swell grows the wobble evenly after the delay, Width bends every wave, and Drift draws each cycle's length evenly within its amount. The waves live in the core's oscillator for PolyFlux's LFOs to reuse, and at the defaults the vibrato plays as before, its recordings moving by under 0.0001¢ through DEPTH's new taper (the developer's: "technically b i think is what people would expect with the name depth. what i expect to use the offset for most often is a kind of pitch bend effect.").

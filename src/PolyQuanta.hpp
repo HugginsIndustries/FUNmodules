@@ -30,6 +30,7 @@
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
+#include "core/ui/PresetMenus.hpp" // The presets of its own: their recall and save, and the PRESET box's menu
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the name box's copy
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it

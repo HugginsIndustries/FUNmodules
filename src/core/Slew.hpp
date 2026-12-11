@@ -11,8 +11,8 @@ float knobToSec(float knob);
 // The knob position for a slew time; times at or below consts::MIN_SEC give 0.
 float secToKnob(float sec);
 
-// knobToSec() for one knob, recomputed only when the knob moves, since the engine reads every TIME knob
-// on every sample and each conversion is a powf.
+// knobToSec() for one knob, recomputed when the value played moves, by its knob or its CV, since the engine reads
+// every TIME knob on every sample and each conversion is a powf.
 typedef CachedKnob<knobToSec> KnobTime;
 
 // The slew's law follows Bogaudio's shaped slew limiter, ShapedSlewLimiter::next and RiseFallShapedSlewLimiter in
@@ -51,8 +51,8 @@ struct Curve {
 };
 
 // One CURVE knob's power for the follower, shapePower(), and its curve for Constant time, Curve::forShape(),
-// recomputed only when the knob moves, since the engine reads every channel's CURVE knobs on every sample, each power
-// is an out-of-line call and each curve an expm1.
+// recomputed when the value played moves, by its knob or its CV, since the engine reads every channel's CURVE knobs on
+// every sample, each power is an out-of-line call and each curve an expm1.
 struct KnobCurve {
     float shape = 0.f;                     // the knob the cached power and curve are for; the defaults are a shape of 0's
     float power = 1.f;                     // shapePower(shape)

@@ -87,6 +87,16 @@ inline std::vector<PatchKey> patchKeys() {
         return a;
     });
     add("scaleIndex", [](M m) { return json_integer(m.tuning.settings().scaleIndex); });
+
+    // The preset picked, only while one is, its fingerprint as 16 hexadecimal digits (Presets of its own)
+    add("presetFolder", [](M m) -> json_t* {
+        if (!m.preset.picked()) return nullptr;
+        return json_string(m.preset.folder == hi::dsp::kUserPresets ? "user" : "factory");
+    });
+    add("presetFile", [](M m) -> json_t* { return m.preset.picked() ? json_string(m.preset.file.c_str()) : nullptr; });
+    add("presetFingerprint", [](M m) -> json_t* {
+        return m.preset.picked() ? json_string(rack::string::f("%016llx", (unsigned long long)m.preset.fingerprint).c_str()) : nullptr;
+    });
     return keys;
 }
 

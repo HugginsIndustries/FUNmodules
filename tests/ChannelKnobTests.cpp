@@ -1,7 +1,10 @@
 // Each channel's knobs through the engine, hi::dsp::QuantaEngine (ChannelKnob): a new engine's knobs are a new module's
 // and play its input's nearest note, each knob the engine reads sets only its own channel's output, and the vibrato is
-// off at a Rate of 0, while raising the Rate from 0 restarts it (Vibrato in docs/design.md). The slew options' tests
-// are in tests/SlewOptionsTests.cpp, and the module's own knobs are checked through the real module by module_check.
+// off at a Rate of 0, while raising the Rate from 0 restarts it (Vibrato in docs/design.md). Each channel's CV, which
+// the engine adds to its knobs, moves each knob of that channel alone as turning it there would, stopping at its ends
+// and snapping as the knob does (MOD inputs). The slew options' tests are in tests/SlewOptionsTests.cpp, and the
+// module's own knobs and jacks, MOD ALL's CV added to each channel's included, are checked through the real module by
+// module_check.
 #include "../src/core/QuantaEngine.hpp"
 #include <algorithm>
 #include <cmath>
@@ -255,6 +258,168 @@ void testRateAtItsEnd() {
           std::to_string(leastDown) + " down)");
 }
 
+// Two runs' traces the same within `tol` volts on every sample, for a knob value the engine works out with a rounding
+// that may differ from the test's by an ulp, such as under fused multiply-adds.
+bool sameWithin(const Trace& a, const Trace& b, float tol) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) if (std::fabs(a[i] - b[i]) > tol) return false;
+    return true;
+}
+
+// One knob's CV for the MOD tests: knob `knob`, from its setting in a Rig, moved by `volts`, which plays it at `played`,
+// 10 V its full travel (MOD inputs in docs/design.md). A delay ends between samples, so an ulp of rounding doesn't move
+// its onset by a sample.
+struct ModCase { int knob; float volts; float played; const char* name; };
+
+// Each knob's CV on channel 3 moves only that knob of channel 3, a tenth of its travel a volt, changing what it plays,
+// and plays as the knob turned there would, while every other channel plays as it did, on every sample; the engine
+// reports the value it played (QuantaEngine::playedKnob), and each other channel's knob at its setting.
+void testModMovesItsChannelsKnob() {
+    Rig base;
+    const std::vector<Trace> want = base.run();
+    const float time = hi::dsp::glide::secToKnob(0.05f), rate = hi::dsp::rateHzTurn(5.f);
+    const float depth = Knob::defaultValue(Knob::Depth);
+    const ModCase cases[] = {
+        {Knob::Step, 2.5f, 0.5f, "STEP"}, {Knob::Octave, 2.f, 2.f, "OCTAVE"}, {Knob::Strength, -5.f, 0.5f, "STRENGTH"},
+        {Knob::Detune, 2.5f, 50.f, "DETUNE"}, {Knob::RiseTime, 1.f, time + 0.1f, "RISE TIME"},
+        {Knob::RiseCurve, 2.5f, 0.5f, "RISE CURVE"}, {Knob::FallTime, 1.f, time + 0.1f, "FALL TIME"},
+        {Knob::FallCurve, -2.5f, -0.5f, "FALL CURVE"}, {Knob::Rate, 1.f, rate + 0.1f, "RATE"},
+        {Knob::Depth, 2.f, depth + 0.2f, "DEPTH"}, {Knob::Offset, 2.5f, 0.5f, "OFFSET"}, {Knob::Delay, 0.1005f, 0.0201f, "DELAY"},
+        {Knob::Swell, 0.25f, 0.05f, "SWELL"}, {Knob::Wave, 5.f, 1.f, "WAVE"}, {Knob::Width, -2.f, 0.3f, "WIDTH"},
+        {Knob::Drift, 6.f, 0.3f, "DRIFT"},
+    };
+    for (const ModCase& k : cases) {
+        Rig turned;
+        turned.in.knob[2][k.knob] = k.played;
+        const std::vector<Trace> turnedTraces = turned.run();
+        Rig r;
+        r.in.knobCvPatched = true;
+        r.in.knobCv[2][k.knob] = k.volts;
+        const std::vector<Trace> got = r.run();
+        check(r.engine.modulated() && std::fabs(r.engine.playedKnob(2, k.knob) - k.played) < 1e-6f,
+              std::string(k.name) + "'s CV on channel 3 plays it at " + std::to_string(k.played) + ", not " +
+              std::to_string(r.engine.playedKnob(2, k.knob)));
+        check(got[2] != want[2], std::string(k.name) + "'s CV changes what channel 3 plays");
+        check(sameWithin(got[2], turnedTraces[2], 1e-5f),
+              std::string(k.name) + "'s CV plays channel 3 as its knob turned there");
+        bool othersSame = true, othersAtSetting = true;
+        for (int c = 0; c < kChannels; ++c) {
+            if (c == 2) continue;
+            othersSame = othersSame && got[c] == want[c];
+            othersAtSetting = othersAtSetting && r.engine.playedKnob(c, k.knob) == r.in.knob[c][k.knob];
+        }
+        check(othersSame && othersAtSetting,
+              std::string(k.name) + "'s CV on channel 3 leaves every other channel as it was");
+    }
+}
+
+// CV on every channel at once moves each channel's knob by its own CV: DETUNE's +2.5 V on every channel but channel
+// 3, and +3.5 V there, as MOD ALL's +2.5 V and MOD 3's +1 V give it, plays every channel 50 cents up and channel 3 70
+// cents up, each as its knob turned there would.
+void testCvOnEveryChannel() {
+    Rig turned;
+    for (int c = 0; c < kChannels; ++c) turned.in.knob[c][Knob::Detune] = c == 2 ? 70.f : 50.f;
+    const std::vector<Trace> want = turned.run();
+    Rig r;
+    r.in.knobCvPatched = true;
+    for (int c = 0; c < kChannels; ++c) r.in.knobCv[c][Knob::Detune] = c == 2 ? 3.5f : 2.5f;
+    const std::vector<Trace> got = r.run();
+    bool knobs = true, played = true;
+    for (int c = 0; c < kChannels; ++c) {
+        knobs = knobs && std::fabs(r.engine.playedKnob(c, Knob::Detune) - (c == 2 ? 70.f : 50.f)) < 1e-4f;
+        played = played && sameWithin(got[c], want[c], 1e-6f);
+    }
+    check(knobs, "DETUNE's +2.5 V on every channel plays it at 50 cents, and +3.5 V on channel 3 at 70");
+    check(played, "and every channel plays as its DETUNE turned there");
+}
+
+// With Depth in steps, CV moves DEPTH's steps as its knob turned there would, each depth worked out afresh as the
+// value played moves: DEPTH at 1 step on C4, with the CV that turns it to 2 steps, wobbles 200 cents each way, and with
+// the CV back at 0 V, 100 cents again.
+void testCvMovesDepthInSteps() {
+    auto near = [](const Span& s, double cents) { return std::fabs(s.up - cents) < 0.05 && std::fabs(s.down - cents) < 0.05; };
+    auto text = [](const Span& s) { return " (" + std::to_string(s.up) + " up, " + std::to_string(s.down) + " down)"; };
+    Rig r;
+    r.s.channels[0].depthInSteps = true;
+    r.in.knob[0][Knob::Depth] = hi::dsp::depthStepsTurn(1.f);
+    r.in.knobCvPatched = true;
+    r.in.knobCv[0][Knob::Depth] = (hi::dsp::depthStepsTurn(2.f) - hi::dsp::depthStepsTurn(1.f)) * 10.f;
+    Span s = spanAround(r, r.tables, 0.f, 0.f, kRate / 2);
+    check(near(s, 200.0), "DEPTH at 1 step with CV turning it to 2 wobbles 200 cents each way" + text(s));
+    r.in.knobCv[0][Knob::Depth] = 0.f;
+    s = spanAround(r, r.tables, 0.f, 0.f, kRate / 2);
+    check(near(s, 100.0), "with its CV back at 0 V, 100 cents each way" + text(s));
+}
+
+// A knob's CV stops at its ends, playing as the knob at its end: STRENGTH at 100% pushed up stays at 100%, OCTAVE at
+// -4 pushed 3 down plays -5, and DRIFT pushed past its 50% plays 50%. A WAVE and an OCTAVE moved between their places
+// snap as the knobs do, and the engine reports the place they play: WAVE at 0.8 plays the triangle, as WAVE at 1, and
+// OCTAVE at 0.6 plays 1 up.
+void testModStopsAtTheEndsAndSnaps() {
+    struct Case { int knob; float setting; float volts; float plays; const char* what; };
+    const Case cases[] = {
+        {Knob::Strength, 1.f, 3.f, 1.f, "STRENGTH at 100% pushed up stays at 100%"},
+        {Knob::Octave, -4.f, -3.f, -5.f, "OCTAVE at -4 pushed 3 down plays -5"},
+        {Knob::Drift, 0.f, 20.f, 0.5f, "DRIFT pushed past its end plays 50%"},
+        {Knob::Wave, 0.f, 4.f, 1.f, "WAVE moved to 0.8 plays the triangle, as WAVE at 1"},
+        {Knob::Octave, 0.f, 0.6f, 1.f, "OCTAVE moved to 0.6 plays 1 up"},
+    };
+    for (const Case& k : cases) {
+        Rig turned;
+        turned.in.knob[0][k.knob] = k.plays;
+        const std::vector<Trace> want = turned.run();
+        Rig r;
+        r.in.knob[0][k.knob] = k.setting;
+        r.in.knobCvPatched = true;
+        r.in.knobCv[0][k.knob] = k.volts;
+        const std::vector<Trace> got = r.run();
+        check(std::fabs(r.engine.playedKnob(0, k.knob) - k.plays) < 1e-5f && got[0] == want[0], k.what);
+    }
+}
+
+// CV is added only while the module has it (Inputs::knobCvPatched): unpatched, voltages left in the CV arrays move
+// nothing, and patched with every voltage at 0 V, every channel plays as unpatched, on every sample.
+void testModOnlyWhilePatched() {
+    Rig base;
+    const std::vector<Trace> want = base.run();
+    Rig unpatched;
+    for (int c = 0; c < kChannels; ++c) for (int k = 0; k < Knob::Count; ++k) unpatched.in.knobCv[c][k] = 1.f;
+    check(unpatched.run() == want && !unpatched.engine.modulated(), "with no CV patched, CV voltages move no knob");
+    Rig zero;
+    zero.in.knobCvPatched = true;
+    check(zero.run() == want && zero.engine.modulated(), "with CV patched at 0 V, every channel plays as unpatched");
+}
+
+// A Rate that CV raises from 0 restarts the vibrato, as its knob raised from 0 does (Vibrato in docs/design.md): on
+// C4 with a 20 ms delay and its Rate knob at 0, channel 1 plays C4 exactly with its CV at 0 V; with RATE's CV raised to
+// 5 Hz it plays C4 for its delay, then moves; dropped to 0 V it plays C4 at once; raised again it plays C4 for another
+// 20 ms before it moves.
+void testModRaisingRateRestarts() {
+    Rig r;
+    r.in.knobCvPatched = true;
+    r.in.knob[0][Knob::Rate] = 0.f;
+    r.in.knob[0][Knob::Delay] = 0.02f;
+    const float fiveHz = hi::dsp::rateHzTurn(5.f) * 10.f;               // the volts that move RATE's turn to 5 Hz
+    bool still = true;
+    for (int i = 0; i < kRate / 10; ++i) still = still && r.step(0.f) == 0.f;
+    check(still, "at a Rate of 0 with its CV at 0 V the channel plays C4 exactly");
+    for (int round = 0; round < 2; ++round) {
+        r.in.knobCv[0][Knob::Rate] = fiveHz;
+        bool delayed = true, moved = false;
+        for (int i = 0; i < kRate / 10; ++i) {
+            const float y = r.step(0.f);
+            if (i < kRate / 50 - 10) delayed = delayed && y == 0.f;
+            else moved = moved || y != 0.f;
+        }
+        check(delayed && moved, round ? "RATE's CV raised from 0 again restarts its 20 ms delay, then moves"
+                                      : "RATE's CV raised to 5 Hz waits for its 20 ms delay, then moves");
+        r.in.knobCv[0][Knob::Rate] = 0.f;
+        bool stopped = true;
+        for (int i = 0; i < kRate / 100; ++i) stopped = stopped && r.step(0.f) == 0.f;
+        check(stopped, "RATE's CV dropped to 0 V plays C4 at once");
+    }
+}
+
 } // namespace
 
 namespace pqtests {
@@ -268,6 +433,12 @@ int run_channel_knob_tests() {
     testDepthInSteps();
     testDepthInStepsThroughStrum();
     testRateAtItsEnd();
+    testModMovesItsChannelsKnob();
+    testCvOnEveryChannel();
+    testCvMovesDepthInSteps();
+    testModStopsAtTheEndsAndSnaps();
+    testModOnlyWhilePatched();
+    testModRaisingRateRestarts();
     if (failures) std::fprintf(stderr, "Channel knob tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

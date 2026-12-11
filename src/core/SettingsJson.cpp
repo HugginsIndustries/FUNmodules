@@ -3,6 +3,9 @@
 // A real loads from any number, and a boolean or an integer only from its own type.
 #include "SettingsJson.hpp"
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace hi { namespace dsp {
@@ -172,6 +175,57 @@ void tuningFromJson(const json_t* root, TuningSettings& t) noexcept {
         for (size_t i = 0; i < t.mask.size(); ++i) t.mask[i] = json_integer_value(json_array_get(mask, i)) ? 1 : 0;
     }
     getInt(root, "scaleIndex", t.scaleIndex);
+}
+
+// The words "presetFolder" saves each folder as.
+static const char* const kPresetFolderWords[] = {"user", "factory"};
+
+void presetToJson(json_t* root, const PresetPick& pick) noexcept {
+    if (pick.folder != kUserPresets && pick.folder != kFactoryPresets) return;
+    json_object_set_new(root, "presetFolder", json_string(kPresetFolderWords[pick.folder]));
+    json_object_set_new(root, "presetFile", json_string(pick.file.c_str()));
+    char print[17];
+    std::snprintf(print, sizeof print, "%016llx", (unsigned long long)pick.fingerprint);
+    json_object_set_new(root, "presetFingerprint", json_string(print));
+}
+
+void presetFromJson(const json_t* root, PresetPick& pick) noexcept {
+    const json_t* folder = json_object_get(root, "presetFolder");
+    const json_t* file = json_object_get(root, "presetFile");
+    if (!folder || !json_is_string(folder) || !file || !json_is_string(file)) return;
+    for (int f = kUserPresets; f <= kFactoryPresets; ++f) {
+        if (std::string(json_string_value(folder)) != kPresetFolderWords[f]) continue;
+        pick.folder = f;
+        pick.file = json_string_value(file);
+        const json_t* print = json_object_get(root, "presetFingerprint");
+        if (print && json_is_string(print) && std::strlen(json_string_value(print)) == 16)
+            pick.fingerprint = std::strtoull(json_string_value(print), nullptr, 16);
+    }
+}
+
+void dropNonPresetKeys(json_t* data) noexcept {
+    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint"}) json_object_del(data, key);
+}
+
+uint64_t presetFingerprint(const json_t* module) noexcept {
+    json_t* held = json_object();
+    const json_t* params = json_object_get(module, "params");
+    if (params) json_object_set_new(held, "params", json_deep_copy(params));
+    const json_t* data = json_object_get(module, "data");
+    if (data) {
+        json_t* kept = json_deep_copy(data);
+        dropNonPresetKeys(kept);
+        json_object_set_new(held, "data", kept);
+    }
+    char* text = json_dumps(held, JSON_COMPACT | JSON_SORT_KEYS);
+    json_decref(held);
+    uint64_t hash = 14695981039346656037ULL;              // FNV-1a's 64-bit offset basis
+    for (const char* c = text; c && *c; ++c) {
+        hash ^= (unsigned char)*c;
+        hash *= 1099511628211ULL;                          // and its prime
+    }
+    std::free(text);
+    return hash;
 }
 
 }} // namespace hi::dsp

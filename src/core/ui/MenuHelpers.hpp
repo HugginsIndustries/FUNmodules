@@ -171,12 +171,18 @@ namespace hi { namespace ui { namespace menu {
     // Runs `change` as one undo step for the item that hands it over, for an action that changes the module in only
     // one part of it, such as an import, which changes the tuning only once its file dialog has returned a file.
     using RecordStep = std::function<void(const std::function<void()>& change)>;
-    // Rack's own item, which closes its menu, for a one-off action, such as an import from a file (Menus stay open
-    // in docs/design.md). Its action is handed a RecordStep, which runs the part that changes the module as one undo
-    // step, named as a stay-open item's would be, so a file dialog's wait, while process() runs on, is no part
-    // of the step, and a cancelled dialog records none. Once its module is gone, its action doesn't run.
-    rack::ui::MenuItem* createClosingItem(std::string text, std::string rightText,
-                                          std::function<void(const RecordStep&)> action);
+    // An item that closes its menu, for a one-off action, such as an import from a file (Menus stay open in
+    // docs/design.md): a StayOpenItem in all but its click, so it reads its text, right-hand text and enabled state each
+    // frame, and a disabled one shows its reason, but its click closes the menu as Rack's own items do. Its action is
+    // handed a RecordStep, which runs the part that changes the module as one undo step, named as a stay-open item's
+    // would be, so a file dialog's wait, while process() runs on, is no part of the step, and a cancelled dialog records
+    // none. Once its module is gone, its action doesn't run.
+    struct ClosingItem : StayOpenItem {
+        std::function<void(const RecordStep&)> closingAction;
+        void onAction(const ActionEvent& e) override;
+    };
+    ClosingItem* createClosingItem(std::string text, std::string rightText,
+                                   std::function<void(const RecordStep&)> action);
 
     // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
     // submenus for up to 72, and in three above that. Each submenu is titled with its first and last

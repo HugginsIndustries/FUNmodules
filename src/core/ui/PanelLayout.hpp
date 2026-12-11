@@ -42,6 +42,7 @@ namespace hi { namespace ui { namespace layout {
         bool black = false;          // a frame filled black, as the outputs' strip is, rather than dark grey
         int frame = -1;              // the table index of the frame it sits in, or -1 for a screw, a frame or a label on
                                      // the panel's background
+        int box = -1;                // an arrow's menu box, by the box's place in its strip, as the box's id gives it
         float left() const { return x - w * 0.5f; }
         float right() const { return x + w * 0.5f; }
         float top() const { return y - h * 0.5f; }
@@ -83,13 +84,13 @@ namespace hi { namespace ui { namespace layout {
     NVGcolor sectionGrey();
     NVGcolor lightText();
     // The sections' faint outline, its thickness in mm and its black's opacity, and the dividers' light's opacity, which
-    // the layout export draws too.
-    const float kOutlineMM = 0.3f, kOutlineAlpha = 110.f / 255.f, kDividerAlpha = 0.45f;
+    // the layout export draws too, and a greyed arrow's light's opacity.
+    const float kOutlineMM = 0.3f, kOutlineAlpha = 110.f / 255.f, kDividerAlpha = 0.45f, kGreyedArrowAlpha = 0.3f;
     // A name box, readout or menu box: a black box of `size` px with rounded corners, which its text is centred on.
     void drawTextBox(NVGcontext* vg, rack::math::Vec size);
     // An arrow of `size` px pointing left or right (kArrowLeft or kArrowRight), a triangle in the light text, its
-    // point at the middle of the side it points to.
-    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction);
+    // point at the middle of the side it points to, greyed to kGreyedArrowAlpha's light if `greyed`.
+    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, bool greyed = false);
 
     // A knob's ring, as MindMeld MixMaster's pan knob shows one (Knob rings in docs/design.md): dots along the knob's
     // travel just outside it, a light grey arc over them from the knob's zero to its setting, and an orange arc from
@@ -122,8 +123,8 @@ namespace hi { namespace ui { namespace layout {
             bool empty() const { return from == to; }
         };
         rack::engine::ParamQuantity* quantity = nullptr;   // the knob's, none in the module browser
-        std::function<float(float)> cvMoves;              // where CV moves the knob, from its scaled setting; unset
-                                                          // while nothing gives CV
+        std::function<float(float)> cvMoves;              // where CV moves the knob, from its scaled setting, which
+                                                          // it gives back while no CV moves it; unset, no CV arc
         KnobRing(const Item& ring);
         // The knob's zero: 0 for a knob whose range doesn't span 0, its 0's place for one that does
         float zero() const;
@@ -146,13 +147,12 @@ namespace hi { namespace ui { namespace layout {
     // How a panel looks, which the Panel section chooses: the widget's own, never saved.
     struct Look {
         Theme theme = Theme::Orange;
-        bool sampleCvArcs = false;   // every knob's ring shows a sample CV arc, to judge the arcs before CV moves knobs
     };
 
-    // Draws a table's sections, dividers, arrows and labels over the panel's background and under its controls: each
-    // frame filled dark grey, or black for the outputs' strip, the inverted background Rack's panel guide asks for
-    // behind output ports (https://vcvrack.com/manual/Panel), with a faint black outline; dividers and arrows light,
-    // and labels in their theme's colour (labelColor).
+    // Draws a table's sections, dividers and labels over the panel's background and under its controls: each frame
+    // filled dark grey, or black for the outputs' strip, the inverted background Rack's panel guide asks for behind
+    // output ports (https://vcvrack.com/manual/Panel), with a faint black outline; dividers light, and labels in their
+    // theme's colour (labelColor). Each arrow is an ArrowButton, which draws itself.
     struct LayoutDrawing : rack::widget::TransparentWidget {
         const Table* table = nullptr;
         const Look* look = nullptr;    // the panel's look, whose theme colours its labels
@@ -172,5 +172,32 @@ namespace hi { namespace ui { namespace layout {
         MenuBox(const Item& at, float padXmm);
         void draw(const DrawArgs& args) override;
         void onButton(const ButtonEvent& e) override;
+    };
+
+    // An arrow beside a menu box, filling its table item, whose left click calls `stepBox`, if set, which steps its box's
+    // choice the arrow's way (Strip arrows in docs/design.md). While `enabled` returns false, when its box has nothing
+    // to step to, it's drawn greyed, a click does nothing, and hovering it shows `reason` as its tooltip, as Rack shows a
+    // knob's, so a control that makes no sense at that moment says why. A left click never reaches the module, so it
+    // never drags it, and its other clicks go on to the module, as a menu box's do.
+    struct ArrowButton : rack::widget::Widget {
+        int direction = kArrowLeft;
+        std::function<bool()> enabled;            // empty: always enabled
+        std::function<std::string()> reason;      // why it's greyed, its tooltip while it is
+        std::function<void()> stepBox;            // empty: does nothing, as in the module browser
+        explicit ArrowButton(const Item& at);
+        ~ArrowButton() override;
+        bool isEnabled() const { return !enabled || enabled(); }
+        // The way its click steps its box's choice: 1 for ▶, the next, and -1 for ◀, the previous.
+        int stepDirection() const { return direction == kArrowRight ? 1 : -1; }
+        void draw(const DrawArgs& args) override;
+        void step() override;
+        void onButton(const ButtonEvent& e) override;
+        void onHover(const HoverEvent& e) override;
+        void onEnter(const EnterEvent& e) override;
+        void onLeave(const LeaveEvent& e) override;
+    private:
+        bool hovered = false;
+        rack::ui::Tooltip* tooltip = nullptr;     // shown while hovered and greyed
+        void removeTooltip();
     };
 }}} // namespace hi::ui::layout

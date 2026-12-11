@@ -13,6 +13,8 @@
 // A Rack context with an engine, which a ParamQuantity's getValue and setValue go through, and Rack's own undo
 // history, for the harness programs that link rack_context.cpp: slew_golden, output_golden and module_check.
 void initRackContext();
+// Empties Rack's undo history (rack_context.cpp).
+void freshHistory();
 
 struct H {
     PolyQuanta* m;
@@ -42,6 +44,11 @@ struct H {
     // Channel c's own IN patched with a cable of `channels` voices, 0 to pull it, as Rack's engine marks a port
     void plugIn(int c, int channels = 1) { m->inputs[PolyQuanta::CH_INPUT + c].channels = channels; }
     void playIn(int c, float v, int voice = 0) { m->inputs[PolyQuanta::CH_INPUT + c].setVoltage(v, voice); }
+    // MOD n+1 patched with a cable of `channels` voices, or MOD ALL for n of kChannels, 0 to pull it, and its voice k's
+    // voltage, which moves knob k of its channels' blocks (MOD inputs)
+    rack::engine::Input& modJack(int n) { return m->inputs[n < PolyQuanta::kChannels ? (int)PolyQuanta::MOD_INPUT + n : (int)PolyQuanta::MOD_ALL_INPUT]; }
+    void plugMod(int n, int channels) { modJack(n).channels = channels; }
+    void playMod(int n, int k, float v) { modJack(n).setVoltage(v, k); }
     float outJack(int c) const { return m->outputs[PolyQuanta::CH_OUTPUT + c].getVoltage(0); }
     float polyOut(int c) const { return m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(c); }
     int polyOutChannels() const { return m->outputs[PolyQuanta::POLY_OUTPUT].getChannels(); }

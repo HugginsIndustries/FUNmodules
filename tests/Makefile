@@ -33,6 +33,8 @@ SRCS := main.cpp \
 	ChannelSetsTests.cpp \
 	ChannelInputsTests.cpp \
 	ChannelNamesTests.cpp \
+	StripStepsTests.cpp \
+	PresetListTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/ChannelInputs.cpp \
@@ -50,7 +52,9 @@ SRCS := main.cpp \
 	../src/core/TablePublisher.cpp \
 	../src/core/TuningModel.cpp \
 	../src/core/ScalaParser.cpp \
-	../src/core/TuningPresets.cpp
+	../src/core/TuningPresets.cpp \
+	../src/core/StripSteps.cpp \
+	../src/core/PresetList.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
 # The tests build twice, each to its own binary: OUT with the compiler's defaults, and OUT_FMA at x86-64-v3 with every

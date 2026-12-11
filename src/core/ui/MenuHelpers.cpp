@@ -244,16 +244,21 @@ namespace hi { namespace ui { namespace menu {
         return item;
     }
 
-    rack::ui::MenuItem* createClosingItem(std::string text, std::string rightText,
-                                          std::function<void(const RecordStep&)> action) {
-        const MenuModule module = ModuleScope::module();
-        const StepPath path = ModuleScope::path();
-        const std::string own = text;
-        return rack::createMenuItem(std::move(text), std::move(rightText), [module, path, own, action]{
-            if (module.gone()) return;
-            const std::string name = stepName(path, own);
-            action([&module, &name](const std::function<void()>& change){ recordChange(module, name, change); });
-        });
+    // Leaves the event consumed, so Rack closes the menu, after handing the action its RecordStep
+    void ClosingItem::onAction(const ActionEvent& e) {
+        if (!closingAction || owner.gone()) return;
+        const MenuModule module = owner;
+        const std::string name = stepName();
+        closingAction([&module, &name](const std::function<void()>& change){ recordChange(module, name, change); });
+    }
+
+    ClosingItem* createClosingItem(std::string text, std::string rightText,
+                                   std::function<void(const RecordStep&)> action) {
+        ClosingItem* item = new ClosingItem;
+        item->getText = [text]{ return text; };
+        item->getRightText = [rightText]{ return rightText; };
+        item->closingAction = std::move(action);
+        return item;
     }
 
     void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows) {

@@ -27,13 +27,17 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
 **Features**
 
 * **Panel**: 48 HP, with its title between the top screws, the global strip of Preset, Tuning, Root and Scale boxes along the top, IN 1–8 and POLY IN down the left edge with MOD 1–8 and MOD ALL beside them, OUT 1–8 and POLY OUT down the right with CHANGE 1–8 and CHANGES beside them, and a dark block for each of channels 1–8 with 16 knobs: Step, Octave, Strength and Detune, a slew row of rise and fall times and curves, and two vibrato rows, Rate, Depth, Offset and Delay over Swell, Wave, Width and Drift, all labelled in light capitals.
-  * The MOD jacks do nothing yet.
-  * Every knob sits in a ring of dots, with a light grey arc from its zero, the middle or the left end, to its setting.
+  * Every knob sits in a ring of dots, with a light grey arc from its zero, the middle or the left end, to its setting, and an orange arc on from its setting to where CV through the MOD jacks moves it.
   * Each knob's menu has "Apply to", which gives that knob's value alone to all, the odd or the even channels or any one channel.
-  * The Tuning, Root and Scale boxes show the tuning, root and scale playing, and a click on one opens its menu. The Preset box and the arrows do nothing yet.
+  * The Tuning, Root and Scale boxes show the tuning, root and scale playing, and a click on one opens its menu.
+  * Each box's ◀ and ▶ step to the previous or next item of its menu, wrapping at the ends, as one undo step: Tuning's through 54 tunings, the EDO menu's quick picks and then the non-octave, just and historical tunings, Root's through the roots, Scale's through the tuning's named scales, and Preset's through the presets. An arrow with nothing to step to is greyed, and its tooltip says why.
   * Each block's name box, which reads CHANNEL 01 to CHANNEL 08, takes a typed name of up to 10 characters, which the patch saves and the channel's IN, OUT, MOD and CHANGE jacks and its knobs show in their tooltips, such as "BASS V/oct input" and "BASS step", as Rack's MIDI-Map does for a mapped knob. A rename is one undo step, and a box left empty goes back to its default name.
   * The module menu's Panel section's "Theme" picks the panel's background: Orange, the default, Dark, or Auto, which follows Rack's dark panel setting. The title reads black on Orange and light on Dark.
-  * The Panel section's "Sample CV arcs" draws an orange sample of where CV will move each knob.
+* **MOD inputs**: MOD 1–8 each add CV to their channel's 16 knobs, a poly cable's channel 1 to Step, 2 to Octave and so on in the block's reading order, and MOD ALL adds to every channel's, on top of each channel's own MOD.
+  * 10 V spans a knob's full travel: ±5 V sweeps a knob centred on 0 to either end, and 0–10 V a knob starting at its left end over its whole travel. A value stops at the knob's ends, and Wave and Octave play their nearest place.
+  * A cable moves only the knobs it has channels for, so a mono cable moves only Step.
+  * CV never moves the knobs themselves, so their menus and the patch keep their settings.
+  * A Rate CV raises from 0 restarts the vibrato, as turning the Rate knob up from 0 does.
 * **Polyphonic**: up to 8 channels, one for each of the panel's blocks.
   * Each channel plays its own IN, a poly cable there giving its first voice; otherwise POLY IN's matching voice, a mono cable in POLY IN playing on every channel; otherwise 0 V.
   * **Channel spreading**, in the module menu's Channels, fills each channel with neither its own IN nor a POLY IN voice from the nearest plugged IN above it, so one cable in IN 1 plays on all 8 channels, each through its own knobs, and cables in IN 1 and IN 5 play on channels 1–4 and 5–8.
@@ -63,8 +67,13 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
   * A new note while the gate is high drops it for 1 ms, then raises it again for its whole length, so an envelope starts again.
   * A channel fires once when a change of count adds it, as its OUT starts carrying it. A patch's load and Initialize fire nothing, and a channel at 0% strength fires nothing.
 * **Copy a channel**: "Copy settings to", in the menu a right click on a channel's name box opens, gives all its settings and every knob of its block, but not its name, to any one of channels 1–8, or to all, the odd or the even ones, so a voice can be copied and then tweaked, such as detuned.
-* **Randomize**: Rack's own Randomize, from the module menu or Ctrl+R, gives every knob and switch on the panel a fresh value. PolyQuanta has no randomizing of its own.
-* **Initialize**: Rack's own Initialize, from the module menu or Ctrl+I, returns the module to a new one's state, every knob and setting, the channels' names and the tuning, root and scale included, as one undo step.
+* **Presets**: the Preset box opens PolyQuanta's presets, which are Rack's own module presets, so Rack's Preset menu lists the same ones.
+  * "User presets" lists your own, and "Factory presets" the 15 that ship with PolyQuanta, in four groups: Chords, Glides and strums, Vibrato, and Tunings.
+  * A preset holds every knob and setting, the tuning, root and scale, and the channels' names. Picking one recalls it as one undo step, and the menu stays open, so presets can be tried one after another.
+  * Save writes over your preset picked, "Save as…" saves a new one, and "Open presets folder" opens the folder of your presets, to rename or delete them.
+  * The box shows the preset's name, with a * before it once anything has changed since.
+* **Randomize**: Rack's own Randomize, from the module menu or Ctrl+R, gives every knob and switch on the panel a fresh value, and picks a random tuning from the Tuning box's 54, then a random root and named scale of it, all as one undo step. PolyQuanta has no randomize section of its own.
+* **Initialize**: Rack's own Initialize, from the module menu or Ctrl+I, returns the module to a new one's state, every knob and setting, the channels' names and the tuning, root and scale included, and the Preset box to "SELECT PRESET", as one undo step.
 * **Menus that stay open**: settings apply as you click, so several of a menu's settings can be changed one after another, and the knobs show and take their values as Rack's own do.
 * **Undo for menu settings**: Rack's Undo and Redo take back or redo each change made from the menus, one step each, named after its item, such as "Undo Rise Constant time". The Panel section's choices only change how the panel looks, so they're no step and a patch doesn't save them.
 * Designed to be **CPU-light**, as [docs/performance.md](docs/performance.md) measures, and friendly for live tweaking.

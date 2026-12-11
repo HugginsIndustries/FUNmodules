@@ -43,6 +43,22 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     const QuantizerSettings& quantizer = settings.quantizer;
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
+    // The knobs the chain plays: while the module has CV for them, each channel's knobs with its CV added, 10 V a
+    // knob's full travel, each stopping at its ends (MOD inputs in docs/design.md), worked out for every channel of the
+    // module's count; otherwise the knobs as they are, at no cost. Each knob's figures sit in arrays, so the sums and
+    // limits vectorize (ChannelKnob::moved). A knob that snaps is snapped where the chain reads it.
+    // ───────────────────────────────────────────────────────────────────────────────────────────────
+    lastModulated = inputs.knobCvPatched;
+    const float (*played)[ChannelKnob::Count] = lastModulated ? playedKnobs : inputs.knob;
+    if (lastModulated) for (int c = 0; c < channelCount; ++c) {
+        const float* setting = inputs.knob[c];
+        const float* cv = inputs.knobCv[c];
+        float* knob = playedKnobs[c];
+        for (int k = 0; k < ChannelKnob::Count; ++k)
+            knob[k] = ChannelKnob::moved(setting[k], cv[k], knobPerVolt[k], knobMin[k], knobMax[k]);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────────────────────────
     // The width: forced or Auto's, at most the module's count, with a fade at each change
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     const int desiredProcN = clamp(out.forcedChannels > 0 ? out.forcedChannels : inputs.autoWidth, 1, channelCount);
@@ -95,7 +111,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         }
 
         // The channel's STEP knob, which moves its input through the tuning's notes
-        targetArr[c] = moveBySteps(inputs.in[c], offsetSteps(inputs.knob[c][ChannelKnob::Step], notesPerPeriod), table);
+        targetArr[c] = moveBySteps(inputs.in[c], offsetSteps(played[c][ChannelKnob::Step], notesPerPeriod), table);
         float targetProcessed = targetArr[c];
 
         // A channel that starts playing isn't a target change: start the strum change detector here
@@ -149,7 +165,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
     }
     for (int c = 0; c < polyTrans.curProcN; ++c) {
         const ChannelSettings& ch = settings.channels[c];
-        const float* knob = inputs.knob[c];
+        const float* knob = played[c];
         float target = targetArr[c];
 
         // The slew's rise and fall, each with its own TIME and CURVE knobs and its own Constant time: a time at or
@@ -177,7 +193,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
 
         // The OCTAVE knob moves the channel by whole periods of the tuning before the quantizer, so a value past the
         // output limit that it brings back plays its real note (Period shift and Output limit in docs/design.md)
-        const float shift = std::round(knob[ChannelKnob::Octave]) * table.periodOct;
+        const float shift = ChannelKnob::snapped(ChannelKnob::Octave, knob[ChannelKnob::Octave]) * table.periodOct;
         const float yIn = yRaw + shift;
 
         // The channel's quantize strength, 0 to 1 as its knob sets it (Quantize strength in docs/design.md). At 0 the
@@ -281,7 +297,8 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             vib.offset = knob[ChannelKnob::Offset];
             vib.delaySec = knob[ChannelKnob::Delay];
             vib.swellSec = knob[ChannelKnob::Swell];
-            vib.wave = (Wave)std::min(std::max((int)(knob[ChannelKnob::Wave] + 0.5f), 0), (int)Wave::Square);
+            vib.wave = (Wave)std::min(std::max((int)ChannelKnob::snapped(ChannelKnob::Wave, knob[ChannelKnob::Wave]), 0),
+                                       (int)Wave::Square);
             vib.width = knob[ChannelKnob::Width];
             vib.drift = knob[ChannelKnob::Drift];
             yOut += vibrato.process(c, vib, inputs.sampleTime);

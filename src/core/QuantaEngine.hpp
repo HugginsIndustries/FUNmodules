@@ -43,9 +43,16 @@ struct QuantaEngine {
                                             // engine's count; by default every channel (routeChannelInputs)
         float in[kChannelCount] = {};       // each channel's input in volts, as the module picked it from its jacks
                                             // (routeChannelInputs)
-        // Each channel's 16 knobs, knob[c][k] in its block's reading order (ChannelKnob), each a new module's by
-        // default
+        // Each channel's 16 knobs, knob[c][k] in its block's reading order (ChannelKnob), each its setting, before CV
+        // moves it, and a new module's by default
         float knob[kChannelCount][ChannelKnob::Count];
+        // Each channel's CV in volts for each of its knobs, knobCv[c][k] for knob k of channel c, which the engine adds
+        // to the knob's setting, 10 V its full travel, stopping at its ends (ChannelKnob::withCv), while knobCvPatched
+        // is set
+        float knobCv[kChannelCount][ChannelKnob::Count] = {};
+        // Whether the module has CV for the knobs, with a CV input patched: the engine adds knobCv only while it's set,
+        // so a module with none patched, or with no CV inputs, plays its knobs as they are, and needn't fill knobCv
+        bool knobCvPatched = false;
         float sampleTime = 1.f / 48000.f;   // seconds
         float sampleRate = 48000.f;         // Hz
 
@@ -76,7 +83,14 @@ struct QuantaEngine {
     // vibrato's Drift its cycles' lengths, such as Rack's rack::random::uniform. channelCount is the module's count of channels, 1 to kChannelCount, which bounds
     // the width, such as PolyQuanta's 8.
     QuantaEngine(Uniform uniform, int channelCount)
-        : uniform(uniform), channelCount(std::min(std::max(channelCount, 1), kChannelCount)), vibrato(uniform) {}
+        : uniform(uniform), channelCount(std::min(std::max(channelCount, 1), kChannelCount)), vibrato(uniform) {
+        for (int k = 0; k < ChannelKnob::Count; ++k) {
+            knobMin[k] = ChannelKnob::minValue(k);
+            knobMax[k] = ChannelKnob::maxValue(k);
+            knobPerVolt[k] = ChannelKnob::perVolt(k);
+            for (int c = 0; c < kChannelCount; ++c) playedKnobs[c][k] = ChannelKnob::defaultValue(k);
+        }
+    }
 
     // Runs one sample of the chain on the settings and the tuning tables the module acquired for this call, which
     // stay as they are: the engine never writes them.
@@ -94,13 +108,27 @@ struct QuantaEngine {
     int processedChannels() const { return polyTrans.curProcN; }
     // The channels' quantizer latches.
     const QuantLatch& latch() const { return quantLatch; }
+    // Whether the last call added CV to the knobs (Inputs::knobCvPatched), and while it did, knob k of channel c as it
+    // played it, its CV added, stopping at its ends and snapped for a knob that snaps (ChannelKnob::withCv), for every
+    // channel of the module's count, playing or not. A module's widgets may read them from the UI thread each frame
+    // without synchronisation, as Rack's Light's value is read.
+    bool modulated() const { return lastModulated; }
+    float playedKnob(int c, int k) const { return ChannelKnob::snapped(k, playedKnobs[c][k]); }
 
 private:
     Uniform uniform;                            // the module's random generator, for Random strum and the vibrato's Drift
     const int channelCount;                     // the module's count of channels, the most the width can be
+    // Each knob's ends and its travel for a volt of CV (ChannelKnob), in arrays, so the knobs' sums and limits vectorize
+    float knobMin[ChannelKnob::Count];
+    float knobMax[ChannelKnob::Count];
+    float knobPerVolt[ChannelKnob::Count];
+    // Whether the last call added CV to the knobs, and each channel's knobs with it added, as that call played them,
+    // before a knob that snaps is snapped (modulated() and playedKnob())
+    bool lastModulated = false;
+    float playedKnobs[kChannelCount][ChannelKnob::Count];
     glide::Slew slews[kChannelCount];          // each channel's slew stage
     // Each channel's rise and fall TIME knobs' times, and their CURVE knobs' powers and Constant time curves, each
-    // recomputed only when its knob moves
+    // recomputed when the value played moves, by its knob or its CV
     glide::KnobTime riseKnobTime[kChannelCount];
     glide::KnobTime fallKnobTime[kChannelCount];
     glide::KnobCurve riseCurve[kChannelCount];
@@ -112,7 +140,7 @@ private:
     // holds or not (Strum holds the note in docs/design.md)
     float chainOuts[kChannelCount] = {0};
     Vibrato vibrato;                            // each channel's vibrato
-    CachedKnob<rateKnobHz> rateHz[kChannelCount]; // each channel's RATE knob in Hz, recomputed only when it moves
+    CachedKnob<rateKnobHz> rateHz[kChannelCount]; // each channel's RATE in Hz, recomputed when the value played moves
     // Whether each channel's vibrato Rate was above 0 on its last pass, so raising it from 0 restarts it
     bool vibratoWasOn[kChannelCount] = {};
     // Each channel's vibrato depth with Depth in steps, in cents up and down, and what it was worked out from, so it's

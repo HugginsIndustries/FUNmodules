@@ -6,7 +6,8 @@
 // tuning, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize, the detune, the OCTAVE
 // knob's shift and each channel's rise and fall through process(), the module menu's sections, every knob's range,
 // default, label, number and unit and how it reads typed text, the switches' choices, the vibrato through process()
-// with strum holding its note and each of its restarts, CHANGE 1-8 and CHANGES through process(), the patches of
+// with strum holding its note and each of its restarts, MOD 1-8 and MOD ALL through process() with the knobs' rings
+// following their CV, CHANGE 1-8 and CHANGES through process(), the patches of
 // patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new module and into one already set up, with
 // every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
 // module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
@@ -16,6 +17,7 @@
 #include "harness_common.hpp"
 #include <cstring>
 #include <new>
+#include <map>
 #include <set>
 #include <type_traits>
 #include "../../src/core/ScaleDefs.hpp"
@@ -333,8 +335,8 @@ void checkTuningMenu() {
     if (!tuning) { check(false, "the menu has a Tuning item"); return; }
     check(tuning->getRightText() == "12-EDO (100.00¢)", "a new module's Tuning header names 12-EDO, with its step");
     rack::ui::Menu* groups = tuning->createChildMenu();
-    check(textsOf(groups) == std::vector<std::string>({"EDO", "Non-octave", "Just intonation", "Historical temperaments"}),
-          "the Tuning menu offers its four groups, in order");
+    check(textsOf(groups) == std::vector<std::string>({"EDO", "Non-octave", "Just intonation", "Historical temperaments", "Import Scala scale (.scl)…"}),
+          "the Tuning menu offers its four groups, in order, then the Scala import");
     hi::ui::menu::StayOpenItem* edoItem = itemStarting(groups, "EDO");
     hi::ui::menu::StayOpenItem* nonOctaveItem = itemStarting(groups, "Non-octave");
     hi::ui::menu::StayOpenItem* justItem = itemStarting(groups, "Just intonation");
@@ -371,12 +373,8 @@ void checkTuningMenu() {
     hi::ui::menu::StayOpenItem* alphaRow = itemStarting(nonOctaveMenu, "Carlos Alpha");
     check(alphaRow && alphaRow->getText() == "Carlos Alpha — 9 steps / period (77.96¢)",
           "Carlos Alpha's row shows its steps and its step to two decimals");
-    // The import, after the groups, closes the menu: Rack's own item, not a stay-open one
-    rack::ui::MenuItem* importItem = nullptr;
-    for (rack::widget::Widget* w : groups->children)
-        if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
-            if (item->text == "Import Scala scale (.scl)…") importItem = item;
-    check(importItem && !dynamic_cast<hi::ui::menu::StayOpenItem*>(importItem),
+    // The import, after the groups, closes the menu: the shared closing item
+    check(dynamic_cast<hi::ui::menu::ClosingItem*>(itemNamed(groups, "Import Scala scale (.scl)…")) != nullptr,
           "the Tuning menu offers \"Import Scala scale (.scl)…\", which closes the menu");
     rack::ui::Menu* justMenu = justItem->createChildMenu();
     check(textsOf(justMenu) == std::vector<std::string>({"Pythagorean", "5-limit just", "Otonal 8–16", "Utonal 16–8", "Odd harmonics"}),
@@ -1592,6 +1590,17 @@ void checkSamePatch(json_t* got, json_t* want, const std::string& what) {
 // Clicks `item` as Rack does when the mouse is released on it.
 void click(rack::ui::MenuItem* item) { item->doAction(); }
 
+// Whether `item`'s click leaves its action event consumed, which closes its menu, as Rack's MenuItem::doAction decides
+// (https://github.com/VCVRack/Rack/blob/v2.6.6/src/ui/MenuItem.cpp).
+bool clickCloses(rack::ui::MenuItem* item) {
+    rack::widget::EventContext context;
+    rack::widget::Widget::ActionEvent e;
+    e.context = &context;
+    e.consume(item);
+    item->onAction(e);
+    return context.consumed;
+}
+
 // The steps done, before Undo's next.
 int stepsDone() { return APP->history->actionIndex; }
 
@@ -1867,15 +1876,15 @@ rack::ui::Menu* tuningMenuFor(PolyQuanta* m, std::function<void(const hi::ui::me
     return menu;
 }
 
-// The Tuning submenu's Scala import, Rack's own item, which closes the menu, or nullptr.
-rack::ui::MenuItem* scalaImportItem(rack::ui::Menu* tuningSub) {
-    for (rack::widget::Widget* w : tuningSub->children)
-        if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
-            if (!dynamic_cast<hi::ui::menu::StayOpenItem*>(item) && item->text.find("Scala") != std::string::npos) return item;
+// The Tuning submenu's Scala import, the shared closing item, which closes the menu, or nullptr.
+hi::ui::menu::ClosingItem* scalaImportItem(rack::ui::Menu* tuningSub) {
+    for (hi::ui::menu::StayOpenItem* item : itemsOf(tuningSub))
+        if (auto* closing = dynamic_cast<hi::ui::menu::ClosingItem*>(item))
+            if (closing->getText().find("Scala") != std::string::npos) return closing;
     return nullptr;
 }
 
-// The Scala import, Rack's closing item at the end of the Tuning menu, is one step named after the Tuning item and its
+// The Scala import, the closing item at the end of the Tuning menu, is one step named after the Tuning item and its
 // own text without its "…", and Undo puts the tuning back. Only the import is the step, not the file dialog's wait,
 // so a knob that moves meanwhile keeps its new value through Undo, and a cancelled or failed import records none. Once
 // a change to 19-EDO leaves the imported tuning, which it keeps none of, Undo plays the imported tuning again.
@@ -1891,14 +1900,14 @@ void checkUndoImport() {
     });
     hi::ui::menu::StayOpenItem* tuning = itemStarting(menu, "Tuning");
     rack::ui::Menu* sub = tuning ? tuning->createChildMenu() : nullptr;
-    rack::ui::MenuItem* import = sub ? scalaImportItem(sub) : nullptr;
+    hi::ui::menu::ClosingItem* import = sub ? scalaImportItem(sub) : nullptr;
     if (import) {
         file = folder + "/just-major.scl";
         const int done = stepsDone();
         click(import);
         const float moved = knob.getValue();
         const hi::dsp::UnequalTuning imported = m->tuning.settings().unequal;
-        const std::string text = import->text;
+        const std::string text = import->getText();
         check(stepsDone() == done + 1 && APP->history->getUndoName() == tuning->getText() + " " + text.substr(0, text.rfind("\xE2\x80\xA6")),
               "importing just-major.scl is one step, named after the Tuning item and the import's text without its \"…\", not \"" +
                   APP->history->getUndoName() + "\"");
@@ -2254,7 +2263,7 @@ void checkGoneModuleMenus() {
     });
     hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
     rack::ui::Menu* tuningSub = tuning ? tuning->createChildMenu() : nullptr;
-    rack::ui::MenuItem* import = tuningSub ? scalaImportItem(tuningSub) : nullptr;
+    hi::ui::menu::ClosingItem* import = tuningSub ? scalaImportItem(tuningSub) : nullptr;
     if (constant && applyTo && optionsApplyTo && length && import) {
         bool& held = m->settings.channels[2].constantTime[hi::dsp::kRise];
         constant->refresh();
@@ -2391,10 +2400,12 @@ void checkSubmenusFollowUndo() {
     delete menu; delete overlay; removeModule(m);
 }
 
-// Rack's Randomize, as the module menu's item and Ctrl+R run it through the engine, gives every knob and switch, each on
-// the panel, a fresh value, and leaves what dataToJson writes as it was (Rack's Randomize on PolyQuanta): over 20
-// randomizes, every param the layout table places changes, which is every param. Rack's random numbers are seeded
-// first, so every run draws the same values.
+// Rack's Randomize, as the module menu's item and Ctrl+R run it through the engine, gives every knob on the panel a
+// fresh value, then plays a random tuning of TUNING's arrows' list with a random root and named scale of it, and leaves
+// every other setting and the channels' names as they were (Rack's Randomize on PolyQuanta): over 20 randomizes,
+// every param the layout table places changes, which is every param, each tuning is one of the arrows' with a named
+// scale playing where it has one, and more than one tuning comes up. Recorded as Rack's randomizeAction records it,
+// Undo puts the whole module back. Rack's random numbers are seeded first, so every run draws the same values.
 void checkRacksRandomize() {
     rack::random::local().seed(0x9e3779b97f4a7c15ull, 0xbf58476d1ce4e5b9ull);
     PolyQuanta* m = addedModule();
@@ -2404,19 +2415,48 @@ void checkRacksRandomize() {
     check((int)placed.size() == PolyQuanta::PARAMS_LEN, "the panel places every param");
     std::vector<float> start;
     for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id) start.push_back(m->params[(size_t)id].getValue());
-    json_t* before = m->dataToJson();
+    auto keptSettings = [m]{
+        json_t* j = json_object();
+        hi::dsp::settingsToJson(j, m->settings, PolyQuanta::kChannels);
+        hi::dsp::channelNamesToJson(j, m->names, PolyQuanta::kChannels);
+        return j;
+    };
+    json_t* before = keptSettings();
     std::vector<bool> changed(PolyQuanta::PARAMS_LEN, false);
+    std::set<int> tunings;
     for (int e = 0; e < 20; ++e) {
         APP->engine->randomizeModule(m);
         for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
             if (m->params[(size_t)id].getValue() != start[(size_t)id]) changed[(size_t)id] = true;
+        const int stop = hi::music::tuningStopOf(m->tuning.settings());
+        tunings.insert(stop);
+        const std::string when = "after Rack's Randomize " + std::to_string(e + 1) + ", ";
+        check(stop >= 0, when + "the tuning is one of TUNING's arrows'");
+        check(m->tuning.settings().rootNote >= 0 && m->tuning.settings().rootNote < hi::music::rootCount(m->tuning), when + "the root is one of the tuning's");
+        check(m->tuning.presetScales().count <= 0 || m->tuning.playingPreset() != nullptr, when + "a named scale of the tuning plays");
     }
     for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
         check(changed[(size_t)id], "Rack's Randomize gives param " + std::to_string(id) + " (" + m->paramQuantities[(size_t)id]->getLabel() + ") a fresh value");
-    json_t* after = m->dataToJson();
-    check(json_equal(before, after), "Rack's Randomize leaves what dataToJson writes as it was");
+    check(tunings.size() > 1, "Rack's Randomize picks more than one tuning in 20 tries");
+    json_t* after = keptSettings();
+    check(json_equal(before, after), "Rack's Randomize leaves every other setting and the names as they were");
     json_decref(before);
     json_decref(after);
+    // Recorded as ModuleWidget::randomizeAction records it (https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/ModuleWidget.cpp)
+    json_t* whole = APP->engine->moduleToJson(m);
+    rack::history::ModuleChange* h = new rack::history::ModuleChange;
+    h->name = "randomize module";
+    h->moduleId = m->id;
+    h->oldModuleJ = APP->engine->moduleToJson(m);
+    APP->engine->randomizeModule(m);
+    h->newModuleJ = APP->engine->moduleToJson(m);
+    APP->history->push(h);
+    json_t* randomized = APP->engine->moduleToJson(m);
+    check(!json_equal(whole, randomized), "Rack's Randomize changes the module");
+    APP->history->undo();
+    json_t* undone = APP->engine->moduleToJson(m);
+    check(json_equal(whole, undone), "Undo of Rack's Randomize puts back every knob, the tuning, the root and the scale");
+    for (json_t* j : {whole, randomized, undone}) json_decref(j);
     removeModule(m);
 }
 
@@ -2626,9 +2666,10 @@ void checkPanelControls() {
             for (const Item& a : t)
                 if (a.kind == Kind::Arrow && a.frame == box.frame && std::fabs(a.y - box.y) < 1e-3f) {
                     const float gap = a.x < box.x ? box.left() - a.right() : a.left() - box.right();
-                    if (gap >= 0.f && gap <= pqlayout::kArrowGap + 1e-3f) (a.x < box.x ? left : right) += a.id == (a.x < box.x ? kArrowLeft : kArrowRight);
+                    if (gap >= 0.f && gap <= pqlayout::kArrowGap + 1e-3f)
+                        (a.x < box.x ? left : right) += a.id == (a.x < box.x ? kArrowLeft : kArrowRight) && a.box == box.id;
                 }
-            check(left == 1 && right == 1, layoutItemName(box) + " sits between a left arrow and a right arrow");
+            check(left == 1 && right == 1, layoutItemName(box) + " sits between a left arrow and a right arrow, both its own");
         }
         check(count(t, Kind::Arrow, kArrowLeft) == kGlobalStripBoxes && count(t, Kind::Arrow, kArrowRight) == kGlobalStripBoxes,
               "the global strip has one left and one right arrow for each box");
@@ -2732,13 +2773,13 @@ void checkJackNames() {
 }
 
 // The Panel section offers the panel's theme, Dark, Orange or Auto, showing the one in effect as its value and
-// ticking its row, "Sample CV arcs", unticked at first, and, given the export, as a dev build gives it, the layout
-// export, Rack's own item, which closes the menu; a pick or a tick changes the widget's choice and records no undo
-// step, since it's the widget's, which a patch doesn't save, and the export runs the export given, recording none. A
-// new widget shows Orange with no sample arcs. Auto shows Dark while Rack's dark panel setting is on and Orange while
-// it's off. The widget swaps its background once the theme shown changes, by a pick or by Rack's setting under Auto,
-// and only then. The title, on the panel's background, reads black while Orange shows and light while Dark does, while
-// a label in a section reads light on both. The export itself isn't run, since it writes into Rack's user folder.
+// ticking its row, and, given the export, as a dev build gives it, the layout export, Rack's own item, which closes
+// the menu; a pick changes the widget's choice and records no undo step, since it's the widget's, which a patch
+// doesn't save, and the export runs the export given, recording none. A new widget shows Orange. Auto shows Dark
+// while Rack's dark panel setting is on and Orange while it's off. The widget swaps its background once the theme
+// shown changes, by a pick or by Rack's setting under Auto, and only then. The title, on the panel's background, reads
+// black while Orange shows and light while Dark does, while a label in a section reads light on both. The export
+// itself isn't run, since it writes into Rack's user folder.
 void checkPanelMenu() {
     using namespace hi::ui::layout;
     PolyQuanta* m = addedModule();
@@ -2768,21 +2809,14 @@ void checkPanelMenu() {
         return n;
     };
     hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
-    hi::ui::menu::StayOpenItem* sampleItem = itemInSection(menu, "Panel", "Sample CV arcs");
     rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
-    check(themeItem && sampleItem && exportItem && itemCount(menu) == 3,
-          "the Panel section has Theme, Sample CV arcs and, given the export, the layout export, which closes the menu");
-    check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Sample CV arcs") && itemCount(releaseMenu) == 2,
-          "without the export, as in a release build, the Panel section has Theme and Sample CV arcs only");
+    check(themeItem && exportItem && itemCount(menu) == 2,
+          "the Panel section has Theme and, given the export, the layout export, which closes the menu");
+    check(itemInSection(releaseMenu, "Panel", "Theme") && itemCount(releaseMenu) == 1,
+          "without the export, as in a release build, the Panel section has Theme only");
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
     delete releaseMenu;
-    check(!choices.look.sampleCvArcs && sampleItem && !sampleItem->isChecked(), "a new panel shows no sample CV arcs, unticked");
-    for (bool on : {true, false}) {
-        if (!sampleItem) break;
-        checkNoStep([sampleItem]{ click(sampleItem); }, std::string("ticking Sample CV arcs ") + (on ? "on" : "off"));
-        check(choices.look.sampleCvArcs == on && sampleItem->isChecked() == on, std::string("Sample CV arcs turns ") + (on ? "on" : "off"));
-    }
     if (themeItem) {
         check(themeItem->getRightText() == "Orange", "Theme shows Orange at first");
         rack::ui::Menu* rows = themeItem->createChildMenu();
@@ -2869,47 +2903,194 @@ void checkModuleMenu() {
 
 // Each knob's ring draws its setting's arc from the knob's zero, the middle for a knob whose range is centred on 0,
 // such as OCTAVE, DETUNE or a curve, and the left end for the rest, such as STRENGTH or WAVE, to its setting, and its
-// CV arc only while CV moves the knob: nothing gives CV yet, so only while the Panel section's "Sample CV arcs" is on,
-// a quarter of the travel on from the setting, or back from one in the last quarter (Knob rings in docs/design.md).
-// In the module browser a ring draws its dots alone.
+// CV arc only while CV moves the knob: none with no MOD jack patched, and with real CV through each block's own MOD,
+// from the setting to where the CV moves the knob, stopping at its end, and snapped for WAVE and OCTAVE, which play
+// their nearest place (Knob rings and MOD inputs in docs/design.md). MOD ALL's CV moves every channel's ring, adding to
+// a channel's own. A knob dragged while process() still plays its old value, as Rack smooths a drag, draws its CV arc
+// from where it's dragged, and none on a channel whose CV is 0 V; a bypassed module draws none. In the module browser
+// a ring draws its dots alone.
 void checkKnobRings() {
     using namespace hi::ui::layout;
     typedef PolyQuanta P;
-    PolyQuanta* m = addedModule();
+    H h;
     const Table t = polyQuantaLayout();
-    Look look;
     auto ringOf = [&t](int id) {
         Item ring;
         ring.kind = Kind::Ring;
         for (const Item& it : t) if (it.kind == Kind::Ring && it.id == id) ring = it;
         return ring;
     };
-    const struct { const char* name; int id; float value; float from, to; } settings[] = {
-        {"OCTAVE at +2", knobId(0, K::Octave), 2.f, 0.5f, 0.7f},
-        {"DETUNE at -50 cents", knobId(1, K::Detune), -50.f, 0.5f, 0.25f},
-        {"a rise curve at +0.5", knobId(2, K::RiseCurve), 0.5f, 0.5f, 0.75f},
-        {"STRENGTH at 50%", knobId(3, K::Strength), 0.5f, 0.f, 0.5f},
-        {"WAVE at Triangle", knobId(4, K::Wave), 1.f, 0.f, 0.5f},
-        {"STRENGTH at 90%", knobId(5, K::Strength), 0.9f, 0.f, 0.9f},
-        {"STEP at +0.5 of a period", knobId(6, K::Step), 0.5f, 0.5f, 0.75f},
+    // Each case on a channel of its own, its knob set to `value`, and its MOD's voice for that knob at `volts`
+    const struct { const char* name; int c, k; float value; float from, to; float volts; float cvTo; } settings[] = {
+        {"OCTAVE at +2", 0, K::Octave, 2.f, 0.5f, 0.7f, 2.f, 0.9f},
+        {"DETUNE at -50 cents", 1, K::Detune, -50.f, 0.5f, 0.25f, 5.f, 0.75f},
+        {"a rise curve at +0.5", 2, K::RiseCurve, 0.5f, 0.5f, 0.75f, -5.f, 0.25f},
+        {"STRENGTH at 50%", 3, K::Strength, 0.5f, 0.f, 0.5f, 2.5f, 0.75f},
+        {"WAVE at Triangle", 4, K::Wave, 1.f, 0.f, 0.5f, 4.f, 1.f},
+        {"STRENGTH at 90%", 5, K::Strength, 0.9f, 0.f, 0.9f, 5.f, 1.f},
+        {"STEP at +0.5 of a period", 6, K::Step, 0.5f, 0.5f, 0.75f, -2.5f, 0.5f},
+        {"OCTAVE at 0", 7, K::Octave, 0.f, 0.5f, 0.5f, 0.6f, 0.6f},
     };
+    std::vector<std::unique_ptr<KnobRing>> rings;
     for (const auto& k : settings) {
-        m->params[(size_t)k.id].setValue(k.value);
-        std::unique_ptr<KnobRing> ring(polyQuantaRing(ringOf(k.id), m, &look));
-        const KnobRing::Arc setting = ring->settingArc();
+        h.knob(k.c, k.k, k.value);
+        rings.emplace_back(polyQuantaRing(ringOf(knobId(k.c, k.k)), h.m));
+    }
+    h.step();
+    for (size_t i = 0; i < rings.size(); ++i) {
+        const auto& k = settings[i];
+        const KnobRing::Arc setting = rings[i]->settingArc();
         check(std::fabs(setting.from - k.from) < 1e-5f && std::fabs(setting.to - k.to) < 1e-5f,
               rack::string::f("%s's ring draws its setting from %.2f to %.2f of its travel, not %.2f to %.2f", k.name, k.from, k.to, setting.from, setting.to));
-        look.sampleCvArcs = false;
-        check(ring->cvArc().empty(), std::string(k.name) + "'s ring draws no CV arc while nothing gives CV");
-        look.sampleCvArcs = true;
-        const KnobRing::Arc cv = ring->cvArc();
-        const float moved = k.to <= 0.75f ? k.to + 0.25f : k.to - 0.25f;
-        check(std::fabs(cv.from - k.to) < 1e-5f && std::fabs(cv.to - moved) < 1e-5f,
-              rack::string::f("%s's ring draws the sample CV arc from %.2f to %.2f, not %.2f to %.2f", k.name, k.to, moved, cv.from, cv.to));
+        check(rings[i]->cvArc().empty(), std::string(k.name) + "'s ring draws no CV arc with no MOD jack patched");
     }
-    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringOf(knobId(0, K::Octave)), nullptr, &look));
+    for (const auto& k : settings) {
+        h.plugMod(k.c, P::kBlockKnobs);
+        h.playMod(k.c, k.k, k.volts);
+    }
+    h.step();
+    for (size_t i = 0; i < rings.size(); ++i) {
+        const auto& k = settings[i];
+        const KnobRing::Arc cv = rings[i]->cvArc();
+        check(std::fabs(cv.from - k.to) < 1e-5f && std::fabs(cv.to - k.cvTo) < 1e-5f,
+              rack::string::f("%s's ring draws %+g V of CV from %.2f to %.2f, not %.2f to %.2f", k.name, k.volts, k.to, k.cvTo, cv.from, cv.to));
+    }
+    // A drag Rack smooths: the knob shows where it's dragged at once, while process() plays its old value until the
+    // engine's smoothing reaches it, which the harness never runs
+    auto drag = [&h](int c, int k, float to) {
+        rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)knobId(c, k)];
+        q->smoothEnabled = true;
+        q->setValue(to);
+        h.step();
+        return q->getValue() == to && h.m->params[(size_t)knobId(c, k)].getValue() != to;
+    };
+    auto settle = [&h](int c, int k) {
+        rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)knobId(c, k)];
+        q->setImmediateValue(q->getValue());
+        q->smoothEnabled = false;
+    };
+    std::unique_ptr<KnobRing> noCv(polyQuantaRing(ringOf(knobId(0, K::Detune)), h.m));
+    const bool dragging = drag(0, K::Detune, 50.f);
+    check(dragging && noCv->cvArc().empty(), "DETUNE dragged on a channel whose CV for it is 0 V draws no CV arc");
+    settle(0, K::Detune);
+    const bool draggingOctave = drag(0, K::Octave, 3.f);
+    const KnobRing::Arc dragged = rings[0]->cvArc();
+    check(draggingOctave && std::fabs(dragged.from - 0.8f) < 1e-5f && std::fabs(dragged.to - 1.f) < 1e-5f,
+          rack::string::f("OCTAVE dragged to +3 draws its +2 V of CV from 0.80 to 1.00, not %.2f to %.2f", dragged.from, dragged.to));
+    settle(0, K::Octave);
+    h.knob(0, K::Octave, 2.f);
+    h.knob(0, K::Detune, 0.f);
+    h.step();
+    APP->engine->bypassModule(h.m, true);
+    bool bypassed = true;
+    for (const std::unique_ptr<KnobRing>& r : rings) bypassed = bypassed && r->cvArc().empty();
+    check(bypassed, "while the module is bypassed, no ring draws a CV arc");
+    APP->engine->bypassModule(h.m, false);
+    check(!rings[0]->cvArc().empty(), "once the module is no longer bypassed, the rings draw their CV arcs again");
+    for (const auto& k : settings) h.plugMod(k.c, 0);
+    h.step();
+    bool none = true;
+    for (const std::unique_ptr<KnobRing>& r : rings) none = none && r->cvArc().empty();
+    check(none, "with the MOD jacks pulled, no ring draws a CV arc");
+    // MOD ALL's +1 V on DETUNE's voice moves every channel's DETUNE 20 cents, and with MOD 2's +1 V 40 cents on channel
+    // 2, whose DETUNE is at -50 cents
+    std::vector<std::unique_ptr<KnobRing>> detunes;
+    for (int c = 0; c < P::kChannels; ++c) detunes.emplace_back(polyQuantaRing(ringOf(knobId(c, K::Detune)), h.m));
+    h.plugMod(P::kChannels, P::kBlockKnobs);
+    h.playMod(P::kChannels, K::Detune, 1.f);
+    h.plugMod(1, P::kBlockKnobs);
+    for (int k = 0; k < P::kBlockKnobs; ++k) h.playMod(1, k, k == K::Detune ? 1.f : 0.f);
+    h.step();
+    bool everyChannel = true;
+    std::string first;
+    for (int c = 0; c < P::kChannels; ++c) {
+        const float from = c == 1 ? 0.25f : 0.5f, to = c == 1 ? 0.45f : 0.6f;
+        const KnobRing::Arc cv = detunes[(size_t)c]->cvArc();
+        if (everyChannel && (std::fabs(cv.from - from) > 1e-5f || std::fabs(cv.to - to) > 1e-5f))
+            first = rack::string::f(": channel %d's draws %.2f to %.2f, not %.2f to %.2f", c + 1, cv.from, cv.to, from, to);
+        everyChannel = everyChannel && std::fabs(cv.from - from) < 1e-5f && std::fabs(cv.to - to) < 1e-5f;
+    }
+    check(everyChannel, "MOD ALL's +1 V moves every channel's DETUNE ring 20 cents, and with MOD 2's +1 V, 40" + first);
+    h.plugMod(P::kChannels, 0);
+    h.plugMod(1, 0);
+    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringOf(knobId(0, K::Octave)), nullptr));
     check(browser->settingArc().empty() && browser->cvArc().empty(), "a ring in the module browser draws no arcs");
-    removeModule(m);
+}
+
+// MOD 1-8 and MOD ALL through process() (MOD inputs in docs/design.md): a 16-voice cable into MOD 3 moves each of
+// channel 3's knobs, voice k knob k, a tenth of its travel a volt and stopping at its ends, and no other channel's; a
+// 3-voice cable moves only its first 3 knobs, whatever its higher voices hold; a mono cable into MOD 5 moves only
+// channel 5's STEP, a period at +5 V, which plays an octave up, and into MOD ALL every channel's STEP, adding to MOD 5's.
+// Modulation leaves every knob's value and the saved patch at their base, and with every MOD jack pulled the engine
+// plays the knobs as they are, and every output returns to what it played before.
+void checkModInputs() {
+    typedef PolyQuanta P;
+    H h;
+    h.noSlew();
+    for (int c = 0; c < P::kChannels; ++c) h.m->inputs[P::POLY_INPUT].setVoltage(0.f, c);
+    h.step();
+    float unmodulated[P::kChannels];
+    for (int c = 0; c < P::kChannels; ++c) unmodulated[c] = h.outJack(c);
+    json_t* before = h.m->dataToJson();
+    float params[P::kChannels][P::kBlockKnobs];
+    for (int c = 0; c < P::kChannels; ++c) for (int k = 0; k < P::kBlockKnobs; ++k) params[c][k] = h.knob(c, k);
+    // Knob k of channel c as `volts` of CV moves it from its value, by its range as the module registers it
+    auto moved = [&h](int c, int k, float volts) {
+        rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)knobId(c, k)];
+        const float lo = q->getMinValue(), hi = q->getMaxValue();
+        const float v = std::min(std::max(q->getValue() + volts * (hi - lo) / 10.f, lo), hi);
+        return q->snapEnabled ? std::round(v) : v;
+    };
+    // Whether every knob of every channel plays as `want` gives it, within float rounding
+    auto plays = [&h](const std::function<float(int, int)>& want, const std::string& what) {
+        bool same = h.m->engine.modulated();
+        std::string first;
+        for (int c = 0; c < P::kChannels; ++c) for (int k = 0; k < P::kBlockKnobs; ++k) {
+            const float got = h.m->engine.playedKnob(c, k), w = want(c, k);
+            if (std::fabs(got - w) > 1e-5f * std::max(1.f, std::fabs(w))) {
+                if (same) first = rack::string::f(": channel %d's knob %d plays %g, not %g", c + 1, k + 1, got, w);
+                same = false;
+            }
+        }
+        check(same, what + first);
+    };
+    h.plugMod(2, P::kBlockKnobs);
+    for (int k = 0; k < P::kBlockKnobs; ++k) h.playMod(2, k, k % 2 ? -3.f : 1.f);
+    h.step();
+    plays([&](int c, int k) { return c == 2 ? moved(c, k, k % 2 ? -3.f : 1.f) : h.knob(c, k); },
+          "a 16-voice cable into MOD 3 moves each of channel 3's knobs by its voice, and no other channel's");
+    h.plugMod(2, 3);
+    h.step();
+    plays([&](int c, int k) { return c == 2 && k < 3 ? moved(c, k, k % 2 ? -3.f : 1.f) : h.knob(c, k); },
+          "a 3-voice cable into MOD 3 moves only its first 3 knobs, whatever its higher voices hold");
+    h.plugMod(2, 0);
+    h.plugMod(4, 1);
+    h.playMod(4, 0, 5.f);
+    h.step();
+    plays([&](int c, int k) { return c == 4 && k == K::Step ? moved(c, k, 5.f) : h.knob(c, k); },
+          "a mono cable into MOD 5 moves only channel 5's STEP");
+    for (int i = 0; i < 4; ++i) h.step();
+    check(std::fabs(h.outJack(4) - 1.f) < 1e-6f && std::fabs(h.outJack(3)) < 1e-6f,
+          rack::string::f("MOD 5 at +5 V plays channel 5 a period up, %g V, and channel 4 at 0 V, %g V", h.outJack(4), h.outJack(3)));
+    h.plugMod(P::kChannels, 1);
+    h.playMod(P::kChannels, 0, -2.5f);
+    h.step();
+    plays([&](int c, int k) { return k == K::Step ? moved(c, k, c == 4 ? 2.5f : -2.5f) : h.knob(c, k); },
+          "a mono cable into MOD ALL moves every channel's STEP, adding to MOD 5's on channel 5");
+    bool base = true;
+    for (int c = 0; c < P::kChannels; ++c) for (int k = 0; k < P::kBlockKnobs; ++k) base = base && h.knob(c, k) == params[c][k];
+    json_t* during = h.m->dataToJson();
+    check(base && json_equal(before, during), "modulation leaves every knob's value and the saved patch at their base");
+    json_decref(during);
+    json_decref(before);
+    h.plugMod(4, 0);
+    h.plugMod(P::kChannels, 0);
+    for (int i = 0; i < 5; ++i) h.step();
+    bool returned = true;
+    for (int c = 0; c < P::kChannels; ++c) returned = returned && h.outJack(c) == unmodulated[c];
+    check(!h.m->engine.modulated() && returned,
+          rack::string::f("with every MOD jack pulled, the engine plays the knobs as they are, and channel 5 returns to "
+                          "%g V, playing %g V", unmodulated[4], h.outJack(4)));
 }
 
 // Each global strip box is as wide as the longest value it shows, as Rack draws it (textWidthMM), plus its padding, so
@@ -2953,8 +3134,8 @@ void checkStripBoxWidths() {
 }
 
 // The global strip's boxes, built from the table as the widget builds them (polyQuantaStripBox, Global strip): the
-// PRESET box shows its prompt and a click on it opens nothing yet, and the TUNING, ROOT and SCALE boxes show the values
-// of the Tuning, Root and Scale items and a click opens that item's submenu as a menu of its own (SourcedMenu). A pick
+// PRESET box shows its prompt until a preset is picked, the TUNING, ROOT and SCALE boxes show the values of the Tuning,
+// Root and Scale items, and a click on each opens its item's submenu as a menu of its own (SourcedMenu). A pick
 // from the TUNING box's menu plays the tuning as one undo step, named after the item and the rows picked, and the box's
 // value follows it, as the ROOT box's follows a root picked from its menu. In the module browser, which has no module,
 // the boxes show a new module's values and a click opens nothing.
@@ -2963,11 +3144,12 @@ void checkStripBoxes() {
     PolyQuanta* m = addedModule();
     const Table t = polyQuantaLayout();
     std::unique_ptr<hi::dsp::TuningModel> unused, browserTuning;
+    const std::shared_ptr<hi::ui::PresetView> presets = polyQuantaPresetView(m), browserPresets = polyQuantaPresetView(nullptr);
     std::unique_ptr<MenuBox> boxes[kGlobalStripBoxes], browserBoxes[kGlobalStripBoxes];
     for (const Item& it : t) {
         if (it.kind != Kind::MenuBox || it.id < 0 || it.id >= kGlobalStripBoxes) continue;
-        boxes[it.id].reset(polyQuantaStripBox(it, m, unused));
-        browserBoxes[it.id].reset(polyQuantaStripBox(it, nullptr, browserTuning));
+        boxes[it.id].reset(polyQuantaStripBox(it, m, unused, presets));
+        browserBoxes[it.id].reset(polyQuantaStripBox(it, nullptr, browserTuning, browserPresets));
     }
     bool all = true;
     for (int b = 0; b < kGlobalStripBoxes; ++b) all = all && boxes[b] && browserBoxes[b];
@@ -2975,21 +3157,21 @@ void checkStripBoxes() {
     if (!all) { removeModule(m); return; }
     check(!unused, "a module's boxes show its own tuning, holding none for the module browser");
 
-    check(!boxes[kPresetBox]->openMenu && !browserBoxes[kPresetBox]->openMenu, "a click on the PRESET box opens nothing");
     check(boxes[kPresetBox]->value() == pqlayout::kPresetPrompt && browserBoxes[kPresetBox]->value() == pqlayout::kPresetPrompt,
           "the PRESET box shows its prompt");
     {
         SceneStandIn scene;
         hi::ui::menu::SourcedMenu* opened[kGlobalStripBoxes] = {};
         std::unique_ptr<hi::ui::menu::StayOpenItem> items[kGlobalStripBoxes];
-        for (int b : {kTuningBox, kRootBox, kScaleBox}) {
+        for (int b : {kPresetBox, kTuningBox, kRootBox, kScaleBox}) {
             {
                 hi::ui::menu::ModuleScope owner(m);
                 items[b].reset(globalStripItem(b, m->tuning, m));
             }
             const std::string name = items[b]->getText();
-            check(boxes[b]->value() == items[b]->getRightText() && browserBoxes[b]->value() == items[b]->getRightText(),
-                  name + "'s box shows the " + name + " item's value, a new module's in the module browser, not " + boxes[b]->value());
+            if (b != kPresetBox)
+                check(boxes[b]->value() == items[b]->getRightText() && browserBoxes[b]->value() == items[b]->getRightText(),
+                      name + "'s box shows the " + name + " item's value, a new module's in the module browser, not " + boxes[b]->value());
             check(!browserBoxes[b]->openMenu, "in the module browser a click on " + name + "'s box opens nothing");
             if (boxes[b]->openMenu) boxes[b]->openMenu();
             opened[b] = scene.lastMenu();
@@ -3014,7 +3196,7 @@ void checkStripBoxes() {
             check(two && m->tuning.settings().rootNote == 2 && boxes[kRootBox]->value() == two->getText(),
                   "picking root 2 from the ROOT box plays it, and the box shows it, not " + boxes[kRootBox]->value());
         }
-        for (int b : {kTuningBox, kRootBox, kScaleBox}) if (opened[b]) opened[b]->setChildMenu(nullptr);
+        for (int b : {kPresetBox, kTuningBox, kRootBox, kScaleBox}) if (opened[b]) opened[b]->setChildMenu(nullptr);
     }
     for (int b = 0; b < kGlobalStripBoxes; ++b) { boxes[b].reset(); browserBoxes[b].reset(); }
     removeModule(m);
@@ -3087,6 +3269,562 @@ void checkMenuBoxClicks() {
         check((opens == before + 1) == left && (context.target == &box) == left,
               left ? "a left click on a strip box opens its menu" : "a right click on a strip box goes on to the module");
     }
+}
+
+// The PRESET box's menu for module `m`, as a click on its box opens it (globalStripItem), read from the preset folders
+// now.
+rack::ui::Menu* presetMenu(PolyQuanta* m) {
+    hi::ui::menu::ModuleScope owner(m);
+    std::unique_ptr<hi::ui::menu::StayOpenItem> item(globalStripItem(kPresetBox, m->tuning, m));
+    return item->createChildMenu();
+}
+
+// A menu's labels, in order.
+std::vector<std::string> labelsOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (rack::widget::Widget* w : menu->children)
+        if (auto* label = dynamic_cast<rack::ui::MenuLabel*>(w)) out.push_back(label->text);
+    return out;
+}
+
+// The menu's item of Rack's own, which closes the menu, whose text is `text`.
+rack::ui::MenuItem* racksItemNamed(rack::ui::Menu* menu, const std::string& text) {
+    for (rack::widget::Widget* w : menu->children)
+        if (auto* item = dynamic_cast<rack::ui::MenuItem*>(w))
+            if (!dynamic_cast<hi::ui::menu::StayOpenItem*>(item) && item->text == text) return item;
+    return nullptr;
+}
+
+// The file at `path` as JSON, or nullptr.
+json_t* readJson(const std::string& path) {
+    json_error_t error;
+    return json_load_file(path.c_str(), 0, &error);
+}
+
+// The arrow of global strip box `box` pointing `direction`, 1 for ▶ and -1 for ◀, built from the table as the widget
+// builds it (polyQuantaArrow), with `presets` for the PRESET box's.
+hi::ui::layout::ArrowButton* stripArrow(PolyQuanta* m, int box, int direction, const std::shared_ptr<hi::ui::PresetView>& presets) {
+    for (const hi::ui::layout::Item& it : polyQuantaLayout())
+        if (it.kind == hi::ui::layout::Kind::Arrow && it.box == box && it.id == (direction > 0 ? hi::ui::layout::kArrowRight : hi::ui::layout::kArrowLeft))
+            return polyQuantaArrow(it, m, presets);
+    return nullptr;
+}
+
+// A press of `button` on `arrow`, as Rack sends it, returning whether the arrow took it.
+bool pressArrow(hi::ui::layout::ArrowButton* arrow, int button = GLFW_MOUSE_BUTTON_LEFT) {
+    rack::widget::EventContext context;
+    rack::widget::Widget::ButtonEvent e;
+    e.context = &context;
+    e.button = button; e.action = GLFW_PRESS; e.mods = 0;
+    e.pos = arrow->box.size.div(2.f);
+    arrow->onButton(e);
+    return context.target == arrow;
+}
+
+// The leaf rows of `menu` and of every submenu it opens, by their undo steps' names, each submenu kept in `made` to
+// delete.
+void rowsByStep(rack::ui::Menu* menu, std::map<std::string, hi::ui::menu::StayOpenItem*>& rows, std::vector<rack::ui::Menu*>& made) {
+    for (hi::ui::menu::StayOpenItem* item : itemsOf(menu)) {
+        if (item->buildSubmenu) {
+            rack::ui::Menu* sub = item->createChildMenu();
+            if (!sub) continue;
+            made.push_back(sub);
+            rowsByStep(sub, rows, made);
+        } else if (item->action) {
+            rows[item->stepName()] = item;
+        }
+    }
+}
+
+// Whether two modules play the same tuning, root and scale, by what their patches save of them.
+bool sameTuning(PolyQuanta* a, PolyQuanta* b) {
+    json_t* ja = json_object();
+    json_t* jb = json_object();
+    hi::dsp::tuningToJson(ja, a->tuning.settings());
+    hi::dsp::tuningToJson(jb, b->tuning.settings());
+    const bool same = json_equal(ja, jb);
+    json_decref(ja);
+    json_decref(jb);
+    return same;
+}
+
+// That a click on the arrow of strip box `box` pointing `direction` on module `a` does what picking its row of the box's
+// menu does on module `b`, which plays the same tuning, root and scale first: one step, named as a row of the menu,
+// whose click then leaves `b` playing what `a` does (Strip arrows). Names the arrow's step `where`.
+void checkArrowMatchesRow(PolyQuanta* a, PolyQuanta* b, int box, int direction, const std::string& where) {
+    freshHistory();
+    b->tuning.load(a->tuning.settings());
+    std::unique_ptr<hi::ui::layout::ArrowButton> arrow(stripArrow(a, box, direction, polyQuantaPresetView(a)));
+    if (!arrow) { check(false, where + ": the table has the arrow"); return; }
+    check(arrow->isEnabled(), where + "'s arrow is enabled");
+    const int done = stepsDone();
+    pressArrow(arrow.get());
+    check(stepsDone() == done + 1, where + " is one step, not " + std::to_string(stepsDone() - done));
+    const std::string name = APP->history->getUndoName();
+    std::unique_ptr<hi::ui::menu::StayOpenItem> item;
+    {
+        hi::ui::menu::ModuleScope owner(b);
+        item.reset(globalStripItem(box, b->tuning, b));
+    }
+    rack::ui::Menu* menu = item->createChildMenu();
+    std::map<std::string, hi::ui::menu::StayOpenItem*> rows;
+    std::vector<rack::ui::Menu*> made;
+    rowsByStep(menu, rows, made);
+    auto row = rows.find(name);
+    check(row != rows.end(), where + "'s step, \"" + name + "\", is named as a row of its box's menu");
+    if (row != rows.end()) click(row->second);
+    check(sameTuning(a, b), where + " plays what its row, \"" + name + "\", plays");
+    for (rack::ui::Menu* sub : made) delete sub;
+    delete menu;
+}
+
+// That the arrow of strip box `box` pointing `direction` on module `m` is greyed, with a reason as its tooltip, and a
+// click on it changes nothing, naming it `where`.
+void checkArrowGreyed(PolyQuanta* m, int box, int direction, const std::shared_ptr<hi::ui::PresetView>& presets, const std::string& where) {
+    freshHistory();
+    std::unique_ptr<hi::ui::layout::ArrowButton> arrow(stripArrow(m, box, direction, presets));
+    if (!arrow) { check(false, where + ": the table has the arrow"); return; }
+    check(!arrow->isEnabled() && arrow->reason && !arrow->reason().empty(), where + " is greyed, with a reason");
+    checkNoStep([&arrow]{ pressArrow(arrow.get()); }, "a click on " + where);
+}
+
+// The TUNING, ROOT and SCALE boxes' arrows (Strip arrows): each click does what picking the next or previous row of
+// its box's menu does, as one step named as that row, every list wrapping at its ends. TUNING's walk every stop of
+// its list both ways, from 12-EDO back to it, and from an EDO off the list go to its neighbours on it. ROOT's walk
+// 12-EDO's roots and wrap, and step 31-EDO's and an unequal tuning's. SCALE's walk 12-EDO's named scales and wrap, and
+// from a custom scale step from the one last picked. An arrow with nothing to step to is greyed with its reason, and a
+// click on it does nothing: ROOT's in 1-EDO, SCALE's in 19-EDO while its one named scale plays, but not once the scale
+// is custom, and in a tuning with no named scale.
+void checkStripArrows() {
+    PolyQuanta* a = addedModule();
+    PolyQuanta* b = addedModule();
+    const std::shared_ptr<hi::ui::PresetView> presets = polyQuantaPresetView(a);
+    const int n = (int)hi::music::tuningStops().size();
+    const int twelve = hi::music::tuningStopOf(a->tuning.settings());
+    check(twelve >= 0, "12-EDO is one of TUNING's stops");
+    for (int direction : {1, -1}) {
+        for (int k = 1; k <= n; ++k) {
+            checkArrowMatchesRow(a, b, kTuningBox, direction, rack::string::f("TUNING's %s from stop %d", direction > 0 ? "▶" : "◀", ((twelve + direction * (k - 1)) % n + n) % n));
+            check(hi::music::tuningStopOf(a->tuning.settings()) == ((twelve + direction * k) % n + n) % n,
+                  rack::string::f("TUNING's %s steps %d times to the stop %d along", direction > 0 ? "▶" : "◀", k, k));
+        }
+    }
+    check(a->tuning.settings().tuningMode == hi::dsp::kTuningEdo && a->tuning.settings().edo == 12, "TUNING's arrows wrap back to 12-EDO each way");
+    int offList = 0;
+    for (int e = hi::music::edoQuickPicks().front().edo + 1; e <= 120 && !offList; ++e) {
+        hi::dsp::TuningSettings t;
+        t.edo = e;
+        if (hi::music::tuningStopOf(t) < 0) offList = e;
+    }
+    for (int direction : {1, -1}) {
+        a->tuning.changeTuning(hi::dsp::kTuningEdo, offList, 1.f);
+        checkArrowMatchesRow(a, b, kTuningBox, direction, rack::string::f("TUNING's %s from %d-EDO, off the list", direction > 0 ? "▶" : "◀", offList));
+        check(a->tuning.settings().tuningMode == hi::dsp::kTuningEdo && (direction > 0 ? a->tuning.settings().edo > offList : a->tuning.settings().edo < offList),
+              rack::string::f("TUNING's %s from %d-EDO goes to the quick pick %s it", direction > 0 ? "▶" : "◀", offList, direction > 0 ? "above" : "below"));
+    }
+
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
+    a->tuning.setRoot(0);
+    for (int k = 1; k <= 12; ++k) checkArrowMatchesRow(a, b, kRootBox, 1, rack::string::f("ROOT's ▶ in 12-EDO, step %d", k));
+    check(a->tuning.settings().rootNote == 0, "ROOT's ▶ walks 12-EDO's 12 roots back to the first");
+    checkArrowMatchesRow(a, b, kRootBox, -1, "ROOT's ◀ from 12-EDO's first root");
+    check(a->tuning.settings().rootNote == 11, "ROOT's ◀ from the first root wraps to the last");
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 31, 1.f);
+    a->tuning.setRoot(30);
+    checkArrowMatchesRow(a, b, kRootBox, 1, "ROOT's ▶ from 31-EDO's last root");
+    check(a->tuning.settings().rootNote == 0, "ROOT's ▶ from 31-EDO's last root wraps to the first");
+    const hi::dsp::UnequalTuning* historical = hi::music::unequalPresets().back();
+    a->tuning.changeToUnequal(*historical);
+    checkArrowMatchesRow(a, b, kRootBox, 1, "ROOT's ▶ in " + historical->name);
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 1, 1.f);
+    for (int direction : {1, -1}) checkArrowGreyed(a, kRootBox, direction, presets, direction > 0 ? "ROOT's ▶ in 1-EDO" : "ROOT's ◀ in 1-EDO");
+
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
+    a->tuning.pickPreset(0);
+    const int count = a->tuning.presetScales().count;
+    for (int k = 1; k <= count; ++k) checkArrowMatchesRow(a, b, kScaleBox, 1, rack::string::f("SCALE's ▶ in 12-EDO, step %d", k));
+    check(a->tuning.settings().scaleIndex == 0 && a->tuning.playingPreset() == &a->tuning.presetScales().scales[0],
+          "SCALE's ▶ walks 12-EDO's named scales back to the first");
+    checkArrowMatchesRow(a, b, kScaleBox, -1, "SCALE's ◀ from 12-EDO's first named scale");
+    check(a->tuning.settings().scaleIndex == count - 1, "SCALE's ◀ from the first named scale wraps to the last");
+    a->tuning.pickPreset(3);
+    std::vector<uint8_t> custom = a->tuning.settings().mask;
+    custom[1] = custom[1] ? 0 : 1;
+    a->tuning.setScaleMask(custom);
+    check(a->tuning.playingPreset() == nullptr, "a degree toggled makes 12-EDO's scale custom");
+    checkArrowMatchesRow(a, b, kScaleBox, 1, "SCALE's ▶ from a custom scale");
+    check(a->tuning.settings().scaleIndex == 4, "SCALE's ▶ from a custom scale picks the named scale after the one last picked");
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    a->tuning.pickPreset(0);
+    for (int direction : {1, -1}) checkArrowGreyed(a, kScaleBox, direction, presets, direction > 0 ? "SCALE's ▶ in 19-EDO playing its one named scale" : "SCALE's ◀ in 19-EDO playing its one named scale");
+    std::vector<uint8_t> custom19 = a->tuning.settings().mask;
+    custom19[1] = custom19[1] ? 0 : 1;
+    a->tuning.setScaleMask(custom19);
+    checkArrowMatchesRow(a, b, kScaleBox, 1, "SCALE's ▶ in 19-EDO from a custom scale");
+    const hi::dsp::UnequalTuning* otonal = hi::music::findUnequalPreset("Otonal 8–16");
+    if (otonal) {
+        a->tuning.changeToUnequal(*otonal);
+        for (int direction : {1, -1}) checkArrowGreyed(a, kScaleBox, direction, presets, direction > 0 ? "SCALE's ▶ in Otonal 8–16" : "SCALE's ◀ in Otonal 8–16");
+    }
+    removeModule(a);
+    removeModule(b);
+}
+
+// An arrow's own clicks and tooltip (hi::ui::layout::ArrowButton): a left click steps its box while it's enabled and
+// does nothing while it's greyed, never reaching the module either way, and a right click goes on to the module. Hovered
+// while greyed, it shows its reason as a tooltip in Rack's scene, until the mouse leaves; hovered while enabled, none.
+void checkArrowButton() {
+    hi::ui::layout::Item at;
+    at.kind = hi::ui::layout::Kind::Arrow;
+    at.id = hi::ui::layout::kArrowRight;
+    at.x = 20.f; at.y = 5.f; at.w = 1.8f; at.h = 2.4f;
+    hi::ui::layout::ArrowButton arrow(at);
+    bool enabled = true;
+    int steps = 0;
+    arrow.enabled = [&enabled]{ return enabled; };
+    arrow.reason = []{ return std::string("reason"); };
+    arrow.stepBox = [&steps]{ ++steps; };
+    check(pressArrow(&arrow) && steps == 1, "a left click on an enabled arrow steps its box and goes no further");
+    check(!pressArrow(&arrow, GLFW_MOUSE_BUTTON_RIGHT) && steps == 1, "a right click on an arrow goes on to the module");
+    enabled = false;
+    check(pressArrow(&arrow) && steps == 1, "a left click on a greyed arrow does nothing and goes no further");
+    SceneStandIn scene;
+    auto tooltips = [&scene]{
+        std::vector<std::string> out;
+        for (rack::widget::Widget* w : scene.widget->children)
+            if (auto* tip = dynamic_cast<rack::ui::Tooltip*>(w)) out.push_back(tip->text);
+        return out;
+    };
+    rack::widget::Widget::EnterEvent enter;
+    arrow.onEnter(enter);
+    arrow.step();
+    check(tooltips() == std::vector<std::string>{"reason"}, "a greyed arrow hovered shows its reason as a tooltip");
+    rack::widget::Widget::LeaveEvent leave;
+    arrow.onLeave(leave);
+    check(tooltips().empty(), "the tooltip goes once the mouse leaves the arrow");
+    enabled = true;
+    arrow.onEnter(enter);
+    arrow.step();
+    check(tooltips().empty(), "an enabled arrow hovered shows no tooltip");
+    arrow.onLeave(leave);
+}
+
+// PolyQuanta's presets (Presets of its own in docs/design.md), in main's test folders for Rack's user folder and the plugin's:
+// - With none, each folder of the PRESET box's menu lists "(None)", Save is greyed with its reason, and the PRESET
+//   arrows are greyed with theirs.
+// - A preset saved, even while bypassed, holds the knobs, the settings and the channels' names, but no ids, bypass or
+//   pick, and a save outside the user's folder picks nothing.
+// - The menu lists the factory presets in their group, in their files' order without their numbers, but not Rack's
+//   template. A recall from a row is one step named as its row, playing what the preset holds, names included, and
+//   picks it, ticking its row and naming the PRESET box. A file Rack saved while bypassed doesn't bypass the module.
+// - With one preset, picked and unchanged, the PRESET arrows are greyed; changed, ▶ recalls it again.
+// - The box marks the preset changed with a "*" while a knob, a setting or a name differs, and not once it's turned
+//   back or undone.
+// - Save is greyed while a factory preset is picked. "Save as…" into the user's folder is one step that picks the new
+//   preset, which Undo takes back but leaves the file; Save then writes over it, as one step, clearing the mark.
+// - "Save as…"'s dialog opens in the user's folder, or the picked user preset's subfolder, at the picked preset's file
+//   name, a factory preset's name or "Untitled.vcvm", and the file it writes has ".vcvm" added to a name without it.
+// - The PRESET arrows step through the user's presets, then the factory's, wrapping, each click one step named as its
+//   row, and from none ▶ goes to the first and ◀ to the last.
+// - A recall that fails, of a missing file or another module's preset, changes nothing, and from a row it shows why and
+//   records no step. Initialize clears the pick.
+// - A preset the PRESET box saved picks nothing wherever it's loaded, as Rack's own Preset menu loads it, while one saved
+//   as Rack's own Preset menu saves one brings back the pick it was saved with.
+// - A patch saved unchanged just after a recall reloads into a new module with the preset picked, unmarked, playing the
+//   recalled tuning.
+void checkPresets() {
+    using hi::dsp::kUserPresets;
+    using hi::dsp::kFactoryPresets;
+    std::vector<std::string> failures;
+    const hi::ui::ShowFailure dialog = showPresetFailure;
+    showPresetFailure = [&failures](const std::string& failure) { failures.push_back(failure); };
+    const std::string userFolder = hi::ui::presetFolderPath(modelPolyQuanta, kUserPresets);
+    const std::string factoryFolder = hi::ui::presetFolderPath(modelPolyQuanta, kFactoryPresets);
+    const int stepKnob = knobId(2, K::Step);
+    freshHistory();
+    PolyQuanta* m = addedModule();
+    const std::shared_ptr<hi::ui::PresetView> view = polyQuantaPresetView(m);
+    auto boxText = [&view]{ view->read(); return view->text(); };
+
+    {
+        rack::ui::Menu* menu = presetMenu(m);
+        check(labelsOf(menu) == std::vector<std::string>{"User presets", "(None)", "Factory presets", "(None)"},
+              "with no presets, each folder of the PRESET menu lists (None)");
+        hi::ui::menu::StayOpenItem* save = itemNamed(menu, "Save");
+        if (save) save->refresh();
+        check(save && save->disabled && !save->rightText.empty(), "Save is greyed with its reason while no user preset is picked");
+        check(itemNamed(menu, "Save as…") != nullptr, "the PRESET menu has Save as…");
+        check(racksItemNamed(menu, "Open presets folder") != nullptr, "the PRESET menu has Open presets folder, Rack's own item");
+        delete menu;
+    }
+    check(boxText() == pqlayout::kPresetPrompt, "with none picked, the PRESET box shows its prompt");
+    for (int direction : {1, -1}) checkArrowGreyed(m, kPresetBox, direction, view, direction > 0 ? "PRESET's ▶ with no presets" : "PRESET's ◀ with no presets");
+
+    // The first factory preset, saved while bypassed, outside the user's folder
+    PolyQuanta* first = addedModule();
+    first->params[(size_t)stepKnob].setValue(0.25f);
+    first->settings.quantizer.stickinessCents = 12.5f;
+    first->renameChannel(0, "LEAD");
+    APP->engine->bypassModule(first, true);
+    const std::string firstPath = factoryFolder + "/02_Group/01_First.vcvm";
+    hi::dsp::PresetPick none;
+    check(hi::ui::savePreset(first, none, firstPath).empty() && !none.picked(), "a save outside the user's folder writes its file and picks nothing");
+    json_t* firstJ = readJson(firstPath);
+    json_t* firstData = firstJ ? json_object_get(firstJ, "data") : nullptr;
+    check(firstJ && json_object_get(firstJ, "plugin") && json_object_get(firstJ, "model") && json_object_get(firstJ, "params") && firstData,
+          "a saved preset holds the plugin, the model, the knobs and the data");
+    check(firstJ && !json_object_get(firstJ, "id") && !json_object_get(firstJ, "bypass"), "a preset saved while bypassed holds no id or bypass");
+    check(firstData && json_object_get(firstData, "channelNames") && !json_object_get(firstData, "presetFolder") && !json_object_get(firstData, "presetFile"),
+          "a saved preset holds the channels' names and no pick");
+    hi::ui::savePreset(first, none, factoryFolder + "/template.vcvm");
+
+    // One preset: recalled from its row, then the arrows with it picked
+    rack::ui::Menu* menu = presetMenu(m);
+    hi::ui::menu::StayOpenItem* group = itemNamed(menu, "Group");
+    rack::ui::Menu* groupMenu = group ? group->createChildMenu() : nullptr;
+    check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
+    hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
+    if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
+    check(m->params[(size_t)stepKnob].getValue() == 0.25f && m->settings.quantizer.stickinessCents == 12.5f && m->names.names[0] == "LEAD",
+          "a recall plays what the preset holds, the channels' names included");
+    check(!m->isBypassed(), "a recall doesn't bypass the module");
+    check(m->preset.folder == kFactoryPresets && m->preset.file == "02_Group/01_First.vcvm", "a recall picks its preset");
+    if (firstRow) firstRow->refresh();
+    check(firstRow && firstRow->rightText.find(CHECKMARK_STRING) != std::string::npos, "the picked preset's row is ticked");
+    check(boxText() == "First", "the PRESET box shows the picked preset's name, not " + boxText());
+    delete groupMenu;
+    delete menu;
+    for (int direction : {1, -1}) checkArrowGreyed(m, kPresetBox, direction, view, direction > 0 ? "PRESET's ▶ with its one preset picked" : "PRESET's ◀ with its one preset picked");
+    m->params[(size_t)stepKnob].setValue(0.5f);
+    check(boxText() == "*First", "a knob turned marks the preset changed, not " + boxText());
+    {
+        std::unique_ptr<hi::ui::layout::ArrowButton> next(stripArrow(m, kPresetBox, 1, view));
+        check(next && next->isEnabled(), "with its one preset changed, PRESET's ▶ is enabled");
+        if (next) checkOneStep(m, "Preset Group First", [&next]{ pressArrow(next.get()); }, "PRESET's ▶ recalling its one preset again");
+        check(m->params[(size_t)stepKnob].getValue() == 0.25f && boxText() == "First", "the preset recalled again plays as saved, unmarked");
+    }
+    m->renameChannel(1, "BASS");
+    check(boxText() == "*First", "a channel renamed marks the preset changed");
+    m->renameChannel(1, hi::dsp::defaultChannelName(1));
+    check(boxText() == "First", "the name put back clears the mark");
+    hi::ui::menu::recordChange(hi::ui::menu::MenuModule(m), "a setting", [m]{ m->settings.quantizer.stickinessCents = 3.f; });
+    check(boxText() == "*First", "a setting changed marks the preset changed");
+    APP->history->undo();
+    check(boxText() == "First", "Undo back to the preset clears the mark");
+
+    // A file Rack saved while bypassed
+    json_object_set_new(firstJ, "bypass", json_true());
+    const std::string bypassedPath = factoryFolder + "/99_Bypassed.vcvm";
+    json_dump_file(firstJ, bypassedPath.c_str(), JSON_INDENT(2));
+    check(hi::ui::recallPreset(m, m->preset, kFactoryPresets, "99_Bypassed.vcvm").empty() && !m->isBypassed(),
+          "a preset Rack saved while bypassed doesn't bypass the module");
+    rack::system::remove(bypassedPath);
+    json_decref(firstJ);
+
+    // The second factory preset, then Save as… and Save
+    PolyQuanta* second = addedModule();
+    second->tuning.changeTuning(hi::dsp::kTuningEdo, 31, 1.f);
+    hi::ui::savePreset(second, none, factoryFolder + "/02_Group/02_Second.vcvm");
+    hi::ui::recallPreset(m, m->preset, kFactoryPresets, "02_Group/01_First.vcvm");
+    m->params[(size_t)stepKnob].setValue(0.75f);
+    menu = presetMenu(m);
+    hi::ui::menu::StayOpenItem* save = itemNamed(menu, "Save");
+    if (save) save->refresh();
+    check(save && save->disabled, "Save is greyed while a factory preset is picked");
+    auto* saveAs = dynamic_cast<hi::ui::menu::ClosingItem*>(itemNamed(menu, "Save as…"));
+    const std::string minePath = userFolder + "/Mine.vcvm";
+    if (saveAs) {
+        // The save dialog's file, without the dialog
+        saveAs->closingAction = [m, minePath](const hi::ui::menu::RecordStep& record) {
+            record([m, minePath]{ hi::ui::savePreset(m, m->preset, minePath); });
+        };
+        checkOneStep(m, "Preset Save as", [saveAs]{ click(saveAs); }, "Save as… into the user's folder");
+    }
+    check(saveAs && m->preset.folder == kUserPresets && m->preset.file == "Mine.vcvm" && boxText() == "Mine",
+          "Save as… picks the new user preset, unmarked");
+    check(rack::system::isFile(minePath), "Undo of Save as… leaves its file");
+    delete menu;
+    m->params[(size_t)stepKnob].setValue(1.f);
+    check(boxText() == "*Mine", "a knob turned marks the user preset changed");
+    menu = presetMenu(m);
+    save = itemNamed(menu, "Save");
+    if (save) save->refresh();
+    check(save && !save->disabled, "Save is enabled while a user preset is picked");
+    if (save) checkOneStep(m, "Preset Save", [save]{ click(save); }, "Save over the user preset");
+    check(boxText() == "Mine", "Save clears the mark");
+    json_t* mineJ = readJson(minePath);
+    bool saved = false;
+    size_t i;
+    json_t* p;
+    json_array_foreach(mineJ ? json_object_get(mineJ, "params") : nullptr, i, p)
+        if (json_integer_value(json_object_get(p, "id")) == stepKnob) saved = json_number_value(json_object_get(p, "value")) == 1.0;
+    check(saved, "Save writes the knob's new value over the user preset");
+    json_decref(mineJ);
+    check(labelsOf(menu) == std::vector<std::string>{"User presets", "Factory presets"} && !textsOf(menu).empty() && textsOf(menu)[0] == "Mine",
+          "the user's preset lists under User presets");
+    delete menu;
+
+    // Where "Save as…"'s dialog opens, and the file it writes
+    {
+        auto startFor = [m](int folder, const std::string& file) {
+            hi::dsp::PresetPick pick;
+            pick.folder = folder;
+            pick.file = file;
+            return hi::ui::saveAsStart(m, pick);
+        };
+        const hi::ui::SaveAsStart fromNone = hi::ui::saveAsStart(m, hi::dsp::PresetPick());
+        check(fromNone.folder == userFolder && fromNone.name == "Untitled.vcvm", "with none picked, Save as… opens in the user's folder at Untitled.vcvm");
+        const hi::ui::SaveAsStart fromSub = startFor(kUserPresets, "Pads/02_Warm.vcvm");
+        check(fromSub.folder == userFolder + "/Pads" && fromSub.name == "02_Warm.vcvm",
+              "with a user preset in a subfolder picked, Save as… opens in its subfolder at its file name");
+        const hi::ui::SaveAsStart fromFactory = startFor(kFactoryPresets, "02_Group/01_First.vcvm");
+        check(fromFactory.folder == userFolder && fromFactory.name == "First.vcvm",
+              "with a factory preset picked, Save as… opens in the user's folder at the preset's name");
+        check(hi::ui::presetSavePath(userFolder + "/Pad") == userFolder + "/Pad.vcvm" &&
+              hi::ui::presetSavePath(userFolder + "/Pad.vcvm") == userFolder + "/Pad.vcvm",
+              "Save as… adds .vcvm to a name without it, and only then");
+    }
+
+    // The arrows through the user's presets, then the factory's, wrapping
+    struct Expect { int folder; const char* file; const char* step; };
+    const Expect order[] = {{kFactoryPresets, "02_Group/01_First.vcvm", "Preset Group First"},
+                            {kFactoryPresets, "02_Group/02_Second.vcvm", "Preset Group Second"},
+                            {kUserPresets, "Mine.vcvm", "Preset Mine"}};
+    std::unique_ptr<hi::ui::layout::ArrowButton> next(stripArrow(m, kPresetBox, 1, view)), previous(stripArrow(m, kPresetBox, -1, view));
+    menu = presetMenu(m);
+    std::map<std::string, hi::ui::menu::StayOpenItem*> rows;
+    std::vector<rack::ui::Menu*> made;
+    rowsByStep(menu, rows, made);
+    for (const Expect& e : order) {
+        if (next) checkOneStep(m, e.step, [&next]{ pressArrow(next.get()); }, std::string("PRESET's ▶ to ") + e.file);
+        check(m->preset.folder == e.folder && m->preset.file == e.file, std::string("PRESET's ▶ goes on to ") + e.file + ", wrapping from the last");
+        check(rows.count(e.step) == 1, std::string("PRESET's ▶ step, \"") + e.step + "\", is named as its row");
+    }
+    APP->engine->resetModule(m);
+    check(!m->preset.picked() && boxText() == pqlayout::kPresetPrompt, "Initialize clears the pick");
+    if (next) pressArrow(next.get());
+    check(m->preset.folder == kUserPresets && m->preset.file == "Mine.vcvm", "from none, PRESET's ▶ goes to the first preset");
+    APP->engine->resetModule(m);
+    if (previous) pressArrow(previous.get());
+    check(m->preset.folder == kFactoryPresets && m->preset.file == "02_Group/02_Second.vcvm", "from none, PRESET's ◀ goes to the last preset");
+    for (rack::ui::Menu* sub : made) delete sub;
+    delete menu;
+
+    // Failures, and a load as Rack's own Preset menu loads one
+    json_t* before = APP->engine->moduleToJson(m);
+    const hi::dsp::PresetPick pickBefore = m->preset;
+    check(!hi::ui::recallPreset(m, m->preset, kUserPresets, "Missing.vcvm").empty(), "a missing preset fails to recall");
+    const std::string otherPath = userFolder + "/Other.vcvm";
+    json_t* otherJ = json_pack("{s:s, s:s, s:[], s:{}}", "plugin", "FUNmodules", "model", "Other", "params", "data");
+    json_dump_file(otherJ, otherPath.c_str(), JSON_INDENT(2));
+    json_decref(otherJ);
+    check(!hi::ui::recallPreset(m, m->preset, kUserPresets, "Other.vcvm").empty(), "another module's preset fails to recall");
+    json_t* after = APP->engine->moduleToJson(m);
+    check(json_equal(before, after) && m->preset == pickBefore, "a recall that fails leaves the module and the pick as they were");
+    json_decref(after);
+    menu = presetMenu(m);
+    hi::ui::menu::StayOpenItem* otherRow = itemNamed(menu, "Other");
+    rack::system::remove(otherPath);
+    if (otherRow) checkNoStep([otherRow]{ click(otherRow); }, "a row whose recall fails");
+    check(otherRow && failures.size() == 1, "a row whose recall fails shows why");
+    delete menu;
+    json_t* asRack = readJson(firstPath);
+    if (asRack) APP->engine->moduleFromJson(m, asRack);
+    check(asRack && !m->preset.picked(), "a preset the PRESET box saved, loaded as Rack's own Preset menu loads it, picks nothing");
+    json_decref(asRack);
+    json_decref(before);
+
+    // A preset saved as Rack's own Preset menu saves one: the module's whole JSON without its ids (Module::jsonStripIds in
+    // https://github.com/VCVRack/Rack/blob/v2.6.6/src/engine/Module.cpp), its pick included
+    check(hi::ui::recallPreset(m, m->preset, kUserPresets, "Mine.vcvm").empty(), "Mine recalls");
+    const hi::dsp::PresetPick mine = m->preset;
+    json_t* racksJ = APP->engine->moduleToJson(m);
+    for (const char* key : {"id", "leftModuleId", "rightModuleId"}) json_object_del(racksJ, key);
+    APP->engine->resetModule(m);
+    APP->engine->moduleFromJson(m, racksJ);
+    json_decref(racksJ);
+    check(m->preset == mine && boxText() == "Mine",
+          "a preset Rack's own Preset menu saved brings back the pick it was saved with, unmarked, not " + boxText());
+
+    // A patch saved unchanged just after a recall, reloaded into a new module, as Rack loads a patch
+    check(hi::ui::recallPreset(m, m->preset, kFactoryPresets, "02_Group/02_Second.vcvm").empty(), "Second recalls");
+    json_t* patchJ = APP->engine->moduleToJson(m);
+    PolyQuanta* reloaded = addedModule();
+    APP->engine->moduleFromJson(reloaded, patchJ);
+    json_decref(patchJ);
+    const std::shared_ptr<hi::ui::PresetView> reloadedView = polyQuantaPresetView(reloaded);
+    reloadedView->read();
+    check(reloaded->preset == m->preset && reloadedView->text() == "Second",
+          "a patch saved unchanged after a recall reloads with the preset picked, unmarked, not " + reloadedView->text());
+    check(reloaded->tuning.latest().offsets.size() == 31, "a patch saved after a recall reloads playing the recalled tuning, 31-EDO");
+    removeModule(reloaded);
+
+    showPresetFailure = dialog;
+    removeModule(first);
+    removeModule(second);
+    removeModule(m);
+}
+
+// A closing item's click runs its action and closes its menu, while a stay-open row's runs its action and leaves the menu
+// open (Menus stay open in docs/design.md).
+void checkClosingItems() {
+    int ran = 0;
+    std::unique_ptr<hi::ui::menu::ClosingItem> closing(
+        hi::ui::menu::createClosingItem("Closing", "", [&ran](const hi::ui::menu::RecordStep&) { ++ran; }));
+    check(clickCloses(closing.get()) && ran == 1, "a closing item's click runs its action and closes its menu");
+    std::unique_ptr<hi::ui::menu::StayOpenItem> row(hi::ui::menu::createCheckItem("Row", "", []{ return false; }, [&ran]{ ++ran; }));
+    check(!clickCloses(row.get()) && ran == 2, "a stay-open row's click runs its action and leaves its menu open");
+}
+
+// Every shipped preset, in the repo's presets/PolyQuanta/, recalls without failing, with each knob as its file says, and
+// plays: with IN 1 moving between notes for a few seconds, every output stays within ±10 V and POLY OUT carries a
+// channel. Read from the repo's folder, so a preset tuned by ear and copied in is checked as it ships.
+void checkShippedPresets() {
+    rack::plugin::Plugin* plugin = modelPolyQuanta->plugin;
+    const std::string testPath = plugin->path;
+    plugin->path = PQ_REPO;
+    const std::string folder = hi::ui::presetFolderPath(modelPolyQuanta, hi::dsp::kFactoryPresets);
+    const std::vector<std::string> files = hi::dsp::presetOrder(hi::ui::readPresetMenu(modelPolyQuanta, hi::dsp::kFactoryPresets));
+    check(!files.empty(), "the repo's presets/PolyQuanta/ holds the shipped presets");
+    for (const std::string& file : files) {
+        PolyQuanta* m = addedModule();
+        const std::string failure = hi::ui::recallPreset(m, m->preset, hi::dsp::kFactoryPresets, file);
+        check(failure.empty(), "the shipped preset " + file + " recalls, not: " + failure);
+        json_t* fileJ = readJson(folder + "/" + file);
+        bool knobsAsSaved = fileJ != nullptr;
+        size_t i; json_t* paramJ;
+        json_array_foreach(fileJ ? json_object_get(fileJ, "params") : nullptr, i, paramJ) {
+            const int id = (int)json_integer_value(json_object_get(paramJ, "id"));
+            knobsAsSaved = knobsAsSaved && id >= 0 && id < (int)m->params.size() &&
+                           m->params[(size_t)id].getValue() == (float)json_number_value(json_object_get(paramJ, "value"));
+        }
+        if (fileJ) json_decref(fileJ);
+        check(knobsAsSaved, "the shipped preset " + file + " sets each knob as its file says");
+        // IN 1 and every output patched, as Rack's engine marks a port, and IN 1 stepping through notes a fifth of a
+        // second apart, so glides, strums and vibratos all run
+        m->inputs[PolyQuanta::CH_INPUT].channels = 1;
+        m->outputs[PolyQuanta::POLY_OUTPUT].channels = 1;
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) m->outputs[PolyQuanta::CH_OUTPUT + c].channels = 1;
+        rack::engine::Module::ProcessArgs args;
+        args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
+        const float notes[] = {0.f, 0.25f, -0.5f, 1.f, 0.583f, -1.25f, 0.75f, 0.f};
+        bool inRange = true;
+        for (int s = 0; s < 48000 * 8 / 5; ++s, ++args.frame) {
+            m->inputs[PolyQuanta::CH_INPUT].setVoltage(notes[(s / 9600) % 8]);
+            m->process(args);
+            rack::engine::Output& poly = m->outputs[PolyQuanta::POLY_OUTPUT];
+            for (int c = 0; c < poly.getChannels(); ++c)
+                inRange = inRange && std::isfinite(poly.getVoltage(c)) && std::fabs(poly.getVoltage(c)) <= 10.f;
+            for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+                const float v = m->outputs[PolyQuanta::CH_OUTPUT + c].getVoltage();
+                inRange = inRange && std::isfinite(v) && std::fabs(v) <= 10.f;
+            }
+        }
+        check(m->outputs[PolyQuanta::POLY_OUTPUT].getChannels() > 0 && inRange,
+              "the shipped preset " + file + " plays IN 1 on POLY OUT, every output within ±10 V");
+        removeModule(m);
+    }
+    plugin->path = testPath;
 }
 
 // The layout table's name box of channel `c`, counted from 0, or nullptr.
@@ -3732,6 +4470,12 @@ int main() {
     plugin->version = "harness";
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
+    // Rack's user folder and the plugin's folder, where the user's and the factory's presets are, in a test folder of
+    // the build's, emptied first
+    const std::string presetTest = std::string(PQ_REPO) + "/build/harness/preset-check";
+    rack::system::removeRecursively(presetTest);
+    rack::asset::userDir = presetTest + "/user";
+    plugin->path = presetTest + "/plugin";
     checkNonOctaveToEdo();
     checkUnequalTuningsCarryTheScale();
     checkScalePresetsFollowTheTuning();
@@ -3788,7 +4532,13 @@ int main() {
     checkStripBoxes();
     checkStripMenusFollowUndo();
     checkMenuBoxClicks();
+    checkArrowButton();
+    checkStripArrows();
+    checkClosingItems();
+    checkPresets();
+    checkShippedPresets();
     checkKnobRings();
+    checkModInputs();
     checkNameBoxEdits();
     checkNameBoxRename();
     checkNameBoxMenu();

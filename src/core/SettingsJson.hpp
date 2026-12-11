@@ -1,6 +1,6 @@
 #pragma once
-// SettingsJson: every key a module's patch holds. Each group of QuantaSettings, TuningSettings and ChannelNames has its
-// own pair, so a module saves and loads the groups it has; settingsToJson and settingsFromJson take every group of
+// SettingsJson: every key a module's patch holds. Each group of QuantaSettings, TuningSettings, ChannelNames and the
+// preset picked has its own pair, so a module saves and loads the groups it has; settingsToJson and settingsFromJson take every group of
 // QuantaSettings. The channels' pairs and those two take the module's channel count, so a patch holds only the
 // channels the module has, such as PolyQuanta's 8. Only a module's save and load code and the patch JSON tests include
 // this, since it brings in Jansson: the Rack SDK's copy in the plugin, and the system's in the headless core tests.
@@ -8,6 +8,7 @@
 // defaults (Old patches in docs/design.md). Booleans, integers and names load only from their own JSON type, and reals
 // from any number.
 #include "ChannelNames.hpp"
+#include "PresetList.hpp"
 #include "QuantaSettings.hpp"
 #include "TuningSettings.hpp"
 #include <jansson.h>
@@ -41,5 +42,24 @@ void channelNamesFromJson(const json_t* root, ChannelNames& names, int count) no
 // (Patches hold their tunings in docs/design.md).
 void tuningToJson(json_t* root, const TuningSettings& t) noexcept;
 void tuningFromJson(const json_t* root, TuningSettings& t) noexcept;
+
+// The preset picked (PresetPick), saved only while one is picked: "presetFolder", "user" or "factory", "presetFile", its
+// path within the folder, and "presetFingerprint", its fingerprint as 16 hexadecimal digits. A load reads a pick only
+// from both a folder of either name and a file, so a patch without them, such as a preset the PRESET box saved, loads
+// into a new pick as none picked, while a preset Rack's own Preset menu saved holds its module's pick and brings it
+// back (Presets of its own in docs/design.md).
+void presetToJson(json_t* root, const PresetPick& pick) noexcept;
+void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
+
+// Removes from `data`, a module's data as dataToJson gives it, what a preset the PRESET box saves never holds: the pick,
+// since a preset's own file names it (Presets of its own in docs/design.md). A preset holds every setting, the channels'
+// names included, as Rack's own do.
+void dropNonPresetKeys(json_t* data) noexcept;
+
+// The fingerprint of what a preset holds of a module whose JSON, as Rack's Module::toJson gives it, is `module`: its
+// "params", and its "data" without what dropNonPresetKeys removes, dumped compact with sorted keys and hashed with
+// 64-bit FNV-1a (http://www.isthe.com/chongo/tech/comp/fnv/). So the module's bypass and its pick change no
+// fingerprint, and any knob, setting or channel name does.
+uint64_t presetFingerprint(const json_t* module) noexcept;
 
 }} // namespace hi::dsp

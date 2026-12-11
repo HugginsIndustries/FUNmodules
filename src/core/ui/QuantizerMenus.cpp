@@ -45,6 +45,36 @@ static std::string scaleValueText(const hi::dsp::TuningModel* tm) {
 // An EDO as the EDO rows and the EDO item show it: its number and its step size.
 static std::string edoLabel(int e) { return std::to_string(e) + " (" + hi::ui::centsText(1200.0 / e) + ")"; }
 
+// A non-octave preset as its row in the Tuning menu shows it: its name, steps and step size.
+static std::string nonOctaveLabel(const hi::music::NonOctavePreset& p) {
+    return rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str());
+}
+
+// The Tuning menu's group of built-in unequal tunings that holds `u`.
+static const char* unequalGroup(const hi::dsp::UnequalTuning* u) {
+    for (const hi::dsp::UnequalTuning& j : hi::music::justIntonationPresets()) if (&j == u) return kJustIntonationTitle;
+    return kHistoricalTitle;
+}
+
+std::string tuningStopStepName(const hi::music::TuningStop& stop) {
+    const std::string tuning = std::string(kTuningTitle) + " ";
+    switch (stop.mode) {
+        case hi::dsp::kTuningNonOctave: return tuning + kNonOctaveTitle + " " + nonOctaveLabel(*stop.nonOctave);
+        case hi::dsp::kTuningUnequal: return tuning + unequalGroup(stop.unequal) + " " + stop.unequal->name;
+        default: return tuning + kEdoTitle + " " + edoLabel(stop.edo);
+    }
+}
+
+// The Tuning menu's row for TUNING's stop `i` (hi::music::tuningStops), showing `text` and `rightText`: ticked while
+// the stop plays (tuningStopOf), and its click plays it (playTuningStop), so the row and the arrows share each rule.
+static hi::ui::menu::StayOpenItem* tuningStopRow(hi::dsp::TuningModel* tm, int i, const std::string& text,
+                                                 const std::string& rightText) {
+    const hi::music::TuningStop* stop = &hi::music::tuningStops()[(size_t)i];
+    return hi::ui::menu::createCheckItem(text, rightText,
+        [tm, i]{ return hi::music::tuningStopOf(tm->settings()) == i; },
+        [tm, stop]{ hi::music::playTuningStop(*tm, *stop); });
+}
+
 // The Tuning menu header's value, the tuning playing (One Tuning menu in docs/design.md): an EDO by its number
 // and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
 // preset, which no menu sets, shows nothing.
@@ -65,68 +95,17 @@ static std::string tuningValueText(const hi::dsp::TuningModel* tm) {
 hi::ui::menu::StayOpenItem* createTuningItem(hi::dsp::TuningModel& tuning,
                                              std::function<void(const hi::ui::menu::RecordStep&)> importScala) {
     hi::dsp::TuningModel* tm = &tuning;
-    return hi::ui::menu::createSubmenuItem("Tuning", [tm, importScala](rack::ui::Menu* tuningMenu) {
-        // EDO: curated quick picks with descriptions, then every EDO from 1 to 120
-        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("EDO", [tm](rack::ui::Menu* sm) {
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Curated EDO Quick Selection List
-            // ───────────────────────────────────────────────────────────────────────────────────────
-            // Provides musically meaningful EDO divisions with descriptive explanations
-            struct Quick { int edo; const char* desc; };
-            static const Quick quicks[] = {
-                {5,  "Equal pentatonic; spacious, open."},
-                {6,  "Whole-tone planing; dreamy."},
-                {7,  "“Neutral diatonic” with singable modes."},
-                {8,  "Symmetric; tritone center."},
-                {9,  "Neutral chain; edgy fifths."},
-                {10, "Wide-step palette; broad fifth analogue."},
-                {11, "Neutral 2nds/3rds; distinctive color."},
-                {12, "Baseline tonal workflow & compatibility."},
-                {13, "Blackwood flavor; coherent alien triads."},
-                {14, "Slightly finer than 12; softened fifths."},
-                {16, "Binary grid; symmetric flows."},
-                {17, "Alt to 12; bright minor/soft major."},
-                {18, "Third-tone palette ideal for expressive slides."},
-                {19, "Meantone-like diatonicism; strong fifths."},
-                {20, "Hybrid diatonic/symmetric design."},
-                {22, "Porcupine temperament; crunchy chords."},
-                {24, "Quarter-tone system; nests with 12."},
-                {25, "Mid-resolution microtonal; pairs with 50."},
-                {26, "Neutral thirds; distinctive harmonic color."},
-                {27, "Tripled 9-EDO; third-tone precision."},
-                {29, "Superpyth temperament; wide fifths."},
-                {31, "Meantone champion; near-JI accuracy."},
-                {34, "Superpyth double; enhanced precision."},
-                {36, "Sixth-tone system; dense inflection."},
-                {38, "Double-19; added precision."},
-                {41, "Strong 7-limit approximations."},
-                {43, "Partch-like color while equal."},
-                {44, "Double-22; finer porcupine grain."},
-                {48, "Eighth-tone; nests with 12/24."},
-                {50, "Fine control; halves of 25-EDO."},
-                {52, "Double-26; smoother stepwork."},
-                {53, "Near-JI accuracy; 5/7-limit hero."},
-                {55, "Divisible by 5 & 11; limit color sets."},
-                {60, "Five per semitone; consistent micro-bends."},
-                {62, "Double-31; precise meantone family."},
-                {64, "Power-of-two grid; precise experiments."},
-                {72, "Twelfth-tone system; embeds 12/24/36."},
-                {96, "Sixteenth-tone; detailed retuning."},
-                {120, "Ultra-fine granularity; easy rescaling."}
-            };
-            
+    return hi::ui::menu::createSubmenuItem(kTuningTitle, [tm, importScala](rack::ui::Menu* tuningMenu) {
+        // EDO: the quick picks, the stops of an EDO, each with its description, then every EDO from 1 to 120
+        tuningMenu->addChild(hi::ui::menu::createSubmenuItem(kEdoTitle, [tm](rack::ui::Menu* sm) {
             // ───────────────────────────────────────────────────────────────────────────────────────
             // Quick Picks Menu Section
             // ───────────────────────────────────────────────────────────────────────────────────────
             sm->addChild(rack::createMenuLabel("Quick picks"));
-            for (const auto& q : quicks) {
-                int e = q.edo;
-                sm->addChild(hi::ui::menu::createCheckItem(
-                    edoLabel(e), q.desc,
-                    [tm, e]{ return tm->settings().tuningMode == hi::dsp::kTuningEdo && tm->settings().edo == e; },
-                    [tm, e]{ tm->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
-                ));
-            }
+            const std::vector<hi::music::TuningStop>& stops = hi::music::tuningStops();
+            for (size_t i = 0; i < stops.size(); ++i)
+                if (stops[i].mode == hi::dsp::kTuningEdo)
+                    sm->addChild(tuningStopRow(tm, (int)i, edoLabel(stops[i].edo), stops[i].quickPick->desc));
             
             sm->addChild(new MenuSeparator);
             
@@ -136,10 +115,12 @@ hi::ui::menu::StayOpenItem* createTuningItem(hi::dsp::TuningModel& tuning,
             sm->addChild(rack::createMenuLabel("N-EDO"));
             auto addRange = [tm](rack::ui::Menu* dst, int a, int b){
                 for (int e = a; e <= b; ++e) {
+                    hi::music::TuningStop edo;   // played as a quick pick's stop is, though most EDOs are none
+                    edo.edo = e;
                     dst->addChild(hi::ui::menu::createCheckItem(
                         edoLabel(e), "",
                         [tm, e]{ return tm->settings().tuningMode == hi::dsp::kTuningEdo && tm->settings().edo == e; },
-                        [tm, e]{ tm->changeTuning(hi::dsp::kTuningEdo, e, 1.f); }   // keeps the root and the custom scale
+                        [tm, edo]{ hi::music::playTuningStop(*tm, edo); }
                     ));
                 }
             };
@@ -155,43 +136,33 @@ hi::ui::menu::StayOpenItem* createTuningItem(hi::dsp::TuningModel& tuning,
             return (tm->settings().tuningMode == hi::dsp::kTuningEdo && tm->settings().edo >= 1 && tm->settings().edo <= 120) ? edoLabel(tm->settings().edo) : std::string();
         }));
 
-        // Non-octave: the presets, each with its steps and step size
-        tuningMenu->addChild(hi::ui::menu::createSubmenuItem("Non-octave", [tm](rack::ui::Menu* sm) {
-            for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
-                const hi::music::NonOctavePreset* preset = &p;
-                sm->addChild(hi::ui::menu::createCheckItem(
-                    rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str()), "",
-                    [tm, preset]{
-                        return tm->settings().tuningMode == hi::dsp::kTuningNonOctave &&
-                               hi::music::findNonOctavePreset(tm->settings().nonOctaveSteps, tm->settings().nonOctavePeriodOct) == preset;
-                    },
-                    [tm, preset]{ tm->changeTuning(hi::dsp::kTuningNonOctave, preset->steps, preset->periodOct); }));
-            }
+        // Non-octave: the presets, the stops of a non-octave tuning, each with its steps and step size
+        tuningMenu->addChild(hi::ui::menu::createSubmenuItem(kNonOctaveTitle, [tm](rack::ui::Menu* sm) {
+            const std::vector<hi::music::TuningStop>& stops = hi::music::tuningStops();
+            for (size_t i = 0; i < stops.size(); ++i)
+                if (stops[i].mode == hi::dsp::kTuningNonOctave)
+                    sm->addChild(tuningStopRow(tm, (int)i, nonOctaveLabel(*stops[i].nonOctave), ""));
         })->withValue([tm]{ return tm->settings().tuningMode == hi::dsp::kTuningNonOctave ? tuningValueText(tm) : std::string(); }));
 
-        // Just intonation and Historical temperaments: the built-in unequal tunings, by name
-        auto addUnequalGroup = [tm, tuningMenu](const char* title, const std::vector<hi::dsp::UnequalTuning>* group) {
-            // The group's tuning that plays, or nullptr
-            auto playing = [tm, group]() -> const hi::dsp::UnequalTuning* {
-                if (tm->settings().tuningMode != hi::dsp::kTuningUnequal) return nullptr;
-                const hi::dsp::UnequalTuning* preset = hi::music::findUnequalPreset(tm->settings().unequal);
-                for (const hi::dsp::UnequalTuning& u : *group) if (&u == preset) return preset;
-                return nullptr;
-            };
-            tuningMenu->addChild(hi::ui::menu::createSubmenuItem(title, [tm, group, playing](rack::ui::Menu* sm) {
-                for (const hi::dsp::UnequalTuning& u : *group) {
-                    const hi::dsp::UnequalTuning* preset = &u;
-                    sm->addChild(hi::ui::menu::createCheckItem(u.name, "",
-                        [playing, preset]{ return playing() == preset; },
-                        [tm, preset]{ tm->changeToUnequal(*preset); }));
-                }
-            })->withValue([playing]{
-                const hi::dsp::UnequalTuning* preset = playing();
-                return preset ? preset->name : std::string();
+        // Just intonation and Historical temperaments: the built-in unequal tunings, the stops of an unequal tuning, by
+        // name, each group showing its stop while one plays
+        auto addUnequalGroup = [tm, tuningMenu](const char* title) {
+            const std::string group = title;
+            tuningMenu->addChild(hi::ui::menu::createSubmenuItem(title, [tm, group](rack::ui::Menu* sm) {
+                const std::vector<hi::music::TuningStop>& stops = hi::music::tuningStops();
+                for (size_t i = 0; i < stops.size(); ++i)
+                    if (stops[i].mode == hi::dsp::kTuningUnequal && unequalGroup(stops[i].unequal) == group)
+                        sm->addChild(tuningStopRow(tm, (int)i, stops[i].unequal->name, ""));
+            })->withValue([tm, group]{
+                const std::vector<hi::music::TuningStop>& stops = hi::music::tuningStops();
+                const int at = hi::music::tuningStopOf(tm->settings());
+                const bool shown = at >= 0 && stops[(size_t)at].mode == hi::dsp::kTuningUnequal &&
+                                   unequalGroup(stops[(size_t)at].unequal) == group;
+                return shown ? stops[(size_t)at].unequal->name : std::string();
             }));
         };
-        addUnequalGroup("Just intonation", &hi::music::justIntonationPresets());
-        addUnequalGroup("Historical temperaments", &hi::music::historicalPresets());
+        addUnequalGroup(kJustIntonationTitle);
+        addUnequalGroup(kHistoricalTitle);
 
         // Import: a Scala file, picked in the system's file dialog. A one-off action outside the module, so it's
         // Rack's own item, which closes the menu (Menus stay open in docs/design.md). The import of the file picked is
@@ -232,36 +203,81 @@ static std::string tuningShapeKey(const hi::dsp::TuningModel* tm) {
     return key;
 }
 
+// Root `n` as its Root row shows it in the tuning playing: a step naming its nearest 12-EDO note, or in an unequal
+// tuning a note's plain name.
+static std::string rootLabel(const hi::dsp::TuningModel* tm, int n) {
+    if (tm->settings().tuningMode == hi::dsp::kTuningUnequal) return hi::music::noteName(n);
+    return hi::music::noteLabel(n, hi::music::nearestNote(n, tm->scaleSteps(), tm->periodOct()));
+}
+
+std::string rootStepName(const hi::dsp::TuningModel& tuning, int root) {
+    return std::string(kRootTitle) + " " + rootLabel(&tuning, root);
+}
+
+std::string scaleStepName(const hi::dsp::TuningModel& tuning, int index) {
+    const hi::music::scale::PresetScales presets = tuning.presetScales();
+    return std::string(kScaleTitle) + " " + presets.label + " " + presets.scales[index].name;
+}
+
+void fillTuningArrow(layout::ArrowButton& arrow, hi::dsp::TuningModel& tuning) {
+    const hi::ui::menu::MenuModule owner = hi::ui::menu::ModuleScope::module();
+    hi::dsp::TuningModel* tm = &tuning;
+    const int direction = arrow.stepDirection();
+    arrow.stepBox = [owner, tm, direction]{
+        const hi::music::TuningStop& stop = hi::music::stepTuning(tm->settings(), direction);
+        hi::ui::menu::recordChange(owner, tuningStopStepName(stop), [tm, &stop]{ hi::music::playTuningStop(*tm, stop); });
+    };
+}
+
+void fillRootArrow(layout::ArrowButton& arrow, hi::dsp::TuningModel& tuning) {
+    const hi::ui::menu::MenuModule owner = hi::ui::menu::ModuleScope::module();
+    hi::dsp::TuningModel* tm = &tuning;
+    const int direction = arrow.stepDirection();
+    arrow.enabled = [tm, direction]{ return hi::music::canStepRoot(*tm, direction); };
+    arrow.reason = []{ return std::string("No other root"); };
+    arrow.stepBox = [owner, tm, direction]{
+        const int root = hi::music::stepRoot(*tm, direction);
+        hi::ui::menu::recordChange(owner, rootStepName(*tm, root), [tm, root]{ tm->setRoot(root); });
+    };
+}
+
+void fillScaleArrow(layout::ArrowButton& arrow, hi::dsp::TuningModel& tuning) {
+    const hi::ui::menu::MenuModule owner = hi::ui::menu::ModuleScope::module();
+    hi::dsp::TuningModel* tm = &tuning;
+    const int direction = arrow.stepDirection();
+    arrow.enabled = [tm, direction]{ return hi::music::canStepScale(*tm, direction); };
+    arrow.reason = []{ return std::string("No other named scale"); };
+    arrow.stepBox = [owner, tm, direction]{
+        const int index = hi::music::stepScale(*tm, direction);
+        if (index < 0) return;
+        hi::ui::menu::recordChange(owner, scaleStepName(*tm, index), [tm, index]{ tm->pickPreset(index); });
+    };
+}
+
 // The Root item. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
 // 12-EDO note counted from C at step 0 (Notes named in 12-EDO in docs/design.md); in an unequal tuning Root
 // moves the tuning to one of the 12 notes, so the rows are their plain names (Root moves unequal tunings). A
 // free function, so the module harness can build it and drive its items without a window.
 hi::ui::menu::StayOpenItem* createRootItem(hi::dsp::TuningModel& tuning) {
     hi::dsp::TuningModel* tm = &tuning;
-    return hi::ui::menu::createSubmenuItem("Root", [tm](rack::ui::Menu* sm) {
+    return hi::ui::menu::createSubmenuItem(kRootTitle, [tm](rack::ui::Menu* sm) {
         if (tm->settings().tuningMode == hi::dsp::kTuningUnequal) {
             for (int n = 0; n < 12; ++n)
-                sm->addChild(hi::ui::menu::createCheckItem(hi::music::noteName(n), "",
+                sm->addChild(hi::ui::menu::createCheckItem(rootLabel(tm, n), "",
                     [tm, n]{ return tm->settings().rootNote == n; },
                     [tm, n]{ tm->setRoot(n); }));
             return;
         }
-        const int N = tm->scaleSteps();
-        const float period = tm->periodOct();
-        hi::ui::menu::addRowsInSubmenus(sm, N, [tm, N, period](rack::ui::Menu* dst, int first, int last) {
+        hi::ui::menu::addRowsInSubmenus(sm, tm->scaleSteps(), [tm](rack::ui::Menu* dst, int first, int last) {
             for (int n = first; n <= last; ++n) {
-                dst->addChild(hi::ui::menu::createCheckItem(hi::music::noteLabel(n, hi::music::nearestNote(n, N, period)), "",
+                dst->addChild(hi::ui::menu::createCheckItem(rootLabel(tm, n), "",
                     [tm, n]{ return tm->settings().rootNote == n; },
                     [tm, n]{ tm->setRoot(n); }));
             }
         });
     })->withValue([tm]{
         const int root = tm->settings().rootNote;
-        if (tm->settings().tuningMode == hi::dsp::kTuningUnequal)
-            return std::string(root >= 0 && root < 12 ? hi::music::noteName(root) : "");
-        const int N = tm->scaleSteps();
-        if (root < 0 || root >= N) return std::string();
-        return hi::music::noteLabel(root, hi::music::nearestNote(root, N, tm->periodOct()));
+        return (root >= 0 && root < hi::music::rootCount(*tm)) ? rootLabel(tm, root) : std::string();
     })->rebuildsWhen([tm]{ return tuningShapeKey(tm); });
 }
 
@@ -274,7 +290,7 @@ static const char* const kScaleKeepsANote = "A scale needs at least one note";
 // the module harness can build it and read its items without a window.
 hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
     hi::dsp::TuningModel* tm = &tuning;
-    return hi::ui::menu::createSubmenuItem("Scale", [tm](rack::ui::Menu* sm) {
+    return hi::ui::menu::createSubmenuItem(kScaleTitle, [tm](rack::ui::Menu* sm) {
         
         // The tuning's preset scales, with checkmarks for matching scales
         const hi::music::scale::PresetScales presets = tm->presetScales();

@@ -17,5 +17,5 @@ Small work that isn't a bug and is too small to be a milestone, and continuing w
 
 ## Scales and tunings
 
-- Add more built-in scales for EDOs other than 12, in `src/core/ScaleDefs.cpp`.
+- Add at least a few named scales for every EDO among the Tuning menu's quick picks, in `src/core/ScaleDefs.cpp`, so the SCALE box's arrows and Rack's Randomize have scales to pick in each.
 - Add more non-octave tunings, each defined as a published source gives it, in `src/core/TuningPresets.cpp`, as **Built-in tunings follow their sources** in `docs/design.md` says.

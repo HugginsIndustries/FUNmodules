@@ -1,6 +1,6 @@
 #pragma once
-// TuningPresets: PolyQuanta's built-in tunings other than EDOs, in the order its Tuning menu lists them (One
-// Tuning menu in docs/design.md): the non-octave presets, equal steps of a period other than the octave, and
+// TuningPresets: PolyQuanta's built-in tunings, in the order its Tuning menu lists them (One Tuning menu in
+// docs/design.md): the EDO quick picks, the non-octave presets, equal steps of a period other than the octave, and
 // the just-intonation and historical tunings, unequal tunings of listed notes. Patches save a non-octave
 // tuning as its step count and period, and an unequal tuning as its notes, period and name, never as its
 // place in these lists. Each value's published source is cited where it is defined, in TuningPresets.cpp.
@@ -9,6 +9,15 @@
 #include <vector>
 
 namespace hi { namespace music {
+
+// An EDO quick pick: an EDO the Tuning menu's EDO submenu lists first, with a short description of its sound, and which
+// the global strip's TUNING arrows step through (Strip arrows in docs/design.md).
+struct EdoQuickPick {
+    int edo;
+    const char* desc;
+};
+// The quick picks, from 5-EDO up.
+const std::vector<EdoQuickPick>& edoQuickPicks();
 
 // A non-octave preset: `steps` equal steps per period of `periodOct` octaves, whose preset scales the Scale
 // menu lists under `scaleGroup`.

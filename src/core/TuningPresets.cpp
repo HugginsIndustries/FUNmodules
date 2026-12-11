@@ -59,6 +59,51 @@ bool sameCents(double a, double b) { return std::fabs(a - b) < 1e-6; }
 
 } // namespace
 
+const std::vector<EdoQuickPick>& edoQuickPicks() {
+    static const std::vector<EdoQuickPick> v{
+        {5,  "Equal pentatonic; spacious, open."},
+        {6,  "Whole-tone planing; dreamy."},
+        {7,  "“Neutral diatonic” with singable modes."},
+        {8,  "Symmetric; tritone center."},
+        {9,  "Neutral chain; edgy fifths."},
+        {10, "Wide-step palette; broad fifth analogue."},
+        {11, "Neutral 2nds/3rds; distinctive color."},
+        {12, "Baseline tonal workflow & compatibility."},
+        {13, "Blackwood flavor; coherent alien triads."},
+        {14, "Slightly finer than 12; softened fifths."},
+        {16, "Binary grid; symmetric flows."},
+        {17, "Alt to 12; bright minor/soft major."},
+        {18, "Third-tone palette ideal for expressive slides."},
+        {19, "Meantone-like diatonicism; strong fifths."},
+        {20, "Hybrid diatonic/symmetric design."},
+        {22, "Porcupine temperament; crunchy chords."},
+        {24, "Quarter-tone system; nests with 12."},
+        {25, "Mid-resolution microtonal; pairs with 50."},
+        {26, "Neutral thirds; distinctive harmonic color."},
+        {27, "Tripled 9-EDO; third-tone precision."},
+        {29, "Superpyth temperament; wide fifths."},
+        {31, "Meantone champion; near-JI accuracy."},
+        {34, "Superpyth double; enhanced precision."},
+        {36, "Sixth-tone system; dense inflection."},
+        {38, "Double-19; added precision."},
+        {41, "Strong 7-limit approximations."},
+        {43, "Partch-like color while equal."},
+        {44, "Double-22; finer porcupine grain."},
+        {48, "Eighth-tone; nests with 12/24."},
+        {50, "Fine control; halves of 25-EDO."},
+        {52, "Double-26; smoother stepwork."},
+        {53, "Near-JI accuracy; 5/7-limit hero."},
+        {55, "Divisible by 5 & 11; limit color sets."},
+        {60, "Five per semitone; consistent micro-bends."},
+        {62, "Double-31; precise meantone family."},
+        {64, "Power-of-two grid; precise experiments."},
+        {72, "Twelfth-tone system; embeds 12/24/36."},
+        {96, "Sixteenth-tone; detailed retuning."},
+        {120, "Ultra-fine granularity; easy rescaling."},
+    };
+    return v;
+}
+
 const std::vector<NonOctavePreset>& nonOctavePresets() {
     static const std::vector<NonOctavePreset> v{
         {"Carlos Alpha", 9, carlosPeriodOct(9, 5, 4), "Experimental"},

@@ -1,5 +1,5 @@
 // CPU benchmark for PolyQuanta::process() with its 8 channels (real module code, SDK flags), from one poly cable in
-// POLY IN, and a few rows again from 8 mono cables in IN 1-8.
+// POLY IN, a few rows with every MOD input patched, and a few rows again from 8 mono cables in IN 1-8.
 // Build with -DCOUNT and --wrap to count core-helper calls per process() instead of timing.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
@@ -88,8 +88,27 @@ static void feedSample(PolyQuanta& m, Feed feed, const std::vector<float>& in, i
     else for (int c = 0; c < kCh; ++c) m.inputs[PolyQuanta::CH_INPUT + c].setVoltage(in[(size_t)s * kCh + c]);
 }
 
-static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr, Feed feed = kPolyIn) {
+// Every MOD input, MOD 1-8 and MOD ALL, patched with a 16-channel cable, one channel for each knob of a block.
+static const int kModPorts = kCh + 1;
+static const int kModChannels = 16;
+static rack::engine::Input& modPort(PolyQuanta& m, int i) {
+    return m.inputs[i < kCh ? (int)PolyQuanta::MOD_INPUT + i : (int)PolyQuanta::MOD_ALL_INPUT];
+}
+static void patchMods(PolyQuanta& m) { for (int i = 0; i < kModPorts; ++i) modPort(m, i).channels = kModChannels; }
+// Writes sample s's CV to every MOD input's 16 channels: a fixed voltage of its own, -0.3 to 0.3 V, plus a 0.7 Hz sine
+// of 0.2 V that they share, so every knob of every channel moves on every sample by a few percent of its travel.
+static void feedMods(PolyQuanta& m, int s) {
+    const float lfo = 0.2f * std::sin(2.f * 3.14159265f * 0.7f * s / 48000.f);
+    for (int i = 0; i < kModPorts; ++i) {
+        float* v = modPort(m, i).getVoltages();
+        for (int k = 0; k < kModChannels; ++k) v[k] = 0.1f * (float)((i + k) % 7 - 3) + lfo;
+    }
+}
+
+// `mods`: every MOD input patched, with CV that moves every knob on every sample (feedMods).
+static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup = nullptr, Feed feed = kPolyIn, bool mods = false) {
     H h(feed == kPolyIn ? kCh : 0); std::vector<uint8_t> mk = makeMask(k.N, k.maskKind);
+    if (mods) patchMods(*h.m);
     if (feed == kOwnIns) for (int c = 0; c < kCh; ++c) h.plugIn(c);
     // Constant time off, so a row's slew is the follower unless its setup turns Constant time on
     for (hi::dsp::ChannelSettings& c : h.m->settings.channels) bothWays(c.constantTime, false);
@@ -113,12 +132,12 @@ static double runScn(const Scn& k, int nS, long* counts = nullptr, Setup setup =
     if (setup) setup(*h.m);
     std::vector<float> in = makeInputs(k.input, nS, k.N, mk);
     // warm-up 0.25 s
-    for (int s = 0; s < SR / 4; ++s) { feedSample(*h.m, feed, in, s % nS); h.step(); }
+    for (int s = 0; s < SR / 4; ++s) { feedSample(*h.m, feed, in, s % nS); if (mods) feedMods(*h.m, s); h.step(); }
 #ifdef COUNT
     cNearest = 0;
 #endif
     auto t0 = std::chrono::steady_clock::now();
-    for (int s = 0; s < nS; ++s) { feedSample(*h.m, feed, in, s); h.step(); }
+    for (int s = 0; s < nS; ++s) { feedSample(*h.m, feed, in, s); if (mods) feedMods(*h.m, s); h.step(); }
     auto t1 = std::chrono::steady_clock::now();
 #ifdef COUNT
     if (counts) counts[0] = cNearest;
@@ -135,6 +154,15 @@ static double baseline(int nS, Feed feed) {
     rack::engine::Input& read = h.m->inputs[feed == kPolyIn ? (int)PolyQuanta::POLY_INPUT : (int)PolyQuanta::CH_INPUT + 3];
     const int voice = feed == kPolyIn ? 3 : 0;
     for (int s = 0; s < nS; ++s) { feedSample(*h.m, feed, in, s); sink = sink + read.getVoltage(voice); }
+    auto t1 = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::nano>(t1 - t0).count() / nS;
+}
+
+// The MOD inputs' CV-writing overhead alone (feedMods), subtracted from the MOD rows on top of POLY IN's.
+static double modBaseline(int nS) {
+    H h; patchMods(*h.m); volatile float sink = 0;
+    auto t0 = std::chrono::steady_clock::now();
+    for (int s = 0; s < nS; ++s) { feedMods(*h.m, s); sink = sink + h.m->inputs[PolyQuanta::MOD_ALL_INPUT].getVoltage(3); }
     auto t1 = std::chrono::steady_clock::now();
     return std::chrono::duration<double, std::nano>(t1 - t0).count() / nS;
 }
@@ -205,6 +233,13 @@ int main(int argc, char** argv) {
         {{"Pre Dir 12 major seq +-0.5 constant",    0, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, constantTimeOn},
         {{"Post Dir 12 major seq +-0.5 both",       1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, bothSlewOptionsOn},
     };
+    // Every MOD input patched, its CV moving every knob of every channel on every sample, so each channel's TIME, RATE
+    // and CURVE knobs are worked out again on every sample: with the vibrato, and with Constant time gliding most of the
+    // time on curves, so its glides' times and curves move mid-glide
+    std::vector<SetScn> modSc = {
+        {{"Post Dir 12 major LFO vibrato MOD",  1, 0, 12, 1, 0, 1.f, true}, vibratoOn},
+        {{"Post Dir 12 major seq +-0.5 constant MOD", 1, 0, 12, 1, 2, 1.f, true, nullptr, false, 0.2f, 0.5f, -0.5f}, constantTimeOn},
+    };
     // A few rows again from 8 mono cables in IN 1-8, which process() routes as the module does (routeChannelInputs)
     std::vector<Scn> ownSc = {
         {"strength 0% (slew/offset only)",  1, 0, 12, 0, 0, 0.f, true},
@@ -214,25 +249,30 @@ int main(int argc, char** argv) {
     };
 #ifdef COUNT
     std::printf("%-34s %10s   (calls per process())\n", "scenario", "nearest");
-    auto row = [&](const Scn& k, Setup setup, Feed feed) { long c[1] = {0}; runScn(k, nS, c, setup, feed);
+    auto row = [&](const Scn& k, Setup setup, Feed feed, bool mods) { long c[1] = {0}; runScn(k, nS, c, setup, feed, mods);
         std::printf("%-34s %10.2f\n", k.name, c[0] / (double)nS); };
     auto heading = [](Feed) {};
 #else
-    double base[2] = {1e9, 1e9};
+    double base[2] = {1e9, 1e9}, modBase = 1e9;
     for (Feed feed : {kPolyIn, kOwnIns}) for (int r = 0; r < 3; ++r) base[feed] = std::min(base[feed], baseline(nS, feed));
+    for (int r = 0; r < 3; ++r) modBase = std::min(modBase, modBaseline(nS));
     std::printf("%-34s %10s %10s   (min of 3 runs, %d samples each, 48 kHz budget %.0f ns)\n", "scenario", "ns/sample", "% budget", nS, budget);
     auto heading = [&](Feed feed) {
         std::printf("-- %s: harness input-copy overhead %.1f ns/sample, subtracted below --\n",
                     feed == kPolyIn ? "8 channels in POLY IN" : "8 mono cables in IN 1-8", base[feed]);
     };
-    auto row = [&](const Scn& k, Setup setup, Feed feed) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS, nullptr, setup, feed));
-        best -= base[feed]; std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); };
+    auto row = [&](const Scn& k, Setup setup, Feed feed, bool mods) { double best = 1e18; for (int r = 0; r < 3; ++r) best = std::min(best, runScn(k, nS, nullptr, setup, feed, mods));
+        best -= base[feed] + (mods ? modBase : 0.0); std::printf("%-34s %10.0f %9.2f%%\n", k.name, best, 100.0 * best / budget); };
 #endif
     heading(kPolyIn);
-    for (auto& k : sc) row(k, nullptr, kPolyIn);
-    for (auto& e : setSc) row(e.scn, e.setup, kPolyIn);
+    for (auto& k : sc) row(k, nullptr, kPolyIn, false);
+    for (auto& e : setSc) row(e.scn, e.setup, kPolyIn, false);
+#ifndef COUNT
+    std::printf("-- every MOD input patched: harness CV-writing overhead %.1f ns/sample, also subtracted below --\n", modBase);
+#endif
+    for (auto& e : modSc) row(e.scn, e.setup, kPolyIn, true);
     heading(kOwnIns);
-    for (auto& k : ownSc) row(k, nullptr, kOwnIns);
+    for (auto& k : ownSc) row(k, nullptr, kOwnIns, false);
 #ifndef COUNT
     micro();
 #endif

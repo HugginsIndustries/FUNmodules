@@ -23,7 +23,7 @@ const int kRuns = 8;
 
 // Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their
 // codes, every other number its own value, away from its default and from every other setting's and each setup's
-// tuning settings, and the channels' names.
+// tuning settings, the channels' names, and the preset picked.
 inline void setEverySetting(PolyQuanta& m, int run) {
     std::vector<bool> used((size_t)1 << kRuns, false);
     auto on = [run, &used](int code) {
@@ -59,6 +59,11 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     }
     // The channels' names, each different in every channel and run, and from every tuning's name
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.names.names[c] = "R" + std::to_string(run + 1) + " CH" + std::to_string(c + 1);
+    // The preset picked, a user's or, in a subfolder, a factory one by its code, each with its own file and state
+    const bool factory = on(26);
+    m.preset.folder = factory ? hi::dsp::kFactoryPresets : hi::dsp::kUserPresets;
+    m.preset.file = std::string(factory ? "02_Group/" : "") + "R" + std::to_string(run + 1) + " preset.vcvm";
+    m.preset.fingerprint = 0x0123456789abcdefULL + (uint64_t)run;
 }
 
 // A tuning setup, named for the failed checks and the golden.

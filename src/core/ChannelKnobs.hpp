@@ -1,8 +1,11 @@
 #pragma once
-// ChannelKnobs: the 16 knobs of a channel's block, in its reading order, and each one's default, which the engine's
-// per-call struct starts from and a module registers its knobs with, so an engine nobody sets up plays as a new
-// module does. The order is the one a MOD input's poly channels follow, channel k to knob k (MOD inputs in
-// docs/design.md): the top row, STEP first so a mono cable moves the steps, the slew row, then the vibrato's two rows.
+// ChannelKnobs: the 16 knobs of a channel's block, in its reading order, and each one's default, its ends and whether it
+// snaps, which the engine's per-call struct starts from and a module registers its knobs with, so an engine nobody sets
+// up plays as a new module does, and how CV moves each knob, which the engine plays and a knob's ring shows. The order
+// is the one a MOD input's poly channels follow, channel k to knob k (MOD inputs in docs/design.md): the top row, STEP
+// first so a mono cable moves the steps, the slew row, then the vibrato's two rows.
+#include <algorithm>
+#include <cmath>
 
 namespace hi { namespace dsp {
 
@@ -34,6 +37,36 @@ struct ChannelKnob {
     // detune and no vibrato.
     static float defaultValue(int k) {
         return k == Strength ? 1.f : k == Depth ? 0.2581989f : k == Width ? 0.5f : 0.f;
+    }
+
+    // Knob k's ends, which a module registers it with and a MOD input's CV stops at (MOD inputs in docs/design.md):
+    // STEP one period either way, OCTAVE 5 periods, DETUNE 100 cents, DELAY and SWELL 2 s, WAVE its 3 waves, DRIFT
+    // 50%, the curves and OFFSET -1 to 1, and the rest 0 to 1.
+    static float minValue(int k) {
+        return k == Step || k == RiseCurve || k == FallCurve || k == Offset ? -1.f
+             : k == Octave ? -5.f : k == Detune ? -100.f : 0.f;
+    }
+    static float maxValue(int k) {
+        return k == Octave ? 5.f : k == Detune ? 100.f : k == Delay || k == Swell || k == Wave ? 2.f
+             : k == Drift ? 0.5f : 1.f;
+    }
+    // Whether knob k snaps to whole values, playing and showing its nearest one: OCTAVE's periods and WAVE's waves.
+    static bool snaps(int k) { return k == Octave || k == Wave; }
+    // Value v of knob k at the place it plays: its nearest whole value for a knob that snaps, and v for the rest.
+    static float snapped(int k, float v) { return snaps(k) ? std::round(v) : v; }
+
+    // Knob k's travel for a volt of CV, a tenth of its range, so 10 V moves it from end to end.
+    static float perVolt(int k) { return (maxValue(k) - minValue(k)) / 10.f; }
+    // A knob's setting moved by `volts` of CV at `perVolt` of its travel a volt, stopping at its ends `lo` and `hi`. The
+    // engine runs it on every knob of every channel with each knob's figures kept in arrays, where std::min and std::max
+    // vectorize and a limit written with comparisons compiles to branches that don't.
+    static float moved(float setting, float volts, float perVolt, float lo, float hi) {
+        return std::min(std::max(setting + volts * perVolt, lo), hi);
+    }
+    // Knob k's setting moved by `volts` of CV, at the place it plays: stopping at its ends, and snapped for a knob that
+    // snaps.
+    static float withCv(int k, float setting, float volts) {
+        return snapped(k, moved(setting, volts, perVolt(k), minValue(k), maxValue(k)));
     }
 };
 

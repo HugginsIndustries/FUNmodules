@@ -17,7 +17,10 @@
 #                                 knob's menu, its Apply to rows and the TIME knobs' slew options, its
 #                                 knobs through process(), every knob's display and typing, the
 #                                 switches' choices, Rack's Randomize, patch save and load, menu changes'
-#                                 undo steps, and menus whose module is gone
+#                                 undo steps, menus whose module is gone, the global strip's boxes and
+#                                 arrows, its presets' recall and save, and the shipped presets in presets/
+#   make -C tests/harness presets  write the shipped presets to build/harness/presets/; copying them into
+#                                 the repo's presets/PolyQuanta/ is a deliberate step (docs/dev-setup.md)
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -49,9 +52,9 @@ PROGS := bench golden
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE
 
-.PHONY: all run golden golden-check module-check clean
+.PHONY: all run golden golden-check module-check presets clean
 all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/output_golden $(OUT)/patch_golden \
-     $(OUT)/module_check
+     $(OUT)/module_check $(OUT)/shipped_presets
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -76,6 +79,11 @@ $(OUT)/slew_golden $(OUT)/output_golden: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/
 $(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
+
+# shipped_presets saves each preset through the engine, as Rack does, into build/harness/presets/.
+$(OUT)/shipped_presets: $(HERE)/shipped_presets.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+	@mkdir -p $(OUT)
+	$(CXX) $(FLAGS) -DPQ_OUT='"$(OUT)"' -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 $(OUT)/patch_golden: $(HERE)/patch_golden.cpp $(OBJS)
 	@mkdir -p $(OUT)
@@ -105,10 +113,14 @@ golden-check: golden
 	@echo "All four goldens match tests/golden/."
 
 # The real module's tuning switches, Scala import, the module menu's sections, the Quantization section's menus, each
-# knob's menu, its Apply to rows and the TIME knobs' slew options, the knobs through process(), patch save and load, and
-# menu changes' steps in Rack's undo history, which the core tests can't reach.
+# knob's menu, its Apply to rows and the TIME knobs' slew options, the knobs through process(), patch save and load,
+# menu changes' steps in Rack's undo history, the global strip, and the presets, which the core tests can't reach.
 module-check: $(OUT)/module_check
 	$(OUT)/module_check
+
+# The shipped presets, written as the module saves a preset, to copy into presets/PolyQuanta/.
+presets: $(OUT)/shipped_presets
+	$(OUT)/shipped_presets
 
 clean:
 	rm -rf $(OUT)

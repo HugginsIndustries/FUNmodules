@@ -95,14 +95,16 @@ namespace hi { namespace ui { namespace layout {
         nvgFill(vg);
     }
 
-    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction) {
+    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, bool greyed) {
         const bool left = direction == kArrowLeft;
         nvgBeginPath(vg);
         nvgMoveTo(vg, left ? size.x : 0.f, 0.f);
         nvgLineTo(vg, left ? 0.f : size.x, size.y * 0.5f);
         nvgLineTo(vg, left ? size.x : 0.f, size.y);
         nvgClosePath(vg);
-        nvgFillColor(vg, lightText());
+        NVGcolor color = lightText();
+        if (greyed) color.a = kGreyedArrowAlpha;
+        nvgFillColor(vg, color);
         nvgFill(vg);
     }
 
@@ -205,13 +207,6 @@ namespace hi { namespace ui { namespace layout {
             nvgStroke(vg);
         }
         for (const Item& it : *table) {
-            if (it.kind != Kind::Arrow) continue;
-            nvgSave(vg);
-            nvgTranslate(vg, rack::mm2px(it.left()), rack::mm2px(it.top()));
-            drawArrow(vg, rack::mm2px(rack::math::Vec(it.w, it.h)), it.id);
-            nvgRestore(vg);
-        }
-        for (const Item& it : *table) {
             if (it.kind != Kind::Divider) continue;
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgBeginPath(vg);
@@ -262,5 +257,58 @@ namespace hi { namespace ui { namespace layout {
             return;
         }
         Widget::onButton(e);
+    }
+
+    ArrowButton::ArrowButton(const Item& at) : direction(at.id) {
+        box.size = rack::mm2px(rack::math::Vec(at.w, at.h));
+        box.pos = rack::mm2px(rack::math::Vec(at.left(), at.top()));
+    }
+
+    ArrowButton::~ArrowButton() { removeTooltip(); }
+
+    void ArrowButton::draw(const DrawArgs& args) { drawArrow(args.vg, box.size, direction, !isEnabled()); }
+
+    // Shows the reason while hovered and greyed, as Rack's ParamWidget shows a knob's tooltip, following Rack's
+    // tooltip setting (the SDK's app/ParamWidget.hpp and settings.hpp)
+    void ArrowButton::step() {
+        const std::string why = (hovered && rack::settings::tooltips && !isEnabled() && reason) ? reason() : std::string();
+        if (why.empty()) removeTooltip();
+        else if (APP->scene) {
+            if (!tooltip) {
+                tooltip = new rack::ui::Tooltip;
+                APP->scene->addChild(tooltip);
+            }
+            tooltip->text = why;
+        }
+        Widget::step();
+    }
+
+    void ArrowButton::onButton(const ButtonEvent& e) {
+        if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+            if (e.action == GLFW_PRESS && stepBox && isEnabled()) stepBox();
+            e.consume(this);
+            return;
+        }
+        Widget::onButton(e);
+    }
+
+    // Taking the hover, so the arrow gets onEnter and onLeave
+    void ArrowButton::onHover(const HoverEvent& e) {
+        Widget::onHover(e);
+        e.consume(this);
+    }
+
+    void ArrowButton::onEnter(const EnterEvent& e) { hovered = true; }
+
+    void ArrowButton::onLeave(const LeaveEvent& e) {
+        hovered = false;
+        removeTooltip();
+    }
+
+    void ArrowButton::removeTooltip() {
+        if (!tooltip) return;
+        if (APP->scene) APP->scene->removeChild(tooltip);
+        delete tooltip;
+        tooltip = nullptr;
     }
 }}} // namespace hi::ui::layout
