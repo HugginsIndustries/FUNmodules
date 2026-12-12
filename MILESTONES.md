@@ -4,9 +4,61 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob through its MOD inputs, a gate on each note change, and its randomize section removed.
+PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, a gate on each note change, and a resizable Blank panel.
 
-### M3h - Tweaks and Shipped Presets
+### M3h - Blank Panel
+
+- **Status**: ⏳ Planned
+- **Goal**: FUNmodules gains Blank, a plain panel resizable from 1 HP, and every module shares one theme system, with each module's pick and a plugin-wide default, and one rule for placing its screws.
+- **Design**: **Blank panel**, **Panel theme**, **Panel screws** and **Initialize** in `docs/design.md`.
+
+#### Decisions
+
+- The developer settled the design, asked as one numbered set: "1 - a / 2 - a / 3 - b, 1 HP so you can easily insert it into a 1 HP gap without having to resize and drag it in. / 4 - a".
+  - 1: the plugin's default starts as Orange (**Panel theme**).
+  - 2: the module is named Blank in Rack's module browser, with the slug `Blank`, which can't change once released.
+  - 3, not the recommendation of 4 HP: a new Blank is 1 HP wide (**Blank panel**).
+  - 4: Initialize returns a module's theme to Default and keeps a Blank's width (**Initialize**).
+- The theme, the plugin's default and the screws are shared code in `src/core/ui`, which PolyQuanta, Blank and the module template use, so every later module starts with them: a module's pick saved with its patch, the plugin's default kept in Rack's settings through the plugin's settings callbacks, the "Theme ▸" submenu built from the shared `hi::ui::menu` items, and each screw's place worked out from the panel's width in HP.
+- Saving each module's theme changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
+- Blank is built whole in this milestone, since it has no controls to lay out, so the layout module `CLAUDE.md`'s **Layout modules instead of sketches** asks for would be Blank itself.
+
+#### Scope
+
+- The shared theme: each module's pick, Default, Orange, Dark or Auto, saved with the patch, the plugin's default, Orange, Dark or Auto, saved in Rack's settings, and the "Theme ▸" submenu listing both, as **Panel theme** says, in place of PolyQuanta's widget-owned `PolyQuantaPanelChoices`.
+- The shared screw rule, as **Panel screws** says, placing PolyQuanta's screws 1 HP in from its side edges.
+- Blank: a new module registered in `plugin.json`, its width saved with the patch and resized by dragging either edge, a whole HP at a time, as one undo step, and drawn in its theme with its screws.
+- The module template, `template/`, using the shared theme and screws.
+- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `src/core/ui/README.md`, `tests/README.md` and `CHANGELOG.md`'s `[Unreleased]`.
+
+#### Traps
+
+- The theme is the widget's `PolyQuantaPanelChoices`, which a module has no access to (read in `src/PolyQuanta.cpp`), so saving it moves it into the module, where `dataToJson` and `dataFromJson` reach it, and the widget reads it from there, or the plugin's default in the module browser, which has no module.
+- A preset the PRESET box saves leaves out the pick by `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the theme's key goes in that list too, or a preset holds the theme and its fingerprint follows it, as **Presets of its own** says.
+- Rack 2 keeps a plugin's own settings in `settings["pluginSettings"][pluginSlug]` through the plugin's `settingsToJson` and `settingsFromJson`, and calls `settingsFromJson` only once that property exists (read in the Rack SDK's `include/plugin/callbacks.hpp`), so the default holds Orange until the user first picks one.
+- Rack's settings file is in its user folder, which sessions never read or write, as `CLAUDE.md` says, so tests call the settings callbacks directly.
+- Auto follows `rack::settings::preferDarkPanels` (read in `src/core/ui/PanelLayout.cpp`'s `shownTheme`).
+- Rack drags a module from any part of its panel that no child widget takes, so a 1 HP Blank, 15 px wide, needs its resize handles to leave room to drag it by (inferred).
+- A panel drawn through a framebuffer is drawn into one texture of its size at the rack's zoom, which a very wide Blank at high zoom could take past the graphics card's limit, so how Blank draws its background decides how wide it can be shown (inferred).
+- Each screw's place being on a whole HP is what puts it over a rail hole, so a Blank's screws follow its width as it's resized (inferred).
+
+#### Acceptance
+
+- A module's theme pick is one undo step, a saved patch loads in its pick, and a preset saved from the PRESET box leaves the pick out: `module-check`.
+- A module on Default shows the plugin's default, and follows a change of it made from any module's menu: `module-check`.
+- The plugin's default goes through the settings callbacks and back, and is Orange without them: core tests or `module-check`.
+- Initialize returns the pick to Default and keeps a Blank's width: `module-check`.
+- The screws' places for panels of 1, 2, 8, 9, 13, 14 and 48 HP follow **Panel screws**: core tests.
+- A new Blank is 1 HP, a resize moves its width a whole HP at a time from 1 HP as one undo step, and a patch saves its width: `module-check`.
+- The patch golden gains only the theme's key in each save: `make -C tests/harness golden-check`.
+- `make quick` and `make core_tests` pass.
+- Spot check: the developer adds a Blank, drags it wider, then picks "Default to Dark" on PolyQuanta, and both panels turn dark.
+
+#### Release checks
+
+- Manual: in VCV Rack, a Blank drops in at 1 HP, resizes from either edge, and follows the plugin's default theme along with PolyQuanta.
+
+### M3i - Tweaks and Shipped Presets
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta gets the tweaks the developer asks for after playing it, and its shipped presets are tuned by ear.
@@ -38,20 +90,15 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
 - Spot check: the developer steps through the shipped presets with the PRESET box's ▶ and approves how each plays.
 
-### M3i - New Panel Art
+### M3j - New Panel Art
 
 - **Status**: ⏳ Planned
-- **Goal**: PolyQuanta's finished panel gets its final look pass: each module's theme saved with the patch, the README's panel image, and the polish the developer asks for once every control works.
+- **Goal**: PolyQuanta's finished panel gets its final look pass: the README's panel image, and the polish the developer asks for once every control works.
 - **Design**: **Title between the screws**, **Panel theme**, **Global strip**, **Labels drawn by the module**, **The panel's sections** and **Channels grouped on the panel** in `docs/design.md`, and the layout approved in New Panel Layout.
-
-#### Decisions
-
-- Each module's theme, Dark, Orange or Auto, becomes a menu setting the patch saves, with its undo step, as **Panel theme** and **Menu changes undo** say, and both backgrounds' SVGs stay. That changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
 
 #### Scope
 
 - The look changes the developer asks for after living with the panel, such as label sizes, colours, spacing or the title, in the layout table's constants.
-- The Panel section's "Theme ▸" saved with the patch, in place of the widget's own choice: a pick is one undo step, a patch loads in the theme it was saved with, and Initialize returns it to Orange, as **Initialize** says.
 - Replace `res/images/PolyQuanta.png`, the README's panel image, with an image of the new panel.
 - Add any look change users would notice to `CHANGELOG.md`'s `[Unreleased]` entry for the new panel.
 
@@ -60,12 +107,9 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so any lettering added to the art is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
 - Labels, sections, the title, the strip's boxes and its arrows are drawn by the module from the layout table, and the panel SVGs hold only a plain background (read in `src/PolyQuanta.cpp`).
 - "Export layout SVG (user folder)", in dev builds only, writes the layout into Rack's user folder, which sessions never touch, so only the developer runs it.
-- Until this milestone the theme is the widget's `PolyQuantaPanelChoices`, which a module has no access to (read in `src/PolyQuanta.cpp`), so saving it moves it into the module, where `dataToJson` and `dataFromJson` reach it, and the widget reads it from there, or Orange in the module browser, which has no module.
-- A preset the PRESET box saves leaves out the pick by `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the theme's key goes in that list too, or a preset holds the theme and its fingerprint follows it, as **Presets of its own** says.
 
 #### Acceptance
 
-- A Theme pick is one undo step, and a saved patch loads in its theme: `module-check`.
 - `make quick`, `make core_tests` and `module-check` pass.
 - Spot check: in VCV Rack, the developer looks over the finished panel and approves its look.
 
