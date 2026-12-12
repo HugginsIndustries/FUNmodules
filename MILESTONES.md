@@ -4,7 +4,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, a gate on each note change, and a resizable Blank panel.
+PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, and a resizable Blank panel.
 
 ### M3h - Blank Panel
 
@@ -58,7 +58,59 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 
 - Manual: in VCV Rack, a Blank drops in at 1 HP, resizes from either edge, and follows the plugin's default theme along with PolyQuanta.
 
-### M3i - Tweaks and Shipped Presets
+### M3i - Lit Displays and Knob Rings
+
+- **Status**: ⏳ Planned
+- **Goal**: PolyQuanta's text displays and knob rings light up as Rack's lights do, each channel in a color picked from its name box, in shared styles every later module uses.
+- **Depends on**: Blank Panel, whose shared panel code in `src/core/ui` this milestone's styles join, in files both change.
+- **Design**: **Lit displays**, **Knob rings**, **Global strip**, **Presets of its own** and **Initialize** in `docs/design.md`.
+
+#### Decisions
+
+- The developer asked for it after testing Blank, as the next milestone in this release:
+  - "all the text displays (channel names, settings strip on top) should illuminate like the per-channel output readings. ideally using a shared style, possibly with the ability to select color for each channel/display. default orange. with white, green, and red options to start with."
+  - "if possible, also make the knob arcs into light strips. change the grey dots to a black strip. then the knobs setting becomes white light, with the CV display using the channels color. default color should be orange to match the panel. should work with racks light bloom setting."
+  - "the shared styles go into the core for reuse on other modules."
+- The developer settled where the colors are picked and what a preset holds, asked as one numbered set: "3 - probably option a / 4 - probably option a for now."
+  - 3: each channel has one color, picked from its name box's menu, which lights its name, its readout and its knobs' CV light, and the global strip has its own, picked in the module menu's Panel section (**Lit displays**).
+  - 4: a preset holds the channels' colors with their names, and leaves out the strip's color with the theme (**Presets of its own**).
+- First passes for the developer to judge in VCV Rack: the lit text has no glow; a White channel's CV light runs on from the setting's white in the same white; the shades of White, Green and Red; and the menu labels "Color ▸" and "Strip color ▸".
+- The shared styles go in `src/core/ui`, and the colors and anything else pure in `src/core`, where core tests reach them: the lit text, the colors and their menu, and the light strip.
+- Saving the colors changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
+
+#### Scope
+
+- Lit text in its color for each channel's name box and readout and the global strip's four boxes, the name box's text, cursor and selection while it's typed in included.
+- Each channel's color and the strip's color, saved with the patch, with their menus, as **Lit displays** says, and kept by presets and reset by Initialize as **Presets of its own** and **Initialize** say.
+- Each knob's ring as a light strip, glowing by Rack's Light bloom, as **Knob rings** says.
+- The shipped presets remade with the `presets` target, so each holds the channels' colors.
+- Update `docs/architecture.md`, `src/core/ui/README.md`, `tests/README.md`, `README.md` where it describes the panel, and `CHANGELOG.md`'s `[Unreleased]` entry for the new panel.
+
+#### Traps
+
+- Rack draws each module's light layer, layer 1, at full brightness however far the room is dimmed, which is how the readouts' text stays lit today while their boxes, drawn in `draw`, dim with the panel (read in `src/PolyQuanta.cpp`'s `CentsDisplay`).
+- The name box is Rack's `ui::TextField`, which draws its text, cursor and selection in its own `draw` (inferred), so lighting it moves that drawing to the light layer while its editing stays as it is.
+- Rack's lights draw their glow in `drawHalo`, scaled by `settings::haloBrightness`, skipped while drawn into a framebuffer such as the module browser's, and blended with `NVG_ONE_MINUS_DST_COLOR, NVG_ONE` (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/LightWidget.cpp), so the strip's glow follows the same rules to match them.
+- The ring's colors are named functions today, `ringDotGrey`, `ringSettingGrey` and `ringCvOrange` in `src/core/ui/PanelLayout.hpp`, which the light strip replaces, so they're renamed or removed with their callers.
+- A knob's ring reads its CV on the UI thread each frame (read in `src/PolyQuanta.cpp`), and its channel's color is read there too, so nothing new crosses to the audio thread.
+- A preset saved from the PRESET box drops the keys in `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the strip's color key goes in that list and the channels' colors stay out of it, and the preset fingerprint follows the channels' colors.
+- The shipped presets hold each setting by its key, so they're remade with the `presets` target once the colors' keys exist, as `CLAUDE.md` says.
+
+#### Acceptance
+
+- Each display and ring draws in its channel's color, or the strip's, and a new module's are Orange: `module-check`.
+- Each color pick is one undo step, a saved patch loads its colors, Initialize returns them to Orange, and a preset saved from the PRESET box holds the channels' colors and leaves out the strip's: `module-check`.
+- The ring's setting and CV arcs keep their places: the existing ring tests pass.
+- The patch golden gains only the colors' keys: `make -C tests/harness golden-check`.
+- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`.
+- `make quick` and `make core_tests` pass.
+- Spot check: the developer turns Room brightness down in Rack's View menu and sees the names, the strip and the rings stay lit, then picks a color from a channel's name box and sees its name, readout and CV light take it.
+
+#### Release checks
+
+- Manual: in VCV Rack, with the room dimmed, PolyQuanta's displays and knob rings stay lit, each channel's in its color.
+
+### M3j - Tweaks and Shipped Presets
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta gets the tweaks the developer asks for after playing it, and its shipped presets are tuned by ear.
@@ -90,7 +142,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `make -C tests/harness module-check` pass.
 - Spot check: the developer steps through the shipped presets with the PRESET box's ▶ and approves how each plays.
 
-### M3j - New Panel Art
+### M3k - New Panel Art
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's finished panel gets its final look pass: the README's panel image, and the polish the developer asks for once every control works.
