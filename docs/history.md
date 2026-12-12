@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-12
 
+### Docs: Plan a margin of background down each side of every module, starting with PolyQuanta in Lit Displays and Knob Rings
+
+- PolyQuanta grows from 48 to 50 HP, so its background shows down both sides of its sections, as it does above and below, and the template and every later module take the same margin (the developer's: "i think i'd like polyquanta to gain 1 HP on each side for the background. it looks much better with the border all the way around it. we'll make that the default look for the modules i think.").
+
 ### M3h - Blank Panel
 
 - Blank, a plain panel registered as `Blank`, drops in at 1 HP and resizes from either edge a whole HP at a time with no upper limit, its width saved with the patch, and draws its background straight with nanovg each frame rather than through a framebuffer, so a very wide Blank costs nothing extra at a high zoom (the developer's: "i want to create a resizeable blank panel module (from 1 HP to infinite HP)", and on its new width, over the recommended 4 HP: "3 - b, 1 HP so you can easily insert it into a 1 HP gap without having to resize and drag it in.").
