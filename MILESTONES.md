@@ -74,7 +74,9 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - The developer settled where the colors are picked and what a preset holds, asked as one numbered set: "3 - probably option a / 4 - probably option a for now."
   - 3: each channel has one color, picked from its name box's menu, which lights its name, its readout and its knobs' CV light, and the global strip has its own, picked in the module menu's Panel section (**Lit displays**).
   - 4: a preset holds the channels' colors with their names, and leaves out the strip's color with the theme (**Presets of its own**).
-- First passes for the developer to judge in VCV Rack: the lit text has no glow; a White channel's CV light runs on from the setting's white in the same white; the shades of White, Green and Red; and the menu labels "Color ▸" and "Strip color ▸".
+- The developer pointed out that a White channel's CV light can't show over the setting's white: "it would have to basically control the white illumination directly since you couldn't overlay the white over white when the CV reduces the set value." Of the options, the developer picked "1 - a": on a White channel, the strip is lit white from the knob's zero to where CV moves it (**Knob rings**).
+  - The same overlap hides every color's CV light, since a light over white shows white, so every ring lights each part of its strip once: the channel's color between the setting and where CV moves it, and white on the rest from the zero to the setting (**Knob rings**).
+- First passes for the developer to judge in VCV Rack: the lit text has no glow; the shades of White, Green and Red; and the menu labels "Color ▸" and "Strip color ▸".
 - The shared styles go in `src/core/ui`, and the colors and anything else pure in `src/core`, where core tests reach them: the lit text, the colors and their menu, and the light strip.
 - Saving the colors changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
 
@@ -101,6 +103,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 - Each display and ring draws in its channel's color, or the strip's, and a new module's are Orange: `module-check`.
 - Each color pick is one undo step, a saved patch loads its colors, Initialize returns them to Orange, and a preset saved from the PRESET box holds the channels' colors and leaves out the strip's: `module-check`.
 - The ring's setting and CV arcs keep their places: the existing ring tests pass.
+- A ring lights white from the zero to the setting less the CV's stretch and its channel's color on the CV's stretch, raising and lowering the value, and on a White channel white from the zero to where CV moves it: `module-check`.
 - The patch golden gains only the colors' keys: `make -C tests/harness golden-check`.
 - `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`.
 - `make quick` and `make core_tests` pass.
