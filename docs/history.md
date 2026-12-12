@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-12
 
+### Docs: Plan a toggle for each side's margin, built with the expander link
+
+- Each module's left and right margins become toggles in its Panel section's "Margins ▸", both on in a new module, so a module joined to an expander can drop the background between their frames (the developer's: "could that be a setting per-side in the Panel section of the menu? like a Margins -> Left, Right toggle options. both default on so it looks right when standing alone, but you can remove either sides margin when adding expanders.").
+- The developer took every recommendation: "All recommended". They're built with the expander link, beside Add Expander's code that pushes modules aside. A toggle keeps the module's controls in place on screen and moves the modules joined on that side with its edge, and presets from the PRESET box and Initialize leave the margins as they are.
+
 ### Docs: Name the stand-in expanders in the set rule's tests after the scale and input expanders when the scale expander is built
 
 - The scale expander's layout module renames the stand-in ChordMorph and CvInput kinds in the set rule's tests and comment to the scale and input expanders, as **Joined panels**' examples now name them.

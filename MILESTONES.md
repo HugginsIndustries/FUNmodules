@@ -237,9 +237,9 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 ### M4b - Expander Link
 
 - **Status**: ⏳ Planned
-- **Goal**: PolyQuanta finds the scale expander in its set of joined modules, on either side and through Blanks, and reads its knob and jacks on the same sample as its own inputs, the expander's light shows it's linked, and PolyQuanta's menu adds the expander beside it.
+- **Goal**: PolyQuanta finds the scale expander in its set of joined modules, on either side and through Blanks, and reads its knob and jacks on the same sample as its own inputs, the expander's light shows it's linked, PolyQuanta's menu adds the expander beside it, and each module's side margins can be turned off toward a joined module.
 - **Depends on**: Scale Expander Layout Module, which registers the expander whose knob and jacks PolyQuanta reads, with its `PanelJoin`.
-- **Design**: **Expanders**, **Add Expander** and **Joined panels** in `docs/design.md`.
+- **Design**: **Expanders**, **Add Expander**, **Joined panels** and **Side margins** in `docs/design.md`.
 
 #### Decisions
 
@@ -262,7 +262,12 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - The link is shared by every expander and main module, so a later expander joins with its kind alone, and a later main module with its list of expanders.
 - A main module's menu adds the expanders that fit it and shows which are attached (**Add Expander**). The developer asked for it after the expanders report, with a screenshot of Path Set's "Add Expander ▸", which marks each expander in place as already attached: "also, an addition to the expander plan. we'll add a menu like the path set modules have that allow adding expanders (and showing which are already attached) to any module that is compatible with those expanders. as you said, only one of each compatible expander is allowed per main module."
 - The Add Expander menu is shared code in `src/core/ui`, given the main module's widget and the models of the expanders that fit it, so PolyFlux or a later main module lists its own by passing its list. Which are attached comes from `panelSets`, as PolyQuanta's link does.
-- The work adds to PolyQuanta's `process()`, a risky area by `CLAUDE.md`'s For the advisor, so it starts with the read-only report it asks for.
+- Each side's margin is a toggle, which the developer asked for after the margins were planned: "could that be a setting per-side in the Panel section of the menu? like a Margins -> Left, Right toggle options. both default on so it looks right when standing alone, but you can remove either sides margin when adding expanders." Of the four points the advisor raised, the developer took every recommendation: "All recommended" (**Side margins**).
+  - 1: "Margins ▸", with Left and Right, on every module with controls, both on in a new module.
+  - 2: it's built here, beside Add Expander's code that pushes modules aside, since until an expander exists nothing joins a module where a margin is in the way.
+  - 3: a toggle keeps the module's controls where they are on screen, and the modules joined on that side move with its edge, so the set stays joined.
+  - 4: a preset from the PRESET box and Initialize leave the margins as they are, as Initialize leaves a Blank's width.
+- The work adds to PolyQuanta's `process()` and saves the margins in its patch JSON, both risky areas by `CLAUDE.md`'s For the advisor, so it starts with the read-only report it asks for.
 - First passes for the developer to judge in VCV Rack:
   - an expander left out of PolyQuanta's set beside it, because the set holds one of its kind already, reading "Another is attached", with its list menu's items greyed with that reason;
   - a picked expander added touching the main module on its right, with the modules already there pushed right to make room, as one undo step;
@@ -281,6 +286,9 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - Picking an expander adds it as Rack's module browser adds a module, then places it touching the main module on its right, with the modules already there pushed right to make room.
 - The add and the moves are one undo step, which Undo takes back whole, putting the pushed modules back.
 - Each row is a shared closing item, greyed through its `enabledWhen`, so a pick closes the menu as a one-off action does (**Menus stay open**). Its action pushes Rack's own add and moves to Rack's history, rather than a step recorded on the module.
+- "Margins ▸" with Left and Right in the Panel section of PolyQuanta's, the scale expander's and the template's module menus, both on in a new module, each a shared menu item that keeps the menu open (**Menus stay open**).
+- Turning a side's margin off narrows the module by 1 HP on that side and turning it on widens it, with its controls kept where they are on screen and the modules joined on that side moved 1 HP with its edge, so the set stays joined. The toggle and the moves are one undo step.
+- Each module's patch saves its margins. `dropNonPresetKeys` drops them from a preset saved from the PRESET box, and Initialize keeps them (**Initialize**).
 - Update `docs/architecture.md` and `src/core/ui/README.md`.
 
 #### Traps
@@ -317,6 +325,10 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - A `ComplexAction` undoes its actions backwards (the SDK's `include/history.hpp`), so one holding the moves, then the add, takes the expander away before putting the pushed modules back.
 - None of `RackWidget`'s placement functions takes the engine's lock, so they run on the UI thread, where a menu item's action runs (inferred).
 - On the UI thread the walk follows `leftExpander.moduleId` and `rightExpander.moduleId`, which `updateExpanders` sets there, rather than `Expander::module`, which the engine thread sets at a block's start (inferred).
+- PolyQuanta's table of positions places its sections from the panel's width (read in `src/PolyQuanta.cpp`), with the side margin Lit Displays and Knob Rings gives it, so a margin toggled on the left moves every control, frame and label 1 HP within the module, while its box moves the other way to keep them in place on screen.
+- Blank already changes its width at run time, in `followWidth`, which its widget's constructor also calls, so a Blank made from a patch takes its saved width before it's placed (read in `src/Blank.cpp`). A module's margins change its width the same way.
+- Shrinking toward a joined module leaves a gap unless that side's joined modules move with the edge, and `setModulePosForce` pushes a row's other modules aside only to make room (the SDK's `include/app/RackWidget.hpp`), so the moves are the module's own, recorded with `getModuleDragAction` as Add Expander's are.
+- A preset saved from Rack's own Preset menu and a pasted module hold everything the patch holds, so they carry the margins, as they carry a Blank's width, which a paste moves to the nearest free place (`src/Blank.cpp`).
 - Path Set's own Add Expander code wasn't found, so the plan follows Rack's Duplicate and module browser instead.
 
 #### Acceptance
@@ -328,10 +340,14 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - With no PolyQuanta beside it, the expander's box reads "Needs PolyQuanta beside it", and its list menu's items are greyed with that reason: the expander's module check.
 - "Add Expander ▸" lists the scale expander, greyed with "Already attached" while PolyQuanta's set holds one, on either side, and offered again once it's moved away: PolyQuanta's module check.
 - Picking it adds the expander touching PolyQuanta's right edge, linked, with a module that touched there pushed right. One Undo removes the expander and puts the pushed module back, and Redo adds it again: PolyQuanta's module check.
-- PolyQuanta's goldens stay byte-identical: `make -C tests/harness golden-check`.
+- Turning each of PolyQuanta's margins off and on changes its width by 1 HP, keeps every control's place on screen, and moves the modules joined on that side with its edge, leaving the set joined, and one Undo puts the module and the moved modules back: PolyQuanta's module check.
+- A patch reloads with each module's margins, a preset saved from the PRESET box leaves them out, and Initialize keeps them: PolyQuanta's module check and the patch JSON round trips in `core_tests`.
+- The scale expander's and the template's "Margins ▸" change their widths as PolyQuanta's does: their module checks.
+- PolyQuanta's audio goldens stay byte-identical, and the patch golden gains only the margins' keys: `make -C tests/harness golden-check`.
+- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`, apart from the version line.
 - CPU use with the expander linked stays within run-to-run noise: the benchmark, run alternately against main, recorded in `docs/performance.md`.
 - `make quick` and `make core_tests` pass.
-- Spot check: the developer adds the expander from PolyQuanta's "Add Expander ▸" and sees it land on PolyQuanta's right with its light on, then moves it to PolyQuanta's left and away, and sees the light follow.
+- Spot check: the developer adds the expander from PolyQuanta's "Add Expander ▸" and sees it land on PolyQuanta's right with its light on, then moves it to PolyQuanta's left and away, and sees the light follow, then puts it back on PolyQuanta's right and turns off PolyQuanta's right margin from "Margins ▸", and sees the expander follow PolyQuanta's edge.
 
 ### M4c - Per-Channel Signal Chains
 
