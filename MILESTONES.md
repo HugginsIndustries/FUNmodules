@@ -201,6 +201,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - "Theme ▸" in its menu's Panel section, as every module has (**Panel theme**), and "Display color ▸" beside it for its box and ring, Orange in a new module, as the global strip's color is picked (**Lit displays**).
 - Each control's label drawn in code (**Labels drawn by the module**), so the layout reads in Rack without hovering.
 - A harness module check for the expander.
+- The expander's kind in `src/core/PanelSets` named for it, and the stand-in expander kinds in `tests/PanelTests.cpp` and `PanelSets.hpp`'s comment renamed from ChordMorph and CvInput to the scale and input expanders, as **Joined panels**' examples name them.
 - First passes for the developer to judge in VCV Rack:
   - the width;
   - the knob's size;

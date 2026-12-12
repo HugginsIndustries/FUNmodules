@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-12
 
+### Docs: Name the stand-in expanders in the set rule's tests after the scale and input expanders when the scale expander is built
+
+- The scale expander's layout module renames the stand-in ChordMorph and CvInput kinds in the set rule's tests and comment to the scale and input expanders, as **Joined panels**' examples now name them.
+
 ### Docs: Plan v2.4.0 as a scale expander beside PolyQuanta in place of PolyQuantaXL, with a signal chain for each channel
 
 - v2.4.0 becomes Scales in Motion, built from expanders that join PolyQuanta's set rather than a second, wider PolyQuanta (the developer's: "i do want to create some extension modules that snap onto the main modules to expand their functionality. that might honestly replace the XL module plan if we can get that working.", then "1 - a"). XL's features that a module beside PolyQuanta can't use, such as its 16 channels and two-input mixing, are dropped (the developer's: "the XL plan was written a while ago so some of the planned features might just be dropped. whatever still makes sense as expander modules can replace it's current plan.").
