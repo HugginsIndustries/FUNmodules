@@ -34,6 +34,7 @@
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the name box's copy
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
+#include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares
 
  using namespace rack;
 

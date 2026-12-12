@@ -21,7 +21,7 @@ static std::string fileWithin(const std::string& folder, const std::string& path
 }
 
 // Takes from `moduleJ`, a module's JSON, what a preset never holds: its ids, as Rack's ModuleWidget::save and load strip
-// them (Module::jsonStripIds), its bypass, and its pick (hi::dsp::dropNonPresetKeys).
+// them (Module::jsonStripIds), its bypass, its pick and its panel's theme (hi::dsp::dropNonPresetKeys).
 static void stripNonPreset(json_t* moduleJ) {
     for (const char* key : {"id", "leftModuleId", "rightModuleId", "bypass"}) json_object_del(moduleJ, key);
     if (json_t* data = json_object_get(moduleJ, "data")) hi::dsp::dropNonPresetKeys(data);

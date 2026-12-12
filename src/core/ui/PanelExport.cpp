@@ -19,29 +19,18 @@ namespace {
     std::string svgColor(NVGcolor c) {
         return rack::string::f("#%02X%02X%02X", (int)(c.r * 255.f + 0.5f), (int)(c.g * 255.f + 0.5f), (int)(c.b * 255.f + 0.5f));
     }
-    // An SVG file in the plugin's folder without its outer <svg> element, or empty, with a warning, if it can't be read
-    std::string svgInner(const std::string& relPath) {
-        const std::string path = ::rack::asset::plugin(::pluginInstance, relPath);
-        std::ifstream in(path, std::ios::binary);
-        if (!in) { WARN("Couldn't export the layout SVG: can't read %s", path.c_str()); return ""; }
-        const std::string src((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const size_t open = src.find("<svg");
-        const size_t gt = open == std::string::npos ? std::string::npos : src.find('>', open);
-        const size_t close = src.rfind("</svg");
-        if (gt == std::string::npos || close == std::string::npos || close <= gt) return src;
-        return src.substr(gt + 1, close - (gt + 1));
-    }
 }
 
-void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleName, const std::string& panelSvgRelPath) {
+void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleName) {
     // The panel's size in millimetres
     using hi::ui::layout::pxToMM;
     const float wMM = pxToMM(mw->box.size.x);
-    const float hMM = pxToMM(rack::app::RACK_GRID_HEIGHT);
+    const float hMM = hi::ui::layout::kRackRowMM;
 
-    // The panel's background, without its outer <svg> element
-    const std::string panelInner = svgInner(panelSvgRelPath);
-    if (panelInner.empty()) return;
+    // The panel's plain background, in the theme it shows
+    auto* panel = dynamic_cast<hi::ui::layout::ThemedPanel*>(mw->getPanel());
+    if (!panel) { WARN("Couldn't export the layout SVG: %s's panel isn't a themed panel", moduleName.c_str()); return; }
+    const std::string background = svgColor(hi::ui::layout::themeColor(hi::ui::layout::shownTheme(panel->pick())));
 
     // overlays/<moduleName>-panel-snapshot.svg in the plugin's folder of Rack's user folder
     std::string dir = ::rack::asset::user(::rack::string::f("%s/overlays", ::pluginInstance->slug.c_str()));
@@ -69,7 +58,9 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
         "      .panel-group *{vector-effect:non-scaling-stroke}\n"
         "    ]]></style>\n"
         "  </defs>\n";
-    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n" << panelInner << "\n  </g>\n";
+    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n"
+        << rack::string::f("    <rect x=\"0\" y=\"0\" width=\"%.3f\" height=\"%.3f\" fill=\"%s\"/>\n", wMM, hMM, background.c_str())
+        << "  </g>\n";
     out << "  <g id=\"components\">\n";
 
     // Each control, light and jack the widget shows, as a simple shape at its centre, and a layout's sections, its
@@ -110,7 +101,7 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
                 if (it.kind == Kind::Label) {
                     out << "    <rect class=\"label-box\" " << box << "/>\n";
                     out << rack::string::f("    <text class=\"label\" x=\"%.3f\" y=\"%.3f\" font-size=\"%.3f\" fill=\"%s\">%s</text>\n", it.x, it.y, svgFontSizeMM(it.textPx),
-                                           svgColor(labelColor(it, drawing->look->theme)).c_str(), it.text.c_str());
+                                           svgColor(labelColor(it, drawing->pick())).c_str(), it.text.c_str());
                 }
             }
             continue;

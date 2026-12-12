@@ -11,8 +11,10 @@
 // patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new module and into one already set up, with
 // every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
 // module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
-// load, with the Root and Scale submenus following the tuning an undo puts back, and a menu's items doing nothing once
-// the engine no longer has their module.
+// load, with the Root and Scale submenus following the tuning an undo puts back, a menu's items doing nothing once
+// the engine no longer has their module, each module's panel theme picked from its Theme menu and the plugin's default
+// kept through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
+// rack, as one undo step, with its screws and handles following its width.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include <cstring>
@@ -24,7 +26,6 @@
 #include "../../src/core/ScaleMask.hpp"
 #include "../../src/core/TuningPresets.hpp"
 #include "patch_keys.hpp"
-#include <nanosvg.h>
 #include "patch_saves.hpp"
 #include "../TableCompare.hpp"
 #include "../TuningLookups.hpp"
@@ -1606,7 +1607,7 @@ int stepsDone() { return APP->history->actionIndex; }
 
 // That `change` changes the module as one step in Rack's history named `name`, which Undo takes back to the module
 // as it was before, every setting and knob, and Redo to the module as it was after, naming `what`.
-void checkOneStep(PolyQuanta* m, const std::string& name, const std::function<void()>& change, const std::string& what) {
+void checkOneStep(rack::engine::Module* m, const std::string& name, const std::function<void()>& change, const std::string& what) {
     json_t* before = APP->engine->moduleToJson(m);
     const int done = stepsDone();
     change();
@@ -1701,8 +1702,8 @@ struct WindowStandIn {
 // (openSourcedMenu), reading the mouse's place from the scene and adding the menu's overlay to it, as Rack's createMenu
 // does (the SDK's include/helpers.hpp): a plain widget, which Rack's scene starts with, since it derives from it
 // through OpaqueWidget alone, in storage the size of a scene whose other members are zero, so the mouse is at the top
-// left. The harness can't build Rack's scene, whose constructor Rack keeps to itself (PRIVATE in the SDK's
-// include/app/Scene.hpp). The overlays added are deleted with it.
+// left, and the overlays a click adds are its only children, which lastMenu reads back. The overlays added are deleted
+// with it. Blank's checks, which need Rack's rack, build Rack's own scene instead (newRackScene).
 struct SceneStandIn {
     std::aligned_storage<sizeof(rack::app::Scene), alignof(rack::app::Scene)>::type storage;
     rack::widget::Widget* widget;
@@ -2494,7 +2495,9 @@ void checkUndoTuningChange() {
 // overlap and none covers a screw, everything has a size and sits within the panel, and each control, light, readout,
 // box, arrow and label within its frame, but the title, the one label on the panel's background, which keeps the
 // labels' 0.6 mm from every section, reads "POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER", and has its capitals centred
-// between the panel's top edge and the global strip's, the highest section (Title between the screws). The capitals'
+// between the panel's top edge and the global strip's, the highest section (Title between the screws). Every screw the
+// panel can show joined with its neighbours (Joined panels), within 1 HP of a side edge, misses every other item, the
+// title included. The capitals'
 // middle is worked out apart from capitalsMiddleMM, from Share Tech Mono's ascent, descent and cap height as fontTools
 // reads them: 885, -242 and 700 units.
 // Each label's box is its text's widest as Rack draws it (textWidthMM), since the harness measures no font, and every
@@ -2520,7 +2523,7 @@ std::string layoutItemName(const hi::ui::layout::Item& it) {
 }
 void checkPanelLayout() {
     using namespace hi::ui::layout;
-    const float panelW = pqlayout::kWidth, panelH = kPanelHeightMM;
+    const float panelW = pqlayout::kWidth, panelH = kRackRowMM;   // the panel as Rack sizes it, a rack row tall
     const float labelClearance = 0.6f;
     // Whether a and b come closer than `gap`
     auto closer = [](const Item& a, const Item& b, float gap) {
@@ -2574,6 +2577,16 @@ void checkPanelLayout() {
                   layoutItemName(a) + " and " + layoutItemName(b) + (clear ? " are at least 0.6 mm apart" : " don't overlap"));
         }
     }
+    // A set reaching 0 to 3 HP past each side edge puts the set's screws on each place they can fall on the panel
+    for (int leftHp = 0; leftHp <= 3; ++leftHp)
+        for (int rightHp = 0; rightHp <= 3; ++rightHp)
+            for (const Item& s : screwItems(hi::ui::joinedScrewPlaces(leftHp + pqlayout::kWidthHp + rightHp, leftHp, pqlayout::kWidthHp))) {
+                const std::string screw = rack::string::f("PolyQuanta's screw at %.2f, %.2f mm with %d HP joined on its left and %d HP on its right",
+                                                          s.x, s.y, leftHp, rightHp);
+                check(s.left() >= 0.f && s.right() <= panelW, screw + " sits within the panel");
+                for (const Item& b : t)
+                    if (b.kind != Kind::Screw) check(!closer(s, b, 0.f), screw + " misses " + layoutItemName(b));
+            }
 }
 
 // A label's box is as wide as Rack draws it at its widest, at a zoom times pixel ratio from 0.75 to 2, where fontstash
@@ -2585,23 +2598,6 @@ void checkLabelWidths() {
     for (const Width& w : widths) {
         const float got = hi::ui::layout::textWidthMM(w.text, w.px);
         check(std::fabs(got - w.mm) < 1e-3f, rack::string::f("\"%s\" at %g px is %.4f mm wide as Rack draws it, not %.4f", w.text, w.px, w.mm, got));
-    }
-}
-
-// Each theme's plain background is the table's panel size, which the widget draws it at, read with Rack's nanosvg.
-void checkBackgroundSizes() {
-    using hi::ui::layout::kPanelHeightMM;
-    for (hi::ui::layout::Theme theme : {hi::ui::layout::Theme::Dark, hi::ui::layout::Theme::Orange}) {
-        const char* file = themeFile(theme);
-        const std::string path = std::string(PQ_REPO) + "/" + file;
-        NSVGimage* image = nsvgParseFromFile(path.c_str(), "mm", 96.f);
-        check(image != nullptr, std::string(file) + " reads");
-        if (!image) continue;
-        // nanosvg gives the image's size in pixels at the dpi given
-        const float widthMM = image->width * 25.4f / 96.f, heightMM = image->height * 25.4f / 96.f;
-        check(std::fabs(widthMM - pqlayout::kWidth) < 1e-3f && std::fabs(heightMM - kPanelHeightMM) < 1e-3f,
-              rack::string::f("%s is the table's %.2f x %.2f mm, not %.2f x %.2f", file, pqlayout::kWidth, kPanelHeightMM, widthMM, heightMM));
-        nsvgDelete(image);
     }
 }
 
@@ -2772,19 +2768,16 @@ void checkJackNames() {
     delete m;
 }
 
-// The Panel section offers the panel's theme, Dark, Orange or Auto, showing the one in effect as its value and
-// ticking its row, and, given the export, as a dev build gives it, the layout export, Rack's own item, which closes
-// the menu; a pick changes the widget's choice and records no undo step, since it's the widget's, which a patch
-// doesn't save, and the export runs the export given, recording none. A new widget shows Orange. Auto shows Dark
-// while Rack's dark panel setting is on and Orange while it's off. The widget swaps its background once the theme
-// shown changes, by a pick or by Rack's setting under Auto, and only then. The title, on the panel's background, reads
-// black while Orange shows and light while Dark does, while a label in a section reads light on both. The export
-// itself isn't run, since it writes into Rack's user folder.
+// PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, and,
+// given the export, as a dev build gives it, the layout export, Rack's own item, which closes the menu, runs the export
+// given and records no step. The export itself isn't run, since it writes into Rack's user folder. The panel draws
+// Orange's #EF7F22 while Orange shows and the sections' dark grey while Dark does, for each pick under Rack's dark panel
+// setting off and on, and the title, on the panel's background, reads black while Orange shows and light while Dark
+// does, while a label in a section reads light on both.
 void checkPanelMenu() {
     using namespace hi::ui::layout;
+    using hi::ui::Theme;
     PolyQuanta* m = addedModule();
-    PolyQuantaPanelChoices choices;
-    check(choices.look.theme == Theme::Orange, "a new panel's theme is Orange");
     const Table t = polyQuantaLayout();
     const Item* title = nullptr;
     const Item* inSection = nullptr;
@@ -2800,8 +2793,8 @@ void checkPanelMenu() {
     rack::ui::Menu* releaseMenu = new rack::ui::Menu;
     {
         hi::ui::menu::ModuleScope owner(m);
-        appendPanelMenu(menu, choices, [&exports]{ ++exports; });
-        appendPanelMenu(releaseMenu, choices, nullptr);
+        appendPanelMenu(menu, m, [&exports]{ ++exports; });
+        appendPanelMenu(releaseMenu, m, nullptr);
     }
     auto itemCount = [](rack::ui::Menu* in) {
         int n = 0;
@@ -2817,41 +2810,31 @@ void checkPanelMenu() {
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
     delete releaseMenu;
-    if (themeItem) {
-        check(themeItem->getRightText() == "Orange", "Theme shows Orange at first");
-        rack::ui::Menu* rows = themeItem->createChildMenu();
-        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Dark", "Orange"}), "Theme offers Dark, Orange and Auto");
-        const bool preferDark = rack::settings::preferDarkPanels;
-        Theme drawn = shownTheme(choices.look.theme);           // the background a new widget loads
-        // Each pick under Rack's dark panel setting off and on, and the theme it should show then
-        const struct { const char* row; Theme theme; bool rackDark; Theme shown; } picks[] = {
-            {"Dark", Theme::Dark, false, Theme::Dark}, {"Dark", Theme::Dark, true, Theme::Dark},
-            {"Orange", Theme::Orange, false, Theme::Orange}, {"Orange", Theme::Orange, true, Theme::Orange},
-            {"Auto", Theme::Auto, false, Theme::Orange}, {"Auto", Theme::Auto, true, Theme::Dark}};
-        for (const auto& p : picks) {
-            hi::ui::menu::StayOpenItem* row = itemNamed(rows, p.row);
-            if (!row) continue;
-            rack::settings::preferDarkPanels = p.rackDark;
-            const std::string where = std::string(p.row) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
-            checkNoStep([row]{ click(row); }, "picking " + where);
-            check(choices.look.theme == p.theme && row->isChecked() && themeItem->getRightText() == p.row,
-                  "picking " + where + " sets it, ticks it and shows it");
-            const bool orange = p.shown == Theme::Orange;
-            check(shownTheme(choices.look.theme) == p.shown, where + std::string(" shows ") + (orange ? "Orange" : "Dark"));
-            const bool swaps = p.shown != drawn;
-            const char* load = themeFileToLoad(choices.look.theme, drawn);
-            check(std::string(load ? load : "") == (swaps ? themeFile(p.shown) : "") && drawn == p.shown,
-                  where + (swaps ? std::string(" swaps the background for ") + (orange ? "Orange's" : "Dark's") : std::string(" keeps the background")));
-            check(!themeFileToLoad(choices.look.theme, drawn), where + " swaps the background only once");
-            check(title && same(labelColor(*title, choices.look.theme), orange ? nvgRGB(0, 0, 0) : lightText()),
-                  std::string("the title reads ") + (orange ? "black" : "light") + " on " + where);
-            check(inSection && same(labelColor(*inSection, choices.look.theme), lightText()), "a label in a section reads light on " + where);
-        }
-        rack::settings::preferDarkPanels = preferDark;
-        check(std::string(themeFile(Theme::Dark)) != themeFile(Theme::Orange), "Dark and Orange show different backgrounds");
-        delete rows;
-    }
     delete menu;
+
+    const bool preferDark = rack::settings::preferDarkPanels;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme::Orange);
+    // Each pick under Rack's dark panel setting off and on, with the plugin's default Orange, and the theme it shows
+    const struct { const char* name; Theme pick; bool rackDark; Theme shown; } picks[] = {
+        {"Dark", Theme::Dark, false, Theme::Dark}, {"Dark", Theme::Dark, true, Theme::Dark},
+        {"Orange", Theme::Orange, false, Theme::Orange}, {"Orange", Theme::Orange, true, Theme::Orange},
+        {"Auto", Theme::Auto, false, Theme::Orange}, {"Auto", Theme::Auto, true, Theme::Dark},
+        {"Default", Theme::Default, false, Theme::Orange}, {"Default", Theme::Default, true, Theme::Orange}};
+    for (const auto& p : picks) {
+        m->panelTheme = p.pick;
+        rack::settings::preferDarkPanels = p.rackDark;
+        const std::string where = std::string(p.name) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
+        const bool orange = p.shown == Theme::Orange;
+        check(shownTheme(m->panelTheme) == p.shown, where + std::string(" shows ") + (orange ? "Orange" : "Dark"));
+        check(same(themeColor(shownTheme(m->panelTheme)), orange ? nvgRGB(0xEF, 0x7F, 0x22) : sectionGrey()),
+              std::string("the panel draws ") + (orange ? "#EF7F22" : "the sections' dark grey") + " on " + where);
+        check(title && same(labelColor(*title, m->panelTheme), orange ? nvgRGB(0, 0, 0) : lightText()),
+              std::string("the title reads ") + (orange ? "black" : "light") + " on " + where);
+        check(inSection && same(labelColor(*inSection, m->panelTheme), lightText()), "a label in a section reads light on " + where);
+    }
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
     removeModule(m);
 }
 
@@ -2889,9 +2872,8 @@ bool sectionOffers(rack::ui::Menu* menu, const std::string& section, const std::
 // and Strum, and Output only Channels, which holds the fade time.
 void checkModuleMenu() {
     PolyQuanta* m = addedModule();
-    PolyQuantaPanelChoices choices;
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendModuleMenu(menu, m, choices, std::function<void()>());
+    appendModuleMenu(menu, m, std::function<void()>());
     check(sectionLabels(menu) == std::vector<std::string>({"Quantization", "Output", "Panel"}),
           "the module menu's sections run Quantization, Output and Panel");
     check(sectionOffers(menu, "Quantization", {"Signal chain", "Round", "Stickiness", "Strum"}),
@@ -2899,6 +2881,697 @@ void checkModuleMenu() {
     check(sectionOffers(menu, "Output", {"Channels"}), "the Output section offers only Channels");
     delete menu;
     removeModule(m);
+}
+
+// Rack's own scene, with its rack, for a check that builds module widgets, and Rack's own assets in the stand-in folder
+// tests/harness/assets, for the screws' SVG, which the SDK doesn't ship, so a screw has a size and sits centred where
+// it's placed, as in Rack. Both are put back as they were once it goes.
+struct WidgetScene {
+    rack::app::Scene* scene = newRackScene();
+    rack::app::Scene* was = APP->scene;
+    const std::string systemDir = rack::asset::systemDir;
+    WidgetScene() {
+        APP->scene = scene;
+        rack::asset::systemDir = std::string(PQ_REPO) + "/tests/harness/assets";
+    }
+    ~WidgetScene() {
+        APP->scene = was;
+        deleteRackScene(scene);
+        rack::asset::systemDir = systemDir;
+    }
+    WidgetScene(const WidgetScene&) = delete;
+    WidgetScene& operator=(const WidgetScene&) = delete;
+};
+
+// A Blank created from its model and added to the engine, as Rack adds one, so Undo finds it by its id.
+Blank* addedBlank() {
+    Blank* b = dynamic_cast<Blank*>(modelBlank->createModule());
+    APP->engine->addModule(b);
+    return b;
+}
+void removeBlank(Blank* b) {
+    APP->engine->removeModule(b);
+    delete b;
+}
+
+// Blank's module menu, as its widget builds it (appendBlankMenu).
+rack::ui::Menu* blankMenu(Blank* b) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendBlankMenu(menu, b);
+    return menu;
+}
+
+// PolyQuanta's module menu, as its widget builds it in a release build (appendModuleMenu).
+rack::ui::Menu* polyQuantaMenu(PolyQuanta* m) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    appendModuleMenu(menu, m, std::function<void()>());
+    return menu;
+}
+
+// The plugin's default theme is kept in Rack's settings through the plugin's own settingsToJson and settingsFromJson
+// (src/plugin.cpp), which Rack calls with settings["pluginSettings"]["FUNmodules"] (Panel theme in docs/design.md): it's
+// Orange until Rack reads them, each default saved comes back, and settings without it keep the default. Runs before
+// any check that changes the default.
+void checkPluginSettings() {
+    using hi::ui::Theme;
+    check(hi::ui::defaultTheme() == Theme::Orange, "the plugin's default theme is Orange until Rack's settings are read");
+    for (Theme theme : hi::ui::kThemeDefaults) {
+        const std::string name = hi::ui::themeName(theme);
+        hi::ui::setDefaultTheme(theme);
+        json_t* saved = settingsToJson();
+        hi::ui::setDefaultTheme(theme == Theme::Dark ? Theme::Orange : Theme::Dark);
+        settingsFromJson(saved);
+        check(hi::ui::defaultTheme() == theme, "the plugin's default " + name + ", saved in Rack's settings, comes back");
+        json_decref(saved);
+    }
+    json_t* none = json_object();
+    hi::ui::setDefaultTheme(Theme::Dark);
+    settingsFromJson(none);
+    check(hi::ui::defaultTheme() == Theme::Dark, "Rack's settings without the plugin's default keep it");
+    json_decref(none);
+    hi::ui::setDefaultTheme(Theme::Orange);
+}
+
+// A module's "Theme ▸", in its module menu's Panel section (Panel theme in docs/design.md), for module `m` whose pick is
+// `pick`, its menu built by `buildMenu`, naming the module `name`: a new module is on Default, which the item shows as
+// its value. It lists the module's picks, Default, Orange, Dark and Auto, and the plugin's default, "Default to Orange",
+// "Default to Dark" and "Default to Auto", each ticked while it's in effect. Each pick is one step named after its row,
+// which Undo and Redo take back and forth, and the panel shows it: Orange or Dark as picked, Auto Dark while Rack's dark
+// panel setting is on and Orange while it's off, and Default the plugin's default. A change of the plugin's default
+// changes nothing in the module, so it records no step, and a module on Default shows it at once.
+void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::function<rack::ui::Menu*()>& buildMenu, const std::string& name) {
+    using hi::ui::Theme;
+    using hi::ui::layout::shownTheme;
+    const bool preferDark = rack::settings::preferDarkPanels;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme::Orange);
+    check(*pick == Theme::Default, "a new " + name + " is on Default");
+    rack::ui::Menu* menu = buildMenu();
+    hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+    check(rows != nullptr, name + "'s Panel section has Theme ▸");
+    if (rows) {
+        check(themeItem->getRightText() == "Default", name + "'s Theme shows Default at first, not " + themeItem->getRightText());
+        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Dark", "Default", "Default to Auto", "Default to Dark", "Default to Orange", "Orange"}),
+              name + "'s Theme lists Default, Orange, Dark and Auto, then Default to Orange, Dark and Auto");
+        // Each pick, the last back to Default, and the theme it shows under Rack's dark panel setting off and on, with
+        // the plugin's default Orange
+        const struct { const char* row; Theme theme; Theme light; Theme dark; } picks[] = {
+            {"Dark", Theme::Dark, Theme::Dark, Theme::Dark},
+            {"Orange", Theme::Orange, Theme::Orange, Theme::Orange},
+            {"Auto", Theme::Auto, Theme::Orange, Theme::Dark},
+            {"Default", Theme::Default, Theme::Orange, Theme::Orange}};
+        // The plugin's default, picked with the module on Default, and the theme the module shows then
+        const struct { const char* row; Theme theme; Theme light; Theme dark; } defaults[] = {
+            {"Default to Dark", Theme::Dark, Theme::Dark, Theme::Dark},
+            {"Default to Auto", Theme::Auto, Theme::Orange, Theme::Dark},
+            {"Default to Orange", Theme::Orange, Theme::Orange, Theme::Orange}};
+        auto checkShown = [pick, &name](Theme light, Theme dark, const std::string& where) {
+            rack::settings::preferDarkPanels = false;
+            check(shownTheme(*pick) == light, name + " shows " + hi::ui::themeName(light) + " " + where + " with Rack's dark panels off");
+            rack::settings::preferDarkPanels = true;
+            check(shownTheme(*pick) == dark, name + " shows " + hi::ui::themeName(dark) + " " + where + " with Rack's dark panels on");
+        };
+        for (const auto& p : picks) {
+            hi::ui::menu::StayOpenItem* row = itemNamed(rows, p.row);
+            check(row != nullptr, name + "'s Theme has " + p.row);
+            if (!row) continue;
+            checkOneStep(m, std::string("Theme ") + p.row, [row]{ click(row); }, "picking " + std::string(p.row) + " on " + name);
+            check(*pick == p.theme && row->isChecked() && themeItem->getRightText() == p.row,
+                  "picking " + std::string(p.row) + " on " + name + " sets it, ticks it and shows it as Theme's value");
+            checkShown(p.light, p.dark, "once " + std::string(p.row) + " is picked");
+        }
+        for (const auto& d : defaults) {
+            hi::ui::menu::StayOpenItem* row = itemNamed(rows, d.row);
+            check(row != nullptr, name + "'s Theme has " + d.row);
+            if (!row) continue;
+            json_t* before = APP->engine->moduleToJson(m);
+            checkNoStep([row]{ click(row); }, d.row + std::string(" on ") + name);
+            json_t* after = APP->engine->moduleToJson(m);
+            check(json_equal(before, after), d.row + std::string(" changes nothing in ") + name);
+            check(hi::ui::defaultTheme() == d.theme && row->isChecked() && *pick == Theme::Default && themeItem->getRightText() == "Default",
+                  d.row + std::string(" on ") + name + " sets the plugin's default and ticks it, and the module stays on Default");
+            checkShown(d.light, d.dark, "on Default once " + std::string(d.row) + " is picked");
+            json_decref(before);
+            json_decref(after);
+        }
+        delete rows;
+    }
+    delete menu;
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
+}
+
+// Each module's theme (Panel theme in docs/design.md): PolyQuanta's and Blank's picks, through their own menus, and
+// the plugin's default shared by every module: "Default to Dark" picked from a PolyQuanta's menu shows Dark on a Blank
+// and on another PolyQuanta on Default, while a module with its own pick keeps it, and "Default to Orange" picked from
+// the Blank's menu shows Orange on them again.
+void checkThemes() {
+    using hi::ui::Theme;
+    using hi::ui::layout::shownTheme;
+    freshHistory();
+    PolyQuanta* m = addedModule();
+    checkThemePicks(m, &m->panelTheme, [m]{ return polyQuantaMenu(m); }, "PolyQuanta");
+    Blank* b = addedBlank();
+    checkThemePicks(b, &b->panelTheme, [b]{ return blankMenu(b); }, "Blank");
+    PolyQuanta* other = addedModule();
+    PolyQuanta* own = addedModule();
+    own->panelTheme = Theme::Orange;
+    const bool preferDark = rack::settings::preferDarkPanels;
+    rack::settings::preferDarkPanels = false;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme::Orange);
+    auto pickDefault = [](rack::ui::Menu* menu, const std::string& row) {
+        hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+        rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* item = rows ? itemNamed(rows, row) : nullptr;
+        check(item != nullptr, "the Theme menu has " + row);
+        if (item) click(item);
+        delete rows;
+        delete menu;
+    };
+    pickDefault(polyQuantaMenu(m), "Default to Dark");
+    check(shownTheme(b->panelTheme) == Theme::Dark && shownTheme(other->panelTheme) == Theme::Dark,
+          "Default to Dark picked on a PolyQuanta shows Dark on a Blank and another PolyQuanta on Default");
+    check(shownTheme(own->panelTheme) == Theme::Orange, "Default to Dark leaves a module that picked Orange on Orange");
+    pickDefault(blankMenu(b), "Default to Orange");
+    check(shownTheme(m->panelTheme) == Theme::Orange && shownTheme(other->panelTheme) == Theme::Orange,
+          "Default to Orange picked on a Blank shows Orange on the PolyQuantas on Default");
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
+    for (PolyQuanta* p : {m, other, own}) removeModule(p);
+    removeBlank(b);
+}
+
+// Blank's module menu has only its Panel section, with Theme ▸ (Blank panel in docs/design.md).
+void checkBlankMenu() {
+    Blank* b = addedBlank();
+    rack::ui::Menu* menu = blankMenu(b);
+    check(sectionLabels(menu) == std::vector<std::string>({"Panel"}), "Blank's module menu has only its Panel section");
+    check(sectionOffers(menu, "Panel", {"Theme"}), "Blank's Panel section offers only Theme");
+    delete menu;
+    removeBlank(b);
+}
+
+// A Blank's patch holds its width and its theme, which a load brings back, and a patch without them keeps a new
+// Blank's, 1 HP on Default; Rack's Initialize returns its theme to Default and keeps its width (Blank panel and
+// Initialize in docs/design.md), as one step, which Undo takes back.
+void checkBlankPatch() {
+    using hi::ui::Theme;
+    Blank* saved = addedBlank();
+    saved->width = 7;
+    saved->panelTheme = Theme::Dark;
+    json_t* patch = saved->dataToJson();
+    Blank* loaded = addedBlank();
+    loaded->dataFromJson(patch);
+    check(loaded->width == 7 && loaded->panelTheme == Theme::Dark, "a Blank's patch brings back its width and its theme");
+    json_t* empty = json_object();
+    Blank* bare = addedBlank();
+    bare->dataFromJson(empty);
+    check(bare->width == Blank::kNewWidthHp && bare->panelTheme == Theme::Default, "a patch without a Blank's keys keeps a new Blank's, 1 HP on Default");
+    json_decref(empty);
+    json_decref(patch);
+
+    freshHistory();
+    json_t* before = APP->engine->moduleToJson(saved);
+    rack::history::ModuleChange* h = new rack::history::ModuleChange;
+    h->name = "initialize module";
+    h->moduleId = saved->id;
+    h->oldModuleJ = json_deep_copy(before);
+    APP->engine->resetModule(saved);
+    h->newModuleJ = APP->engine->moduleToJson(saved);
+    APP->history->push(h);
+    check(saved->panelTheme == Theme::Default && saved->width == 7, "Initialize returns a Blank's theme to Default and keeps its width");
+    APP->history->undo();
+    check(saved->panelTheme == Theme::Dark && saved->width == 7, "Undo of Initialize brings a Blank's theme back");
+    json_decref(before);
+    for (Blank* b : {saved, loaded, bare}) removeBlank(b);
+}
+
+// A Blank in Rack's own rack (Blank panel in docs/design.md): added 1 HP wide; a drag of either edge's handle with the
+// left button resizes it to the nearest whole HP, at least 1 HP and with no upper limit, the left edge keeping its right
+// edge where it was, so it moves; each drag is one undo step, "resize module", which Undo and Redo take back and forth,
+// width and place; a drag that ends at its starting width records nothing, and so does one with the right button; the
+// rack refuses a resize into a neighbour, as it refuses a move, keeping the width the drag last reached. Its handles
+// take only the left button, so a right click goes on to the module and opens its menu, and they leave the middle half
+// of the panel at every width, which Rack moves the module by; while Rack's module lock is on, the left edge's handle,
+// whose drag moves the module, takes no click, and the right edge's still does. Its screws follow its width by the
+// shared rule, and a Blank whose module is already wider, as a patch's load gives it, is as wide as its module with its
+// screws from the start. A load onto it that widens it into a neighbour, such as a paste, moves it to the nearest place
+// it fits, and one with room keeps its place. In the module browser, which has no module, it's 1 HP on Default, and a
+// drag does nothing.
+void checkBlankResize() {
+    using hi::ui::Theme;
+    WidgetScene widgetScene;
+    rack::app::RackWidget* rackW = APP->scene->rack;
+    freshHistory();
+    const float hp = rack::app::RACK_GRID_WIDTH;
+    auto addBlankWidget = [rackW](float xHp) {
+        BlankWidget* w = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(addedBlank()));
+        w->box.pos = rack::math::Vec(xHp * rack::app::RACK_GRID_WIDTH, 0.f);
+        rackW->addModule(w);
+        return w;
+    };
+    auto widthOf = [](BlankWidget* w) { return dynamic_cast<Blank*>(w->module)->width; };
+    // The mouse's place in the rack, which Rack keeps as the mouse hovers over it
+    auto hoverAt = [rackW](rack::math::Vec pos) {
+        rack::widget::EventContext context;
+        rack::widget::Widget::HoverEvent e;
+        e.context = &context;
+        e.pos = pos;
+        e.mouseDelta = rack::math::Vec();
+        rackW->onHover(e);
+    };
+    // A drag of one of `w`'s handles with `button`, from its middle, through each of `moves`, in px from the start, as
+    // Rack sends it: a start, a move each frame with the mouse at its new place, and an end. Then a frame, which the
+    // widget follows its module's width in.
+    auto drag = [&hoverAt](BlankWidget* w, bool right, const std::vector<float>& moves, int button) {
+        BlankResizeHandle* handle = right ? w->rightHandle : w->leftHandle;
+        const rack::math::Vec start = w->box.pos.plus(handle->box.getCenter());
+        hoverAt(start);
+        rack::widget::Widget::DragStartEvent s;
+        s.button = button;
+        handle->onDragStart(s);
+        for (float dx : moves) {
+            hoverAt(start.plus(rack::math::Vec(dx, 0.f)));
+            rack::widget::Widget::DragMoveEvent m;
+            m.button = button;
+            m.mouseDelta = rack::math::Vec();
+            handle->onDragMove(m);
+        }
+        rack::widget::Widget::DragEndEvent e;
+        e.button = button;
+        handle->onDragEnd(e);
+        w->step();
+    };
+    const int left = GLFW_MOUSE_BUTTON_LEFT;
+
+    BlankWidget* a = addBlankWidget(20.f);
+    check(widthOf(a) == 1 && a->box.size.x == hp && a->box.size.y == rack::app::RACK_GRID_HEIGHT, "a new Blank is 1 HP wide");
+
+    // Built from a module already 5 HP wide, as Rack builds a widget for a patch's module once the module has loaded,
+    // before any frame
+    {
+        Blank* wide = addedBlank();
+        wide->width = 5;
+        BlankWidget* w = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(wide));
+        check(w->box.size.x == 5.f * hp && w->panel->box.size.x == 5.f * hp && w->rightHandle->box.getRight() == 5.f * hp,
+              "a Blank built from a 5 HP module is 5 HP wide before its first frame, not " + std::to_string(w->box.size.x / hp) + " HP");
+        const std::vector<hi::ui::layout::Item> places = hi::ui::layout::screwItems(hi::ui::screwPlaces(5));
+        bool placed = w->panel->screws.size() == places.size();
+        for (size_t i = 0; placed && i < places.size(); ++i)
+            placed = w->panel->screws[i]->box.getCenter().minus(rack::mm2px(rack::math::Vec(places[i].x, places[i].y))).norm() < 1e-3f;
+        check(placed, "a Blank built from a 5 HP module has a 5 HP panel's screws before its first frame");
+        delete w;
+    }
+
+    // Its right edge, out to 4 HP and back by Undo and Redo
+    checkOneStep(a->module, "resize module", [&]{ drag(a, true, {1.4f * hp, 3.4f * hp}, left); }, "a drag of a Blank's right edge");
+    a->step();
+    check(widthOf(a) == 4 && a->box.size.x == 4.f * hp && a->box.pos.x == 20.f * hp,
+          "a drag of the right edge by 3.4 HP widens a Blank to 4 HP, in place, not " + std::to_string(widthOf(a)) + " HP");
+
+    // Its left edge, out to 7 HP, moving it, and back by Undo and Redo, width and place
+    const int done = stepsDone();
+    drag(a, false, {-2.6f * hp}, left);
+    check(widthOf(a) == 7 && a->box.size.x == 7.f * hp && a->box.pos.x == 17.f * hp,
+          "a drag of the left edge by 2.6 HP widens a Blank from 4 HP to 7 HP, its right edge where it was");
+    check(stepsDone() == done + 1 && APP->history->getUndoName() == "resize module", "a drag of the left edge is one step, \"resize module\"");
+    APP->history->undo();
+    a->step();
+    check(widthOf(a) == 4 && a->box.size.x == 4.f * hp && a->box.pos.x == 20.f * hp, "Undo puts a Blank back at 4 HP in its place");
+    APP->history->redo();
+    a->step();
+    check(widthOf(a) == 7 && a->box.size.x == 7.f * hp && a->box.pos.x == 17.f * hp, "Redo puts a Blank back at 7 HP in its new place");
+
+    // At least 1 HP, from either edge
+    drag(a, true, {-100.f * hp}, left);
+    check(widthOf(a) == 1 && a->box.pos.x == 17.f * hp, "a drag of the right edge past the left stops at 1 HP");
+    drag(a, true, {6.f * hp}, left);
+    drag(a, false, {100.f * hp}, left);
+    check(widthOf(a) == 1 && a->box.pos.x == 23.f * hp, "a drag of the left edge past the right stops at 1 HP, its right edge where it was");
+
+    // No upper limit
+    drag(a, true, {99.f * hp}, left);
+    check(widthOf(a) == 100 && a->box.size.x == 100.f * hp, "a Blank widens to 100 HP, with no upper limit");
+    drag(a, true, {-99.f * hp}, left);
+
+    // A drag that ends at its starting width, and one with the right button, record nothing
+    int before = stepsDone();
+    drag(a, true, {3.f * hp, 0.f}, left);
+    check(widthOf(a) == 1 && stepsDone() == before, "a drag that ends at its starting width records nothing");
+    drag(a, true, {3.f * hp}, GLFW_MOUSE_BUTTON_RIGHT);
+    check(widthOf(a) == 1 && stepsDone() == before, "a drag with the right button resizes nothing and records nothing");
+
+    // A neighbour 2 HP to its left: the left edge reaches it and stops
+    BlankWidget* b = addBlankWidget(20.f);
+    before = stepsDone();
+    drag(a, false, {-1.f * hp, -5.f * hp}, left);
+    check(widthOf(a) == 2 && a->box.pos.x == 22.f * hp, "a resize into a neighbour is refused, keeping the width the drag last reached");
+    check(stepsDone() == before + 1, "a drag stopped by a neighbour is one step");
+
+    // The handles take the left button and let every other go on to the module
+    for (int button : {GLFW_MOUSE_BUTTON_LEFT, GLFW_MOUSE_BUTTON_RIGHT}) {
+        rack::widget::EventContext context;
+        rack::widget::Widget::ButtonEvent e;
+        e.context = &context;
+        e.button = button;
+        e.action = GLFW_PRESS;
+        e.mods = 0;
+        e.pos = a->rightHandle->box.size.div(2.f);
+        a->rightHandle->onButton(e);
+        const bool taken = context.consumed && context.target == a->rightHandle;
+        check(button == left ? taken : !taken, button == left ? "a handle takes a left click" : "a handle lets a right click go on to the module");
+    }
+
+    // While Rack's module lock is on, a left click on the left edge's handle, whose drag moves the module, goes on to
+    // the module, and one on the right edge's, which keeps it in place, still resizes
+    const bool lockModules = rack::settings::lockModules;
+    for (bool locked : {false, true}) {
+        rack::settings::lockModules = locked;
+        for (BlankResizeHandle* handle : {a->leftHandle, a->rightHandle}) {
+            rack::widget::EventContext context;
+            rack::widget::Widget::ButtonEvent e;
+            e.context = &context;
+            e.button = left;
+            e.action = GLFW_PRESS;
+            e.mods = 0;
+            e.pos = handle->box.size.div(2.f);
+            handle->onButton(e);
+            const bool taken = context.consumed && context.target == handle;
+            const bool leftEdge = handle == a->leftHandle;
+            check(taken == (!locked || !leftEdge), std::string("with the module lock ") + (locked ? "on" : "off") + ", the " +
+                  (leftEdge ? "left" : "right") + " edge's handle " + (taken ? "takes" : "lets go") + " a left click");
+        }
+    }
+    rack::settings::lockModules = lockModules;
+
+    // A paste onto a Blank, as Rack's own Paste on its menu loads one, that widens it into the Blank on its right moves it
+    // to the nearest place it fits, 2 HP right, past its neighbour, and one with room keeps its place
+    {
+        BlankWidget* pasted = addBlankWidget(40.f);
+        BlankWidget* neighbour = addBlankWidget(41.f);
+        BlankWidget* roomy = addBlankWidget(60.f);
+        auto pasteWidth = [](BlankWidget* w, int width) {
+            json_t* moduleJ = w->toJson();
+            json_object_set_new(json_object_get(moduleJ, "data"), "width", json_integer(width));
+            w->pasteJsonAction(moduleJ);
+            json_decref(moduleJ);
+            w->step();
+        };
+        pasteWidth(pasted, 4);
+        check(widthOf(pasted) == 4 && pasted->box.size.x == 4.f * hp, "a paste of a 4 HP Blank widens a 1 HP one to 4 HP");
+        check(!pasted->box.intersects(neighbour->box) && pasted->box.pos.x == 42.f * hp && neighbour->box.pos.x == 41.f * hp,
+              rack::string::f("a Blank widened into its neighbour moves to the nearest place it fits, at 42 HP, not %.0f HP", pasted->box.pos.x / hp));
+        pasteWidth(roomy, 3);
+        check(widthOf(roomy) == 3 && roomy->box.pos.x == 60.f * hp, "a Blank widened with room keeps its place");
+        for (BlankWidget* w : {pasted, neighbour, roomy}) {
+            rackW->removeModule(w);
+            delete w;
+        }
+    }
+
+    // The handles and screws at each width
+    for (int width : {1, 2, 3, 8, 9, 13, 14, 48, 100}) {
+        dynamic_cast<Blank*>(a->module)->width = width;
+        a->step();
+        const std::string at = " at " + std::to_string(width) + " HP";
+        const rack::math::Rect l = a->leftHandle->box, r = a->rightHandle->box;
+        check(l.pos.x == 0.f && r.pos.x + r.size.x == a->box.size.x && l.size.y == a->box.size.y && r.size.y == a->box.size.y,
+              "a Blank's handles fill its left and right edges" + at);
+        check(l.size.x + r.size.x <= a->box.size.x * 0.5f + 1e-3f && l.size.x > 0.f && l.size.x == r.size.x,
+              "a Blank's handles leave the middle half of its panel" + at);
+        const std::vector<hi::ui::layout::Item> places = hi::ui::layout::screwItems(hi::ui::screwPlaces(width));
+        const std::vector<rack::widget::Widget*>& screws = a->panel->screws;
+        bool placed = screws.size() == places.size();
+        for (size_t i = 0; placed && i < places.size(); ++i)
+            placed = screws[i]->box.getCenter().minus(rack::mm2px(rack::math::Vec(places[i].x, places[i].y))).norm() < 1e-3f;
+        check(placed, "a Blank's screws sit by the shared rule" + at);
+        size_t screwChildren = 0;
+        for (rack::widget::Widget* child : a->panel->children) screwChildren += dynamic_cast<rack::componentlibrary::ScrewBlack*>(child) != nullptr;
+        for (rack::widget::Widget* child : a->children) screwChildren += dynamic_cast<rack::componentlibrary::ScrewBlack*>(child) != nullptr;
+        check(screwChildren == places.size(), "a Blank holds only its screws for the width" + at);
+    }
+
+    // In the module browser
+    BlankWidget* browser = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(nullptr));
+    browser->step();
+    check(browser->box.size.x == hp && browser->panel->screws.size() == 2 && !browser->panel->module && browser->panel->pick() == Theme::Default,
+          "in the module browser, a Blank is 1 HP on Default, with a 1 HP panel's screws");
+    check(!browser->panel->joinedLeft() && !browser->panel->joinedRight(), "in the module browser, a Blank keeps its whole border");
+    for (bool right : {false, true}) {
+        BlankResizeHandle* handle = right ? browser->rightHandle : browser->leftHandle;
+        rack::widget::Widget::DragStartEvent s;
+        s.button = left;
+        handle->onDragStart(s);
+        rack::widget::Widget::DragEndEvent e;
+        e.button = left;
+        handle->onDragEnd(e);
+    }
+    browser->step();
+    check(browser->box.size.x == hp, "in the module browser, a drag does nothing");
+    check(a->panel->module == static_cast<hi::ui::ThemePick*>(dynamic_cast<Blank*>(a->module)), "a Blank's panel shows its module's pick");
+    delete browser;
+
+    // Rack's own removal: the widget leaves the rack, and deleting it removes its module from the engine and deletes it
+    for (BlankWidget* w : {a, b}) {
+        rackW->removeModule(w);
+        delete w;
+    }
+}
+
+// PolyQuanta's panel and the drawing of its sections and labels show its module's own pick, and follow a change of it
+// at once, and in the module browser, which has no module, Default (Panel theme in docs/design.md). The browser draws a
+// module's preview once into a framebuffer, so a panel there marks it to draw again when the theme it shows changes,
+// such as by a change of the plugin's default, and only then.
+void checkPanelWidgets() {
+    using hi::ui::Theme;
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    auto drawingOf = [](rack::app::ModuleWidget* w) {
+        LayoutDrawing* drawing = nullptr;
+        for (rack::widget::Widget* child : w->children)
+            if (auto* d = dynamic_cast<LayoutDrawing*>(child)) drawing = d;
+        return drawing;
+    };
+
+    PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+    APP->engine->addModule(m);
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    ThemedPanel* panel = dynamic_cast<ThemedPanel*>(w->getPanel());
+    LayoutDrawing* drawing = drawingOf(w);
+    const hi::ui::ThemePick* pick = m;
+    check(panel && panel->module == pick, "PolyQuanta's panel shows its module's pick");
+    check(drawing && drawing->module == pick, "PolyQuanta's sections and labels are drawn in its module's pick");
+    m->panelTheme = Theme::Dark;
+    check(panel && drawing && panel->pick() == Theme::Dark && drawing->pick() == Theme::Dark, "PolyQuanta's panel and drawing follow a new pick at once");
+
+    // Its screws sit over the rail's holes, centred on a half HP and 7.5 px from the panel's top or bottom edge, the rows
+    // Rack's own panels place theirs on (Panel screws)
+    int ownScrews = 0;
+    for (rack::widget::Widget* child : w->children) ownScrews += dynamic_cast<rack::componentlibrary::ScrewBlack*>(child) != nullptr;
+    check(ownScrews == 0, "PolyQuanta's screws are its panel's, which places them");
+    int screws = 0;
+    for (rack::widget::Widget* child : panel->children) {
+        if (!dynamic_cast<rack::componentlibrary::ScrewBlack*>(child)) continue;
+        ++screws;
+        const rack::math::Vec at = child->box.getCenter();
+        const float hpPlace = (at.x - 7.5f) / rack::app::RACK_GRID_WIDTH;
+        const bool onRow = std::fabs(at.y - 7.5f) < 1e-3f || std::fabs(at.y - (rack::app::RACK_GRID_HEIGHT - 7.5f)) < 1e-3f;
+        check(onRow && std::fabs(hpPlace - std::round(hpPlace)) < 1e-3f,
+              rack::string::f("PolyQuanta's screw at %.3f, %.3f px sits over a hole of the rail", at.x, at.y));
+    }
+    check(screws == 4, "PolyQuanta has four screws, not " + std::to_string(screws));
+    delete w;
+
+    // In the module browser, inside the framebuffer Rack's browser draws its preview into
+    rack::widget::FramebufferWidget* preview = new rack::widget::FramebufferWidget;
+    rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
+    preview->addChild(browser);
+    panel = dynamic_cast<ThemedPanel*>(browser->getPanel());
+    drawing = drawingOf(browser);
+    check(panel && drawing && !panel->module && !drawing->module && panel->pick() == Theme::Default && drawing->pick() == Theme::Default,
+          "in the module browser, PolyQuanta shows Default");
+    browser->step();
+    check(panel && !panel->joinedLeft() && !panel->joinedRight() && panel->screws.size() == 4,
+          "in the module browser, PolyQuanta keeps its whole border and its four screws");
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme::Orange);
+    browser->step();
+    preview->dirty = false;
+    browser->step();
+    check(!preview->dirty, "a preview isn't drawn again while its theme stays");
+    hi::ui::setDefaultTheme(Theme::Dark);
+    browser->step();
+    check(preview->dirty, "a preview is drawn again once a new default changes its theme");
+    hi::ui::setDefaultTheme(pluginDefault);
+    delete preview;
+}
+
+// A module of another brand: Rack's plain Module, with a plain 4 HP panel of its own, as any module whose panel isn't a
+// FUNmodules ThemedPanel
+struct OtherBrandWidget : rack::app::ModuleWidget {
+    explicit OtherBrandWidget(rack::engine::Module* module) {
+        setModule(module);
+        rack::widget::Widget* panel = new rack::widget::Widget;
+        panel->box.size = rack::math::Vec(4.f * rack::app::RACK_GRID_WIDTH, rack::app::RACK_GRID_HEIGHT);
+        setPanel(panel);
+    }
+};
+rack::plugin::Model* modelOtherBrand = rack::createModel<rack::engine::Module, OtherBrandWidget>("OtherBrand");
+
+// FUNmodules modules side by side in a row, each touching the next, join into sets, each read as one panel (Joined
+// panels in docs/design.md): each panel leaves out its border on a side where its set goes on, and the set places its
+// screws by the shared rule as one panel of its whole width, each panel showing those on its own HPs. Rack's own links
+// between neighbours decide who touches, so the sets are built in Rack's rack, and their screws follow each addition,
+// resize, move and removal by the next frame: the developer's two cases, a 2 HP Blank each side of PolyQuanta, whose
+// screws are in the left one's right corners and the right one's left corners, and a 1 HP Blank each side, whose screws
+// are in PolyQuanta's corners. A module of another brand beside PolyQuanta leaves it its border, two Blanks side by side
+// don't join, nor do two PolyQuantas, and a Blank between two PolyQuantas joins the left one. The core tests check the
+// rest of the set rule, expanders included.
+void checkJoinedPanels() {
+    using hi::ui::ScrewPlace;
+    using hi::ui::layout::ThemedPanel;
+    WidgetScene widgetScene;
+    rack::app::RackWidget* rackW = APP->scene->rack;
+    const float hp = rack::app::RACK_GRID_WIDTH;
+    auto placed = [rackW, hp](rack::app::ModuleWidget* w, float xHp) {
+        w->box.pos = rack::math::Vec(xHp * hp, 0.f);
+        rackW->addModule(w);
+        return w;
+    };
+    auto blankAt = [&placed](float xHp, int width) {
+        Blank* b = addedBlank();
+        b->width = width;
+        return dynamic_cast<BlankWidget*>(placed(modelBlank->createModuleWidget(b), xHp));
+    };
+    // A width set in the module, as an undo, a paste or a preset's load sets it, which the Blank's widget follows in its
+    // own frame
+    auto setWidth = [](BlankWidget* w, int width) { dynamic_cast<Blank*>(w->module)->width = width; };
+    // A frame of the rack, twice, since a panel stepped before the one whose links or width changed follows it a frame
+    // later, as PolyQuanta, added first, follows a Blank's width
+    auto frames = [rackW]() {
+        rackW->step();
+        rackW->step();
+    };
+    auto panelOf = [](rack::app::ModuleWidget* w) { return dynamic_cast<ThemedPanel*>(w->getPanel()); };
+    // Its border's joined sides and its screws, by their centres in HP from its left edge, in its order
+    auto shows = [&panelOf, hp](rack::app::ModuleWidget* w, bool left, bool right, const std::vector<ScrewPlace>& want, const std::string& what) {
+        ThemedPanel* panel = panelOf(w);
+        check(panel->joinedLeft() == left && panel->joinedRight() == right,
+              what + (left ? " leaves out" : " keeps") + " its left border and" + (right ? " leaves out" : " keeps") + " its right");
+        bool same = panel->screws.size() == want.size();
+        for (size_t i = 0; same && i < want.size(); ++i) {
+            const rack::math::Vec at = panel->screws[i]->box.getCenter();
+            same = std::fabs(at.x - want[i].xHp * hp) < 1e-3f && (at.y < rack::app::RACK_GRID_HEIGHT * 0.5f) == want[i].top;
+        }
+        check(same, what + " shows its screws of the joined panel, " +
+              (panel->screws.size() == want.size() ? std::string("each in its place") : std::to_string(want.size()) + ", not " + std::to_string(panel->screws.size())));
+    };
+    const std::vector<ScrewPlace> none, ownFour = {{1.5f, true}, {46.5f, true}, {1.5f, false}, {46.5f, false}};
+
+    PolyQuanta* pq = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+    APP->engine->addModule(pq);
+    rack::app::ModuleWidget* pqW = placed(modelPolyQuanta->createModuleWidget(pq), 20.f);
+    frames();
+    shows(pqW, false, false, ownFour, "PolyQuanta alone");
+
+    // Added: a 2 HP Blank each side
+    BlankWidget* left = blankAt(18.f, 2);
+    BlankWidget* right = blankAt(68.f, 2);
+    frames();
+    shows(left, false, true, {{1.5f, true}, {1.5f, false}}, "the 2 HP Blank left of PolyQuanta");
+    shows(pqW, true, true, none, "PolyQuanta between 2 HP Blanks");
+    shows(right, true, false, {{0.5f, true}, {0.5f, false}}, "the 2 HP Blank right of PolyQuanta");
+
+    // Resized at the far end: the right Blank to 1 HP, whose set's right screws then fall on PolyQuanta
+    setWidth(right, 1);
+    frames();
+    shows(left, false, true, {{1.5f, true}, {1.5f, false}}, "the 2 HP Blank left of PolyQuanta and a 1 HP Blank");
+    shows(pqW, true, true, {{47.5f, true}, {47.5f, false}}, "PolyQuanta between a 2 HP Blank and a 1 HP one");
+    shows(right, true, false, none, "the 1 HP Blank right of PolyQuanta and a 2 HP Blank");
+
+    // Moved: the left Blank, resized to 1 HP, keeps its place, 1 HP clear of PolyQuanta, and then moves to touch it
+    setWidth(left, 1);
+    frames();
+    shows(left, false, false, {{0.5f, true}, {0.5f, false}}, "a 1 HP Blank 1 HP clear of PolyQuanta");
+    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta with a 1 HP Blank on its right only");
+    check(rackW->requestModulePos(left, rack::math::Vec(19.f * hp, 0.f)), "a 1 HP Blank moves to touch PolyQuanta");
+    frames();
+    shows(left, false, true, none, "the 1 HP Blank left of PolyQuanta");
+    shows(pqW, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "PolyQuanta between 1 HP Blanks");
+    shows(right, true, false, none, "the 1 HP Blank right of PolyQuanta");
+
+    // A stale link, as an undo of the Blank's change brings back the JSON it had while it touched PolyQuanta, through
+    // Rack's Module::fromJson, without Rack's updateExpanders, doesn't join it to PolyQuanta once it's moved away
+    json_t* touching = APP->engine->moduleToJson(left->module);
+    check(rackW->requestModulePos(left, rack::math::Vec(10.f * hp, 0.f)), "a 1 HP Blank moves away from PolyQuanta");
+    frames();
+    APP->engine->moduleFromJson(left->module, touching);
+    json_decref(touching);
+    check(left->module->rightExpander.moduleId == pq->id, "an undo's JSON brings back the Blank's stale link to PolyQuanta");
+    frames();
+    shows(left, false, false, {{0.5f, true}, {0.5f, false}}, "a 1 HP Blank with a stale link to PolyQuanta, 9 HP clear of it");
+    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta beside a Blank's stale link");
+    check(rackW->requestModulePos(left, rack::math::Vec(19.f * hp, 0.f)), "the 1 HP Blank moves back to touch PolyQuanta");
+    frames();
+    shows(pqW, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "PolyQuanta between 1 HP Blanks again");
+
+    // Removed, and replaced by a module of another brand, which leaves PolyQuanta its left border
+    rackW->removeModule(left);
+    delete left;
+    rack::app::ModuleWidget* other = modelOtherBrand->createModuleWidget(modelOtherBrand->createModule());
+    APP->engine->addModule(other->module);
+    placed(other, 16.f);
+    frames();
+    check(pq->leftExpander.moduleId == other->module->id, "Rack links PolyQuanta to the module of another brand touching it");
+    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta beside a module of another brand");
+
+    // Removed: PolyQuanta alone again
+    rackW->removeModule(right);
+    delete right;
+    frames();
+    shows(pqW, false, false, ownFour, "PolyQuanta alone again");
+
+    // Two 1 HP Blanks side by side don't join, so each keeps its border and its own screws
+    BlankWidget* first = blankAt(80.f, 1);
+    BlankWidget* second = blankAt(81.f, 1);
+    frames();
+    shows(first, false, false, {{0.5f, true}, {0.5f, false}}, "the left of two 1 HP Blanks");
+    shows(second, false, false, {{0.5f, true}, {0.5f, false}}, "the right of two 1 HP Blanks");
+
+    // The developer's two sets side by side, with PolyQuanta for both main modules and no expanders: Blank, PolyQuanta,
+    // Blank, then PolyQuanta and Blank, whose middle Blank joins the left set, so the two PolyQuantas don't join
+    auto polyQuantaAt = [&placed](float xHp) {
+        PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+        APP->engine->addModule(m);
+        return placed(modelPolyQuanta->createModuleWidget(m), xHp);
+    };
+    BlankWidget* setStart = blankAt(99.f, 1);
+    rack::app::ModuleWidget* leftPq = polyQuantaAt(100.f);
+    BlankWidget* between = blankAt(148.f, 1);
+    rack::app::ModuleWidget* rightPq = polyQuantaAt(149.f);
+    BlankWidget* setEnd = blankAt(197.f, 1);
+    frames();
+    shows(setStart, false, true, none, "the 1 HP Blank starting the left set");
+    shows(leftPq, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "the left set's PolyQuanta");
+    shows(between, true, false, none, "a 1 HP Blank between two PolyQuantas");
+    shows(rightPq, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "the right set's PolyQuanta");
+    shows(setEnd, true, false, none, "the 1 HP Blank ending the right set");
+
+    // Two PolyQuantas side by side don't join: with the Blank between them gone, the right one moves to touch the left
+    rackW->removeModule(between);
+    delete between;
+    check(rackW->requestModulePos(rightPq, rack::math::Vec(148.f * hp, 0.f)), "a PolyQuanta moves to touch another");
+    frames();
+    shows(leftPq, true, false, {{0.5f, true}, {46.5f, true}, {0.5f, false}, {46.5f, false}}, "a PolyQuanta touching another on its right");
+    shows(rightPq, false, false, ownFour, "a PolyQuanta touching another on its left");
+
+    for (rack::app::ModuleWidget* w : {pqW, other, static_cast<rack::app::ModuleWidget*>(first), static_cast<rack::app::ModuleWidget*>(second),
+                                       static_cast<rack::app::ModuleWidget*>(setStart), leftPq, rightPq, static_cast<rack::app::ModuleWidget*>(setEnd)}) {
+        rackW->removeModule(w);
+        delete w;
+    }
 }
 
 // Each knob's ring draws its setting's arc from the knob's zero, the middle for a knob whose range is centred on 0,
@@ -3512,14 +4185,15 @@ void checkArrowButton() {
 // PolyQuanta's presets (Presets of its own in docs/design.md), in main's test folders for Rack's user folder and the plugin's:
 // - With none, each folder of the PRESET box's menu lists "(None)", Save is greyed with its reason, and the PRESET
 //   arrows are greyed with theirs.
-// - A preset saved, even while bypassed, holds the knobs, the settings and the channels' names, but no ids, bypass or
-//   pick, and a save outside the user's folder picks nothing.
+// - A preset saved, even while bypassed, holds the knobs, the settings and the channels' names, but no ids, bypass,
+//   pick or panel theme, and a save outside the user's folder picks nothing.
 // - The menu lists the factory presets in their group, in their files' order without their numbers, but not Rack's
 //   template. A recall from a row is one step named as its row, playing what the preset holds, names included, and
-//   picks it, ticking its row and naming the PRESET box. A file Rack saved while bypassed doesn't bypass the module.
+//   picks it, ticking its row and naming the PRESET box, while the module keeps its own theme. A file Rack saved while
+//   bypassed doesn't bypass the module.
 // - With one preset, picked and unchanged, the PRESET arrows are greyed; changed, ▶ recalls it again.
 // - The box marks the preset changed with a "*" while a knob, a setting or a name differs, and not once it's turned
-//   back or undone.
+//   back or undone, nor for a theme picked.
 // - Save is greyed while a factory preset is picked. "Save as…" into the user's folder is one step that picks the new
 //   preset, which Undo takes back but leaves the file; Save then writes over it, as one step, clearing the mark.
 // - "Save as…"'s dialog opens in the user's folder, or the picked user preset's subfolder, at the picked preset's file
@@ -3565,6 +4239,7 @@ void checkPresets() {
     first->params[(size_t)stepKnob].setValue(0.25f);
     first->settings.quantizer.stickinessCents = 12.5f;
     first->renameChannel(0, "LEAD");
+    first->panelTheme = hi::ui::Theme::Dark;
     APP->engine->bypassModule(first, true);
     const std::string firstPath = factoryFolder + "/02_Group/01_First.vcvm";
     hi::dsp::PresetPick none;
@@ -3576,6 +4251,7 @@ void checkPresets() {
     check(firstJ && !json_object_get(firstJ, "id") && !json_object_get(firstJ, "bypass"), "a preset saved while bypassed holds no id or bypass");
     check(firstData && json_object_get(firstData, "channelNames") && !json_object_get(firstData, "presetFolder") && !json_object_get(firstData, "presetFile"),
           "a saved preset holds the channels' names and no pick");
+    check(firstData && !json_object_get(firstData, "panelTheme"), "a preset saved from the PRESET box leaves out the panel's theme");
     hi::ui::savePreset(first, none, factoryFolder + "/template.vcvm");
 
     // One preset: recalled from its row, then the arrows with it picked
@@ -3584,14 +4260,18 @@ void checkPresets() {
     rack::ui::Menu* groupMenu = group ? group->createChildMenu() : nullptr;
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
+    m->panelTheme = hi::ui::Theme::Orange;
     if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
     check(m->params[(size_t)stepKnob].getValue() == 0.25f && m->settings.quantizer.stickinessCents == 12.5f && m->names.names[0] == "LEAD",
           "a recall plays what the preset holds, the channels' names included");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
+    check(m->panelTheme == hi::ui::Theme::Orange, "a recall keeps the module's own theme");
     check(m->preset.folder == kFactoryPresets && m->preset.file == "02_Group/01_First.vcvm", "a recall picks its preset");
     if (firstRow) firstRow->refresh();
     check(firstRow && firstRow->rightText.find(CHECKMARK_STRING) != std::string::npos, "the picked preset's row is ticked");
     check(boxText() == "First", "the PRESET box shows the picked preset's name, not " + boxText());
+    m->panelTheme = hi::ui::Theme::Dark;
+    check(boxText() == "First", "a theme picked doesn't mark the preset changed, as \"" + boxText() + "\" does");
     delete groupMenu;
     delete menu;
     for (int direction : {1, -1}) checkArrowGreyed(m, kPresetBox, direction, view, direction > 0 ? "PRESET's ▶ with its one preset picked" : "PRESET's ◀ with its one preset picked");
@@ -4017,9 +4697,8 @@ void checkNameBoxMenu() {
 // a new module, each flip is one step, and a patch brings it back.
 void checkChannelsMenu() {
     PolyQuanta* m = addedModule();
-    PolyQuantaPanelChoices choices;
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendModuleMenu(menu, m, choices, std::function<void()>());
+    appendModuleMenu(menu, m, std::function<void()>());
     hi::ui::menu::StayOpenItem* channels = itemInSection(menu, "Output", "Channels");
     rack::ui::Menu* sub = channels ? channels->createChildMenu() : nullptr;
     std::vector<std::string> offered = {"Auto (match inputs)", "Channel spreading", "Channel switch fade time"};
@@ -4527,7 +5206,6 @@ int main() {
     checkJackLabels();
     checkJackNames();
     checkKnobNames();
-    checkBackgroundSizes();
     checkStripBoxWidths();
     checkStripBoxes();
     checkStripMenusFollowUndo();
@@ -4542,7 +5220,14 @@ int main() {
     checkNameBoxEdits();
     checkNameBoxRename();
     checkNameBoxMenu();
+    checkPluginSettings();
     checkPanelMenu();
+    checkThemes();
+    checkBlankMenu();
+    checkBlankPatch();
+    checkBlankResize();
+    checkPanelWidgets();
+    checkJoinedPanels();
     checkModuleMenu();
     checkChannelsMenu();
     checkChannelInputs();

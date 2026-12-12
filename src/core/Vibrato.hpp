@@ -119,8 +119,9 @@ struct Vibrato {
     // passed since its last restart, then its wave placed by its offset (placed), times its depth on that side of the
     // note, times its swell's share. Its cycle starts where the wobble meets the note (startPhase) and its swell from
     // nothing, growing evenly over the Swell's time; a Swell changed meanwhile sets how fast it grows from where it
-    // is. Each cycle's length is the rate's, varied by Drift's draw at its start. Once started it runs until its next
-    // restart, so a longer delay set while it plays applies from the next note.
+    // is. Each cycle's length is the rate's, varied by Drift's draw at its start, which changes only the speed, so the
+    // pitch stays continuous. Once started it runs until its next restart, so a longer delay set while it plays applies
+    // from the next note.
     float process(int c, const VibratoKnobs& s, float sampleTime) {
         if (!started[c]) {
             if (sinceRestart[c] < (double)s.delaySec) {

@@ -7,6 +7,8 @@ Experimental (but musical!) modules for VCV Rack 2. Have **FUN** 🙂
 * [Modules](#modules)
 
   * [PolyQuanta](#polyquanta-wip)
+  * [Blank](#blank)
+  * [Panel themes](#panel-themes)
 * [Changelog](#changelog)
 * [Building from source](#building-from-source)
 * [License](#license)
@@ -32,7 +34,7 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
   * The Tuning, Root and Scale boxes show the tuning, root and scale playing, and a click on one opens its menu.
   * Each box's ◀ and ▶ step to the previous or next item of its menu, wrapping at the ends, as one undo step: Tuning's through 54 tunings, the EDO menu's quick picks and then the non-octave, just and historical tunings, Root's through the roots, Scale's through the tuning's named scales, and Preset's through the presets. An arrow with nothing to step to is greyed, and its tooltip says why.
   * Each block's name box, which reads CHANNEL 01 to CHANNEL 08, takes a typed name of up to 10 characters, which the patch saves and the channel's IN, OUT, MOD and CHANGE jacks and its knobs show in their tooltips, such as "BASS V/oct input" and "BASS step", as Rack's MIDI-Map does for a mapped knob. A rename is one undo step, and a box left empty goes back to its default name.
-  * The module menu's Panel section's "Theme" picks the panel's background: Orange, the default, Dark, or Auto, which follows Rack's dark panel setting. The title reads black on Orange and light on Dark.
+  * The module menu's Panel section's "Theme" picks the panel's background, as on every FUNmodules module (see [Panel themes](#panel-themes)). The title reads black on Orange and light on Dark.
 * **MOD inputs**: MOD 1–8 each add CV to their channel's 16 knobs, a poly cable's channel 1 to Step, 2 to Octave and so on in the block's reading order, and MOD ALL adds to every channel's, on top of each channel's own MOD.
   * 10 V spans a knob's full travel: ±5 V sweeps a knob centred on 0 to either end, and 0–10 V a knob starting at its left end over its whole travel. A value stops at the knob's ends, and Wave and Octave play their nearest place.
   * A cable moves only the knobs it has channels for, so a mono cable moves only Step.
@@ -69,13 +71,13 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
 * **Copy a channel**: "Copy settings to", in the menu a right click on a channel's name box opens, gives all its settings and every knob of its block, but not its name, to any one of channels 1–8, or to all, the odd or the even ones, so a voice can be copied and then tweaked, such as detuned.
 * **Presets**: the Preset box opens PolyQuanta's presets, which are Rack's own module presets, so Rack's Preset menu lists the same ones.
   * "User presets" lists your own, and "Factory presets" the 15 that ship with PolyQuanta, in four groups: Chords, Glides and strums, Vibrato, and Tunings.
-  * A preset holds every knob and setting, the tuning, root and scale, and the channels' names. Picking one recalls it as one undo step, and the menu stays open, so presets can be tried one after another.
+  * A preset holds every knob and setting, the tuning, root and scale, and the channels' names. One saved from the Preset box leaves out the panel's theme, so a recall leaves the theme as it is, while one saved from Rack's own Preset menu brings back the theme it was saved with. Picking one recalls it as one undo step, and the menu stays open, so presets can be tried one after another.
   * Save writes over your preset picked, "Save as…" saves a new one, and "Open presets folder" opens the folder of your presets, to rename or delete them.
   * The box shows the preset's name, with a * before it once anything has changed since.
 * **Randomize**: Rack's own Randomize, from the module menu or Ctrl+R, gives every knob and switch on the panel a fresh value, and picks a random tuning from the Tuning box's 54, then a random root and named scale of it, all as one undo step. PolyQuanta has no randomize section of its own.
-* **Initialize**: Rack's own Initialize, from the module menu or Ctrl+I, returns the module to a new one's state, every knob and setting, the channels' names and the tuning, root and scale included, and the Preset box to "SELECT PRESET", as one undo step.
+* **Initialize**: Rack's own Initialize, from the module menu or Ctrl+I, returns the module to a new one's state, every knob and setting, the channels' names and the tuning, root and scale included, the Preset box to "SELECT PRESET", and the panel's theme to Default, as one undo step.
 * **Menus that stay open**: settings apply as you click, so several of a menu's settings can be changed one after another, and the knobs show and take their values as Rack's own do.
-* **Undo for menu settings**: Rack's Undo and Redo take back or redo each change made from the menus, one step each, named after its item, such as "Undo Rise Constant time". The Panel section's choices only change how the panel looks, so they're no step and a patch doesn't save them.
+* **Undo for menu settings**: Rack's Undo and Redo take back or redo each change made from the menus, one step each, named after its item, such as "Undo Rise Constant time", a theme picked included.
 * Designed to be **CPU-light**, as [docs/performance.md](docs/performance.md) measures, and friendly for live tweaking.
 * **Fun secrets hidden away** 🙂
 
@@ -86,6 +88,27 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
 * Clocked “steppy” motion that still lands on musical notes.
 * Poly CV processing for layered voices and chords.
 * Generative ambient patches with minimal module count (my favorite).
+
+### Blank
+
+A plain panel in the plugin's theme, for filling gaps in the rack.
+
+* Added 1 HP wide. Drag either edge to resize it a whole HP at a time, from 1 HP up with no limit, as one undo step. The patch saves its width.
+* While Rack's "Lock module positions" is on, only its right edge resizes it, since a drag of its left edge moves it.
+* A paste or a preset that widens it into the module beside it moves it to the nearest place it fits.
+* Its screws follow its width, it joins the main module beside it into one panel, and its module menu's Panel section has "Theme" (see [Panel themes](#panel-themes)).
+* Initialize returns its theme to Default and keeps its width.
+
+### Panel themes
+
+Every FUNmodules module's panel has the same themes.
+
+* The module menu's Panel section's "Theme" picks the module's own: Default, Orange, Dark, or Auto, which shows Dark while Rack's dark panel setting is on and Orange while it's off. The patch saves each module's pick, and a pick is one undo step.
+* Default, a new module's pick, shows the plugin's default, set from the same menu by "Default to Orange", the default at first, "Default to Dark" or "Default to Auto". It changes every module on Default at once, the module browser's previews included, and Rack keeps it in its settings for every patch, so it's no undo step.
+* Every panel places its screws by its width, each over a hole of the rack's rail.
+* FUNmodules modules side by side in a row join into sets that read as one panel: no border line shows between them, and their screws sit where one panel of the set's width would have them, so a 1 HP Blank each side of PolyQuanta puts the screws in PolyQuanta's corners.
+  * A set has one main module, such as PolyQuanta, and any Blanks beside it. A Blank never joins another Blank, two main modules never join, and a Blank between two main modules joins the one on its left.
+  * A Blank that joins no main module, and a module of another brand, keep their own borders.
 
 ## Changelog
 

@@ -23,7 +23,7 @@ const int kRuns = 8;
 
 // Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their
 // codes, every other number its own value, away from its default and from every other setting's and each setup's
-// tuning settings, the channels' names, and the preset picked.
+// tuning settings, the channels' names, the preset picked, and the panel's theme.
 inline void setEverySetting(PolyQuanta& m, int run) {
     std::vector<bool> used((size_t)1 << kRuns, false);
     auto on = [run, &used](int code) {
@@ -64,6 +64,9 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     m.preset.folder = factory ? hi::dsp::kFactoryPresets : hi::dsp::kUserPresets;
     m.preset.file = std::string(factory ? "02_Group/" : "") + "R" + std::to_string(run + 1) + " preset.vcvm";
     m.preset.fingerprint = 0x0123456789abcdefULL + (uint64_t)run;
+    // The panel's theme, away from Default: Auto, Dark or Orange by two codes of its own (Panel theme)
+    const bool picked = on(27), dark = on(28);
+    m.panelTheme = !picked ? hi::ui::Theme::Auto : dark ? hi::ui::Theme::Dark : hi::ui::Theme::Orange;
 }
 
 // A tuning setup, named for the failed checks and the golden.

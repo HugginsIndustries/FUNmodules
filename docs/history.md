@@ -2,7 +2,40 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-12
+
+### M3h - Blank Panel
+
+- Blank, a plain panel registered as `Blank`, drops in at 1 HP and resizes from either edge a whole HP at a time with no upper limit, its width saved with the patch, and draws its background straight with nanovg each frame rather than through a framebuffer, so a very wide Blank costs nothing extra at a high zoom (the developer's: "i want to create a resizeable blank panel module (from 1 HP to infinite HP)", and on its new width, over the recommended 4 HP: "3 - b, 1 HP so you can easily insert it into a 1 HP gap without having to resize and drag it in.").
+- Every module shares one theme system, as BogAudio's modules have theirs: its own pick, Default, Orange, Dark or Auto, saved with its patch and left out of presets saved from the PRESET box, and "Default to Orange", "Default to Dark" or "Default to Auto" as a plugin-wide default in Rack's settings, starting as Orange (the developer's: "same orange, dark grey, and auto options. but made similar to how bogaudio has it."). PolyQuanta's and the template's SVG panels went, so every panel is drawn in code (the developer's: "i think the panels will stay mostly/entirely drawn in code for faster development right now.").
+- Screws follow one shared rule by width, each over a rail hole: one at the top and one at the bottom in line at 1 HP, top-left and bottom-right at 2–8 HP, the four corners at 9–13 HP, and four 1 HP in from the side edges from 14 HP, as PolyQuanta's now are, with the bottom ones on Rack's own row at 372.5 px (the developer's: "the screws must always align with Racks screw holes.").
+- FUNmodules modules side by side form sets that read as one panel, with no border between them and their screws placed by the set's whole width (the developer's: "so they truly look like one expanded panel that follows the screw placement rules we just added."). A set has one main module, Blanks that never touch each other, and one expander of each kind, a Blank or expander joins the main module on its left and a main module counts the expander on its right, and a module with no main module stands alone (the developer's: "the "favor the left" is for the expanders/blanks, which matches the main modules "favor the right". so the rules are consistent with each other."). The rule is one allocation-free core function, expanders included, for the scale expander to use.
+- A joint first showed a thin dark line at most zooms, since Rack clips each module at its box with nanovg's scissor, which fades across a device pixel: a model of it showed up to 48% of the rack behind showing through, at 20,310 of 22,560 zoom and position pairs. Each joined side now cuts on a device pixel edge, with nothing showing through at any zoom, where MindMeld's MixMaster paints 0.3 mm past its edge, which covers it only from about 113% zoom (the developer's: "there must be a way to fully close the gap since MixMaster and it's AuxSpander don't ever show a gap when connected.").
+- The first review found no bugs. Its fixes gave every module a shared Panel section with its own undo scope, moved the Rack-free theme and screw code into `src/core`, and trimmed `docs/architecture.md` from 50,523 to about 43,300 characters by moving what didn't belong to its home rather than splitting it (the developer's: "i'll bet the architecture doc is cluttered with information that doesn't belong there per the doc rules. check that before creating a separate README doc."). A paste that widens a Blank moves it to the nearest free place, and its left edge won't drag while Rack's module positions are locked, two quirks of Rack's own Blank (the developer's: "2- b if possible"). PolyQuanta's description became "8-channel expressive polyphonic quantizer" (the developer's: "4 - a, but use "8-channel expressive polyphonic quantizer" matching the title."), and `TODO.md` holds Blank's later options (the developer's: "5 - c, the blank module will likely get other options later.").
+- `addScrews` went once every panel placed its own screws, asked under the rule on unused core code, while the screw rule and its placement stay shared (the developer's: "2 - a, the layout code the chooses where the screws go is still shared, right?"). The joined panels' review found a stale neighbour link that an undo can bring back, now ignored unless the two modules touch, and a catch-up frame its test never needed, now tested (the developer's: "1 - a").
+- Tested on v2.3.0-dev.10: Blank and its screws first (the developer's: "oh and the blank panel and screw placement both seem to work fine."), then the joined sets after the seam fix (the developer's: "everything seems to work as expected.").
+
+### Docs: A knob ring lights each part of its strip once, and a White channel's ring shows where CV moves the knob
+
+- Each knob ring lights the stretch CV moves over in its channel's color and the rest of the setting's stretch in white, since a light over white shows white, and on a White channel it lights white from the knob's zero to where CV moves it (the developer's: "it would have to basically control the white illumination directly since you couldn't overlay the white over white when the CV reduces the set value.", then "1 - a").
+
+### Docs: Plan lit displays and knob rings in each channel's color, as the next milestone
+
+- Plans Lit Displays and Knob Rings, asked for after the Blank test: lit text for the name boxes, readouts and global strip, in a color each channel picks from its name box, Orange by default with White, Green and Red, and knob rings as light strips glowing by Rack's Light bloom, in shared styles (the developer's: "the shared styles go into the core for reuse on other modules."). Presets hold the channels' colors and leave out the strip's (the developer's: "3 - probably option a / 4 - probably option a for now"), and the two milestones after it moved down a letter.
+
 ## 2026-12-11
+
+### Docs: CLAUDE.md holds the project's rules and points to the docs for what each command, check and module does
+
+- `CLAUDE.md` keeps only the project's rules and points to the docs for what each command, check and module does, and the project-setup skill's standard now says the same for every project (the developer's: "i feel like most of that is clutter in the rules files and the rules file should just point to the proper docs for those details. ideally the rules file should be written so it only needs minimal updates, mostly when rules change.").
+
+### Docs: Plan Blank, a resizable panel, with a shared theme and screw rule for every module
+
+- Plans Blank Panel, inserted ahead of the tweaks milestone: a resizable Blank, one theme system for every module with its own pick and a plugin-wide default, and one rule for placing screws by width (the developer's: "actually another small milestone i'd like to insert next and shift the rest down").
+
+### Docs: Plan an open milestone for tweaks and tuning the shipped presets
+
+- Plans Tweaks and Shipped Presets, an open milestone for the tweaks the developer asks for after playing the new PolyQuanta and for tuning the shipped presets by ear, as its own milestone ahead of New Panel Art (the developer's: "add the milestone but per the rules it gets it's own letter M3h since it's being worked on by itself and New Panel Art moves down a letter to M3i. the todo line for scales stays as an ongoing TODO item for now.").
 
 ### M3g1 - Mod Inputs
 

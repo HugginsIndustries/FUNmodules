@@ -11,10 +11,13 @@
  * 
  * @details
  * This is the plugin.cpp file for the FUNmodules collection.
- * It registers the modules with VCV Rack 2.
+ * It registers the modules with VCV Rack 2, and keeps the plugin's own settings, the default panel theme, in Rack's
+ * settings.
  **/
 
 #include "plugin.hpp"
+#include "core/PanelTheme.hpp"
+#include "core/SettingsJson.hpp"
 
 
 Plugin* pluginInstance;
@@ -26,7 +29,23 @@ void init(Plugin* p) {
 	// Add modules here
 	// p->addModel(modelMyModule);
 	p->addModel(modelPolyQuanta);
+	p->addModel(modelBlank);
 	//p->addModel(modelPolyQuantaXL); // future expansion
 	// Any other plugin initialization may go here.
 	// As an alternative, consider lazy-loading assets and lookup tables when your module is created to reduce startup times of Rack.
+}
+
+// The plugin's settings, which Rack keeps in its settings under settings["pluginSettings"]["FUNmodules"] (the SDK's
+// include/plugin/callbacks.hpp): the default panel theme of every module on Default (Panel theme in docs/design.md).
+json_t* settingsToJson() {
+	json_t* rootJ = json_object();
+	hi::dsp::defaultThemeToJson(rootJ, hi::ui::defaultTheme());
+	return rootJ;
+}
+
+// Called once Rack's settings hold the plugin's, so until then the default stays Orange.
+void settingsFromJson(json_t* rootJ) {
+	hi::ui::Theme theme = hi::ui::defaultTheme();
+	hi::dsp::defaultThemeFromJson(rootJ, theme);
+	hi::ui::setDefaultTheme(theme);
 }

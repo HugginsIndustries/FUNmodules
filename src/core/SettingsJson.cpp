@@ -203,8 +203,35 @@ void presetFromJson(const json_t* root, PresetPick& pick) noexcept {
     }
 }
 
+void panelThemeToJson(json_t* root, hi::ui::Theme pick) noexcept {
+    json_object_set_new(root, "panelTheme", json_string(hi::ui::themeWord(pick)));
+}
+
+void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept {
+    hi::ui::themeFromWord(json_string_value(json_object_get(root, "panelTheme")), pick);
+}
+
+void panelWidthToJson(json_t* root, int hp) noexcept {
+    json_object_set_new(root, "width", json_integer(hp));
+}
+
+void panelWidthFromJson(const json_t* root, int& hp) noexcept {
+    const json_t* width = json_object_get(root, "width");
+    if (width && json_is_integer(width) && json_integer_value(width) >= 1) hp = (int)json_integer_value(width);
+}
+
+void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept {
+    json_object_set_new(settings, "defaultTheme", json_string(hi::ui::themeWord(theme)));
+}
+
+void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept {
+    hi::ui::Theme read;
+    if (hi::ui::themeFromWord(json_string_value(json_object_get(settings, "defaultTheme")), read) && read != hi::ui::Theme::Default)
+        theme = read;
+}
+
 void dropNonPresetKeys(json_t* data) noexcept {
-    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint"}) json_object_del(data, key);
+    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint", "panelTheme"}) json_object_del(data, key);
 }
 
 uint64_t presetFingerprint(const json_t* module) noexcept {

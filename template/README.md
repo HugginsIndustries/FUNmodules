@@ -6,13 +6,12 @@ This template provides a complete starting point for creating new VCV Rack 2 mod
 
 - `TemplateModule.cpp` - Main module implementation with DSP processing
 - `TemplateModule.hpp` - Header file with forward declarations and the model's `extern`
-- `TemplateModule.svg` - A blank panel to start from
 - `README.md` - This documentation file
 - `TEMPLATE_OVERVIEW.md` - A summary of the template
 
 ## Quick Start
 
-1. **Copy the template's `.cpp` and `.hpp`** to `src/`, and its `.svg` to `res/`
+1. **Copy the template's `.cpp` and `.hpp`** to `src/`
 2. **Rename the files** to match your module name:
    - `TemplateModule.cpp` → `YourModule.cpp`
    - `TemplateModule.hpp` → `YourModule.hpp`
@@ -21,7 +20,7 @@ This template provides a complete starting point for creating new VCV Rack 2 mod
    - `TemplateModuleWidget` → `YourModuleWidget`
 4. **Update the file headers** with your information
 5. **Register your module**: declare `extern Model* modelYourModule;` in `src/plugin.hpp`, add `p->addModel(modelYourModule);` in `src/plugin.cpp`, and add the module to `plugin.json`'s `modules`
-6. **Rename the panel** to `res/YourModule.svg` and draw your panel on it
+6. **Set the panel's width** in the widget's `kWidthHp`: its plain background, in the module's theme, and its screws, which the panel places, follow it
 7. **Implement your DSP logic** in the `process()` method
 8. **Update the widget layout** in the widget constructor
 
@@ -42,9 +41,10 @@ The module class contains:
 
 The widget class contains:
 
+- **The panel every FUNmodules module shares** - A plain background in the module's theme, drawn in code, with its screws, which the panel places by its width and joins with the FUNmodules modules of its set, all from `ThemedPanel` in `src/core/ui/PanelLayout.hpp`, so a new module adds no screws of its own. The rule for where screws go is shared too, in `src/core/PanelScrews.hpp`, and the rule for which modules join, in `src/core/PanelSets.hpp`. The template's module joins as a main module that no expander fits, `PanelJoin::main(kNoPanelKind)`, until it has a kind of its own there
 - **Constructor** - UI layout and component placement
 - **Coordinate System** - Millimeter-based positioning for scalability
-- **Context Menu** - Right-click menu for advanced controls
+- **Context Menu** - Right-click menu for advanced controls, ending with the Panel section's shared "Theme ▸", the module's pick of its theme, which its patch saves, and the plugin's default
 
 ### Key Features
 
@@ -158,42 +158,53 @@ addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(cxMM, yLEDMM)), mo
 
 ### 6. State Persistence
 
-Add your module state to the JSON methods:
+Add your module state to the JSON methods, beside the panel's theme, `panelTheme`, which the module has from `hi::ui::ThemePick` and every module saves through `src/core/SettingsJson.hpp`, and return each setting to a new module's in `onReset`, Rack's Initialize, the theme to Default included, as **Initialize** in `docs/design.md` says:
 
 ```cpp
 json_t* dataToJson() override {
     json_t* root = json_object();
+    hi::dsp::panelThemeToJson(root, panelTheme);
     json_object_set_new(root, "someOption", json_boolean(someOption));
     return root;
 }
 
 void dataFromJson(json_t* root) override {
+    hi::dsp::panelThemeFromJson(root, panelTheme);
     json_t* someOptionJ = json_object_get(root, "someOption");
     if (someOptionJ) someOption = json_boolean_value(someOptionJ);
+}
+
+void onReset(const ResetEvent& e) override {
+    panelTheme = hi::ui::Theme::Default;
+    someOption = false;
+    Module::onReset(e);
 }
 ```
 
 ### 7. Context Menu
 
-Add advanced controls to the context menu with the shared items in `src/core/ui/MenuHelpers.hpp`, which keep the menu open when a setting is clicked, as **Menus stay open** in `docs/design.md` describes. Open a `ModuleScope` before them, so each change from them is one step in Rack's undo history and they do nothing once the module is gone, as **Menu changes undo** describes:
+Add advanced controls to the context menu with the shared items in `src/core/ui/MenuHelpers.hpp`, which keep the menu open when a setting is clicked, as **Menus stay open** in `docs/design.md` describes. Open a `ModuleScope` before them, so each change from them is one step in Rack's undo history and they do nothing once the module is gone, as **Menu changes undo** describes. End with the shared Panel section, which holds "Theme ▸" and opens its own `ModuleScope`:
 
 ```cpp
 #include "core/ui/MenuHelpers.hpp"
+#include "core/ui/PanelMenus.hpp"
 
 void appendContextMenu(Menu* menu) override {
     YourModule* module = dynamic_cast<YourModule*>(this->module);
     if (!module) return;
     hi::ui::menu::ModuleScope owner(module);    // the items below belong to the module
 
-    menu->addChild(new MenuSeparator);
+    hi::ui::menu::addSection(menu, "Options");
     menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));
+
+    hi::ui::appendPanelSection(menu, module);   // the Panel section, with "Theme ▸"
 }
 ```
 
 ## Building Your Module
 
 1. **Register it** - The `Makefile` builds every `.cpp` in `src/`, so a new module needs only its registration, as Quick Start's step 5 says
-2. **Create Panel SVG** - Design your module panel in SVG format
+2. **Lay out the panel in code** - Place the controls, and draw the labels and sections over the plain background, as PolyQuanta does (`src/core/ui/PanelLayout.hpp`). The plugin's panels are drawn in code: panel art in each theme would need shared support for it first
 3. **Test in Rack** - Load and test your module in VCV Rack
 4. **Debug** - Use the debug console and logging for troubleshooting
 

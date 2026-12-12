@@ -105,8 +105,9 @@
  * - Every setting but the knobs, which Rack saves as params, is in core: `settings`, a `hi::dsp::QuantaSettings`
  *   (src/core/QuantaSettings.hpp), holds the quantizer, strum, output, and each channel's slew options, and `tuning`, a
  *   `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and scale, whose every writer publishes the
- *   quantizer's table, `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name, and
- *   `preset`, a `hi::dsp::PresetPick` (src/core/PresetList.hpp), the preset picked.
+ *   quantizer's table, `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name,
+ *   `preset`, a `hi::dsp::PresetPick` (src/core/PresetList.hpp), the preset picked, and `panelTheme`, its
+ *   `hi::ui::ThemePick`'s (src/core/PanelTheme.hpp), the panel's theme.
  * - dataToJson() and dataFromJson() save and load them through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns every one of them, and every knob, to a new module's.
  *
@@ -127,17 +128,18 @@
  *   box's arrows by its own filler, which polyQuantaArrow picks.
  * - **Per-knob menus**: each knob that plays has its own "Apply to ▸", and each TIME knob its direction's slew
  *   options, Every note and Constant time, with theirs. Built in core (src/core/ui/ChannelMenus.hpp).
- * - **Panel**: the panel's theme, Dark, Orange or Auto, the widget's own choice, which a patch doesn't save, and in a
- *   dev build the panel layout export (appendPanelMenu).
+ * - **Panel**: the shared "Theme ▸", the module's pick of its panel's theme, which a patch saves, and the plugin's
+ *   default, and in a dev build the panel layout export (appendPanelMenu).
  * - **Name boxes**: each block's channel name, typed in, which names the channel's IN, OUT, MOD and CHANGE jacks
  *   and its knobs (nameChannelControls), a rename one undo step, and a right click's menu of
  *   Rack's text items, the channel's Change gate length with its "Apply to ▸", and "Copy settings to ▸", which copies
  *   the channel to others (NameBox, appendNameBoxMenu).
  *
  * # Panel
- * - 48 HP: a plain background, res/PolyQuanta.svg or res/PolyQuanta-orange.svg, under the title, dark sections, the
- *   global strip's arrows, the knobs' rings and labels drawn in code (src/core/ui/PanelLayout.hpp), with every
- *   position from one table in mm (polyQuantaLayout).
+ * - 48 HP: a plain background in the theme the module's pick shows, drawn in code (hi::ui::layout::ThemedPanel), with
+ *   its screws, by the shared rule and joined with those of its set (Joined panels in docs/design.md), under
+ *   the title, dark sections, the global strip's arrows, the knobs' rings and
+ *   labels drawn in code (src/core/ui/PanelLayout.hpp), with every position from one table in mm (polyQuantaLayout).
  * - Each knob's ring shows where CV through the MOD inputs moves it (polyQuantaRing).
  *
  * # Failure Modes / Notes
@@ -267,7 +269,9 @@ maintaining real-time performance for up to 8 simultaneous channels.
 */
 
 // Main module class - 8-channel polyphonic slew/glide processor with quantization
-struct PolyQuanta : Module {
+// Its pick of its panel's theme, panelTheme, which the widget shows and "Theme ▸" sets, is hi::ui::ThemePick's (Panel
+// theme in docs/design.md).
+struct PolyQuanta : Module, hi::ui::ThemePick {
     // The module's channels, one block on the panel each (Eight channels in docs/design.md), which size every
     // per-channel list below
     static constexpr int kChannels = 8;
@@ -555,21 +559,23 @@ struct PolyQuanta : Module {
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // JSON Persistence: dataToJson() and dataFromJson() - Save and Restore the Settings
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Every setting a patch holds, the channels' names and the preset picked, through the core's SettingsJson, which
-    // names each key.
+    // Every setting a patch holds, the channels' names, the preset picked and the panel's theme, through the core's
+    // SettingsJson, which names each key.
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         hi::dsp::settingsToJson(rootJ, settings, kChannels);
         hi::dsp::channelNamesToJson(rootJ, names, kChannels);
         hi::dsp::tuningToJson(rootJ, tuning.settings());
         hi::dsp::presetToJson(rootJ, preset);
+        hi::dsp::panelThemeToJson(rootJ, panelTheme);
         return rootJ;
     }
 
     // Loads every setting, name and the preset picked from the patch, a key it lacks keeping its default (Old patches
     // in docs/design.md), so a preset the PRESET box saved, which holds no pick, leaves none picked wherever it's loaded,
     // while one Rack's own Preset menu saved, a default preset or a duplicate brings back the pick it holds (Presets of
-    // its own).
+    // its own). The panel's theme loads into the module's own pick, so a preset the PRESET box saved, which holds no
+    // theme, keeps the module's.
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
         hi::dsp::settingsFromJson(rootJ, loaded, kChannels);
@@ -580,6 +586,7 @@ struct PolyQuanta : Module {
         hi::dsp::PresetPick loadedPick;
         hi::dsp::presetFromJson(rootJ, loadedPick);
         preset = loadedPick;
+        hi::dsp::panelThemeFromJson(rootJ, panelTheme);
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table if it differs, which resets the latches
@@ -590,13 +597,14 @@ struct PolyQuanta : Module {
     // Module Lifecycle: onReset(const ResetEvent&) - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): every setting the
-    // patch holds, the names, no preset picked and the tuning, root and scale as a new module has them, then every knob, which
-    // Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and the
+    // patch holds, the names, no preset picked, the panel's theme on Default and the tuning, root and scale as a new
+    // module has them, then every knob, which Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and the
     // lights. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in steps.
     void onReset(const ResetEvent& e) override {
         settings = hi::dsp::QuantaSettings();
         names = hi::dsp::ChannelNames();
         preset = hi::dsp::PresetPick();
+        panelTheme = hi::ui::Theme::Default;
         tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
         Module::onReset(e);                                             // every knob to its default
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
@@ -839,7 +847,7 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The Panel's Layout - One Table of Positions and Sizes
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// The panel is a plain background, res/PolyQuanta-orange.svg's orange or res/PolyQuanta.svg's dark grey, under dark
+// The panel is a plain background in its theme, orange or dark grey (hi::ui::layout::ThemedPanel), under dark
 // sections and labels drawn in code (Layout modules instead of sketches in CLAUDE.md): the title between the top
 // screws; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD ALL beside them, and OUT 1-8 and POLY OUT down the
 // right with CHANGE 1-8 and CHANGES beside them, on black, so their cables hang clear of the knobs; the global strip
@@ -848,7 +856,8 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
 // grouped on the panel, Knob rings and Eight channels in docs/design.md). Every position is one of the mm constants
 // below.
 namespace pqlayout {
-    const float kWidth = 48.f * hi::ui::layout::kHpMM;           // 48 HP (The panel's sections)
+    const int kWidthHp = 48;                                      // 48 HP (The panel's sections)
+    const float kWidth = (float)kWidthHp * hi::ui::layout::kHpMM;
     const float kMargin = 1.f;                                    // the panel's sides to the frames, and between frames
     const float kPad = 0.8f;                                      // a frame's edge to what it holds
     const float kBandInset = hi::ui::layout::kScrewMM + 0.5f;     // the sections clear the screws above and below them
@@ -926,11 +935,11 @@ static hi::ui::layout::Table polyQuantaLayout() {
         }
     };
 
-    // The screws in the corners, as Rack's panels have them
-    const float H = kPanelHeightMM, W = kWidth, s = kScrewMM;
-    int screw = 0;
-    for (float sy : {s * 0.5f, H - s * 0.5f})
-        for (float sx : {s * 0.5f, W - s * 0.5f}) add(Kind::Screw, screw++, sx, sy, s, s, -1);
+    // The screws, by the shared rule for a panel's width, four at 48 HP, each 1 HP in from the side edges (Panel screws
+    // in docs/design.md), as the panel places them standing alone, for the export and the harness's checks: the panel
+    // itself places them, joined with those of its set (hi::ui::layout::ThemedPanel)
+    const float H = kPanelHeightMM, W = kWidth;
+    for (const Item& screw : screwItems(hi::ui::screwPlaces(kWidthHp))) t.push_back(screw);
 
     // The title, centred between the top screws, its capitals centred between the panel's top edge and the strip's,
     // kBandInset
@@ -1056,35 +1065,6 @@ static hi::ui::layout::Table polyQuantaLayout() {
     return t;
 }
 
-// The panel's look choices, the widget's own: kept until the patch loads again and never saved, so they change
-// nothing in the module and record no undo step (Menu changes undo in docs/design.md).
-struct PolyQuantaPanelChoices {
-    hi::ui::layout::Look look;
-};
-
-// The themes the Panel section offers, by their names.
-struct PolyQuantaTheme { hi::ui::layout::Theme theme; const char* name; };
-static const PolyQuantaTheme kPolyQuantaThemes[] = {
-    {hi::ui::layout::Theme::Dark, "Dark"},
-    {hi::ui::layout::Theme::Orange, "Orange"},
-    {hi::ui::layout::Theme::Auto, "Auto"},
-};
-
-// The panel file of the plain background `theme` shows, Auto's by Rack's dark panel setting.
-static const char* themeFile(hi::ui::layout::Theme theme) {
-    return hi::ui::layout::shownTheme(theme) == hi::ui::layout::Theme::Dark ? "res/PolyQuanta.svg" : "res/PolyQuanta-orange.svg";
-}
-
-// The panel file to load once the theme `theme` shows is no longer `drawn`, the theme whose background the panel
-// shows, which it then becomes, or nullptr while they're the same. A free function, so the module harness checks when
-// the widget's step() swaps the background.
-static const char* themeFileToLoad(hi::ui::layout::Theme theme, hi::ui::layout::Theme& drawn) {
-    const hi::ui::layout::Theme shown = hi::ui::layout::shownTheme(theme);
-    if (shown == drawn) return nullptr;
-    drawn = shown;
-    return themeFile(shown);
-}
-
 // The ring of table item `ring`, around its knob of module `m`, if any, and its CV arc while a MOD input is patched,
 // from the knob's setting to where its CV moves it, stopping at its ends and snapped for a knob that snaps, as WAVE and
 // OCTAVE play (Knob rings and MOD inputs in docs/design.md). The arc adds the CV to the setting the knob shows, not
@@ -1169,27 +1149,13 @@ static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& 
     return arrow;
 }
 
-// The module menu's Panel section: "Theme ▸", Dark, Orange or Auto, the shared stay-open items, so they can be
-// compared without reopening the menu, drawn from the next frame; and, given `exportLayout`, "Export layout SVG (user
-// folder)", which runs it. The export writes the panel's layout for drawing its art, so only a dev build gives it
-// (Dev-build tools in docs/design.md). It changes nothing in the module, so it's Rack's own item, which closes the
-// menu, and records no undo step (Menu changes undo). A free function, so the module harness builds it without a
-// window.
-static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choices, std::function<void()> exportLayout) {
-    using hi::ui::layout::Theme;
-    hi::ui::menu::addSection(menu, "Panel");
-    hi::ui::layout::Look* look = &choices.look;
-    menu->addChild(hi::ui::menu::createSubmenuItem("Theme", [look](rack::ui::Menu* sub) {
-        for (const PolyQuantaTheme& t : kPolyQuantaThemes) {
-            const Theme theme = t.theme;
-            sub->addChild(hi::ui::menu::createCheckItem(t.name, "",
-                [look, theme]{ return look->theme == theme; },
-                [look, theme]{ look->theme = theme; }));
-        }
-    })->withValue([look]{
-        for (const PolyQuantaTheme& t : kPolyQuantaThemes) if (t.theme == look->theme) return std::string(t.name);
-        return std::string();
-    }));
+// The module menu's Panel section, for module `m`: the shared section with "Theme ▸" (hi::ui::appendPanelSection), the
+// module's pick and the plugin's default; and, given `exportLayout`, "Export layout SVG (user folder)", which runs it.
+// The export writes the panel's layout for drawing its art, so only a dev build gives it (Dev-build tools in
+// docs/design.md). It changes nothing in the module, so it's Rack's own item, which closes the menu, and records no undo
+// step (Menu changes undo). A free function, so the module harness builds it without a window.
+static void appendPanelMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<void()> exportLayout) {
+    hi::ui::appendPanelSection(menu, m);
     if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
 }
 
@@ -1197,8 +1163,7 @@ static void appendPanelMenu(rack::ui::Menu* menu, PolyQuantaPanelChoices& choice
 // in src/core/ui/QuantizerMenus.hpp but the tuning, root and scale, which the global strip's boxes open
 // (globalStripItem); Output, the channel count with its fade time; and Panel (appendPanelMenu), with `exportLayout`. Each change is one undo step
 // (Menu changes undo in docs/design.md). A free function, so the module harness builds it without a window.
-static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPanelChoices& choices,
-                             std::function<void()> exportLayout) {
+static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<void()> exportLayout) {
     hi::ui::menu::ModuleScope owner(m);
 
     hi::ui::menu::addSection(menu, "Quantization");
@@ -1244,15 +1209,17 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, PolyQuantaPane
         return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= PolyQuanta::kChannels) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
     }));
 
-    appendPanelMenu(menu, choices, exportLayout);
+    appendPanelMenu(menu, m, exportLayout);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // ModuleWidget - The Panel and the Module Menu
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// The widget loads its theme's plain background, swapping it when the theme shown changes, under Rack's
-// panel border, draws the table's sections, dividers and labels over it (hi::ui::layout::LayoutDrawing), and
-// places every screw, knob ring, control, light, readout, name box, strip box and arrow from the layout table.
+// The widget draws a plain background in the theme the module's pick shows, which follows a change of the pick, the
+// plugin's default or Rack's dark panel setting at once, with Rack's panel border and its screws, both joined with
+// those of its set (hi::ui::layout::ThemedPanel), draws the table's sections, dividers and labels over it
+// (hi::ui::layout::LayoutDrawing), and places every knob ring, control, light, readout, name box, strip box and arrow
+// from the layout table.
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
@@ -1479,9 +1446,7 @@ struct PolyQuantaWidget : ModuleWidget {
         }
     };
 
-    PolyQuantaPanelChoices choices;
     hi::ui::layout::Table table;
-    hi::ui::layout::Theme drawnTheme;      // the theme whose background the panel's file shows, Dark or Orange
     // The tuning the strip's boxes show in the module browser, which has no module: a new module's
     std::unique_ptr<hi::dsp::TuningModel> browserTuning;
     // What the PRESET box and its arrows show
@@ -1490,15 +1455,13 @@ struct PolyQuantaWidget : ModuleWidget {
     PolyQuantaWidget(PolyQuanta* module) {
         using hi::ui::layout::Kind;
         setModule(module);
-        drawnTheme = hi::ui::layout::shownTheme(choices.look.theme);
-        setPanel(createPanel(asset::plugin(pluginInstance, themeFile(drawnTheme))));
+        setPanel(new hi::ui::layout::ThemedPanel(pqlayout::kWidthHp, module, hi::ui::PanelJoin::main(hi::ui::kPolyQuantaPanelKind)));
         table = polyQuantaLayout();
         presetView = polyQuantaPresetView(module);
-        addChild(new hi::ui::layout::LayoutDrawing(&table, box.size, &choices.look));
+        addChild(new hi::ui::layout::LayoutDrawing(&table, box.size, module));
         for (const hi::ui::layout::Item& it : table) {
             const Vec at = mm2px(Vec(it.x, it.y));
             switch (it.kind) {
-                case Kind::Screw: addChild(createWidgetCentered<ScrewBlack>(at)); break;
                 case Kind::Ring: addChild(polyQuantaRing(it, module)); break;   // before its knob, under it
                 case Kind::Param: addParam(createParamCentered<KnobMenuTrimpot>(at, module, it.id)); break;
                 case Kind::Input: addInput(createInputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
@@ -1509,25 +1472,17 @@ struct PolyQuantaWidget : ModuleWidget {
                 case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning, presetView)); break;
                 case Kind::Arrow: addChild(polyQuantaArrow(it, module, presetView)); break;
                 case Kind::Frame: case Kind::Divider: case Kind::Label: break;   // LayoutDrawing draws them
+                case Kind::Screw: break;                                         // the panel places them
             }
         }
-    }
-
-    // Swaps the panel's background when the theme shown changes, by the Panel section's pick or, under Auto, by Rack's
-    // dark panel setting, keeping Rack's panel border over it
-    void step() override {
-        if (const char* file = themeFileToLoad(choices.look.theme, drawnTheme))
-            if (auto* panel = dynamic_cast<app::SvgPanel*>(getPanel()))
-                panel->setBackground(Svg::load(asset::plugin(pluginInstance, file)));
-        ModuleWidget::step();
     }
 
     // The module menu (appendModuleMenu), with the panel layout SVG export in a dev build
     void appendContextMenu(Menu* menu) override {
         std::function<void()> exportLayout;
         if (hi::util::isDevVersion(pluginInstance->version))
-            exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta", themeFile(choices.look.theme)); };
-        appendModuleMenu(menu, dynamic_cast<PolyQuanta*>(module), choices, exportLayout);
+            exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta"); };
+        appendModuleMenu(menu, dynamic_cast<PolyQuanta*>(module), exportLayout);
     }
 };
 

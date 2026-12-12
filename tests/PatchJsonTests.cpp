@@ -1,8 +1,9 @@
 // Round trips of the tuning and the quantizer's settings through patch JSON (tuningToJson, tuningFromJson,
 // settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
 // Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
-// period and name, and each loads back exactly, a module of 8 channels saves and loads only its own, and the preset
-// picked saves only while one is. module_check checks every key the module's patch holds.
+// period and name, and each loads back exactly, a module of 8 channels saves and loads only its own, the preset picked
+// saves only while one is, and the panel's theme and a resizable panel's width save and load as their own keys.
+// module_check checks every key the module's patch holds.
 #include "../src/core/SettingsJson.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TableCompare.hpp"
@@ -256,6 +257,7 @@ void testPresetFingerprint() {
         {"a channel renamed", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"BASS\"]}}", false},
         {"a preset picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"presetFolder\": \"user\", \"presetFile\": \"P.vcvm\", \"presetFingerprint\": \"0000000000000001\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the module bypassed", "{\"bypass\": true, \"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"a theme picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"panelTheme\": \"dark\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the data's keys in another order", "{\"data\": {\"channelNames\": [\"A\"], \"stickinessCents\": 5.0}, \"params\": [{\"id\": 0, \"value\": 0.5}]}", true},
     };
     json_t* b = moduleJson(base);
@@ -269,11 +271,80 @@ void testPresetFingerprint() {
     json_object_set_new(data, "presetFolder", json_string("user"));
     json_object_set_new(data, "presetFile", json_string("P.vcvm"));
     json_object_set_new(data, "presetFingerprint", json_string("0000000000000001"));
+    json_object_set_new(data, "panelTheme", json_string("dark"));
     hi::dsp::dropNonPresetKeys(data);
     check(!json_object_get(data, "presetFolder") && !json_object_get(data, "presetFile") && !json_object_get(data, "presetFingerprint"),
           "a preset's data loses the pick");
+    check(!json_object_get(data, "panelTheme"), "a preset's data loses the panel's theme");
     check(json_object_get(data, "channelNames") && json_object_get(data, "stickinessCents"), "a preset's data keeps the names and the settings");
     json_decref(b);
+}
+
+// The panel's theme saves as its word, whatever the pick, Default included, and loads back; a patch without it, or with a
+// value that isn't one of the words, keeps the pick the module had, so a preset the PRESET box saved, which leaves it
+// out, keeps the module's own when it's recalled (Presets of its own in docs/design.md).
+void testPanelTheme() {
+    using hi::ui::Theme;
+    for (Theme pick : hi::ui::kThemePicks) {
+        json_t* saved = json_object();
+        hi::dsp::panelThemeToJson(saved, pick);
+        const char* word = json_string_value(json_object_get(saved, "panelTheme"));
+        check(word && std::string(word) == hi::ui::themeWord(pick), std::string("a pick of ") + hi::ui::themeName(pick) + " saves as its word");
+        Theme loaded = pick == Theme::Dark ? Theme::Orange : Theme::Dark;
+        hi::dsp::panelThemeFromJson(saved, loaded);
+        json_decref(saved);
+        check(loaded == pick, std::string("a pick of ") + hi::ui::themeName(pick) + " loads back as saved");
+    }
+    for (const char* kept : {"{}", "{\"panelTheme\": \"Dark\"}", "{\"panelTheme\": 2}", "{\"panelTheme\": null}"}) {
+        json_t* j = moduleJson(kept);
+        Theme loaded = Theme::Auto;
+        hi::dsp::panelThemeFromJson(j, loaded);
+        json_decref(j);
+        check(loaded == Theme::Auto, std::string("the patch ") + kept + " keeps the module's pick");
+    }
+}
+
+// The plugin's default theme saves in the plugin's settings as its word and loads back, and settings without it, or with
+// anything but "orange", "dark" or "auto", keep the default as it was, so Default, which isn't a default, never loads.
+void testDefaultTheme() {
+    using hi::ui::Theme;
+    for (Theme theme : hi::ui::kThemeDefaults) {
+        json_t* settings = json_object();
+        hi::dsp::defaultThemeToJson(settings, theme);
+        const char* word = json_string_value(json_object_get(settings, "defaultTheme"));
+        check(word && std::string(word) == hi::ui::themeWord(theme), std::string("a default of ") + hi::ui::themeName(theme) + " saves as its word");
+        Theme loaded = theme == Theme::Orange ? Theme::Dark : Theme::Orange;
+        hi::dsp::defaultThemeFromJson(settings, loaded);
+        json_decref(settings);
+        check(loaded == theme, std::string("a default of ") + hi::ui::themeName(theme) + " loads back from the plugin's settings");
+    }
+    for (const char* kept : {"{}", "{\"defaultTheme\": \"default\"}", "{\"defaultTheme\": \"Purple\"}", "{\"defaultTheme\": 2}"}) {
+        json_t* j = moduleJson(kept);
+        Theme loaded = Theme::Dark;
+        hi::dsp::defaultThemeFromJson(j, loaded);
+        json_decref(j);
+        check(loaded == Theme::Dark, std::string("the settings ") + kept + " keep the default");
+    }
+}
+
+// A resizable panel's width saves as an integer and loads back, and a patch without it, or with anything but an integer
+// of at least 1, keeps the width the module had.
+void testPanelWidth() {
+    for (int hp : {1, 2, 48, 200}) {
+        json_t* saved = json_object();
+        hi::dsp::panelWidthToJson(saved, hp);
+        int loaded = 7;
+        hi::dsp::panelWidthFromJson(saved, loaded);
+        check(json_is_integer(json_object_get(saved, "width")) && loaded == hp, std::to_string(hp) + " HP saves and loads back as saved");
+        json_decref(saved);
+    }
+    for (const char* kept : {"{}", "{\"width\": 0}", "{\"width\": -3}", "{\"width\": 4.0}", "{\"width\": \"4\"}"}) {
+        json_t* j = moduleJson(kept);
+        int loaded = 7;
+        hi::dsp::panelWidthFromJson(j, loaded);
+        json_decref(j);
+        check(loaded == 7, std::string("the patch ") + kept + " keeps the module's width");
+    }
 }
 
 } // namespace
@@ -288,6 +359,9 @@ int run_patch_json_tests() {
     testMissingKeysKeepDefaults();
     testPresetPick();
     testPresetFingerprint();
+    testPanelTheme();
+    testPanelWidth();
+    testDefaultTheme();
     if (failures) std::fprintf(stderr, "Patch JSON tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

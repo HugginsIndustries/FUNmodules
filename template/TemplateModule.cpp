@@ -17,6 +17,8 @@
  * - Widget layout system with proper coordinate management
  * - Context menu system for advanced controls
  * - JSON state persistence
+ * - The panel every FUNmodules module shares: a plain background in the module's theme, drawn in code, its screws
+ *   placed by its width, and "Theme ▸" in its menu's Panel section (Panel theme and Panel screws in docs/design.md)
  * - Proper VCV Rack 2 integration
  *
  * ## Usage
@@ -47,6 +49,10 @@
  */
 
 #include "TemplateModule.hpp"
+#include "core/SettingsJson.hpp"      // Every patch key, the panel's theme among them
+#include "core/ui/MenuHelpers.hpp"    // The shared menu items, which keep the menu open and record undo steps
+#include "core/ui/PanelLayout.hpp"    // The plain themed panel and the screws
+#include "core/ui/PanelMenus.hpp"     // "Theme ▸"
 
 using namespace rack;
 
@@ -67,7 +73,9 @@ struct TemplateQuantity : ParamQuantity {
 // MODULE CLASS - Main DSP processing and state management
 // -----------------------------------------------------------------------------
 
-struct TemplateModule : Module {
+// Its pick of its panel's theme, panelTheme, which a patch saves, is hi::ui::ThemePick's (Panel theme in
+// docs/design.md).
+struct TemplateModule : Module, hi::ui::ThemePick {
     // Parameter enumeration - defines all knobs, buttons, and controls
     enum ParamId {
         // Main control parameters
@@ -115,6 +123,7 @@ struct TemplateModule : Module {
     // int someMode = 0;
     // float someValue = 1.f;
 
+
     // ═══════════════════════════════════════════════════════════════════════════
     // CONSTRUCTOR - Initialize module and configure parameters
     // ═══════════════════════════════════════════════════════════════════════════
@@ -147,7 +156,8 @@ struct TemplateModule : Module {
      */
     json_t* dataToJson() override {
         json_t* root = json_object();
-        
+        hi::dsp::panelThemeToJson(root, panelTheme);
+
         // Save your module state here
         // Examples:
         // json_object_set_new(root, "someOption", json_boolean(someOption));
@@ -162,6 +172,8 @@ struct TemplateModule : Module {
      * @param root JSON object containing saved state
      */
     void dataFromJson(json_t* root) override {
+        hi::dsp::panelThemeFromJson(root, panelTheme);
+
         // Load your module state here
         // Examples:
         // json_t* someOptionJ = json_object_get(root, "someOption");
@@ -172,6 +184,16 @@ struct TemplateModule : Module {
         // 
         // json_t* someValueJ = json_object_get(root, "someValue");
         // if (someValueJ) someValue = json_real_value(someValueJ);
+    }
+
+    /**
+     * @brief Rack's Initialize: every setting back to a new module's, the panel's theme to Default (Initialize in
+     * docs/design.md), then every param
+     */
+    void onReset(const ResetEvent& e) override {
+        panelTheme = hi::ui::Theme::Default;
+        // Reset your module configuration options here
+        Module::onReset(e);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -211,6 +233,9 @@ struct TemplateModule : Module {
 // -----------------------------------------------------------------------------
 
 struct TemplateModuleWidget : ModuleWidget {
+    // The panel's width in HP
+    static constexpr int kWidthHp = 8;
+
     /**
      * @brief Constructor - builds the complete user interface layout
      * @param module Pointer to the TemplateModule instance (can be null for library browser)
@@ -218,16 +243,15 @@ struct TemplateModuleWidget : ModuleWidget {
     TemplateModuleWidget(TemplateModule* module) {
         setModule(module);
         
-        // Load panel graphics (replace with your panel SVG)
-        setPanel(createPanel(asset::plugin(pluginInstance, "res/TemplateModule.svg")));
-
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        // Panel Hardware - Corner Screws
-        // ───────────────────────────────────────────────────────────────────────────────────────
-        addChild(createWidget<ScrewBlack>(Vec(0, 0)));                                      // Top-left
-        addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, 0)));           // Top-right
-        addChild(createWidget<ScrewBlack>(Vec(0, box.size.y - RACK_GRID_WIDTH)));           // Bottom-left
-        addChild(createWidget<ScrewBlack>(Vec(box.size.x - RACK_GRID_WIDTH, box.size.y - RACK_GRID_WIDTH))); // Bottom-right
+        // The panel: a plain background in the theme the module's pick shows, drawn in code, which follows a change
+        // of the pick or the plugin's default at once. The plugin's panels are drawn in code: draw the labels and
+        // sections over it, as PolyQuanta does (src/core/ui/PanelLayout.hpp). Panel art in each theme would need
+        // shared support for it first, since ThemedPanel draws only the plain background. The panel places the
+        // screws too, by its width and joined with the FUNmodules modules of its set (Panel screws and Joined panels
+        // in docs/design.md). The module is a main module, which no expander fits until it has its own kind in
+        // src/core/PanelSets.hpp; an expander passes PanelJoin::expander instead, and a module like Blank
+        // PanelJoin::blank.
+        setPanel(new hi::ui::layout::ThemedPanel(kWidthHp, module, hi::ui::PanelJoin::main(hi::ui::kNoPanelKind)));
 
         // ───────────────────────────────────────────────────────────────────────────────────────
         // UI Layout Coordinate System and Placement Constants
@@ -289,15 +313,14 @@ struct TemplateModuleWidget : ModuleWidget {
         TemplateModule* module = dynamic_cast<TemplateModule*>(this->module);
         if (!module) return;
 
-        // Add separator
-        menu->addChild(new MenuSeparator);
+        // Every item below belongs to the module, so each change from them is one undo step for it and they do
+        // nothing once it's gone (Menu changes undo in docs/design.md)
+        hi::ui::menu::ModuleScope owner(module);
 
-        // Add your context menu items here, with the shared items from "core/ui/MenuHelpers.hpp",
-        // which keep the menu open when a setting is clicked (Menus stay open in docs/design.md).
-        // Open a ModuleScope before them, so each change from them is one undo step for the module
-        // and they do nothing once it's gone (Menu changes undo in docs/design.md).
+        // Add your context menu items here, each section after hi::ui::menu::addSection(menu, "Its name"), with the
+        // shared items from "core/ui/MenuHelpers.hpp", which keep the menu open when a setting is clicked (Menus stay
+        // open in docs/design.md).
         // Examples:
-        // hi::ui::menu::ModuleScope owner(module);
         // menu->addChild(hi::ui::menu::createBoolPtrItem("Some Option", &module->someOption));
         //
         // menu->addChild(hi::ui::menu::createSubmenuItem("Some Mode", [=](Menu* sm) {
@@ -306,6 +329,9 @@ struct TemplateModuleWidget : ModuleWidget {
         //         sm->addChild(hi::ui::menu::createCheckItem(labels[i], "",
         //             [=]() { return module->someMode == i; }, [=]() { module->someMode = i; }));
         // }));
+
+        // The Panel section, last: the shared "Theme ▸", the module's pick and the plugin's default
+        hi::ui::appendPanelSection(menu, module);
     }
 };
 

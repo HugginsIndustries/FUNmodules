@@ -34,7 +34,7 @@ namespace hi { namespace ui {
     // The Tuning item, its value the tuning playing (One Tuning menu in docs/design.md): its submenu has every tuning,
     // grouped by kind in submenus, each group's item showing its pick while that group plays, the rows of TUNING's
     // stops (hi::music::tuningStops) playing and ticking their tunings as the stops do, then "Import Scala scale
-    // (.scl)…", Rack's own item, which closes the menu and calls `importScala`, the module's file dialog, which
+    // (.scl)…", the shared createClosingItem, which closes the menu and calls `importScala`, the module's file dialog, which
     // imports the file picked through the RecordStep it's handed, as one undo step. Picking a tuning carries the root
     // and the scale over.
     hi::ui::menu::StayOpenItem* createTuningItem(hi::dsp::TuningModel& tuning,

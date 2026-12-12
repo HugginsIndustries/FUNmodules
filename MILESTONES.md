@@ -6,63 +6,10 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, and a resizable Blank panel.
 
-### M3h - Blank Panel
-
-- **Status**: ⏳ Planned
-- **Goal**: FUNmodules gains Blank, a plain panel resizable from 1 HP, and every module shares one theme system, with each module's pick and a plugin-wide default, and one rule for placing its screws.
-- **Design**: **Blank panel**, **Panel theme**, **Panel screws** and **Initialize** in `docs/design.md`.
-
-#### Decisions
-
-- The developer settled the design, asked as one numbered set: "1 - a / 2 - a / 3 - b, 1 HP so you can easily insert it into a 1 HP gap without having to resize and drag it in. / 4 - a".
-  - 1: the plugin's default starts as Orange (**Panel theme**).
-  - 2: the module is named Blank in Rack's module browser, with the slug `Blank`, which can't change once released.
-  - 3, not the recommendation of 4 HP: a new Blank is 1 HP wide (**Blank panel**).
-  - 4: Initialize returns a module's theme to Default and keeps a Blank's width (**Initialize**).
-- The theme, the plugin's default and the screws are shared code in `src/core/ui`, which PolyQuanta, Blank and the module template use, so every later module starts with them: a module's pick saved with its patch, the plugin's default kept in Rack's settings through the plugin's settings callbacks, the "Theme ▸" submenu built from the shared `hi::ui::menu` items, and each screw's place worked out from the panel's width in HP.
-- Saving each module's theme changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
-- Blank is built whole in this milestone, since it has no controls to lay out, so the layout module `CLAUDE.md`'s **Layout modules instead of sketches** asks for would be Blank itself.
-
-#### Scope
-
-- The shared theme: each module's pick, Default, Orange, Dark or Auto, saved with the patch, the plugin's default, Orange, Dark or Auto, saved in Rack's settings, and the "Theme ▸" submenu listing both, as **Panel theme** says, in place of PolyQuanta's widget-owned `PolyQuantaPanelChoices`.
-- The shared screw rule, as **Panel screws** says, placing PolyQuanta's screws 1 HP in from its side edges.
-- Blank: a new module registered in `plugin.json`, its width saved with the patch and resized by dragging either edge, a whole HP at a time, as one undo step, and drawn in its theme with its screws.
-- The module template, `template/`, using the shared theme and screws.
-- Update `README.md`, `docs/architecture.md`, `docs/dev-setup.md`'s `module-check` bullets, `src/core/ui/README.md`, `tests/README.md` and `CHANGELOG.md`'s `[Unreleased]`.
-
-#### Traps
-
-- The theme is the widget's `PolyQuantaPanelChoices`, which a module has no access to (read in `src/PolyQuanta.cpp`), so saving it moves it into the module, where `dataToJson` and `dataFromJson` reach it, and the widget reads it from there, or the plugin's default in the module browser, which has no module.
-- A preset the PRESET box saves leaves out the pick by `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the theme's key goes in that list too, or a preset holds the theme and its fingerprint follows it, as **Presets of its own** says.
-- Rack 2 keeps a plugin's own settings in `settings["pluginSettings"][pluginSlug]` through the plugin's `settingsToJson` and `settingsFromJson`, and calls `settingsFromJson` only once that property exists (read in the Rack SDK's `include/plugin/callbacks.hpp`), so the default holds Orange until the user first picks one.
-- Rack's settings file is in its user folder, which sessions never read or write, as `CLAUDE.md` says, so tests call the settings callbacks directly.
-- Auto follows `rack::settings::preferDarkPanels` (read in `src/core/ui/PanelLayout.cpp`'s `shownTheme`).
-- Rack drags a module from any part of its panel that no child widget takes, so a 1 HP Blank, 15 px wide, needs its resize handles to leave room to drag it by (inferred).
-- A panel drawn through a framebuffer is drawn into one texture of its size at the rack's zoom, which a very wide Blank at high zoom could take past the graphics card's limit, so how Blank draws its background decides how wide it can be shown (inferred).
-- Each screw's place being on a whole HP is what puts it over a rail hole, so a Blank's screws follow its width as it's resized (inferred).
-
-#### Acceptance
-
-- A module's theme pick is one undo step, a saved patch loads in its pick, and a preset saved from the PRESET box leaves the pick out: `module-check`.
-- A module on Default shows the plugin's default, and follows a change of it made from any module's menu: `module-check`.
-- The plugin's default goes through the settings callbacks and back, and is Orange without them: core tests or `module-check`.
-- Initialize returns the pick to Default and keeps a Blank's width: `module-check`.
-- The screws' places for panels of 1, 2, 8, 9, 13, 14 and 48 HP follow **Panel screws**: core tests.
-- A new Blank is 1 HP, a resize moves its width a whole HP at a time from 1 HP as one undo step, and a patch saves its width: `module-check`.
-- The patch golden gains only the theme's key in each save: `make -C tests/harness golden-check`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer adds a Blank, drags it wider, then picks "Default to Dark" on PolyQuanta, and both panels turn dark.
-
-#### Release checks
-
-- Manual: in VCV Rack, a Blank drops in at 1 HP, resizes from either edge, and follows the plugin's default theme along with PolyQuanta.
-
 ### M3i - Lit Displays and Knob Rings
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta's text displays and knob rings light up as Rack's lights do, each channel in a color picked from its name box, in shared styles every later module uses.
-- **Depends on**: Blank Panel, whose shared panel code in `src/core/ui` this milestone's styles join, in files both change.
 - **Design**: **Lit displays**, **Knob rings**, **Global strip**, **Presets of its own** and **Initialize** in `docs/design.md`.
 
 #### Decisions
@@ -160,7 +107,7 @@ PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs,
 #### Traps
 
 - Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so any lettering added to the art is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
-- Labels, sections, the title, the strip's boxes and its arrows are drawn by the module from the layout table, and the panel SVGs hold only a plain background (read in `src/PolyQuanta.cpp`).
+- Labels, sections, the title, the strip's boxes and its arrows are drawn by the module from the layout table, over a plain background in its theme that the module also draws, with no panel SVG (read in `src/PolyQuanta.cpp`).
 - "Export layout SVG (user folder)", in dev builds only, writes the layout into Rack's user folder, which sessions never touch, so only the developer runs it.
 
 #### Acceptance
@@ -199,7 +146,7 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Second module | ⏳ Planned | XL registered, the harness linking two modules, and `template/` replaced by the SDK's `helper.py createmodule` |
+| Second module | ⏳ Planned | XL registered from `template/`, the harness linking it with the other modules, and an "Adding a module" section |
 | Layout | ⏳ Planned | XL's starting panel, jacks, controls, lights and menus, doing nothing, with the mixing models as a menu choice |
 
 #### Second module slice
@@ -207,25 +154,22 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 **Scope**
 
 - `plugin.json` gains XL's entry with the slug `PolyQuantaXL`, its name, description and tags.
-- `src/plugin.cpp` and `src/plugin.hpp` register `modelPolyQuantaXL`, from a new `src/PolyQuantaXL.cpp`.
-- `tests/harness/Makefile` builds and links both module files into every harness program.
-- `template/` is deleted, and `docs/dev-setup.md` gains an "Adding a module" section: `helper.py createmodule`, the registration in `src/plugin.cpp` and `src/plugin.hpp`, the harness, and `tests/Makefile`'s source list.
-- `docs/architecture.md` describes two modules sharing the core.
+- `src/plugin.cpp` and `src/plugin.hpp` register `modelPolyQuantaXL`, from a new `src/PolyQuantaXL.cpp`, started as a copy of `template/TemplateModule.cpp`, so it has the shared panel, screws and Panel section from the start. `template/` stays the starting point for new modules.
+- `tests/harness/harness_common.hpp` `#include`s `src/PolyQuantaXL.cpp` beside `src/PolyQuanta.cpp` and `src/Blank.cpp`, so every harness program links the three module files.
+- `docs/dev-setup.md` gains an "Adding a module" section: a copy of `template/`'s module, the registration in `src/plugin.cpp` and `src/plugin.hpp`, `plugin.json`'s entry, the `#include` in `tests/harness/harness_common.hpp`, and `tests/Makefile`'s source list for any new core file.
+- `docs/architecture.md` describes three modules sharing the core.
 
 **Traps**
 
-- Registering `modelPolyQuantaXL` in `src/plugin.cpp` alone makes every harness program's link fail with `undefined reference to 'modelPolyQuantaXL'`, since each one `#include`s `src/PolyQuanta.cpp` and links `src/plugin.cpp`'s object (measured).
-- Two module files with namespace-scope helpers of the same name and external linkage break the one-definition rule once the harness links both (inferred), so such helpers go in the core or are `static`.
+- Registering `modelPolyQuantaXL` in `src/plugin.cpp` alone makes every harness program's link fail with `undefined reference to 'modelPolyQuantaXL'`, since each one `#include`s the module files through `tests/harness/harness_common.hpp` and links `src/plugin.cpp`'s object (measured).
+- Module files with namespace-scope helpers of the same name and external linkage break the one-definition rule once the harness links them all (inferred), so such helpers go in the core or are `static`.
 - A module's slug never changes after its release, while its name may (https://vcvrack.com/manual/Manifest).
-- The SDK's `helper.py createmodule` adds a module's `plugin.json` entry and its source file from a panel SVG's components layer (https://vcvrack.com/manual/PluginDevelopmentTutorial).
-- `template/` is out of date: its README lists `plugin_template.cpp` and `.hpp`, which don't exist, its overview names Rack 2.6.4, and its 128 × 380 px panel, labelled 4 HP, is about 8.5 HP wide in Rack.
 - `tests/Makefile` lists the core sources by hand, while the plugin's `Makefile` and CI's builds pick up `src/` by wildcard.
-- `CLAUDE.md` names `template/` and its docs and calls PolyQuanta the plugin's one module; the advisor changes it, since the project's rule file is the advisor's.
 
 **Acceptance**
 
-- The plugin builds with both modules: `make quick`.
-- Every harness program links with both modules registered, and PolyQuanta's goldens and module check still pass: `make -C tests/harness`, `golden-check` and `module-check`.
+- The plugin builds with its three modules: `make quick`.
+- Every harness program links with the three modules registered, and the goldens and the module check still pass: `make -C tests/harness`, `golden-check` and `module-check`.
 - The core tests pass: `make core_tests`.
 - The docs stay within their limits: `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`.
 
@@ -296,7 +240,6 @@ PolyQuantaXL, a larger PolyQuanta with per-channel signal chains, assignable CV 
 - PolyQuanta's channel knobs each reach the engine through its per-call struct, and Remove the Global Settings leaves it no global settings, so XL fills the struct from its own knobs the same way.
 - PolyQuanta's latch goldens pin channel 0 and its slew goldens one channel, so only the comparison checks the other channels.
 - The Scala import's file dialog, `importScalaFromDialog`, with its last folder and its warning, is in `src/PolyQuanta.cpp`, so XL calling its own copy would keep a last folder of its own, against **Imports start in the last folder**: it moves into `src/core/ui/`, with one last folder for the plugin.
-- `CLAUDE.md` describes `docs/performance.md` and the harness for PolyQuanta alone; the advisor changes it.
 
 **Acceptance**
 
@@ -588,7 +531,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - A module's slug never changes after its release, while its name may (https://vcvrack.com/manual/Manifest).
 - The manifest's tags must match its list of tag names, case-insensitive (https://vcvrack.com/manual/Manifest).
-- PolyQuantaXL Layout Module links both module files into every harness program, since each one `#include`s `src/PolyQuanta.cpp` and links `src/plugin.cpp`'s object, so a third module file joins them or every link fails, as it did for XL (measured for XL).
+- Every harness program `#include`s the module files through `tests/harness/harness_common.hpp`, PolyQuanta's, Blank's and, after PolyQuantaXL Layout Module, XL's, and links `src/plugin.cpp`'s object, so a fourth module file joins them or every link fails, as it did for XL (measured for XL).
 - Two module files with namespace-scope helpers of the same name and external linkage break the one-definition rule once the harness links them all (inferred), so such helpers go in the core or are `static`.
 - Rack's panels are 128.5 mm tall and a multiple of 5.08 mm wide (https://vcvrack.com/manual/Panel), so 20 HP is 101.6 mm.
 - PolyQuanta's 14 HP panel before New Panel Layout held 16 channels' 32 trimpots in 8 rows 8.25 mm apart, from y = 41 to 99 mm (read in `PolyQuantaWidget`'s constants at 0e75772), a grid that fits PolyFlux's 16 channels of two knobs each.
@@ -596,13 +539,12 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 - PolyQuanta's new panel frames each of its 8 channels in a block of its own, 4 columns of 2 rows at 48 HP (**Channels grouped on the panel**), which 16 channels of PolyFlux's would need about twice the room for (inferred).
 - Rack draws no SVG `<text>`, so the labels are widgets, such as Rack's `ui::Label` (read in the Rack SDK's `include/ui/Label.hpp`), and the tooltips name each control from `configParam`, `configInput` and `configOutput`.
 - Rack's polyphony page gives no rule for a generator's channel count, and its example, MIDI to CV, has the user set it in its menu (https://vcvrack.com/manual/Polyphony).
-- `CLAUDE.md` describes the modules, the harness and `docs/performance.md` as PolyQuantaXL leaves them; the advisor changes it for a third module.
 
 #### Acceptance
 
 - No control overlaps another or sits off the panel: PolyFlux's module check.
-- The plugin builds with its three modules, and every harness program links: `make quick` and `make -C tests/harness`.
-- PolyQuanta's and XL's goldens and module checks still pass: `make -C tests/harness golden-check` and `make -C tests/harness module-check`.
+- The plugin builds with its four modules, and every harness program links: `make quick` and `make -C tests/harness`.
+- The goldens and the other modules' checks still pass: `make -C tests/harness golden-check` and `make -C tests/harness module-check`.
 - The docs stay within their limits: `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`.
 - Spot check: the developer installs the build, puts PolyFlux beside a patch, and tries its knobs, jacks and menus.
 

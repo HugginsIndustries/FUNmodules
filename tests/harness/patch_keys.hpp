@@ -97,6 +97,9 @@ inline std::vector<PatchKey> patchKeys() {
     add("presetFingerprint", [](M m) -> json_t* {
         return m.preset.picked() ? json_string(rack::string::f("%016llx", (unsigned long long)m.preset.fingerprint).c_str()) : nullptr;
     });
+
+    // The panel's theme, the module's own pick, as its word, whatever the pick (Panel theme)
+    add("panelTheme", [](M m) { return json_string(hi::ui::themeWord(m.panelTheme)); });
     return keys;
 }
 

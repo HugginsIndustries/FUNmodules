@@ -18,7 +18,7 @@
 #pragma once
 
 #include <rack.hpp>
-#include "plugin.hpp" // pluginInstance, which the module uses for its panel
+#include "plugin.hpp" // The plugin's models and the Rack SDK
 
 using namespace rack;
 

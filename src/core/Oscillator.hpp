@@ -86,7 +86,9 @@ struct Oscillator {
     // Sets channel c's phase to 0, where its sine is 0 and rising.
     void reset(int c) { phase[c] = 0.0; }
     // Moves channel c's phase on by hz × speed × sampleTime cycles, wrapping at 1, and returns whether it wrapped, which
-    // ends a cycle. A speed of 1 moves it at the rate.
+    // ends a cycle. A speed of 1 moves it at the rate. It wraps by floor, so a step of more than a cycle, a cycle of a
+    // few samples at the top rate and twice its speed, keeps the cycle's length, and it ends at most one cycle a sample,
+    // so whatever draws at a cycle's start draws at most once a sample.
     bool advance(int c, float hz, double speed, float sampleTime) {
         const double p = phase[c] + (double)hz * speed * (double)sampleTime;
         phase[c] = p - std::floor(p);

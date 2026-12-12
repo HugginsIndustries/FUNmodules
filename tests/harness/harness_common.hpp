@@ -1,8 +1,9 @@
-// Module harness: compiles the real PolyQuanta module (src/PolyQuanta.cpp) into this
-// translation unit and drives Module::process() directly, linked against the SDK's libRack.
+// Module harness: compiles the real PolyQuanta module (src/PolyQuanta.cpp) and Blank (src/Blank.cpp), which the plugin's
+// init registers, into this translation unit and drives Module::process() directly, linked against the SDK's libRack.
 // Nothing here modifies repo sources.
 #pragma once
 #include "PolyQuanta.cpp"
+#include "Blank.cpp"
 #include <chrono>
 #include <cstdio>
 #include <vector>
@@ -15,6 +16,11 @@
 void initRackContext();
 // Empties Rack's undo history (rack_context.cpp).
 void freshHistory();
+// Rack's own scene, with its rack, which Blank's resize asks for room and Rack's ModuleMove finds a module's widget in,
+// built and deleted in rack_context.cpp, since Rack keeps its constructor and destructor to itself (PRIVATE in the SDK's
+// include/app/Scene.hpp), with the tips window Rack shows at launch left out.
+rack::app::Scene* newRackScene();
+void deleteRackScene(rack::app::Scene* scene);
 
 struct H {
     PolyQuanta* m;

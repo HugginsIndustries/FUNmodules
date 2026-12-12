@@ -1,5 +1,5 @@
-# PolyQuanta module harness: compiles the real src/PolyQuanta.cpp with the plugin's
-# compiler flags, links the Rack SDK's libRack and drives PolyQuanta::process() directly.
+# Module harness: compiles the real src/PolyQuanta.cpp and src/Blank.cpp with the plugin's
+# compiler flags, links the Rack SDK's libRack and drives the modules directly, PolyQuanta::process() included.
 # Not part of `make core_tests`. Linux x64 only (libRack.so via rpath).
 #
 #   make -C tests/harness         build bench, bench_count, golden, slew_golden, output_golden,
@@ -44,7 +44,7 @@ FLAGS := -std=c++11 -fPIC -g -O3 -funsafe-math-optimizations -fno-omit-frame-poi
          -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include -I$(REPO)/src -I$(HERE)
 LDLIBS := -L$(RACK_DIR) -lRack -Wl,-rpath,$(RACK_DIR)
 
-# Plugin sources other than PolyQuanta.cpp, which harness_common.hpp includes directly.
+# Plugin sources other than the module files, PolyQuanta.cpp and Blank.cpp, which harness_common.hpp includes directly.
 CORE := $(REPO)/src/plugin.cpp $(wildcard $(REPO)/src/core/*.cpp) $(wildcard $(REPO)/src/core/ui/*.cpp)
 OBJS := $(patsubst $(REPO)/src/%.cpp,$(OUT)/obj/%.o,$(CORE))
 PROGS := bench golden
@@ -75,7 +75,7 @@ $(OUT)/slew_golden $(OUT)/output_golden: $(OUT)/%: $(HERE)/%.cpp $(OBJS) $(OUT)/
 	$(CXX) $(FLAGS) $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 # module_check and patch_golden import the Scala parser's .scl files in tests/scala/, named by absolute path so they
-# run from any directory, and module_check reads each theme's plain background from the repo's res/.
+# run from any directory, and module_check reads a stand-in for Rack's screw SVG from tests/harness/assets/.
 $(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) -DPQ_SCALA_FILES='"$(REPO)/tests/scala"' -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)

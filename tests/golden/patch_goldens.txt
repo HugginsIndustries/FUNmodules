@@ -53,6 +53,7 @@ everyNoteRise8 false
 forcedChannels 0
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "default"
 polyFadeSec 0.10000000149011612
 quantRoundMode 0
 quantizerPos 1
@@ -127,6 +128,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -204,6 +206,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -281,6 +284,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -358,6 +362,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -435,6 +440,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -512,6 +518,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -589,6 +596,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -666,6 +674,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -743,6 +752,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -820,6 +830,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -897,6 +908,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -974,6 +986,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -1051,6 +1064,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -1128,6 +1142,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -1205,6 +1220,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -1282,6 +1298,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -1359,6 +1376,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -1439,6 +1457,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -1519,6 +1538,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -1599,6 +1619,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -1679,6 +1700,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -1759,6 +1781,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -1839,6 +1862,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -1919,6 +1943,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -1999,6 +2024,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -2079,6 +2105,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -2159,6 +2186,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -2239,6 +2267,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -2319,6 +2348,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -2399,6 +2429,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -2479,6 +2510,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -2559,6 +2591,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -2639,6 +2672,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -2719,6 +2753,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -2799,6 +2834,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -2879,6 +2915,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -2959,6 +2996,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -3039,6 +3077,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -3119,6 +3158,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -3199,6 +3239,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -3278,6 +3319,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -3354,6 +3396,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -3430,6 +3473,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -3506,6 +3550,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -3582,6 +3627,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -3658,6 +3704,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -3734,6 +3781,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -3810,6 +3858,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"

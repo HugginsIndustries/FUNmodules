@@ -1,8 +1,9 @@
 #pragma once
-// SettingsJson: every key a module's patch holds. Each group of QuantaSettings, TuningSettings, ChannelNames and the
-// preset picked has its own pair, so a module saves and loads the groups it has; settingsToJson and settingsFromJson take every group of
-// QuantaSettings. The channels' pairs and those two take the module's channel count, so a patch holds only the
-// channels the module has, such as PolyQuanta's 8. Only a module's save and load code and the patch JSON tests include
+// SettingsJson: every key a module's patch holds, and the plugin's own settings, which Rack keeps for it. Each group of
+// QuantaSettings, TuningSettings, ChannelNames, the preset picked, the panel's theme, a resizable panel's width and the
+// plugin's default theme has its own pair, so a module saves and loads the
+// groups it has; settingsToJson and settingsFromJson take every group of QuantaSettings. The channels' pairs and those
+// two take the module's channel count, so a patch holds only the channels the module has, such as PolyQuanta's 8. Only a module's save and load code and the patch JSON tests include
 // this, since it brings in Jansson: the Rack SDK's copy in the plugin, and the system's in the headless core tests.
 // Each reader leaves a field as it was when the patch lacks its key, so settings loaded into new ones keep their
 // defaults (Old patches in docs/design.md). Booleans, integers and names load only from their own JSON type, and reals
@@ -11,6 +12,7 @@
 #include "PresetList.hpp"
 #include "QuantaSettings.hpp"
 #include "TuningSettings.hpp"
+#include "PanelTheme.hpp"
 #include <jansson.h>
 
 namespace hi { namespace dsp {
@@ -51,15 +53,36 @@ void tuningFromJson(const json_t* root, TuningSettings& t) noexcept;
 void presetToJson(json_t* root, const PresetPick& pick) noexcept;
 void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
 
-// Removes from `data`, a module's data as dataToJson gives it, what a preset the PRESET box saves never holds: the pick,
-// since a preset's own file names it (Presets of its own in docs/design.md). A preset holds every setting, the channels'
-// names included, as Rack's own do.
+// The module's own pick of its panel's theme (Panel theme in docs/design.md), under "panelTheme" as its word, "default",
+// "orange", "dark" or "auto" (hi::ui::themeWord), saved whatever the pick. A load takes only one of those words, and
+// otherwise keeps the pick as it was, rather than loading a new module's, so a preset the PRESET box saved, which leaves
+// it out (dropNonPresetKeys), keeps the module's own pick when it's recalled, as the module keeps its bypass (Presets of
+// its own), while a patch without it, loaded into a new module, keeps the new module's Default.
+void panelThemeToJson(json_t* root, hi::ui::Theme pick) noexcept;
+void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept;
+
+// A resizable panel's width in whole HP, such as Blank's (Blank panel in docs/design.md), under "width", as Rack's own
+// Blank saves its width. A load takes only an integer of at least 1, and otherwise keeps the width as it was.
+void panelWidthToJson(json_t* root, int hp) noexcept;
+void panelWidthFromJson(const json_t* root, int& hp) noexcept;
+
+// The plugin's default theme (Panel theme in docs/design.md) in the plugin's own settings, which Rack keeps in
+// settings["pluginSettings"]["FUNmodules"] through the plugin's settingsToJson and settingsFromJson callbacks (the SDK's
+// include/plugin/callbacks.hpp), under "defaultTheme" as its word, such as {"defaultTheme": "orange"}. A load takes only
+// "orange", "dark" or "auto", and otherwise keeps the default as it was, so it stays Orange until a user's settings
+// hold one, since Rack calls settingsFromJson only once they hold the plugin's settings.
+void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept;
+void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;
+
+// Removes from `data`, a module's data as dataToJson gives it, what a preset the PRESET box saves never holds: the
+// preset picked, since a preset's own file names it, and the panel's theme, which isn't a setting (Presets of its own in
+// docs/design.md). A preset holds every setting, the channels' names included, as Rack's own do.
 void dropNonPresetKeys(json_t* data) noexcept;
 
 // The fingerprint of what a preset holds of a module whose JSON, as Rack's Module::toJson gives it, is `module`: its
 // "params", and its "data" without what dropNonPresetKeys removes, dumped compact with sorted keys and hashed with
-// 64-bit FNV-1a (http://www.isthe.com/chongo/tech/comp/fnv/). So the module's bypass and its pick change no
-// fingerprint, and any knob, setting or channel name does.
+// 64-bit FNV-1a (http://www.isthe.com/chongo/tech/comp/fnv/). So the module's bypass, the preset picked and the panel's
+// theme change no fingerprint, and any knob, setting or channel name does.
 uint64_t presetFingerprint(const json_t* module) noexcept;
 
 }} // namespace hi::dsp

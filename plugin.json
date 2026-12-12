@@ -1,7 +1,7 @@
 {
   "slug": "FUNmodules",
   "name": "FUN modules",
-  "version": "2.3.0-dev.9",
+  "version": "2.3.0-dev.10",
   "license": "GPL-3.0-or-later",
   "brand": "Huggins Industries",
   "author": "Christian Huggins",
@@ -17,12 +17,20 @@
     {
       "slug": "PolyQuanta",
       "name": "PolyQuanta",
-      "description": "16-channel polyphonic Swiss-army quantizer",
+      "description": "8-channel expressive polyphonic quantizer",
       "tags": [
         "Utility",
         "Polyphonic",
         "Slew limiter",
         "Quantizer"
+      ]
+    },
+    {
+      "slug": "Blank",
+      "name": "Blank",
+      "description": "A plain panel in the plugin's theme, resizable from 1 HP",
+      "tags": [
+        "Blank"
       ]
     }
     

@@ -5,9 +5,15 @@
  * and draws its sections, dividers, arrows and labels from, and which the module harness checks without a window. A free
  * function of the module builds its table. Labels are drawn in code in light Share Tech Mono capitals, since Rack draws
  * no SVG text, on each section's dark fill or the panel's plain background, and each label's box holds its text as
- * Rack draws it at a zoom times pixel ratio from 0.75 to 2.
+ * Rack draws it at a zoom times pixel ratio from 0.75 to 2. Every module's panel shares the theme it shows, from its
+ * module's pick and the plugin's default (src/core/PanelTheme.hpp), its screws by its width (src/core/PanelScrews.hpp),
+ * and a plain background in its theme, joined into one panel with the FUNmodules modules of its set
+ * (src/core/PanelSets.hpp, ThemedPanel).
  */
 #include "../../plugin.hpp"
+#include "../PanelScrews.hpp"
+#include "../PanelSets.hpp"
+#include "../PanelTheme.hpp"
 #include <functional>
 #include <string>
 #include <vector>
@@ -19,10 +25,14 @@ namespace hi { namespace ui { namespace layout {
     const float kSmallLightMM = 2.f;           // SmallLight
     const float kScrewMM = 5.08f;              // a screw fills one HP, RACK_GRID_WIDTH
     const float kHpMM = 5.08f;                 // https://vcvrack.com/manual/Panel
-    const float kPanelHeightMM = 128.5f;
+    const float kPanelHeightMM = 128.5f;       // a 3U panel, as Rack's panel guide gives it, which the layout fits
 
     // Millimetres from Rack's pixels, at its 75 px per inch.
     inline float pxToMM(float px) { return px * 25.4f / 75.f; }
+
+    // A rack row's height in mm, RACK_GRID_HEIGHT's 380 px, the height Rack gives every panel and ThemedPanel fills,
+    // a little over kPanelHeightMM, since Rack rounds a panel up to whole grid cells.
+    const float kRackRowMM = pxToMM(rack::app::RACK_GRID_HEIGHT);
 
     enum class Kind { Screw, Frame, Divider, Ring, Param, Input, Output, Light, Readout, NameBox, MenuBox, Arrow, Label };
 
@@ -133,20 +143,74 @@ namespace hi { namespace ui { namespace layout {
         void draw(const DrawArgs& args) override;
     };
 
-    // The panel's theme, which the Panel section picks: Dark, a plain background of the sections' dark grey, Orange,
-    // the logo's, or Auto, which follows Rack's dark panel setting.
-    enum class Theme { Dark, Orange, Auto };
-    // The theme a panel shows for `theme`: Auto shows Dark while Rack's settings::preferDarkPanels is on and Orange
-    // while it's off, read at each call, so a panel that asks each frame follows a change of it at once, as Rack's
-    // ThemedSvgPanel does (the SDK's app/SvgPanel.hpp).
-    Theme shownTheme(Theme theme);
-    // The colour of label `label` in `theme`: black for one on the panel's background while it shows Orange, such as
-    // the title, and the light text on the Dark background and in every section, which stays dark.
-    NVGcolor labelColor(const Item& label, Theme theme);
+    // The theme a panel shows for its module's pick `pick` (hi::ui::Theme), Orange or Dark: Default shows the plugin's
+    // default (hi::ui::defaultTheme), and Auto, or a default of Auto, shows Dark while Rack's settings::preferDarkPanels
+    // is on and Orange while it's off. Both are read at each call, so a panel that asks each frame follows a change of
+    // either at once, as Rack's ThemedSvgPanel follows Rack's setting (the SDK's app/SvgPanel.hpp). UI thread only.
+    hi::ui::Theme shownTheme(hi::ui::Theme pick);
+    // The plain background's colour of a shown theme, as Panel theme in docs/design.md gives them: Orange, the logo's
+    // #EF7F22, or Dark, the sections' dark grey, #303032.
+    NVGcolor themeColor(hi::ui::Theme shown);
+    // The colour of label `label` on a panel whose pick is `pick`: black for one on the panel's background while it
+    // shows Orange, such as the title, and the light text on the Dark background and in every section, which stays dark.
+    NVGcolor labelColor(const Item& label, hi::ui::Theme pick);
 
-    // How a panel looks, which the Panel section chooses: the widget's own, never saved.
-    struct Look {
-        Theme theme = Theme::Orange;
+    // The screws at `places`, hi::ui::screwPlaces' or joinedScrewPlaces' (Panel screws and Joined panels in
+    // docs/design.md), as table items numbered from 0 in their order, each one HP square, in the top or bottom HP of a
+    // rack row, kRackRowMM, so each is centred 7.5 px from the panel's top or bottom edge, on the rows Rack's own panels
+    // place theirs on, as VCV's module template does (https://vcvrack.com/manual/PluginDevelopmentTutorial).
+    std::vector<Item> screwItems(const std::vector<hi::ui::ScrewPlace>& places);
+    // Rack's black screw centred on table item `screw`, which ThemedPanel places every module's screws with.
+    rack::widget::Widget* createScrew(const Item& screw);
+
+    // Every module's panel: a plain background in its module's theme (themeColor), drawn straight with nanovg each frame
+    // rather than through an SVG panel's framebuffer, as Rack 2.6.6's own Blank draws its panel
+    // (https://github.com/VCVRack/Rack/blob/v2.6.6/src/core/Blank.cpp), so no texture grows with a wide panel at a high
+    // zoom, with Rack's panel border round it and the module's screws, its children. It's `hp` HP wide and a rack row
+    // tall, RACK_GRID_HEIGHT, as Rack's SvgPanel sizes a panel to whole grid cells, and follows its size, which a
+    // resizable panel's widget sets, and its module's pick at each frame, so a change of the pick, the plugin's default
+    // or Rack's dark panel setting shows at once.
+    // - `module` is null in the module browser, where it shows Default, the plugin's default.
+    // - Rack's module browser draws each module's preview once into a framebuffer and draws it again only when the zoom
+    //   or Rack's dark panel setting changes (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/Browser.cpp),
+    //   so when the theme shown changes, its step marks the framebuffer around it, if any, to draw again, and a preview
+    //   follows a change of the plugin's default too.
+    // - Its set is the FUNmodules modules side by side with its module in its row that join it into one panel, by
+    //   `join`, its module's part in a set (hi::ui::panelSets, Joined panels in docs/design.md): it leaves out the
+    //   border on a side where its set goes on, and shows the set's screws on its own HPs (hi::ui::joinedScrewPlaces).
+    //   A panel with no module, in the module browser, or outside a rack, stands alone.
+    // - Rack links each module to the one touching it on each side in its row, by its Module's leftExpander and
+    //   rightExpander moduleId, which RackWidget::updateExpanders sets on the UI thread whenever a module is added,
+    //   removed, moved, pasted or loaded, and never each frame (https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/RackWidget.cpp).
+    //   An undo of a module's change can bring back a stale link, so a linked module counts only while it touches.
+    //   Each step reads its own module's two links and its width, and when they change, counts the change in a count all
+    //   panels share. A panel walks its row along the links again only once that count has moved, and places its screws
+    //   again only when its place in its set changes. Any change to a row changes some member's links or width, so every
+    //   member follows it within a frame.
+    // - Its draw cuts a joined side at the device pixel edge nearest it, where its neighbour's cuts too, so no seam
+    //   shows between them at any zoom.
+    struct ThemedPanel : rack::widget::Widget {
+        const hi::ui::ThemePick* module;
+        const hi::ui::PanelJoin join;           // its module's part in a set
+        hi::ui::Theme lastShown;                // the theme shown at the last step
+        int ownHp;                              // its width in whole HP
+        int offsetHp = 0;                       // from its set's left edge to its own, in HP
+        int setHp;                              // its set's width in HP, its own while it stands alone
+        std::vector<rack::widget::Widget*> screws;   // its screws, among its children
+        ThemedPanel(int hp, const hi::ui::ThemePick* module, hi::ui::PanelJoin join);
+        hi::ui::Theme pick() const { return hi::ui::pickOf(module); }
+        // Whether its set goes on past its left side, or its right, so it leaves out that side's border
+        bool joinedLeft() const { return offsetHp > 0; }
+        bool joinedRight() const { return offsetHp + ownHp < setHp; }
+        void step() override;
+        void draw(const DrawArgs& args) override;
+
+    private:
+        void followSet();
+        void placeScrews();
+        int64_t seenLeft = -2, seenRight = -2;  // its module's links at its last step, -2 before its first
+        int seenHp = 0;                         // its width at its last step
+        unsigned walkedAt = 0;                  // the shared count at its last walk of its row
     };
 
     // Draws a table's sections, dividers and labels over the panel's background and under its controls: each frame
@@ -155,8 +219,9 @@ namespace hi { namespace ui { namespace layout {
     // theme's colour (labelColor). Each arrow is an ArrowButton, which draws itself.
     struct LayoutDrawing : rack::widget::TransparentWidget {
         const Table* table = nullptr;
-        const Look* look = nullptr;    // the panel's look, whose theme colours its labels
-        LayoutDrawing(const Table* table, rack::math::Vec panelSize, const Look* look);
+        const hi::ui::ThemePick* module = nullptr;   // whose pick's theme colours its labels; null in the module browser
+        LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module);
+        hi::ui::Theme pick() const { return hi::ui::pickOf(module); }
         void draw(const DrawArgs& args) override;
     };
 

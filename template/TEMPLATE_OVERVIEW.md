@@ -8,14 +8,13 @@ This template provides everything needed to create a new VCV Rack 2 module, for 
 template/
 ├── TemplateModule.cpp          # Main module implementation
 ├── TemplateModule.hpp          # Header file with declarations
-├── TemplateModule.svg          # Panel graphics template
 ├── README.md                   # Detailed documentation
 └── TEMPLATE_OVERVIEW.md        # This overview file
 ```
 
 ## 🚀 Quick Start
 
-Follow `README.md`'s Quick Start: copy the files into `src/` and `res/`, rename them and their classes, register the module, and draw its panel.
+Follow `README.md`'s Quick Start: copy the files into `src/`, rename them and their classes, register the module, and set its panel's width.
 
 
 ## 📋 What's Included
@@ -28,6 +27,7 @@ Follow `README.md`'s Quick Start: copy the files into `src/` and `res/`, rename 
 - **Light System** - LEDs and status indicators
 - **JSON Persistence** - Save/load module state in patches
 - **Context Menu** - Right-click menu for advanced controls
+- **Shared Panel** - A plain background in the module's theme, drawn in code, screws the panel places by its width and joins with those of its set's FUNmodules modules, as a main module, and "Theme ▸" in its menu, as every FUNmodules module has them. The plugin's panels are drawn in code: panel art in each theme would need shared support for it first
 
 ### Design Features
 - **Scalable UI** - Millimeter-based coordinates that scale with HP size
@@ -115,7 +115,7 @@ struct YourModuleWidget : ModuleWidget {
 ```
 
 ### Coordinate System
-- **Millimeter-based** - Consistent with panel SVGs
+- **Millimeter-based** - Consistent with Rack's `mm2px` and panel SVGs
 - **Centered layout** - Scales with HP size changes
 - **Professional spacing** - Follows Eurorack standards
 
