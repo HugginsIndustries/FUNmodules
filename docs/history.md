@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Trim the 0% strength cases from Reference pitch and Output units
+
+- **Reference pitch** and **Output units** drop their sentences on what a 0% or lower strength does, since strength is mostly at 100% and a lower one pulling notes off the reference is expected (the developer's: "a majority of the time strength is going to be at 100%. turning it down is expected to usually produce out of tune notes generally.").
+
 ### Docs: Record keyboard mapping as an open question
 
 - `docs/design.md`'s open questions gain **Keyboard mapping**, each key of a MIDI keyboard playing one step of the tuning or one note of the scale, as a pick on PolyQuanta or on an input expander (the developer's: "an option to map a MIDI keyboard to the chosen tuning. so like each key would play one step of the chosen tuning." and "or maybe that'd be better as an expander module to have more options for how you want it to map (like maybe map the chosen scale so every key is in the scale)?").
