@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Move the unused logo SVGs out of the packages in M3k's last slice
+
+- `res/images/logo.svg` and `logo-1.svg`, about 205 KB each, ship in every package though nothing in the plugin uses them, so M3k's last slice moves them to `docs/images/` beside the README's image.
+
 ### Docs: Plan a reference pitch under every tuning in M3k, with the Root menu, the notes' names and the cents readouts counting from it
 
 - Every tuning moves so its note nearest the reference note lands exactly on a reference pitch picked from 15 standards, A4 = 440 Hz in a new module (the developer's: "a concert-pitch setting (for doing 442, 444, 415, 432, etc - all the common ones) + spacing the tunings from A4 instead of C4. so that reference pitch is always that reference pitch."), each standard with its own note, so Scientific pitch is C4 = 256 Hz (the developer's: "might have to actually be able to choose the reference note itself too for certain options. notably Scientific pitch which is C4 = 256 Hz").

@@ -37,7 +37,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 | Placement | ⏳ Planned | The 15 references, the setting in the patch, every tuning placed on the reference, and the shift before the strength blend |
 | Menus and names | ⏳ Planned | "Reference pitch ▸", the Root rows from the reference note, the names on the reference's 12-EDO, and the MOS fix |
 | Readouts | ⏳ Planned | "Output units ▸"'s three cents counts on the reference |
-| Presets and README | ⏳ Planned | The shipped presets and goldens with the reference, the docs, and the README's image retaken |
+| Presets and README | ⏳ Planned | The shipped presets and goldens with the reference, the docs, the README's image retaken, and the unused logos out of the packages |
 
 #### Placement slice
 
@@ -112,10 +112,12 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - The goldens regenerated, each change matched to the report's section 4.
 - `README.md`'s tunings and readouts, `docs/architecture.md`'s Quantizer section, `src/core/ui/README.md`, `tests/README.md` and `CHANGELOG.md`'s `[Unreleased]`.
 - The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta and cropped with `artifacts/scratch/output-units/crop_panel.py`.
+- `res/images/logo.svg` and `logo-1.svg`, about 205 KB each, which nothing in the plugin uses, move to `docs/images/`, so the packages stop carrying them, since every package ships all of `res/`.
 
 **Acceptance**
 
 - `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`, `golden-check` passes on the regenerated goldens, and `make quick`, `make core_tests` and `check-docs.ps1` pass.
+- `make dist`'s Linux package holds no logo SVG.
 - Spot check: in VCV Rack, the developer picks a reference such as A4 = 432 Hz and sees a playing channel's readout follow it, browses the Root menu in 12-EDO and in Bohlen-Pierce, and approves the README's new image.
 
 #### Release checks
