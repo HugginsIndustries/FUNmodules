@@ -49,7 +49,7 @@ The widget class contains:
 ### Key Features
 
 - **Proper VCV Rack 2 Integration** - Uses correct APIs and patterns
-- **Scalable UI Layout** - Millimeter-based coordinates that scale with HP size
+- **Scalable UI Layout** - Millimeter-based coordinates that scale with HP size, every control inside the 1 HP side margins every FUNmodules module with controls keeps (Side margins in `docs/design.md`)
 - **JSON State Persistence** - Saves/loads module state in patches
 - **Context Menu System** - Advanced controls via right-click menu
 - **Comprehensive Documentation** - Detailed comments throughout
@@ -146,7 +146,7 @@ void process(const ProcessArgs& args) override {
 
 ### 5. UI Layout
 
-Update the widget constructor to place your components:
+Update the widget constructor to place your components, each between `leftMM` and `rightMM`, the inner edges of the 1 HP side margins, which the module check checks for the template's own controls:
 
 ```cpp
 // Add your components

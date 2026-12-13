@@ -291,8 +291,9 @@ namespace hi { namespace ui { namespace layout {
     Item knobRing(const Item& knob) {
         const float outer = knob.w * 0.5f + kRingGapMM + kRingLineMM;
         const float radius = outer - kRingLineMM * 0.5f;
-        // The dots at the travel's ends are its lowest: below the knob's centre by cos of their angle from the bottom
-        const float lowest = -radius * std::cos(kRingTravel) + kRingLineMM * 0.5f;
+        // The strip's square ends at the travel's ends are its lowest, each end's outer corner below the knob's centre
+        // by the strip's outer radius times cos of the end's angle from the bottom
+        const float lowest = -(radius + kRingLineMM * 0.5f) * std::cos(kRingTravel);
         Item ring;
         ring.kind = Kind::Ring;
         ring.id = knob.id;
@@ -307,10 +308,6 @@ namespace hi { namespace ui { namespace layout {
     rack::math::Vec ringCentre(const Item& ring) { return rack::math::Vec(ring.x, ring.top() + ring.w * 0.5f); }
     float ringRadiusMM(const Item& ring) { return ring.w * 0.5f - kRingLineMM * 0.5f; }
     float ringAngle(float scaled) { return -kRingTravel + 2.f * kRingTravel * scaled; }
-
-    NVGcolor ringDotGrey() { return nvgRGB(0x5A, 0x5A, 0x5C); }
-    NVGcolor ringSettingGrey() { return nvgRGB(0x80, 0x80, 0x82); }
-    NVGcolor ringCvOrange() { return nvgRGB(0xEF, 0x7F, 0x22); }
 
     KnobRing::KnobRing(const Item& ring) {
         box.pos = rack::mm2px(rack::math::Vec(ring.left(), ring.top()));
@@ -341,32 +338,37 @@ namespace hi { namespace ui { namespace layout {
         return arc;
     }
 
-    void KnobRing::draw(const DrawArgs& args) {
-        NVGcontext* vg = args.vg;
+    hi::ui::StripLights KnobRing::lights() const {
+        return hi::ui::stripLights(zero(), settingArc().to, cvArc().to, litColor() == cvLitColor());
+    }
+
+    hi::ui::layout::StripShape KnobRing::strip() const {
         // Its circle's centre, the box's top middle down by the ring's outer radius, half the box's width
-        const float cx = box.size.x * 0.5f, cy = box.size.x * 0.5f;
-        const float radius = box.size.x * 0.5f - rack::mm2px(kRingLineMM) * 0.5f;
-        nvgFillColor(vg, ringDotGrey());
-        for (int i = 0; i < kRingDots; ++i) {
-            const float a = ringAngle((float)i / (float)(kRingDots - 1));
-            nvgBeginPath(vg);
-            nvgCircle(vg, cx + radius * std::sin(a), cy - radius * std::cos(a), rack::mm2px(kRingLineMM) * 0.5f);
-            nvgFill(vg);
+        hi::ui::layout::StripShape shape;
+        shape.centre = rack::math::Vec(box.size.x * 0.5f, box.size.x * 0.5f);
+        shape.width = rack::mm2px(kRingLineMM);
+        shape.radius = box.size.x * 0.5f - shape.width * 0.5f;
+        return shape;
+    }
+
+    // nanovg's angles run clockwise from the right, a ring's from the top
+    static float nvgAngle(float scaled) { return ringAngle(scaled) - 0.5f * (float)M_PI; }
+
+    void KnobRing::draw(const DrawArgs& args) { drawStripBlack(args.vg, strip(), nvgAngle(0.f), nvgAngle(1.f)); }
+
+    void KnobRing::drawLayer(const DrawArgs& args, int layer) {
+        if (layer == 1) {
+            const hi::ui::StripLights lit = lights();
+            LitStretch stretches[2];
+            stretches[0].from = nvgAngle(lit.setting.from);
+            stretches[0].to = nvgAngle(lit.setting.to);
+            stretches[0].color = hi::ui::layout::litColor(litColor());
+            stretches[1].from = nvgAngle(lit.cv.from);
+            stretches[1].to = nvgAngle(lit.cv.to);
+            stretches[1].color = hi::ui::layout::litColor(cvLitColor());
+            drawLitStrip(args, strip(), stretches, 2);
         }
-        // nanovg's angles run clockwise from the right, a ring's from the top
-        auto stroke = [&](const Arc& arc, NVGcolor color) {
-            if (arc.empty()) return;
-            const float a0 = ringAngle(std::min(arc.from, arc.to)) - 0.5f * (float)M_PI;
-            const float a1 = ringAngle(std::max(arc.from, arc.to)) - 0.5f * (float)M_PI;
-            nvgBeginPath(vg);
-            nvgArc(vg, cx, cy, radius, a0, a1, NVG_CW);
-            nvgStrokeColor(vg, color);
-            nvgStrokeWidth(vg, rack::mm2px(kRingLineMM));
-            nvgLineCap(vg, NVG_BUTT);
-            nvgStroke(vg);
-        };
-        stroke(settingArc(), ringSettingGrey());
-        stroke(cvArc(), ringCvOrange());
+        Widget::drawLayer(args, layer);
     }
 
     LayoutDrawing::LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module) : table(table), module(module) {
@@ -415,19 +417,14 @@ namespace hi { namespace ui { namespace layout {
         box.pos = rack::mm2px(rack::math::Vec(at.left(), at.top()));
     }
 
-    void MenuBox::draw(const DrawArgs& args) {
-        NVGcontext* vg = args.vg;
-        drawTextBox(vg, box.size);
-        if (!value) return;
-        // Loaded at each draw, as Rack's window/Window.hpp asks, since a font isn't kept across frames
-        std::shared_ptr<rack::window::Font> font = APP->window->loadFont(rack::asset::system(kLabelFontFile));
-        if (!font) return;
-        nvgFontFaceId(vg, font->handle);
-        nvgFontSize(vg, textPx);
-        nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(vg, lightText());
-        const std::string text = fittedText(vg, drawableText(value()), box.size.x - 2.f * rack::mm2px(padXmm));
-        nvgText(vg, box.size.x * 0.5f, box.size.y * 0.5f, text.c_str(), nullptr);
+    void MenuBox::draw(const DrawArgs& args) { drawTextBox(args.vg, box.size); }
+
+    void MenuBox::drawLayer(const DrawArgs& args, int layer) {
+        if (layer == 1 && value && setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)) {
+            const std::string text = fittedText(args.vg, drawableText(value()), box.size.x - 2.f * rack::mm2px(padXmm));
+            nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, text.c_str(), nullptr);
+        }
+        Widget::drawLayer(args, layer);
     }
 
     void MenuBox::onButton(const ButtonEvent& e) {

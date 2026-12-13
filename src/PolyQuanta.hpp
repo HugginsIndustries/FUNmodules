@@ -22,6 +22,7 @@
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
 #include "core/ChannelNames.hpp" // Each channel's name, which its name box shows and its knobs and jacks are named after
+#include "core/LitColors.hpp" // Each channel's color and the global strip's, which light the displays and the rings' CV
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
 #include "core/Gate.hpp" // Each CHANGE jack's gate
@@ -34,7 +35,8 @@
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the name box's copy
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
-#include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares
+#include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares, and "Color ▸"
+#include "core/ui/LitDisplays.hpp" // The lit displays' text and light strips
 
  using namespace rack;
 

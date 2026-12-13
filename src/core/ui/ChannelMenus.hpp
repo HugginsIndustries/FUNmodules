@@ -2,13 +2,14 @@
 /*
  * ChannelMenus.hpp — the menus for the channels' settings, as free functions taking the settings they show and set: a
  * channel's knobs' "Apply to ▸", its slew options in its TIME knobs' menus and its depth items in its DEPTH knob's, and
- * its Change gate length and the copy in its name box's, from its ChannelSettings, whose "Apply to ▸" items go through
- * the channel sets of MenuHelpers.hpp. A module adds Rack's own knob items before a knob's and passes what writes its
- * knobs, such as giving a knob's value to another channel, as a callback, so the knobs stay the module's. The module
- * harness builds them and drives their items without a window.
+ * its Change gate length and the copy in its name box's, from its ChannelSettings and, for the copy, its colors, whose
+ * "Apply to ▸" items go through the channel sets of MenuHelpers.hpp. A module adds Rack's own knob items before a
+ * knob's and passes what writes its knobs, such as giving a knob's value to another channel, as a callback, so the
+ * knobs stay the module's. The module harness builds them and drives their items without a window.
  */
 #include "MenuHelpers.hpp"
 #include "../QuantaSettings.hpp"
+#include "../LitColors.hpp"
 #include <functional>
 #include <string>
 
@@ -42,9 +43,9 @@ namespace hi { namespace ui {
     // "Apply change gate length to Odd" (Change gates in docs/design.md).
     void appendChangeGateItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c);
     // Channel `c`'s "Copy settings to ▸" of `count` channels, for its name box's menu: gives the channel's every setting
-    // to the channels of the set or the channel picked, its settings through copyChannelSettings, and calls
-    // copyKnobs(c, other) for each, so the module copies the knobs it owns (Copy a channel in docs/design.md). Its
-    // rows' undo steps read such as "Copy settings to Ch. 2".
-    hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, int count, int c,
+    // to the channels of the set or the channel picked, its settings through copyChannelSettings and its two colors
+    // through copyChannelColors, and calls copyKnobs(c, other) for each, so the module copies the knobs it owns (Copy a
+    // channel in docs/design.md). Its rows' undo steps read such as "Copy settings to Ch. 2".
+    hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, hi::ui::DisplayColors& colors, int count, int c,
                                                        std::function<void(int, int)> copyKnobs);
 }} // namespace hi::ui

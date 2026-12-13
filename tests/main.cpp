@@ -11,18 +11,20 @@
 #include <iostream>
 #include "../src/core/PolyQuantaCore.hpp"
 
-// Scale data tests (tests/ScaleTests.cpp), QuantLatch unit tests (tests/QuantLatchTests.cpp), latch
-// trajectory goldens (tests/LatchTrajectoryTests.cpp), the cents latch against the step latch it replaced
+// Scale data tests (tests/ScaleTests.cpp), QuantLatch unit tests (tests/QuantLatchTests.cpp), latch trajectory goldens
+// (tests/LatchTrajectoryTests.cpp), the cents latch against the step latch it replaced
 // (tests/LatchComparisonTests.cpp), slew stage tests (tests/SlewTests.cpp), the slew options through the engine
-// (tests/SlewOptionsTests.cpp), each channel's knobs through the engine (tests/ChannelKnobTests.cpp), the vibrato's tests (tests/VibratoTests.cpp), the change gates' gate and the
-// engine's note changes (tests/ChangeGateTests.cpp), tuning table tests
-// (tests/TuningTableTests.cpp), the built-in tunings' tests (tests/TuningPresetsTests.cpp), the tables' differential tests against the linear searches
-// (tests/TableDifferentialTests.cpp), the Scala parser's tests (tests/ScalaParserTests.cpp), the tuning model's
-// writers (tests/TuningModelTests.cpp), the patch JSON round trips (tests/PatchJsonTests.cpp), "Apply to ▸"'s
-// channel sets (tests/ChannelSetsTests.cpp), which input each channel plays (tests/ChannelInputsTests.cpp), the
-// channels' names (tests/ChannelNamesTests.cpp), the global strip's arrows (tests/StripStepsTests.cpp), the presets'
-// lists (tests/PresetListTests.cpp) and the panel's screws and theme (tests/PanelTests.cpp); each returns 0 on success.
-namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_latch_comparison_tests(); int run_slew_tests(); int run_slew_options_tests(); int run_channel_knob_tests(); int run_vibrato_tests(); int run_change_gate_tests(); int run_tuning_table_tests(); int run_tuning_presets_tests(); int run_table_differential_tests(); int run_scala_parser_tests(); int run_tuning_model_tests(); int run_patch_json_tests(); int run_channel_sets_tests(); int run_channel_inputs_tests(); int run_channel_names_tests(); int run_strip_steps_tests(); int run_preset_list_tests(); int run_panel_tests(); }
+// (tests/SlewOptionsTests.cpp), each channel's knobs through the engine (tests/ChannelKnobTests.cpp), the vibrato's
+// tests (tests/VibratoTests.cpp), the change gates' gate and the engine's note changes (tests/ChangeGateTests.cpp),
+// tuning table tests (tests/TuningTableTests.cpp), the built-in tunings' tests (tests/TuningPresetsTests.cpp), the
+// tables' differential tests against the linear searches (tests/TableDifferentialTests.cpp), the Scala parser's tests
+// (tests/ScalaParserTests.cpp), the tuning model's writers (tests/TuningModelTests.cpp), the patch JSON round trips
+// (tests/PatchJsonTests.cpp), "Apply to ▸"'s channel sets (tests/ChannelSetsTests.cpp), which input each channel plays
+// (tests/ChannelInputsTests.cpp), the channels' names (tests/ChannelNamesTests.cpp), the global strip's arrows
+// (tests/StripStepsTests.cpp), the presets' lists (tests/PresetListTests.cpp), the panel's screws and theme
+// (tests/PanelTests.cpp), and the lit displays' colors and the knob rings' light strips (tests/LitDisplaysTests.cpp);
+// each returns 0 on success.
+namespace pqtests { int run_scale_tests(); int run_quant_latch_tests(); int run_latch_trajectory_tests(); int run_latch_comparison_tests(); int run_slew_tests(); int run_slew_options_tests(); int run_channel_knob_tests(); int run_vibrato_tests(); int run_change_gate_tests(); int run_tuning_table_tests(); int run_tuning_presets_tests(); int run_table_differential_tests(); int run_scala_parser_tests(); int run_tuning_model_tests(); int run_patch_json_tests(); int run_channel_sets_tests(); int run_channel_inputs_tests(); int run_channel_names_tests(); int run_strip_steps_tests(); int run_preset_list_tests(); int run_panel_tests(); int run_lit_displays_tests(); }
 
 int main() {
     // Delegate to the core test harness; returns 0 on success.
@@ -49,6 +51,7 @@ int main() {
     if (rc == 0) rc = pqtests::run_strip_steps_tests();
     if (rc == 0) rc = pqtests::run_preset_list_tests();
     if (rc == 0) rc = pqtests::run_panel_tests();
+    if (rc == 0) rc = pqtests::run_lit_displays_tests();
     // This build's success line. tests/Makefile runs two builds and prints "All core tests passed." once both pass.
     if (rc == 0) {
         std::cout << "Core tests passed.\n";

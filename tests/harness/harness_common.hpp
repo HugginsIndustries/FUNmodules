@@ -1,6 +1,6 @@
 // Module harness: compiles the real PolyQuanta module (src/PolyQuanta.cpp) and Blank (src/Blank.cpp), which the plugin's
 // init registers, into this translation unit and drives Module::process() directly, linked against the SDK's libRack.
-// Nothing here modifies repo sources.
+// module_check also compiles the module template (template/TemplateModule.cpp). Nothing here modifies repo sources.
 #pragma once
 #include "PolyQuanta.cpp"
 #include "Blank.cpp"

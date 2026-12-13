@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A stand-in for Rack's res/ComponentLibrary/RoundBlackKnob.svg, which the SDK doesn't ship, so a knob the module harness builds has a size, as in Rack, and sits centred where it's placed. Its size is Rack 2.6.6's, https://github.com/VCVRack/Rack/blob/v2.6.6/res/ComponentLibrary/RoundBlackKnob.svg. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="28.34759px" height="28.34768px" viewBox="0 0 28.34759 28.34768">
+  <rect x="0" y="0" width="28.34759" height="28.34768" fill="#000000"/>
+</svg>

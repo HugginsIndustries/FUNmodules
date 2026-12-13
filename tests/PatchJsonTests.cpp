@@ -2,7 +2,8 @@
 // settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
 // Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
 // period and name, and each loads back exactly, a module of 8 channels saves and loads only its own, the preset picked
-// saves only while one is, and the panel's theme and a resizable panel's width save and load as their own keys.
+// saves only while one is, and the channels' color picks, the panel's theme, the global display colors and a resizable
+// panel's width save and load as their own keys.
 // module_check checks every key the module's patch holds.
 #include "../src/core/SettingsJson.hpp"
 #include "../src/core/TuningPresets.hpp"
@@ -12,6 +13,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -258,6 +261,11 @@ void testPresetFingerprint() {
         {"a preset picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"presetFolder\": \"user\", \"presetFile\": \"P.vcvm\", \"presetFingerprint\": \"0000000000000001\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the module bypassed", "{\"bypass\": true, \"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"a theme picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"panelTheme\": \"dark\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"a channel's color picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"channelColors\": [\"green\"], \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", false},
+        {"a channel's CV color picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"channelCvColors\": [\"red\"], \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", false},
+        {"the display color picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayColor\": \"red\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"the display's Channels picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayChannelsColor\": \"blue\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"the display's CV picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayCvColor\": \"reverse\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the data's keys in another order", "{\"data\": {\"channelNames\": [\"A\"], \"stickinessCents\": 5.0}, \"params\": [{\"id\": 0, \"value\": 0.5}]}", true},
     };
     json_t* b = moduleJson(base);
@@ -272,11 +280,24 @@ void testPresetFingerprint() {
     json_object_set_new(data, "presetFile", json_string("P.vcvm"));
     json_object_set_new(data, "presetFingerprint", json_string("0000000000000001"));
     json_object_set_new(data, "panelTheme", json_string("dark"));
+    json_object_set_new(data, "displayColor", json_string("red"));
+    json_object_set_new(data, "displayChannelsColor", json_string("blue"));
+    json_object_set_new(data, "displayCvColor", json_string("reverse"));
+    json_t* colors = json_array();
+    json_array_append_new(colors, json_string("green"));
+    json_object_set_new(data, "channelColors", colors);
+    json_t* cvColors = json_array();
+    json_array_append_new(cvColors, json_string("red"));
+    json_object_set_new(data, "channelCvColors", cvColors);
     hi::dsp::dropNonPresetKeys(data);
     check(!json_object_get(data, "presetFolder") && !json_object_get(data, "presetFile") && !json_object_get(data, "presetFingerprint"),
           "a preset's data loses the pick");
     check(!json_object_get(data, "panelTheme"), "a preset's data loses the panel's theme");
-    check(json_object_get(data, "channelNames") && json_object_get(data, "stickinessCents"), "a preset's data keeps the names and the settings");
+    check(!json_object_get(data, "displayColor") && !json_object_get(data, "displayChannelsColor") && !json_object_get(data, "displayCvColor"),
+          "a preset's data loses the global display colors");
+    check(json_object_get(data, "channelNames") && json_object_get(data, "channelColors") && json_object_get(data, "channelCvColors") &&
+              json_object_get(data, "stickinessCents"),
+          "a preset's data keeps the names, the channels' color picks, and the settings");
     json_decref(b);
 }
 
@@ -301,6 +322,141 @@ void testPanelTheme() {
         hi::dsp::panelThemeFromJson(j, loaded);
         json_decref(j);
         check(loaded == Theme::Auto, std::string("the patch ") + kept + " keeps the module's pick");
+    }
+}
+
+// Every pick a setting offers: its rules, in its menu's order, then the eight colors
+std::vector<hi::ui::ColorPick> picksOf(const hi::ui::PickRules& rules) {
+    std::vector<hi::ui::ColorPick> picks(rules.begin(), rules.end());
+    for (hi::ui::LitColor color : hi::ui::kLitColors) picks.push_back(hi::ui::pickOf(color));
+    return picks;
+}
+
+// A pick other than `pick`, Red's or else Green's
+hi::ui::ColorPick otherPick(hi::ui::ColorPick pick) {
+    return pick == hi::ui::pickOf(hi::ui::LitColor::Red) ? hi::ui::pickOf(hi::ui::LitColor::Green) : hi::ui::pickOf(hi::ui::LitColor::Red);
+}
+
+// The channels' color picks save as arrays of their words in channel order, only the module's channels, and load back,
+// each into its own, every pick each setting offers over two patches: a color's Match global and the eight colors, and
+// a CV color's Match global, Match channel and the eight. A patch without them, or with an entry that isn't a word its
+// setting offers, such as "rainbow" or "matchChannel" in a channel's color, or the retired "match", keeps that channel's
+// pick as it was. Every channel's two picks differ, and no two of the 8 channels have the same pair, so a load that
+// swaps the two arrays or two channels fails.
+void testChannelColors() {
+    using hi::ui::ColorPick;
+    const std::vector<ColorPick> colorPicks = picksOf(hi::ui::kChannelColorPicks);
+    const std::vector<ColorPick> cvPicks = picksOf(hi::ui::kChannelCvPicks);
+    std::set<ColorPick> savedColors, savedCvs;
+    for (int round = 0; round < 2; ++round) {
+        hi::ui::DisplayColors picked(8);
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            picked.colors[c] = colorPicks[(size_t)(c + 8 * round) % colorPicks.size()];
+            picked.cvColors[c] = cvPicks[(size_t)(c + 3 + 8 * round) % cvPicks.size()];
+        }
+        json_t* saved = json_object();
+        hi::dsp::channelColorsToJson(saved, picked, 8);
+        auto savesWords = [saved](const char* key, const std::function<const char*(int)>& wordOf) {
+            const json_t* a = json_object_get(saved, key);
+            bool words = a && json_is_array(a) && json_array_size(a) == 8;
+            for (int c = 0; words && c < 8; ++c) {
+                const char* word = json_string_value(json_array_get(a, (size_t)c));
+                words = word && std::string(word) == wordOf(c);
+            }
+            return words;
+        };
+        check(savesWords("channelColors", [&picked](int c) { return hi::ui::colorPickWord(picked.colors[c]); }),
+              "8 channels' colors save as an array of their 8 words in channel order");
+        check(savesWords("channelCvColors", [&picked](int c) { return hi::ui::colorPickWord(picked.cvColors[c]); }),
+              "8 channels' CV colors save as an array of their 8 words in channel order");
+        hi::ui::DisplayColors loaded(8);
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            loaded.colors[c] = otherPick(picked.colors[c]);
+            loaded.cvColors[c] = otherPick(picked.cvColors[c]);
+        }
+        const hi::ui::DisplayColors before = loaded;
+        hi::dsp::channelColorsFromJson(saved, loaded, 8);
+        json_decref(saved);
+        bool same = true, sameCv = true;
+        for (int c = 0; c < 8; ++c) {
+            same = same && loaded.colors[c] == picked.colors[c];
+            sameCv = sameCv && loaded.cvColors[c] == picked.cvColors[c];
+            savedColors.insert(picked.colors[c]);
+            savedCvs.insert(picked.cvColors[c]);
+        }
+        for (int c = 8; c < hi::dsp::kChannelCount; ++c) {
+            same = same && loaded.colors[c] == before.colors[c];
+            sameCv = sameCv && loaded.cvColors[c] == before.cvColors[c];
+        }
+        check(same, "8 channels' colors load back as saved, and the channels past them keep theirs");
+        check(sameCv, "8 channels' CV colors load back as saved, and the channels past them keep theirs");
+    }
+    check(savedColors.size() == colorPicks.size() && savedCvs.size() == cvPicks.size(), "the two patches hold every pick a channel's two colors offer");
+    for (const char* kept : {"{}", "{\"channelColors\": \"green\", \"channelCvColors\": \"red\"}",
+                             "{\"channelColors\": [\"Green\", 3, null], \"channelCvColors\": [\"Match global\", 3, null]}",
+                             "{\"channelColors\": [\"rainbow\", \"matchChannel\", \"match\"], \"channelCvColors\": [\"rainbow\", \"reverse\", \"match\"]}"}) {
+        json_t* j = moduleJson(kept);
+        hi::ui::DisplayColors held(8);
+        held.colors[0] = held.colors[1] = held.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Red);
+        held.cvColors[0] = held.cvColors[1] = held.cvColors[2] = hi::ui::pickOf(hi::ui::LitColor::White);
+        const hi::ui::DisplayColors before = held;
+        hi::dsp::channelColorsFromJson(j, held, 8);
+        json_decref(j);
+        bool keptColors = true, keptCvs = true;
+        for (int c = 0; c < hi::dsp::kChannelCount; ++c) {
+            keptColors = keptColors && held.colors[c] == before.colors[c];
+            keptCvs = keptCvs && held.cvColors[c] == before.cvColors[c];
+        }
+        check(keptColors, std::string("the patch ") + kept + " keeps the channels' colors");
+        check(keptCvs, std::string("the patch ") + kept + " keeps the channels' CV colors");
+    }
+}
+
+// The global display colors save as their words, whatever they are, a new module's included, and load back, every pick
+// each offers: the display color's eight colors, "Channels ▸"'s Match global, Rainbow and the eight, and "CV ▸"'s Match
+// channel, Reverse and the eight. A patch without them, or with a value that isn't a word its setting offers, such as a
+// rule in the display color, Match channel in "Channels ▸" or Match global in "CV ▸", keeps the module's own, so a
+// preset the PRESET box saved, which leaves them out, keeps the module's own when it's recalled.
+void testDisplayColors() {
+    using hi::ui::ColorPick;
+    using hi::ui::LitColor;
+    const std::vector<ColorPick> channelsPicks = picksOf(hi::ui::kGlobalChannelPicks);
+    const std::vector<ColorPick> cvPicks = picksOf(hi::ui::kGlobalCvPicks);
+    for (size_t i = 0; i < channelsPicks.size(); ++i) {
+        hi::ui::GlobalColors g;
+        g.display = hi::ui::kLitColors[i % 8];
+        g.channels = channelsPicks[i];
+        g.cv = cvPicks[(i + 3) % cvPicks.size()];
+        json_t* saved = json_object();
+        hi::dsp::displayColorsToJson(saved, g);
+        const char* display = json_string_value(json_object_get(saved, "displayColor"));
+        const char* channels = json_string_value(json_object_get(saved, "displayChannelsColor"));
+        const char* cv = json_string_value(json_object_get(saved, "displayCvColor"));
+        const std::string what = std::string(hi::ui::litColorName(g.display)) + ", Channels " + hi::ui::colorPickName(g.channels) + " and CV " + hi::ui::colorPickName(g.cv);
+        check(display && channels && cv && std::string(display) == hi::ui::litColorWord(g.display) &&
+                  std::string(channels) == hi::ui::colorPickWord(g.channels) && std::string(cv) == hi::ui::colorPickWord(g.cv),
+              what + " save as their words");
+        hi::ui::GlobalColors loaded;
+        loaded.display = g.display == LitColor::Red ? LitColor::Green : LitColor::Red;
+        loaded.channels = otherPick(g.channels);
+        loaded.cv = otherPick(g.cv);
+        hi::dsp::displayColorsFromJson(saved, loaded);
+        json_decref(saved);
+        check(loaded.display == g.display && loaded.channels == g.channels && loaded.cv == g.cv, what + " load back as saved");
+    }
+    for (const char* kept : {"{}", "{\"displayColor\": \"Red\", \"displayChannelsColor\": \"Rainbow\", \"displayCvColor\": \"Reverse\"}",
+                             "{\"displayColor\": \"rainbow\", \"displayChannelsColor\": \"matchChannel\", \"displayCvColor\": \"matchGlobal\"}",
+                             "{\"displayColor\": \"matchGlobal\", \"displayChannelsColor\": \"reverse\", \"displayCvColor\": \"rainbow\"}",
+                             "{\"displayColor\": 3, \"displayChannelsColor\": null, \"displayCvColor\": \"match\"}"}) {
+        json_t* j = moduleJson(kept);
+        hi::ui::GlobalColors loaded;
+        loaded.display = LitColor::White;
+        loaded.channels = hi::ui::pickOf(LitColor::Blue);
+        loaded.cv = hi::ui::pickOf(LitColor::Violet);
+        hi::dsp::displayColorsFromJson(j, loaded);
+        json_decref(j);
+        check(loaded.display == LitColor::White && loaded.channels == hi::ui::pickOf(LitColor::Blue) && loaded.cv == hi::ui::pickOf(LitColor::Violet),
+              std::string("the patch ") + kept + " keeps the global display colors");
     }
 }
 
@@ -360,6 +516,8 @@ int run_patch_json_tests() {
     testPresetPick();
     testPresetFingerprint();
     testPanelTheme();
+    testChannelColors();
+    testDisplayColors();
     testPanelWidth();
     testDefaultTheme();
     if (failures) std::fprintf(stderr, "Patch JSON tests FAILED: %d check(s)\n", failures);

@@ -7,6 +7,8 @@ changeGateSec5 0.20000000298023224
 changeGateSec6 0.20000000298023224
 changeGateSec7 0.20000000298023224
 changeGateSec8 0.20000000298023224
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["CHANNEL 01","CHANNEL 02","CHANNEL 03","CHANNEL 04","CHANNEL 05","CHANNEL 06","CHANNEL 07","CHANNEL 08"]
 channelSpreading false
 constantTimeFall1 true
@@ -33,6 +35,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -81,6 +86,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -108,6 +115,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 19
 everyNoteFall1 false
 everyNoteFall2 true
@@ -159,6 +169,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -186,6 +198,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 19
 everyNoteFall1 true
 everyNoteFall2 true
@@ -237,6 +252,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -264,6 +281,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 19
 everyNoteFall1 false
 everyNoteFall2 false
@@ -315,6 +335,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -342,6 +364,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 19
 everyNoteFall1 true
 everyNoteFall2 true
@@ -393,6 +418,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -420,6 +447,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 19
 everyNoteFall1 false
 everyNoteFall2 false
@@ -471,6 +501,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -498,6 +530,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 19
 everyNoteFall1 false
 everyNoteFall2 false
@@ -549,6 +584,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -576,6 +613,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 19
 everyNoteFall1 true
 everyNoteFall2 true
@@ -627,6 +667,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -654,6 +696,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 19
 everyNoteFall1 true
 everyNoteFall2 true
@@ -705,6 +750,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -732,6 +779,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 true
@@ -783,6 +833,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -810,6 +862,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -861,6 +916,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -888,6 +945,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -939,6 +999,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -966,6 +1028,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1017,6 +1082,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1044,6 +1111,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -1095,6 +1165,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -1122,6 +1194,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -1173,6 +1248,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1200,6 +1277,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1251,6 +1331,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1278,6 +1360,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1329,6 +1414,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -1356,6 +1443,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 true
@@ -1410,6 +1500,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -1437,6 +1529,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1491,6 +1586,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -1518,6 +1615,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -1572,6 +1672,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -1599,6 +1701,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1653,6 +1758,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1680,6 +1787,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -1734,6 +1844,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -1761,6 +1873,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -1815,6 +1930,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1842,6 +1959,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1896,6 +2016,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -1923,6 +2045,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -1977,6 +2102,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -2004,6 +2131,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 true
@@ -2058,6 +2188,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -2085,6 +2217,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2139,6 +2274,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -2166,6 +2303,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -2220,6 +2360,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -2247,6 +2389,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2301,6 +2446,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -2328,6 +2475,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -2382,6 +2532,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -2409,6 +2561,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -2463,6 +2618,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -2490,6 +2647,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2544,6 +2704,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -2571,6 +2733,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2625,6 +2790,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -2652,6 +2819,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 true
@@ -2706,6 +2876,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -2733,6 +2905,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2787,6 +2962,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -2814,6 +2991,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -2868,6 +3048,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -2895,6 +3077,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -2949,6 +3134,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -2976,6 +3163,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -3030,6 +3220,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -3057,6 +3249,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -3111,6 +3306,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -3138,6 +3335,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -3192,6 +3392,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -3219,6 +3421,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -3273,6 +3478,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
+channelCvColors ["white","matchGlobal","white","matchGlobal","white","matchGlobal","white","matchGlobal"]
 channelNames ["R1 CH1","R1 CH2","R1 CH3","R1 CH4","R1 CH5","R1 CH6","R1 CH7","R1 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -3299,6 +3506,9 @@ depthInSteps5 false
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "orange"
+displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 true
@@ -3350,6 +3560,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","matchGlobal","matchGlobal","indigo","indigo","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","matchGlobal","matchGlobal","white","white","matchGlobal","matchGlobal"]
 channelNames ["R2 CH1","R2 CH2","R2 CH3","R2 CH4","R2 CH5","R2 CH6","R2 CH7","R2 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -3376,6 +3588,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "yellow"
+displayColor "indigo"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -3427,6 +3642,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["indigo","indigo","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["white","white","white","white","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R3 CH1","R3 CH2","R3 CH3","R3 CH4","R3 CH5","R3 CH6","R3 CH7","R3 CH8"]
 channelSpreading true
 constantTimeFall1 false
@@ -3453,6 +3670,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "indigo"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -3504,6 +3724,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["blue","blue","yellow","yellow","yellow","yellow","yellow","yellow"]
+channelCvColors ["yellow","yellow","yellow","yellow","yellow","yellow","yellow","yellow"]
 channelNames ["R4 CH1","R4 CH2","R4 CH3","R4 CH4","R4 CH5","R4 CH6","R4 CH7","R4 CH8"]
 channelSpreading true
 constantTimeFall1 true
@@ -3530,6 +3752,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -3581,6 +3806,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["violet","violet","violet","violet","violet","violet","violet","violet"]
 channelNames ["R5 CH1","R5 CH2","R5 CH3","R5 CH4","R5 CH5","R5 CH6","R5 CH7","R5 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -3607,6 +3834,9 @@ depthInSteps5 false
 depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -3658,6 +3888,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["orange","orange","indigo","indigo","indigo","indigo","indigo","indigo"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R6 CH1","R6 CH2","R6 CH3","R6 CH4","R6 CH5","R6 CH6","R6 CH7","R6 CH8"]
 channelSpreading false
 constantTimeFall1 false
@@ -3684,6 +3916,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "violet"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
 everyNoteFall2 false
@@ -3735,6 +3970,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
+channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelNames ["R7 CH1","R7 CH2","R7 CH3","R7 CH4","R7 CH5","R7 CH6","R7 CH7","R7 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -3761,6 +3998,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "matchGlobal"
+displayColor "red"
+displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true
@@ -3812,6 +4052,8 @@ changeGateSec5 0.34375
 changeGateSec6 0.359375
 changeGateSec7 0.375
 changeGateSec8 0.390625
+channelColors ["white","white","white","white","white","white","white","white"]
+channelCvColors ["white","white","white","white","white","white","white","white"]
 channelNames ["R8 CH1","R8 CH2","R8 CH3","R8 CH4","R8 CH5","R8 CH6","R8 CH7","R8 CH8"]
 channelSpreading false
 constantTimeFall1 true
@@ -3838,6 +4080,9 @@ depthInSteps5 true
 depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
+displayChannelsColor "white"
+displayColor "white"
+displayCvColor "white"
 edo 12
 everyNoteFall1 true
 everyNoteFall2 true

@@ -1,7 +1,7 @@
 {
   "plugin": "FUNmodules",
   "model": "PolyQuanta",
-  "version": "2.3.0-dev.9",
+  "version": "2.3.0-dev.11",
   "params": [
     {
       "value": 0.0,
@@ -591,6 +591,26 @@
       "CHANNEL 06",
       "CHANNEL 07",
       "CHANNEL 08"
+    ],
+    "channelColors": [
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal"
+    ],
+    "channelCvColors": [
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal",
+      "matchGlobal"
     ],
     "tuningMode": 0,
     "edo": 12,

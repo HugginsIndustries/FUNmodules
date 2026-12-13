@@ -1,20 +1,22 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and changeToUnequal,
 // importing Scala files through importScala, the Quantization section's menus driven through their own items, each
 // knob's Apply to and each TIME knob's slew options, each changing exactly its channels, the name box's menu, its Copy
-// settings to copying a channel's settings and knobs, with a copy playing the same through process(), each name box's
-// rename as one undo step, and the jacks' names following the channels' names, the Scale menu's presets in each kind of
-// tuning, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize, the detune, the OCTAVE
-// knob's shift and each channel's rise and fall through process(), the module menu's sections, every knob's range,
-// default, label, number and unit and how it reads typed text, the switches' choices, the vibrato through process()
-// with strum holding its note and each of its restarts, MOD 1-8 and MOD ALL through process() with the knobs' rings
-// following their CV, CHANGE 1-8 and CHANGES through process(), the patches of
-// patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new module and into one already set up, with
-// every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
-// module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
-// load, with the Root and Scale submenus following the tuning an undo puts back, a menu's items doing nothing once
-// the engine no longer has their module, each module's panel theme picked from its Theme menu and the plugin's default
-// kept through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
-// rack, as one undo step, with its screws and handles following its width.
+// settings to copying a channel's settings, colors and knobs, with a copy playing the same through process(), each name
+// box's rename as one undo step, and the jacks' names following the channels' names, the Scale menu's presets in each
+// kind of tuning, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize, the detune, the
+// OCTAVE knob's shift and each channel's rise and fall through process(), the module menu's sections, every knob's
+// range, default, label, number and unit and how it reads typed text, the switches' choices, the vibrato through
+// process() with strum holding its note and each of its restarts, MOD 1-8 and MOD ALL through process() with the knobs'
+// rings following their CV and lit in their channel's color and CV color, each channel's two color picks and the
+// global display colors, the colors they resolve into and the displays lit in them, the side margins of PolyQuanta's
+// panel and the module template's, CHANGE 1-8 and CHANGES through process(), the patches of patch_saves.hpp saved by
+// dataToJson and loaded by dataFromJson into a new module and into one already set up, with every key in patch_keys.hpp
+// by name and value, a patch lacking keys loading their defaults, Initialize returning the module to a new one's, each
+// menu change as one step in Rack's undo history, named after its item, which Undo and Redo load, with the Root and
+// Scale submenus following the tuning an undo puts back, a menu's items doing nothing once the engine no longer has
+// their module, each module's panel theme picked from its Theme menu and the plugin's default kept through its Rack
+// settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own rack, as one undo
+// step, with its screws and handles following its width.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include <cstring>
@@ -27,6 +29,8 @@
 #include "../../src/core/TuningPresets.hpp"
 #include "patch_keys.hpp"
 #include "patch_saves.hpp"
+// The module template, which new modules start from, for its panel's side margins
+#include "../../template/TemplateModule.cpp"
 #include "../TableCompare.hpp"
 #include "../TuningLookups.hpp"
 
@@ -1108,19 +1112,41 @@ void setDistinctKnobs(PolyQuanta* m, int from) {
     }
 }
 
+// Gives each of module m's channels a pair of color picks of its own, its color and CV color always different: channel
+// n the n-th color, White to Violet, and as its CV color the color three after it, so a mix-up of two channels or of a
+// channel's two colors shows.
+void distinctColors(PolyQuanta* m) {
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+        m->displayColors.colors[c] = hi::ui::pickOf(hi::ui::kLitColors[c]);
+        m->displayColors.cvColors[c] = hi::ui::pickOf(hi::ui::kLitColors[(c + 3) % 8]);
+    }
+}
+
+// The table item of the ring around PolyQuanta's knob `id`, which polyQuantaRing builds the ring from.
+hi::ui::layout::Item ringItem(int id) {
+    using namespace hi::ui::layout;
+    Item ring;
+    ring.kind = Kind::Ring;
+    for (const Item& it : polyQuantaLayout()) if (it.kind == Kind::Ring && it.id == id) ring = it;
+    return ring;
+}
+
 // A module whose channels each hold their own name and knobs, every knob at a value of its own (setDistinctKnobs), so a
-// channel copied to can be told from one left alone, with channel `from`'s every setting off its default.
+// channel copied to can be told from one left alone, with channel `from`'s every setting off its default and each
+// channel in a pair of colors of its own (distinctColors).
 PolyQuanta* copyModule(int from) {
     PolyQuanta* m = addedModule();
     setChannelOffDefaults(m, from);
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m->names.names[c] = "VOICE " + std::to_string(c + 1);
+    distinctColors(m);
     setDistinctKnobs(m, from);
     return m;
 }
 
 // "Copy settings to ▸" in channel 4's name box menu offers All, Odd, Even and each other channel, and each row gives
-// channel 4's every setting, both directions' slew options, and every knob of its block to exactly that row's channels,
-// leaving every other channel, every other knob and every channel's name as they were (Copy a channel).
+// channel 4's every setting, both directions' slew options, its color and CV color and every knob of its block to
+// exactly that row's channels, leaving every other channel, every other knob and every channel's name as they were
+// (Copy a channel). A rule copies as the rule, so a channel copied Match global lights in its own color.
 void checkCopyChannel() {
     const int from = 3;
     for (const PanelSet& row : applyToRows(from)) {
@@ -1129,6 +1155,7 @@ void checkCopyChannel() {
         for (int c = 0; c < PolyQuanta::kChannels; ++c) before[c] = m->settings.channels[c];
         const std::vector<float> knobsBefore = knobValues(m);
         const hi::dsp::ChannelNames namesBefore = m->names;
+        const hi::ui::DisplayColors colorsBefore = m->displayColors;
         std::vector<float> knobsExpected = knobsBefore;
         for (int c = 0; c < PolyQuanta::kChannels; ++c)
             if (inSet(row, c))
@@ -1145,8 +1172,9 @@ void checkCopyChannel() {
             const int expected = inSet(row, c) ? from : c;
             check(item && sameChannel(m->settings.channels[c], before[expected]),
                   "Copy settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") + " channel 4's settings to channel " + std::to_string(c + 1));
-            check(m->names.names[c] == namesBefore.names[c],
-                  "Copy settings to \"" + row.name + "\" leaves channel " + std::to_string(c + 1) + "'s name");
+            check(item && m->displayColors.colors[c] == colorsBefore.colors[expected] && m->displayColors.cvColors[c] == colorsBefore.cvColors[expected],
+                  "Copy settings to \"" + row.name + "\" " + (inSet(row, c) ? "gives" : "doesn't give") + " channel 4's colors to channel " + std::to_string(c + 1));
+            check(m->names.names[c] == namesBefore.names[c], "Copy settings to \"" + row.name + "\" leaves channel " + std::to_string(c + 1) + "'s name");
         }
         const std::vector<float> knobsAfter = knobValues(m);
         for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
@@ -1155,6 +1183,24 @@ void checkCopyChannel() {
                       " param " + std::to_string(id) + " (" + m->paramQuantities[(size_t)id]->getLabel() + ")");
         delete sub; delete menu; removeModule(m);
     }
+    // With Channels Rainbow, channel 4's color Match global and CV color Match channel, lighting it in its Rainbow color,
+    // Yellow, copied to channel 2, whose ring then lights channel 2's Rainbow color, Red, where a copy of the Yellow it
+    // showed wouldn't
+    PolyQuanta* m = copyModule(from);
+    m->displayColors.global.channels = hi::ui::ColorPick::Rainbow;
+    m->displayColors.colors[from] = hi::ui::ColorPick::MatchGlobal;
+    m->displayColors.cvColors[from] = hi::ui::ColorPick::MatchChannel;
+    rack::ui::Menu* menu = nameBoxMenu(m, from);
+    hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
+    rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* ch2 = sub ? itemNamed(sub, "Ch. 2") : nullptr;
+    if (ch2) ch2->action();
+    std::unique_ptr<hi::ui::layout::KnobRing> ring(polyQuantaRing(ringItem(knobId(1, K::Strength)), m));
+    check(ch2 && m->displayColors.colors[1] == hi::ui::ColorPick::MatchGlobal && m->displayColors.cvColors[1] == hi::ui::ColorPick::MatchChannel &&
+              ring->litColor() == hi::ui::LitColor::Red && ring->cvLitColor() == hi::ui::LitColor::Red,
+          "Copy settings to \"Ch. 2\" from a channel on Match global and Match channel gives channel 2 those rules, which light it in its own color");
+    ring.reset();
+    delete sub; delete menu; removeModule(m);
 }
 
 // A copy plays the same (Copy a channel), in both signal chains: channel 1, with every setting off its default and
@@ -1844,11 +1890,17 @@ void checkApplyTo() {
 }
 
 // "Copy settings to ▸ Ch. 2" in channel 4's name box menu is one step named after its item and its row, and Undo puts
-// back channel 2's settings and every knob of its block.
+// back channel 2's settings, its color and CV color and every knob of its block, each channel's two colors a pair of
+// its own (distinctColors).
 void checkUndoCopyChannel() {
     PolyQuanta* m = copyModule(3);
     const hi::dsp::ChannelSettings before = m->settings.channels[1];
     const std::vector<float> knobsBefore = knobValues(m);
+    const hi::ui::DisplayColors colorsBefore = m->displayColors;
+    // Whether channel 2's color picks are channel `c`'s in `colors`
+    auto colorsAre = [m](const hi::ui::DisplayColors& colors, int c) {
+        return m->displayColors.colors[1] == colors.colors[c] && m->displayColors.cvColors[1] == colors.cvColors[c];
+    };
     rack::ui::Menu* menu = nameBoxMenu(m, 3);
     hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
     rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
@@ -1856,14 +1908,14 @@ void checkUndoCopyChannel() {
     if (ch2) {
         checkOneStep(m, copy->getText() + " " + ch2->getText(), [ch2]{ click(ch2); }, "copying channel 4 to channel 2");
         APP->history->undo();
-        check(sameChannel(m->settings.channels[1], before) && knobValues(m) == knobsBefore,
-              "Undo puts back channel 2's settings and every knob of its block");
+        check(sameChannel(m->settings.channels[1], before) && knobValues(m) == knobsBefore && colorsAre(colorsBefore, 1),
+              "Undo puts back channel 2's settings, its colors and every knob of its block");
         APP->history->redo();
         bool knobsCopied = true;
         for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k)
             knobsCopied = knobsCopied && m->params[(size_t)PolyQuanta::blockKnob(1, k).id].getValue() == m->params[(size_t)PolyQuanta::blockKnob(3, k).id].getValue();
-        check(sameChannel(m->settings.channels[1], m->settings.channels[3]) && knobsCopied,
-              "Redo copies channel 4's settings and knobs to channel 2 again");
+        check(sameChannel(m->settings.channels[1], m->settings.channels[3]) && knobsCopied && colorsAre(colorsBefore, 3),
+              "Redo copies channel 4's settings, colors and knobs to channel 2 again");
     }
     check(ch2, "channel 4's name box menu has Copy settings to ▸ Ch. 2");
     delete sub; delete menu; removeModule(m);
@@ -2492,14 +2544,15 @@ void checkUndoTuningChange() {
 
 // The panel's layout table (hi::ui::layout): no two controls, lights, readouts, name boxes, strip boxes, arrows,
 // dividers, labels or screws overlap, labels sit at least 0.6 mm from each other and from the dividers, no two frames
-// overlap and none covers a screw, everything has a size and sits within the panel, and each control, light, readout,
-// box, arrow and label within its frame, but the title, the one label on the panel's background, which keeps the
-// labels' 0.6 mm from every section, reads "POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER", and has its capitals centred
-// between the panel's top edge and the global strip's, the highest section (Title between the screws). Every screw the
-// panel can show joined with its neighbours (Joined panels), within 1 HP of a side edge, misses every other item, the
-// title included. The capitals'
-// middle is worked out apart from capitalsMiddleMM, from Share Tech Mono's ascent, descent and cap height as fontTools
-// reads them: 885, -242 and 700 units.
+// overlap and none covers a screw, the frames sit exactly 1 mm apart across and down and exactly 1 HP and 1 mm in from
+// the side edges (The panel's sections, Side margins), no two knob rings' glows overlap (Knob rings), everything has a
+// size and sits within the panel, and each control, light, readout, box, arrow and label within its frame, but the
+// title, the one label on the panel's background, which keeps the labels' 0.6 mm from every section, reads "POLYQUANTA:
+// EXPRESSIVE POLYPHONIC QUANTIZER", and has its capitals centred between the panel's top edge and the global strip's,
+// the highest section (Title between the screws). Every screw the panel can show joined with its neighbours (Joined
+// panels), within 1 HP of a side edge, misses every other item, the title included. The capitals' middle is worked out
+// apart from capitalsMiddleMM, from Share Tech Mono's ascent, descent and cap height as fontTools reads them: 885, -242
+// and 700 units.
 // Each label's box is its text's widest as Rack draws it (textWidthMM), since the harness measures no font, and every
 // label is in capitals.
 std::string layoutItemName(const hi::ui::layout::Item& it) {
@@ -2577,6 +2630,49 @@ void checkPanelLayout() {
                   layoutItemName(a) + " and " + layoutItemName(b) + (clear ? " are at least 0.6 mm apart" : " don't overlap"));
         }
     }
+    // Each frame's nearest neighbour across, among the frames level with it, and down, among those under it, is exactly
+    // 1 mm away, every gap the same, and a frame with none on a side sits exactly 1 HP and 1 mm in from that side edge
+    std::vector<Item> frames;
+    for (const Item& it : t) if (it.kind == Kind::Frame) frames.push_back(it);
+    const float gap = 1.f, edge = kSideMarginMM + gap;
+    for (const Item& a : frames) {
+        float right = INFINITY, left = INFINITY, below = INFINITY;
+        for (const Item& b : frames) {
+            const bool level = a.top() < b.bottom() && b.top() < a.bottom(), under = a.left() < b.right() && b.left() < a.right();
+            if (level && b.x > a.x) right = std::min(right, b.left() - a.right());
+            if (level && b.x < a.x) left = std::min(left, a.left() - b.right());
+            if (under && b.y > a.y) below = std::min(below, b.top() - a.bottom());
+        }
+        const std::string frame = layoutItemName(a);
+        if (std::isinf(right)) check(std::fabs(panelW - a.right() - edge) < 1e-4f, frame + rack::string::f(" sits 1 HP and 1 mm in from the right edge, not %.3f mm", panelW - a.right()));
+        else check(std::fabs(right - gap) < 1e-4f, frame + rack::string::f(" is 1 mm from its neighbour on its right, not %.3f mm", right));
+        if (std::isinf(left)) check(std::fabs(a.left() - edge) < 1e-4f, frame + rack::string::f(" sits 1 HP and 1 mm in from the left edge, not %.3f mm", a.left()));
+        else check(std::fabs(left - gap) < 1e-4f, frame + rack::string::f(" is 1 mm from its neighbour on its left, not %.3f mm", left));
+        if (!std::isinf(below)) check(std::fabs(below - gap) < 1e-4f, frame + rack::string::f(" is 1 mm above its neighbour under it, not %.3f mm", below));
+    }
+    // No two knob rings' glows overlap: the nearest two rings' strips come is at least twice the glow's reach past a
+    // strip's edge, worked out between points a degree apart along their middle lines, the strips' ends included, for
+    // each two rings close enough that they could
+    std::vector<std::pair<Item, std::vector<rack::math::Vec>>> strips;
+    for (const Item& it : t) {
+        if (it.kind != Kind::Ring) continue;
+        std::vector<rack::math::Vec> points;
+        for (int degree = 0; degree <= 270; ++degree) {
+            const float a = ringAngle((float)degree / 270.f) - 0.5f * (float)M_PI;
+            points.push_back(ringCentre(it).plus(rack::math::Vec(std::cos(a), std::sin(a)).mult(ringRadiusMM(it))));
+        }
+        strips.push_back(std::make_pair(it, points));
+    }
+    float nearest = INFINITY;
+    for (size_t i = 0; i < strips.size(); ++i)
+        for (size_t j = i + 1; j < strips.size(); ++j) {
+            const Item& a = strips[i].first, & b = strips[j].first;
+            if (ringCentre(a).minus(ringCentre(b)).norm() > (a.w + b.w) * 0.5f + 2.f * kGlowReachMM + 1.f) continue;
+            for (const rack::math::Vec& p : strips[i].second)
+                for (const rack::math::Vec& q : strips[j].second) nearest = std::min(nearest, p.minus(q).norm() - kRingLineMM);
+        }
+    check(nearest >= 2.f * kGlowReachMM - 1e-4f,
+          rack::string::f("two knob rings' strips come %.3f mm apart at the nearest, at least twice the glow's %.2f mm reach", nearest, kGlowReachMM));
     // A set reaching 0 to 3 HP past each side edge puts the set's screws on each place they can fall on the panel
     for (int leftHp = 0; leftHp <= 3; ++leftHp)
         for (int rightHp = 0; rightHp <= 3; ++rightHp)
@@ -2768,12 +2864,12 @@ void checkJackNames() {
     delete m;
 }
 
-// PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, and,
-// given the export, as a dev build gives it, the layout export, Rack's own item, which closes the menu, runs the export
-// given and records no step. The export itself isn't run, since it writes into Rack's user folder. The panel draws
-// Orange's #EF7F22 while Orange shows and the sections' dark grey while Dark does, for each pick under Rack's dark panel
-// setting off and on, and the title, on the panel's background, reads black while Orange shows and light while Dark
-// does, while a label in a section reads light on both.
+// PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, "Strip
+// color ▸" (Lit displays), which checkColors drives, and, given the export, as a dev build gives it, the layout export,
+// Rack's own item, which closes the menu, runs the export given and records no step. The export itself isn't run, since
+// it writes into Rack's user folder. The panel draws Orange's #EF7F22 while Orange shows and the sections' dark grey
+// while Dark does, for each pick under Rack's dark panel setting off and on, and the title, on the panel's background,
+// reads black while Orange shows and light while Dark does, while a label in a section reads light on both.
 void checkPanelMenu() {
     using namespace hi::ui::layout;
     using hi::ui::Theme;
@@ -2802,11 +2898,12 @@ void checkPanelMenu() {
         return n;
     };
     hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    hi::ui::menu::StayOpenItem* displayItem = itemInSection(menu, "Panel", "Display color");
     rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
-    check(themeItem && exportItem && itemCount(menu) == 2,
-          "the Panel section has Theme and, given the export, the layout export, which closes the menu");
-    check(itemInSection(releaseMenu, "Panel", "Theme") && itemCount(releaseMenu) == 1,
-          "without the export, as in a release build, the Panel section has Theme only");
+    check(themeItem && displayItem && exportItem && itemCount(menu) == 3,
+          "the Panel section has Theme, Display color and, given the export, the layout export, which closes the menu");
+    check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Display color") && itemCount(releaseMenu) == 2,
+          "without the export, as in a release build, the Panel section has Theme and Display color only");
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
     delete releaseMenu;
@@ -3408,6 +3505,277 @@ void checkPanelWidgets() {
     delete preview;
 }
 
+// The texts of a menu's stay-open items and its separators, in order, each separator as "—".
+std::vector<std::string> layoutOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (rack::widget::Widget* w : menu->children) {
+        if (dynamic_cast<rack::ui::MenuSeparator*>(w)) out.push_back("—");
+        else if (auto* item = dynamic_cast<hi::ui::menu::StayOpenItem*>(w)) out.push_back(item->getText());
+    }
+    return out;
+}
+
+// A color setting's item: in the menu `build` builds, the item `itemOf` finds, then within its submenu the items named
+// `nested` in turn, such as "Channels" in "Display color ▸". Its rows' steps are named `title` and the row's text.
+struct ColorMenu {
+    std::function<rack::ui::Menu*()> build;
+    std::function<hi::ui::menu::StayOpenItem*(rack::ui::Menu*)> itemOf;
+    std::vector<std::string> nested;
+    std::string title;
+};
+
+// A ColorMenu's item, opened through its menus, which it keeps until it goes, as an open menu keeps the ones it was
+// opened from; its item is nullptr if any is missing.
+struct OpenedColorMenu {
+    std::vector<rack::ui::Menu*> menus;
+    hi::ui::menu::StayOpenItem* item = nullptr;
+    explicit OpenedColorMenu(const ColorMenu& at) {
+        menus.push_back(at.build());
+        item = at.itemOf(menus.back());
+        for (const std::string& name : at.nested) {
+            if (!item) break;
+            menus.push_back(item->createChildMenu());
+            item = itemNamed(menus.back(), name);
+        }
+    }
+    ~OpenedColorMenu() { for (auto menu = menus.rbegin(); menu != menus.rend(); ++menu) delete *menu; }
+    OpenedColorMenu(const OpenedColorMenu&) = delete;
+    OpenedColorMenu& operator=(const OpenedColorMenu&) = delete;
+};
+
+// Picks the row `row` of `at`'s item, as a click on it does, and whether it has one.
+bool pickColorRow(const ColorMenu& at, const std::string& row) {
+    OpenedColorMenu opened(at);
+    rack::ui::Menu* sub = opened.item ? opened.item->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* r = sub ? itemNamed(sub, row) : nullptr;
+    if (r) click(r);
+    delete sub;
+    return r != nullptr;
+}
+
+// A color setting's item for `name`, `at`, picking module `m`'s setting `pick`, named by `nameOf` (Lit displays in
+// docs/design.md): a new module's is `fresh`, which the item shows as its value. It lists exactly `rows`, in that
+// order, a separator as "—", and each row that isn't a submenu is a pick, the one picked alone ticked, each one step
+// named after its row, which Undo and Redo take back and forth. Its last pick is `fresh`, so the setting ends as it
+// started.
+template <class Pick>
+void checkColorPicks(rack::engine::Module* m, Pick* pick, Pick fresh, const char* (*nameOf)(Pick), const std::vector<std::string>& rows,
+                     const ColorMenu& at, const std::string& name) {
+    const std::string freshName = nameOf(fresh);
+    check(*pick == fresh, name + " is " + freshName + " in a new module");
+    OpenedColorMenu opened(at);
+    hi::ui::menu::StayOpenItem* item = opened.item;
+    rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
+    check(sub != nullptr, "the menu of " + name + " has " + at.title + " ▸");
+    if (sub) {
+        check(item->getRightText() == freshName, at.title + " shows " + freshName + " at first, not " + item->getRightText());
+        std::string listed;
+        for (const std::string& row : rows) listed += (listed.empty() ? "" : ", ") + row;
+        check(layoutOf(sub) == rows, at.title + " lists " + listed + " alone, in that order");
+        std::vector<std::string> picks;
+        for (const std::string& row : rows) {
+            hi::ui::menu::StayOpenItem* r = row == "—" ? nullptr : itemNamed(sub, row);
+            if (r && !r->buildSubmenu && row != freshName) picks.push_back(row);
+        }
+        picks.push_back(freshName);
+        for (const std::string& row : picks) {
+            hi::ui::menu::StayOpenItem* r = itemNamed(sub, row);
+            check(r != nullptr, at.title + " has " + row);
+            if (!r) continue;
+            checkOneStep(m, at.title + " " + row, [r]{ click(r); }, "picking " + std::string(row) + " for " + name);
+            int ticked = 0;
+            for (hi::ui::menu::StayOpenItem* each : itemsOf(sub)) ticked += !each->buildSubmenu && each->isChecked() ? 1 : 0;
+            check(nameOf(*pick) == row && r->isChecked() && ticked == 1 && item->getRightText() == row,
+                  "picking " + row + " for " + name + " sets it, ticks it alone and shows it as " + at.title + "'s value");
+        }
+        delete sub;
+    }
+}
+
+// Global display colors of `display`, "Channels ▸" `channels` and "CV ▸" `cv`.
+hi::ui::GlobalColors globalColors(hi::ui::LitColor display, hi::ui::ColorPick channels, hi::ui::ColorPick cv) {
+    hi::ui::GlobalColors g;
+    g.display = display;
+    g.channels = channels;
+    g.cv = cv;
+    return g;
+}
+
+// Whether display colors `a` and `b` hold the same global colors and the same picks for every channel.
+bool sameColors(const hi::ui::DisplayColors& a, const hi::ui::DisplayColors& b) {
+    bool same = a.global.display == b.global.display && a.global.channels == b.global.channels && a.global.cv == b.global.cv;
+    for (int c = 0; c < hi::dsp::kChannelCount; ++c) same = same && a.colors[c] == b.colors[c] && a.cvColors[c] == b.cvColors[c];
+    return same;
+}
+
+// Each channel's color and CV color, from "Color ▸" and "CV color ▸" in its name box's menu, and the global display
+// colors, from "Display color ▸" in the module menu's Panel section, with its "Channels ▸" and "CV ▸" (Lit displays in
+// docs/design.md), as checkColorPicks drives them, each with its rules above a separator and then the eight colors,
+// White, Red, Orange, Yellow, Green, Blue, Indigo and Violet, in the developer's order, and the display color's eight
+// above a separator and its two submenus. A pick of one leaves every other. Each channel's readout and name box are
+// lit in its color, and its knob rings in its color and CV color, and the strip's four boxes in the display color, as
+// the module's colors resolve, following a pick at once; in a new module, and in the module browser, which has no
+// module, every one is lit in the display color, Orange.
+void checkColors() {
+    using namespace hi::ui::layout;
+    using hi::ui::ColorPick;
+    using hi::ui::LitColor;
+    typedef PolyQuanta P;
+    freshHistory();
+    PolyQuanta* m = addedModule();
+    const std::vector<std::string> eight = {"White", "Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet"};
+    auto withEight = [&eight](std::vector<std::string> rows) {
+        rows.push_back("—");
+        rows.insert(rows.end(), eight.begin(), eight.end());
+        return rows;
+    };
+    const ColorMenu colorAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "Color"); }, {}, "Color"};
+    const ColorMenu cvAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "CV color"); }, {}, "CV color"};
+    auto displayItem = [](rack::ui::Menu* menu) { return itemInSection(menu, "Panel", "Display color"); };
+    const ColorMenu displayAt{[m]{ return polyQuantaMenu(m); }, displayItem, {}, "Display color"};
+    const ColorMenu channelsAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"Channels"}, "Display color Channels"};
+    const ColorMenu globalCvAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"CV"}, "Display color CV"};
+    checkColorPicks(m, &m->displayColors.colors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global"}), colorAt,
+                    "channel 4's color");
+    checkColorPicks(m, &m->displayColors.cvColors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Match channel"}),
+                    cvAt, "channel 4's CV color");
+    std::vector<std::string> displayRows = eight;
+    displayRows.insert(displayRows.end(), {"—", "Channels", "CV"});
+    checkColorPicks(m, &m->displayColors.global.display, LitColor::Orange, hi::ui::litColorName, displayRows, displayAt, "the display color");
+    checkColorPicks(m, &m->displayColors.global.channels, ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Rainbow"}),
+                    channelsAt, "the display's Channels");
+    checkColorPicks(m, &m->displayColors.global.cv, ColorPick::MatchChannel, hi::ui::colorPickName, withEight({"Match channel", "Reverse"}),
+                    globalCvAt, "the display's CV");
+
+    // A pick of each in turn leaves every other: what the module's colors should then be, from a new module's
+    hi::ui::DisplayColors expected(P::kChannels);
+    const struct { const ColorMenu* at; const char* row; std::function<void()> sets; const char* what; } picks[] = {
+        {&colorAt, "Green", [&]{ expected.colors[3] = hi::ui::pickOf(LitColor::Green); }, "Green for channel 4's color"},
+        {&cvAt, "Match channel", [&]{ expected.cvColors[3] = ColorPick::MatchChannel; }, "Match channel for channel 4's CV color"},
+        {&displayAt, "Indigo", [&]{ expected.global.display = LitColor::Indigo; }, "Indigo for the display color"},
+        {&channelsAt, "Violet", [&]{ expected.global.channels = hi::ui::pickOf(LitColor::Violet); }, "Violet for the display's Channels"},
+        {&globalCvAt, "Reverse", [&]{ expected.global.cv = ColorPick::Reverse; }, "Reverse for the display's CV"},
+    };
+    for (const auto& p : picks) {
+        const bool picked = pickColorRow(*p.at, p.row);
+        p.sets();
+        check(picked && sameColors(m->displayColors, expected), std::string(p.what) + " sets it and leaves every other color setting as it was");
+    }
+
+    // A new module's, every channel in the display color, Orange, then two passes whose colors tell every channel, each
+    // channel's two colors and the strip apart: each channel's pair of its own (distinctColors), with the display color
+    // Red; then channels 1-4 back on Match global under Channels Rainbow, so in their Rainbow colors, with their CVs on
+    // Match global under Reverse, so in channels 8-5's own colors, and the display color White
+    m->displayColors = hi::ui::DisplayColors(P::kChannels);
+    WidgetScene widgetScene;
+    const Table t = polyQuantaLayout();
+    int tableRings = 0, tableBoxes = 0;
+    for (const Item& it : t) {
+        tableRings += it.kind == Kind::Ring ? 1 : 0;
+        tableBoxes += it.kind == Kind::MenuBox ? 1 : 0;
+    }
+    // Each kind of display of `w`, how many there are, and whether each is lit in `colorOf` its channel's color, a ring
+    // also in `cvColorOf` its channel's CV color, or the display color, `strip`, for a box, naming the first that isn't
+    auto checkLit = [&](rack::app::ModuleWidget* w, const std::function<LitColor(int)>& colorOf, const std::function<LitColor(int)>& cvColorOf,
+                        LitColor strip, const std::string& where) {
+        int readouts = 0, names = 0, rings = 0, boxes = 0;
+        std::string readout, name, ring, box;
+        auto see = [](std::string& wrong, bool ok, const std::string& what) { if (!ok && wrong.empty()) wrong = ": " + what + " isn't"; };
+        for (rack::widget::Widget* child : w->children) {
+            if (auto* d = dynamic_cast<PolyQuantaWidget::CentsDisplay*>(child)) {
+                ++readouts;
+                see(readout, d->litColor() == colorOf(d->ch), "channel " + std::to_string(d->ch + 1) + "'s");
+            } else if (auto* n = dynamic_cast<PolyQuantaWidget::NameBox*>(child)) {
+                ++names;
+                see(name, n->litColor() == colorOf(n->channel), "channel " + std::to_string(n->channel + 1) + "'s");
+            } else if (auto* r = dynamic_cast<KnobRing*>(child)) {
+                ++rings;
+                // Its channel, from the knob of the table's ring where it sits
+                int c = -1;
+                for (const Item& it : t)
+                    if (it.kind == Kind::Ring && r->box.pos.equals(rack::mm2px(rack::math::Vec(it.left(), it.top())))) c = P::blockChannel(it.id);
+                if (c < 0) { see(ring, false, "one away from every ring of the table"); continue; }
+                see(ring, r->litColor() == colorOf(c) && r->cvLitColor() == cvColorOf(c), "one of channel " + std::to_string(c + 1) + "'s");
+            } else if (auto* b = dynamic_cast<MenuBox*>(child)) {
+                ++boxes;
+                see(box, b->litColor() == strip, "one");
+            }
+        }
+        check(readouts == P::kChannels && readout.empty(), where + ", every readout is lit in its channel's color" + readout);
+        check(names == P::kChannels && name.empty(), where + ", every name box is lit in its channel's color" + name);
+        check(rings == tableRings && ring.empty(), where + ", every knob's ring is lit in its channel's color and CV color" + ring);
+        check(boxes == tableBoxes && box.empty(), where + ", every box of the global strip is lit in the display color" + box);
+    };
+    auto orange = [](int) { return LitColor::Orange; };
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    checkLit(w, orange, orange, LitColor::Orange, "in a new module");
+    distinctColors(m);
+    m->displayColors.global.display = LitColor::Red;
+    auto ownColor = [](int c) { return hi::ui::kLitColors[c]; };
+    auto ownCv = [](int c) { return hi::ui::kLitColors[(c + 3) % 8]; };
+    checkLit(w, ownColor, ownCv, LitColor::Red, "with each channel's two colors a pair of its own");
+    for (int c = 0; c < 4; ++c) m->displayColors.colors[c] = m->displayColors.cvColors[c] = ColorPick::MatchGlobal;
+    m->displayColors.global.channels = ColorPick::Rainbow;
+    m->displayColors.global.cv = ColorPick::Reverse;
+    m->displayColors.global.display = LitColor::White;
+    checkLit(w, ownColor, [&](int c) { return c < 4 ? ownColor(7 - c) : ownCv(c); }, LitColor::White,
+             "once channels 1-4's colors and CV colors are Match global, with the display's Channels Rainbow and CV Reverse");
+    delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
+    rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
+    checkLit(browser, orange, orange, LitColor::Orange, "in the module browser");
+    delete browser;
+}
+
+// Every module with controls keeps a margin of its panel's background 1 HP wide down each side (Side margins in
+// docs/design.md): PolyQuanta's panel is 50 HP, every item of its table but the screws, its sections' frames included,
+// and every widget it places, its controls, rings, displays, boxes and arrows, sits at least 1 HP in from its side
+// edges, and so does every control of the module template's, in a module and in the module browser.
+void checkSideMargins() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    const float hp = rack::app::RACK_GRID_WIDTH;
+    const Table t = polyQuantaLayout();
+    const float widthMM = (float)pqlayout::kWidthHp * kHpMM;
+    check(pqlayout::kWidthHp == 50, "PolyQuanta's panel is 50 HP, not " + std::to_string(pqlayout::kWidthHp));
+    std::string outside;
+    for (const Item& it : t) {
+        if (it.kind == Kind::Screw || !outside.empty()) continue;
+        if (it.left() < kSideMarginMM - 1e-3f || it.right() > widthMM - kSideMarginMM + 1e-3f)
+            outside = rack::string::f(": an item of kind %d spans %.2f to %.2f mm", (int)it.kind, it.left(), it.right());
+    }
+    check(outside.empty(), "every item of PolyQuanta's table but the screws sits at least 1 HP in from its side edges" + outside);
+    // Each widget of `w` but its panel and the drawing of its sections, which fill it, at least 1 HP in from its sides,
+    // and how many there are
+    auto checkWidgets = [hp](rack::app::ModuleWidget* w, const std::string& name, float widthHp) {
+        check(std::fabs(w->box.size.x - widthHp * hp) < 1e-3f, name + rack::string::f(" is %g HP wide, not %g", widthHp, w->box.size.x / hp));
+        int placed = 0;
+        std::string wrong;
+        for (rack::widget::Widget* child : w->children) {
+            if (child == w->getPanel() || dynamic_cast<LayoutDrawing*>(child)) continue;
+            ++placed;
+            const float left = child->box.pos.x, right = child->box.pos.x + child->box.size.x;
+            if (wrong.empty() && (left < hp - 1e-3f || right > (widthHp - 1.f) * hp + 1e-3f))
+                wrong = rack::string::f(": a widget spans %.2f to %.2f HP", left / hp, right / hp);
+        }
+        check(placed > 0 && wrong.empty(), "every control of " + name + " sits at least 1 HP in from its side edges" + wrong);
+    };
+    // Each widget deleted with its module, which Rack's ModuleWidget removes from the engine and deletes
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(addedModule());
+    checkWidgets(w, "PolyQuanta", (float)pqlayout::kWidthHp);
+    delete w;
+    rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
+    checkWidgets(browser, "PolyQuanta in the module browser", (float)pqlayout::kWidthHp);
+    delete browser;
+    rack::engine::Module* templateModule = modelTemplateModule->createModule();
+    APP->engine->addModule(templateModule);
+    rack::app::ModuleWidget* templateWidget = modelTemplateModule->createModuleWidget(templateModule);
+    checkWidgets(templateWidget, "the module template", (float)TemplateModuleWidget::kWidthHp);
+    delete templateWidget;
+    rack::app::ModuleWidget* templateBrowser = modelTemplateModule->createModuleWidget(nullptr);
+    checkWidgets(templateBrowser, "the module template in the module browser", (float)TemplateModuleWidget::kWidthHp);
+    delete templateBrowser;
+}
+
 // A module of another brand: Rack's plain Module, with a plain 4 HP panel of its own, as any module whose panel isn't a
 // FUNmodules ThemedPanel
 struct OtherBrandWidget : rack::app::ModuleWidget {
@@ -3468,7 +3836,9 @@ void checkJoinedPanels() {
         check(same, what + " shows its screws of the joined panel, " +
               (panel->screws.size() == want.size() ? std::string("each in its place") : std::to_string(want.size()) + ", not " + std::to_string(panel->screws.size())));
     };
-    const std::vector<ScrewPlace> none, ownFour = {{1.5f, true}, {46.5f, true}, {1.5f, false}, {46.5f, false}};
+    // PolyQuanta's width in HP, from which every place below follows
+    const float W = (float)pqlayout::kWidthHp;
+    const std::vector<ScrewPlace> none, ownFour = {{1.5f, true}, {W - 1.5f, true}, {1.5f, false}, {W - 1.5f, false}};
 
     PolyQuanta* pq = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
     APP->engine->addModule(pq);
@@ -3478,7 +3848,7 @@ void checkJoinedPanels() {
 
     // Added: a 2 HP Blank each side
     BlankWidget* left = blankAt(18.f, 2);
-    BlankWidget* right = blankAt(68.f, 2);
+    BlankWidget* right = blankAt(20.f + W, 2);
     frames();
     shows(left, false, true, {{1.5f, true}, {1.5f, false}}, "the 2 HP Blank left of PolyQuanta");
     shows(pqW, true, true, none, "PolyQuanta between 2 HP Blanks");
@@ -3488,18 +3858,18 @@ void checkJoinedPanels() {
     setWidth(right, 1);
     frames();
     shows(left, false, true, {{1.5f, true}, {1.5f, false}}, "the 2 HP Blank left of PolyQuanta and a 1 HP Blank");
-    shows(pqW, true, true, {{47.5f, true}, {47.5f, false}}, "PolyQuanta between a 2 HP Blank and a 1 HP one");
+    shows(pqW, true, true, {{W - 0.5f, true}, {W - 0.5f, false}}, "PolyQuanta between a 2 HP Blank and a 1 HP one");
     shows(right, true, false, none, "the 1 HP Blank right of PolyQuanta and a 2 HP Blank");
 
     // Moved: the left Blank, resized to 1 HP, keeps its place, 1 HP clear of PolyQuanta, and then moves to touch it
     setWidth(left, 1);
     frames();
     shows(left, false, false, {{0.5f, true}, {0.5f, false}}, "a 1 HP Blank 1 HP clear of PolyQuanta");
-    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta with a 1 HP Blank on its right only");
+    shows(pqW, false, true, {{1.5f, true}, {W - 0.5f, true}, {1.5f, false}, {W - 0.5f, false}}, "PolyQuanta with a 1 HP Blank on its right only");
     check(rackW->requestModulePos(left, rack::math::Vec(19.f * hp, 0.f)), "a 1 HP Blank moves to touch PolyQuanta");
     frames();
     shows(left, false, true, none, "the 1 HP Blank left of PolyQuanta");
-    shows(pqW, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "PolyQuanta between 1 HP Blanks");
+    shows(pqW, true, true, {{0.5f, true}, {W - 0.5f, true}, {0.5f, false}, {W - 0.5f, false}}, "PolyQuanta between 1 HP Blanks");
     shows(right, true, false, none, "the 1 HP Blank right of PolyQuanta");
 
     // A stale link, as an undo of the Blank's change brings back the JSON it had while it touched PolyQuanta, through
@@ -3512,10 +3882,10 @@ void checkJoinedPanels() {
     check(left->module->rightExpander.moduleId == pq->id, "an undo's JSON brings back the Blank's stale link to PolyQuanta");
     frames();
     shows(left, false, false, {{0.5f, true}, {0.5f, false}}, "a 1 HP Blank with a stale link to PolyQuanta, 9 HP clear of it");
-    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta beside a Blank's stale link");
+    shows(pqW, false, true, {{1.5f, true}, {W - 0.5f, true}, {1.5f, false}, {W - 0.5f, false}}, "PolyQuanta beside a Blank's stale link");
     check(rackW->requestModulePos(left, rack::math::Vec(19.f * hp, 0.f)), "the 1 HP Blank moves back to touch PolyQuanta");
     frames();
-    shows(pqW, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "PolyQuanta between 1 HP Blanks again");
+    shows(pqW, true, true, {{0.5f, true}, {W - 0.5f, true}, {0.5f, false}, {W - 0.5f, false}}, "PolyQuanta between 1 HP Blanks again");
 
     // Removed, and replaced by a module of another brand, which leaves PolyQuanta its left border
     rackW->removeModule(left);
@@ -3525,7 +3895,7 @@ void checkJoinedPanels() {
     placed(other, 16.f);
     frames();
     check(pq->leftExpander.moduleId == other->module->id, "Rack links PolyQuanta to the module of another brand touching it");
-    shows(pqW, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "PolyQuanta beside a module of another brand");
+    shows(pqW, false, true, {{1.5f, true}, {W - 0.5f, true}, {1.5f, false}, {W - 0.5f, false}}, "PolyQuanta beside a module of another brand");
 
     // Removed: PolyQuanta alone again
     rackW->removeModule(right);
@@ -3549,22 +3919,22 @@ void checkJoinedPanels() {
     };
     BlankWidget* setStart = blankAt(99.f, 1);
     rack::app::ModuleWidget* leftPq = polyQuantaAt(100.f);
-    BlankWidget* between = blankAt(148.f, 1);
-    rack::app::ModuleWidget* rightPq = polyQuantaAt(149.f);
-    BlankWidget* setEnd = blankAt(197.f, 1);
+    BlankWidget* between = blankAt(100.f + W, 1);
+    rack::app::ModuleWidget* rightPq = polyQuantaAt(101.f + W);
+    BlankWidget* setEnd = blankAt(101.f + 2.f * W, 1);
     frames();
     shows(setStart, false, true, none, "the 1 HP Blank starting the left set");
-    shows(leftPq, true, true, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}, "the left set's PolyQuanta");
+    shows(leftPq, true, true, {{0.5f, true}, {W - 0.5f, true}, {0.5f, false}, {W - 0.5f, false}}, "the left set's PolyQuanta");
     shows(between, true, false, none, "a 1 HP Blank between two PolyQuantas");
-    shows(rightPq, false, true, {{1.5f, true}, {47.5f, true}, {1.5f, false}, {47.5f, false}}, "the right set's PolyQuanta");
+    shows(rightPq, false, true, {{1.5f, true}, {W - 0.5f, true}, {1.5f, false}, {W - 0.5f, false}}, "the right set's PolyQuanta");
     shows(setEnd, true, false, none, "the 1 HP Blank ending the right set");
 
     // Two PolyQuantas side by side don't join: with the Blank between them gone, the right one moves to touch the left
     rackW->removeModule(between);
     delete between;
-    check(rackW->requestModulePos(rightPq, rack::math::Vec(148.f * hp, 0.f)), "a PolyQuanta moves to touch another");
+    check(rackW->requestModulePos(rightPq, rack::math::Vec((100.f + W) * hp, 0.f)), "a PolyQuanta moves to touch another");
     frames();
-    shows(leftPq, true, false, {{0.5f, true}, {46.5f, true}, {0.5f, false}, {46.5f, false}}, "a PolyQuanta touching another on its right");
+    shows(leftPq, true, false, {{0.5f, true}, {W - 1.5f, true}, {0.5f, false}, {W - 1.5f, false}}, "a PolyQuanta touching another on its right");
     shows(rightPq, false, false, ownFour, "a PolyQuanta touching another on its left");
 
     for (rack::app::ModuleWidget* w : {pqW, other, static_cast<rack::app::ModuleWidget*>(first), static_cast<rack::app::ModuleWidget*>(second),
@@ -3581,18 +3951,11 @@ void checkJoinedPanels() {
 // their nearest place (Knob rings and MOD inputs in docs/design.md). MOD ALL's CV moves every channel's ring, adding to
 // a channel's own. A knob dragged while process() still plays its old value, as Rack smooths a drag, draws its CV arc
 // from where it's dragged, and none on a channel whose CV is 0 V; a bypassed module draws none. In the module browser
-// a ring draws its dots alone.
+// a ring draws no arcs.
 void checkKnobRings() {
     using namespace hi::ui::layout;
     typedef PolyQuanta P;
     H h;
-    const Table t = polyQuantaLayout();
-    auto ringOf = [&t](int id) {
-        Item ring;
-        ring.kind = Kind::Ring;
-        for (const Item& it : t) if (it.kind == Kind::Ring && it.id == id) ring = it;
-        return ring;
-    };
     // Each case on a channel of its own, its knob set to `value`, and its MOD's voice for that knob at `volts`
     const struct { const char* name; int c, k; float value; float from, to; float volts; float cvTo; } settings[] = {
         {"OCTAVE at +2", 0, K::Octave, 2.f, 0.5f, 0.7f, 2.f, 0.9f},
@@ -3607,7 +3970,7 @@ void checkKnobRings() {
     std::vector<std::unique_ptr<KnobRing>> rings;
     for (const auto& k : settings) {
         h.knob(k.c, k.k, k.value);
-        rings.emplace_back(polyQuantaRing(ringOf(knobId(k.c, k.k)), h.m));
+        rings.emplace_back(polyQuantaRing(ringItem(knobId(k.c, k.k)), h.m));
     }
     h.step();
     for (size_t i = 0; i < rings.size(); ++i) {
@@ -3642,7 +4005,7 @@ void checkKnobRings() {
         q->setImmediateValue(q->getValue());
         q->smoothEnabled = false;
     };
-    std::unique_ptr<KnobRing> noCv(polyQuantaRing(ringOf(knobId(0, K::Detune)), h.m));
+    std::unique_ptr<KnobRing> noCv(polyQuantaRing(ringItem(knobId(0, K::Detune)), h.m));
     const bool dragging = drag(0, K::Detune, 50.f);
     check(dragging && noCv->cvArc().empty(), "DETUNE dragged on a channel whose CV for it is 0 V draws no CV arc");
     settle(0, K::Detune);
@@ -3668,7 +4031,7 @@ void checkKnobRings() {
     // MOD ALL's +1 V on DETUNE's voice moves every channel's DETUNE 20 cents, and with MOD 2's +1 V 40 cents on channel
     // 2, whose DETUNE is at -50 cents
     std::vector<std::unique_ptr<KnobRing>> detunes;
-    for (int c = 0; c < P::kChannels; ++c) detunes.emplace_back(polyQuantaRing(ringOf(knobId(c, K::Detune)), h.m));
+    for (int c = 0; c < P::kChannels; ++c) detunes.emplace_back(polyQuantaRing(ringItem(knobId(c, K::Detune)), h.m));
     h.plugMod(P::kChannels, P::kBlockKnobs);
     h.playMod(P::kChannels, K::Detune, 1.f);
     h.plugMod(1, P::kBlockKnobs);
@@ -3686,8 +4049,109 @@ void checkKnobRings() {
     check(everyChannel, "MOD ALL's +1 V moves every channel's DETUNE ring 20 cents, and with MOD 2's +1 V, 40" + first);
     h.plugMod(P::kChannels, 0);
     h.plugMod(1, 0);
-    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringOf(knobId(0, K::Octave)), nullptr));
+    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringItem(knobId(0, K::Octave)), nullptr));
     check(browser->settingArc().empty() && browser->cvArc().empty(), "a ring in the module browser draws no arcs");
+}
+
+// Each ring's lit parts through process() (Knob rings in docs/design.md): its channel's color from the knob's zero to
+// its setting, and its CV color over the stretch CV moves it, each part of the strip lit once, so CV toward the zero
+// cuts the setting's light short and CV past it lights only the CV's; with no MOD jack patched, the setting's light
+// alone; on a channel whose two colors are the same, whichever they are, its color from the zero to where CV moves the
+// knob; and White no different from the other colors. A CV color of Match channel follows its channel's color, so the
+// ring stays one arc once the color is picked again, where a CV color picked the same as it splits. A channel whose two
+// picks are a new module's, Match global, lights one arc in the display color, and two once the display's CV is
+// Reverse. While the module is bypassed, the setting's light alone. In the module browser a ring lights nothing. Each
+// channel has a pair of colors of its own, so a ring fed another channel's, or its two colors swapped, shows. The core tests check the rule itself (hi::ui::stripLights), and this that the
+// rings feed it their channel's colors and the CV process() plays.
+void checkRingLights() {
+    using namespace hi::ui::layout;
+    using hi::ui::LitColor;
+    typedef PolyQuanta P;
+    H h;
+    // Each case on a channel of its own in its color and the CV color its CV arc lights in, its CV color Match channel
+    // if `match`, its knob set to `value`, and its MOD's voice for that knob at `volts`, with the setting's and the CV's
+    // lights then, and with no CV the setting's light alone
+    const struct { const char* name; int c, k; LitColor color, cv; bool match; float value, volts; float settingFrom, settingTo, cvFrom, cvTo; } cases[] = {
+        {"STRENGTH at 50% raised by CV", 0, K::Strength, LitColor::Orange, LitColor::Yellow, false, 0.5f, 2.5f, 0.f, 0.5f, 0.5f, 0.75f},
+        {"STRENGTH at 90% lowered by CV", 1, K::Strength, LitColor::Green, LitColor::Blue, false, 0.9f, -5.f, 0.f, 0.4f, 0.9f, 0.4f},
+        {"DETUNE at -50 cents moved past 0 by CV", 2, K::Detune, LitColor::Red, LitColor::Indigo, false, -50.f, 5.f, 0.5f, 0.5f, 0.25f, 0.75f},
+        {"OCTAVE at +2 raised with both colors White", 3, K::Octave, LitColor::White, LitColor::White, false, 2.f, 2.f, 0.5f, 0.9f, 0.9f, 0.9f},
+        {"OCTAVE at +2 moved past 0 with both colors Violet", 4, K::Octave, LitColor::Violet, LitColor::Violet, false, 2.f, -5.f, 0.5f, 0.2f, 0.2f, 0.2f},
+        {"STRENGTH at 50% raised by CV on a White channel", 5, K::Strength, LitColor::White, LitColor::Orange, false, 0.5f, 2.5f, 0.f, 0.5f, 0.5f, 0.75f},
+        {"OCTAVE at +2 lowered by CV with both colors Green", 6, K::Octave, LitColor::Green, LitColor::Green, false, 2.f, -1.f, 0.5f, 0.6f, 0.6f, 0.6f},
+        {"STRENGTH at 50% raised by CV with its CV color Match channel", 7, K::Strength, LitColor::Orange, LitColor::Orange, true, 0.5f, 2.5f, 0.f, 0.75f, 0.75f, 0.75f},
+    };
+    auto same = [](const hi::ui::StripArc& a, float from, float to) {
+        return (a.empty() && from == to) || (std::fabs(a.from - from) < 1e-5f && std::fabs(a.to - to) < 1e-5f);
+    };
+    std::vector<std::unique_ptr<KnobRing>> rings;
+    for (const auto& k : cases) {
+        h.m->displayColors.colors[k.c] = hi::ui::pickOf(k.color);
+        h.m->displayColors.cvColors[k.c] = k.match ? hi::ui::ColorPick::MatchChannel : hi::ui::pickOf(k.cv);
+        h.knob(k.c, k.k, k.value);
+        rings.emplace_back(polyQuantaRing(ringItem(knobId(k.c, k.k)), h.m));
+    }
+    h.step();
+    for (size_t i = 0; i < rings.size(); ++i) {
+        const auto& k = cases[i];
+        const hi::ui::StripLights lit = rings[i]->lights();
+        const float setting = rings[i]->settingArc().to, zero = rings[i]->zero();
+        check(rings[i]->litColor() == k.color && rings[i]->cvLitColor() == k.cv,
+              rack::string::f("%s's ring is lit in its channel's color, %s, and CV color, %s", k.name, hi::ui::litColorName(k.color), hi::ui::litColorName(k.cv)));
+        check(same(lit.setting, zero, setting) && lit.cv.empty(),
+              rack::string::f("%s's ring lights its color from %.2f to %.2f alone with no MOD jack patched, not %.2f to %.2f and its CV color %.2f to %.2f",
+                              k.name, zero, setting, lit.setting.from, lit.setting.to, lit.cv.from, lit.cv.to));
+    }
+    for (const auto& k : cases) {
+        h.plugMod(k.c, P::kBlockKnobs);
+        h.playMod(k.c, k.k, k.volts);
+    }
+    h.step();
+    for (size_t i = 0; i < rings.size(); ++i) {
+        const auto& k = cases[i];
+        const hi::ui::StripLights lit = rings[i]->lights();
+        check(same(lit.setting, k.settingFrom, k.settingTo) && same(lit.cv, k.cvFrom, k.cvTo),
+              rack::string::f("%s's ring lights its color from %.2f to %.2f and its CV color from %.2f to %.2f, not %.2f to %.2f and %.2f to %.2f",
+                              k.name, k.settingFrom, k.settingTo, k.cvFrom, k.cvTo, lit.setting.from, lit.setting.to, lit.cv.from, lit.cv.to));
+    }
+    // While the module is bypassed, each ring lights its color to its setting alone, as with no CV
+    APP->engine->bypassModule(h.m, true);
+    bool settingsAlone = true;
+    for (size_t i = 0; i < rings.size(); ++i) {
+        const hi::ui::StripLights lit = rings[i]->lights();
+        settingsAlone = settingsAlone && same(lit.setting, rings[i]->zero(), rings[i]->settingArc().to) && lit.cv.empty();
+    }
+    check(settingsAlone, "while the module is bypassed, each ring lights its color from its zero to its setting, and no CV color");
+    APP->engine->bypassModule(h.m, false);
+    // A pick of the channel's CV color shows at once: channel 1's ring, its CV color picked Orange, its color, lights
+    // Orange to where CV moves it
+    h.m->displayColors.cvColors[0] = hi::ui::pickOf(LitColor::Orange);
+    const hi::ui::StripLights picked = rings[0]->lights();
+    check(same(picked.setting, 0.f, 0.75f) && picked.cv.empty(), "channel 1's ring, once its CV color is picked the same as its color, lights its color from 0 to 0.75");
+    // Match channel follows the channel's color, where a CV color picked the same doesn't: channel 8's ring, its CV
+    // color Match channel, and channel 1's, its CV color Orange, each on an Orange channel lit one arc, once both
+    // channels are Red
+    h.m->displayColors.colors[0] = h.m->displayColors.colors[7] = hi::ui::pickOf(LitColor::Red);
+    const hi::ui::StripLights matched = rings[7]->lights(), split = rings[0]->lights();
+    check(rings[7]->cvLitColor() == LitColor::Red && same(matched.setting, 0.f, 0.75f) && matched.cv.empty(),
+          "channel 8's ring, its CV color Match channel, lights Red alone from 0 to 0.75 once its color is picked Red");
+    check(rings[0]->cvLitColor() == LitColor::Orange && same(split.setting, 0.f, 0.5f) && same(split.cv, 0.5f, 0.75f),
+          "channel 1's ring, its CV color Orange, lights Red from 0 to 0.5 and Orange from 0.5 to 0.75 once its color is picked Red");
+    // A new module's picks: channel 6, both its picks back on Match global, lights the display color, Orange, alone to
+    // where CV moves it, and once the display's CV is Reverse, Orange to its setting and channel 3's Red over its CV
+    h.m->displayColors.colors[5] = h.m->displayColors.cvColors[5] = hi::ui::ColorPick::MatchGlobal;
+    const hi::ui::StripLights fresh = rings[5]->lights();
+    check(rings[5]->litColor() == LitColor::Orange && rings[5]->cvLitColor() == LitColor::Orange && same(fresh.setting, 0.f, 0.75f) && fresh.cv.empty(),
+          "channel 6's ring, both its picks Match global, lights the display color, Orange, alone from 0 to 0.75");
+    h.m->displayColors.global.cv = hi::ui::ColorPick::Reverse;
+    const hi::ui::StripLights reversed = rings[5]->lights();
+    check(rings[5]->cvLitColor() == LitColor::Red && same(reversed.setting, 0.f, 0.5f) && same(reversed.cv, 0.5f, 0.75f),
+          "channel 6's ring, its CV color Match global, lights Orange from 0 to 0.5 and channel 3's Red from 0.5 to 0.75 once the display's CV is Reverse");
+    for (const auto& k : cases) h.plugMod(k.c, 0);
+    std::unique_ptr<KnobRing> browser(polyQuantaRing(ringItem(knobId(0, K::Strength)), nullptr));
+    const hi::ui::StripLights none = browser->lights();
+    check(browser->litColor() == LitColor::Orange && browser->cvLitColor() == LitColor::Orange && none.setting.empty() && none.cv.empty(),
+          "a ring of channel 1 in the module browser lights nothing, and is a new module's, Orange with an Orange CV color");
 }
 
 // MOD 1-8 and MOD ALL through process() (MOD inputs in docs/design.md): a 16-voice cable into MOD 3 moves each of
@@ -4185,15 +4649,15 @@ void checkArrowButton() {
 // PolyQuanta's presets (Presets of its own in docs/design.md), in main's test folders for Rack's user folder and the plugin's:
 // - With none, each folder of the PRESET box's menu lists "(None)", Save is greyed with its reason, and the PRESET
 //   arrows are greyed with theirs.
-// - A preset saved, even while bypassed, holds the knobs, the settings and the channels' names, but no ids, bypass,
-//   pick or panel theme, and a save outside the user's folder picks nothing.
+// - A preset saved, even while bypassed, holds the knobs, the settings and the channels' names and colors, but no ids,
+//   bypass, pick, panel theme or global display colors, and a save outside the user's folder picks nothing.
 // - The menu lists the factory presets in their group, in their files' order without their numbers, but not Rack's
-//   template. A recall from a row is one step named as its row, playing what the preset holds, names included, and
-//   picks it, ticking its row and naming the PRESET box, while the module keeps its own theme. A file Rack saved while
-//   bypassed doesn't bypass the module.
+//   template. A recall from a row is one step named as its row, playing what the preset holds, names and colors
+//   included, and picks it, ticking its row and naming the PRESET box, while the module keeps its own theme and display
+//   colors. A file Rack saved while bypassed doesn't bypass the module.
 // - With one preset, picked and unchanged, the PRESET arrows are greyed; changed, ▶ recalls it again.
-// - The box marks the preset changed with a "*" while a knob, a setting or a name differs, and not once it's turned
-//   back or undone, nor for a theme picked.
+// - The box marks the preset changed with a "*" while a knob, a setting, a name or a channel's color or CV color
+//   differs, and not once it's turned back or undone, nor for a theme or a display color picked.
 // - Save is greyed while a factory preset is picked. "Save as…" into the user's folder is one step that picks the new
 //   preset, which Undo takes back but leaves the file; Save then writes over it, as one step, clearing the mark.
 // - "Save as…"'s dialog opens in the user's folder, or the picked user preset's subfolder, at the picked preset's file
@@ -4240,6 +4704,9 @@ void checkPresets() {
     first->settings.quantizer.stickinessCents = 12.5f;
     first->renameChannel(0, "LEAD");
     first->panelTheme = hi::ui::Theme::Dark;
+    first->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
+    first->displayColors.cvColors[2] = hi::ui::ColorPick::MatchChannel;
+    first->displayColors.global = globalColors(hi::ui::LitColor::Red, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
     APP->engine->bypassModule(first, true);
     const std::string firstPath = factoryFolder + "/02_Group/01_First.vcvm";
     hi::dsp::PresetPick none;
@@ -4252,6 +4719,9 @@ void checkPresets() {
     check(firstData && json_object_get(firstData, "channelNames") && !json_object_get(firstData, "presetFolder") && !json_object_get(firstData, "presetFile"),
           "a saved preset holds the channels' names and no pick");
     check(firstData && !json_object_get(firstData, "panelTheme"), "a preset saved from the PRESET box leaves out the panel's theme");
+    check(firstData && json_object_get(firstData, "channelColors") && json_object_get(firstData, "channelCvColors") && !json_object_get(firstData, "displayColor") &&
+              !json_object_get(firstData, "displayChannelsColor") && !json_object_get(firstData, "displayCvColor"),
+          "a preset saved from the PRESET box holds the channels' color picks and leaves out the global display colors");
     hi::ui::savePreset(first, none, factoryFolder + "/template.vcvm");
 
     // One preset: recalled from its row, then the arrows with it picked
@@ -4261,17 +4731,34 @@ void checkPresets() {
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
     m->panelTheme = hi::ui::Theme::Orange;
+    const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::LitColor::White, hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
+    m->displayColors.global = ownGlobal;
     if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
     check(m->params[(size_t)stepKnob].getValue() == 0.25f && m->settings.quantizer.stickinessCents == 12.5f && m->names.names[0] == "LEAD",
           "a recall plays what the preset holds, the channels' names included");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
     check(m->panelTheme == hi::ui::Theme::Orange, "a recall keeps the module's own theme");
+    check(m->displayColors.colors[2] == hi::ui::pickOf(hi::ui::LitColor::Green) && m->displayColors.colors[0] == hi::ui::ColorPick::MatchGlobal &&
+              m->displayColors.cvColors[2] == hi::ui::ColorPick::MatchChannel && m->displayColors.cvColors[0] == hi::ui::ColorPick::MatchGlobal,
+          "a recall gives the channels the color picks the preset holds");
+    check(m->displayColors.global.display == ownGlobal.display && m->displayColors.global.channels == ownGlobal.channels && m->displayColors.global.cv == ownGlobal.cv,
+          "a recall keeps the module's own global display colors");
     check(m->preset.folder == kFactoryPresets && m->preset.file == "02_Group/01_First.vcvm", "a recall picks its preset");
     if (firstRow) firstRow->refresh();
     check(firstRow && firstRow->rightText.find(CHECKMARK_STRING) != std::string::npos, "the picked preset's row is ticked");
     check(boxText() == "First", "the PRESET box shows the picked preset's name, not " + boxText());
     m->panelTheme = hi::ui::Theme::Dark;
     check(boxText() == "First", "a theme picked doesn't mark the preset changed, as \"" + boxText() + "\" does");
+    m->displayColors.global = globalColors(hi::ui::LitColor::Green, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
+    check(boxText() == "First", "the display colors picked don't mark the preset changed, as \"" + boxText() + "\" does");
+    m->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Red);
+    check(boxText() == "*First", "a channel's color picked marks the preset changed, not " + boxText());
+    m->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
+    check(boxText() == "First", "the channel's color put back clears the mark, not " + boxText());
+    m->displayColors.cvColors[2] = hi::ui::pickOf(hi::ui::LitColor::Red);
+    check(boxText() == "*First", "a channel's CV color picked marks the preset changed, not " + boxText());
+    m->displayColors.cvColors[2] = hi::ui::ColorPick::MatchChannel;
+    check(boxText() == "First", "the channel's CV color put back clears the mark, not " + boxText());
     delete groupMenu;
     delete menu;
     for (int direction : {1, -1}) checkArrowGreyed(m, kPresetBox, direction, view, direction > 0 ? "PRESET's ▶ with its one preset picked" : "PRESET's ◀ with its one preset picked");
@@ -4639,10 +5126,11 @@ void checkNameBoxRename() {
     removeModule(m);
 }
 
-// Channel 4's name box menu (Channel names, Copy a channel) offers Rack's text items, Cut, Copy, Paste and Select all,
-// the Change gate section's "Apply to ▸" and "Copy settings to ▸"; without a module, as in the module browser, it offers the text items alone. A text item
-// selects the box before it acts, as Select all shows, so its change is part of the box's rename, and once the module
-// is gone it does nothing.
+// Channel 4's name box menu (Channel names, Copy a channel, Lit displays) offers Rack's text items, Cut, Copy, Paste
+// and Select all, "Color ▸" and "CV color ▸", which checkColors drives, and the Change gate section's "Apply to ▸" and
+// "Copy settings to ▸"; without a module, as in the module browser, it offers the text items alone. A text item selects
+// the box before it acts, as Select all shows, so its change is part of the box's rename, and once the module is gone
+// it does nothing.
 void checkNameBoxMenu() {
     const hi::ui::layout::Table t = polyQuantaLayout();
     const hi::ui::layout::Item* item = nameBoxItem(t, 3);
@@ -4672,10 +5160,12 @@ void checkNameBoxMenu() {
     PolyQuantaWidget::NameBox box(*item, m);
     rack::ui::Menu* menu = nameBoxMenu(m, 3, &box);
     std::vector<std::string> all = textItems;
+    all.push_back("Color");
+    all.push_back("CV color");
     all.push_back("Apply to");
     all.push_back("Copy settings to");
     std::sort(all.begin(), all.end());
-    check(itemTexts(menu) == all, "channel 4's name box menu offers Cut, Copy, Paste, Select all, the gate length's Apply to and Copy settings to");
+    check(itemTexts(menu) == all, "channel 4's name box menu offers Cut, Copy, Paste, Select all, Color, CV color, the gate length's Apply to and Copy settings to");
     rack::ui::MenuItem* selectAll = textItem(menu, "Select all");
     if (selectAll) {
         click(selectAll);
@@ -5216,6 +5706,7 @@ int main() {
     checkPresets();
     checkShippedPresets();
     checkKnobRings();
+    checkRingLights();
     checkModInputs();
     checkNameBoxEdits();
     checkNameBoxRename();
@@ -5227,6 +5718,8 @@ int main() {
     checkBlankPatch();
     checkBlankResize();
     checkPanelWidgets();
+    checkColors();
+    checkSideMargins();
     checkJoinedPanels();
     checkModuleMenu();
     checkChannelsMenu();

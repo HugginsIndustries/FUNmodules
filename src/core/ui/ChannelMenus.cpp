@@ -62,11 +62,13 @@ void appendChangeGateItems(Menu* menu, hi::dsp::ChannelSettings* channels, int c
     })->withStepName("Apply change gate length to"));
 }
 
-hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, int count, int c,
+hi::ui::menu::StayOpenItem* createCopySettingsItem(hi::dsp::QuantaSettings& settings, hi::ui::DisplayColors& colors, int count, int c,
                                                    std::function<void(int, int)> copyKnobs) {
     hi::dsp::QuantaSettings* s = &settings;
-    return applyToItem("Copy settings to", count, c, [s, c, copyKnobs](int other){
+    hi::ui::DisplayColors* channelColors = &colors;
+    return applyToItem("Copy settings to", count, c, [s, channelColors, c, copyKnobs](int other){
         hi::dsp::copyChannelSettings(*s, c, other);
+        hi::ui::copyChannelColors(*channelColors, c, other);
         copyKnobs(c, other);
     });
 }

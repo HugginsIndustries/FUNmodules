@@ -8,12 +8,16 @@
  * Rack draws it at a zoom times pixel ratio from 0.75 to 2. Every module's panel shares the theme it shows, from its
  * module's pick and the plugin's default (src/core/PanelTheme.hpp), its screws by its width (src/core/PanelScrews.hpp),
  * and a plain background in its theme, joined into one panel with the FUNmodules modules of its set
- * (src/core/PanelSets.hpp, ThemedPanel).
+ * (src/core/PanelSets.hpp, ThemedPanel), with a margin of it down each side (kSideMarginMM). Its displays' text and its
+ * knob rings are lit in the shared styles of LitDisplays.hpp.
  */
 #include "../../plugin.hpp"
+#include "LitDisplays.hpp"
 #include "../PanelScrews.hpp"
 #include "../PanelSets.hpp"
 #include "../PanelTheme.hpp"
+#include "../LightStrip.hpp"
+#include "../LitColors.hpp"
 #include <functional>
 #include <string>
 #include <vector>
@@ -26,6 +30,12 @@ namespace hi { namespace ui { namespace layout {
     const float kScrewMM = 5.08f;              // a screw fills one HP, RACK_GRID_WIDTH
     const float kHpMM = 5.08f;                 // https://vcvrack.com/manual/Panel
     const float kPanelHeightMM = 128.5f;       // a 3U panel, as Rack's panel guide gives it, which the layout fits
+
+    // The margin of the panel's plain background down each side of every module with controls, outside its sections'
+    // frames, so the background shows all the way round them, as it does above and below (Side margins in
+    // docs/design.md): 1 HP, which every control and section stays inside.
+    const int kSideMarginHp = 1;
+    const float kSideMarginMM = (float)kSideMarginHp * kHpMM;
 
     // Millimetres from Rack's pixels, at its 75 px per inch.
     inline float pxToMM(float px) { return px * 25.4f / 75.f; }
@@ -102,45 +112,53 @@ namespace hi { namespace ui { namespace layout {
     // point at the middle of the side it points to, greyed to kGreyedArrowAlpha's light if `greyed`.
     void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, bool greyed = false);
 
-    // A knob's ring, as MindMeld MixMaster's pan knob shows one (Knob rings in docs/design.md): dots along the knob's
-    // travel just outside it, a light grey arc over them from the knob's zero to its setting, and an orange arc from
-    // the setting on to where CV moves it. Its sizes are MixMaster's proportions around a Trimpot, with the line and
-    // the dots kept wide enough to see at Rack's 100% zoom, about 1.3 px.
-    const float kRingGapMM = 0.4f;             // the knob's edge to the arcs' inner edge
-    const float kRingLineMM = 0.45f;           // the arcs' width and the dots' diameter
-    const int kRingDots = 19;                  // a dot every 15° of the knob's travel, as MixMaster spaces them
+    // A knob's ring, as MindMeld MixMaster's pan knob shows one (Knob rings in docs/design.md): a light strip along the
+    // knob's travel just outside it, black where it's unlit, lit in its channel's color from the knob's zero to its
+    // setting and in its channel's CV color on the stretch CV moves it (hi::ui::stripLights). Its sizes are MixMaster's
+    // proportions around a Trimpot, with the strip kept thick enough to see at Rack's 100% zoom, about 1.3 px.
+    const float kRingGapMM = 0.4f;             // the knob's edge to the strip's inner edge
+    const float kRingLineMM = 0.45f;           // the strip's thickness
     const float kRingTravel = 0.75f * (float)M_PI;   // either side of the top, Rack's Trimpot's minAngle and maxAngle
-    // The ring of the knob `knob`, which it's drawn around: its extent, as wide as the ring, from the arcs' top to the
-    // dots at the travel's ends, which sit above the knob's foot, so the ring takes no room below the knob.
+    // The ring of the knob `knob`, which it's drawn around: its extent, as wide as the ring, from the strip's top to its
+    // ends at the travel's ends, which sit above the knob's foot, so the ring takes no room below the knob.
     Item knobRing(const Item& knob);
-    // The centre of a ring's dots and arcs in mm, its knob's, and the radius of their middle line.
+    // The centre of a ring's strip in mm, its knob's, and the radius of its middle line.
     rack::math::Vec ringCentre(const Item& ring);
     float ringRadiusMM(const Item& ring);
     // The angle of a scaled position along a knob's travel, 0 at the left end to 1 at the right, in radians clockwise
     // from the top.
     float ringAngle(float scaled);
-    // The ring's colours: its dots' grey, its setting arc's light grey, and its CV arc's orange, the logo's #EF7F22.
-    NVGcolor ringDotGrey();
-    NVGcolor ringSettingGrey();
-    NVGcolor ringCvOrange();
 
-    // A knob's ring, drawn in its table item (knobRing) under the knob: the dots, the setting's arc from the knob's
-    // zero, the middle for a knob whose range is centred on 0 and the left end for the rest, and the CV arc, drawn only
-    // while CV moves the knob. Each arc is by scaled position along the knob's travel, 0 to 1.
+    // A knob's ring, drawn in its table item (knobRing) under the knob, as a Rack light is drawn: its strip's black in
+    // draw, dimming with the panel, and its lit parts on the light layer, which stays bright as the room dims, with
+    // their glow by Rack's Light bloom setting (hi::ui::layout::drawLitStrip). Its setting's arc runs from the knob's
+    // zero, the middle for a knob whose range is centred on 0 and the left end for the rest, to its setting, and its CV
+    // arc from the setting to where CV moves the knob, only while CV moves it, each by scaled position along the
+    // knob's travel, 0 to 1; its lit parts follow from them and its channel's two colors.
     struct KnobRing : rack::widget::TransparentWidget {
-        struct Arc {
-            float from = 0.f, to = 0.f;
-            bool empty() const { return from == to; }
-        };
+        using Arc = hi::ui::StripArc;
         rack::engine::ParamQuantity* quantity = nullptr;   // the knob's, none in the module browser
         std::function<float(float)> cvMoves;              // where CV moves the knob, from its scaled setting, which
                                                           // it gives back while no CV moves it; unset, no CV arc
+        const hi::ui::DisplayColors* colors = nullptr;    // its module's display colors, or a new module's in the
+        int channel = 0;                                  // module browser, and its channel, counted from 0, whose
+                                                          // color lights its setting's arc and CV color its CV arc;
+                                                          // with none, both Orange
         KnobRing(const Item& ring);
         // The knob's zero: 0 for a knob whose range doesn't span 0, its 0's place for one that does
         float zero() const;
         Arc settingArc() const;
         Arc cvArc() const;
+        hi::ui::LitColor litColor() const { return colors ? colors->channelColor(channel) : hi::ui::kDefaultColor; }
+        hi::ui::LitColor cvLitColor() const { return colors ? colors->cvColor(channel) : hi::ui::kDefaultColor; }
+        // Its lit parts (hi::ui::stripLights): its setting's light and its CV's, the setting's alone while its channel's
+        // two colors are the same
+        hi::ui::StripLights lights() const;
         void draw(const DrawArgs& args) override;
+        void drawLayer(const DrawArgs& args, int layer) override;
+    private:
+        // Its strip in px, around its box's top middle
+        hi::ui::layout::StripShape strip() const;
     };
 
     // The theme a panel shows for its module's pick `pick` (hi::ui::Theme), Orange or Dark: Default shows the plugin's
@@ -225,17 +243,21 @@ namespace hi { namespace ui { namespace layout {
         void draw(const DrawArgs& args) override;
     };
 
-    // A menu box: what `value` returns each frame, as the labels' font draws it, centred in the light text on a black
-    // box filling its table item, cut short with "…" when it's wider than the box less its padding, `padXmm` each
-    // side, and a left click on it calls `openMenu`, if set, which opens the box's menu, as Rack's own displays open
-    // theirs. Its other clicks go on to the module, so a right click opens the module's menu.
+    // A menu box: what `value` returns each frame, as the labels' font draws it, centred and lit in its color on a
+    // black box filling its table item (Lit displays in docs/design.md), cut short with "…" when it's wider than the box
+    // less its padding, `padXmm` each side, and a left click on it calls `openMenu`, if set, which opens the box's menu,
+    // as Rack's own displays open theirs. Its other clicks go on to the module, so a right click opens the module's menu.
+    // The box draws in draw, dimming with the panel, and the text on the light layer, which stays lit as the room dims.
     struct MenuBox : rack::widget::Widget {
         float textPx = 9.f;
         float padXmm = 0.f;
         std::function<std::string()> value;
         std::function<void()> openMenu;
+        const hi::ui::LitColor* color = nullptr;   // its text's; none in the module browser, where it's Orange
         MenuBox(const Item& at, float padXmm);
+        hi::ui::LitColor litColor() const { return hi::ui::litColorOf(color); }
         void draw(const DrawArgs& args) override;
+        void drawLayer(const DrawArgs& args, int layer) override;
         void onButton(const ButtonEvent& e) override;
     };
 

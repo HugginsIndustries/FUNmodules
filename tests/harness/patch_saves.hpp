@@ -21,9 +21,9 @@ namespace patchsaves {
 // belongs to its setting, so removing or moving a setting leaves every other's values, and the golden's, as they were.
 const int kRuns = 8;
 
-// Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their
-// codes, every other number its own value, away from its default and from every other setting's and each setup's
-// tuning settings, the channels' names, the preset picked, and the panel's theme.
+// Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their codes,
+// every other number its own value, away from its default and from every other setting's and each setup's tuning
+// settings, the channels' names and color picks, the preset picked, the panel's theme and the global display colors.
 inline void setEverySetting(PolyQuanta& m, int run) {
     std::vector<bool> used((size_t)1 << kRuns, false);
     auto on = [run, &used](int code) {
@@ -59,6 +59,23 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     }
     // The channels' names, each different in every channel and run, and from every tuning's name
     for (int c = 0; c < PolyQuanta::kChannels; ++c) m.names.names[c] = "R" + std::to_string(run + 1) + " CH" + std::to_string(c + 1);
+    // The channels' colors, each of the eight by three codes of its own, from 30, 38 and 72 on, or Match global by a
+    // fourth, from 80 on, so any two channels differ in some run (Lit displays)
+    hi::ui::DisplayColors& colors = m.displayColors;
+    auto litColor = [](bool first, bool second, bool third) {
+        return hi::ui::pickOf(hi::ui::kLitColors[(first ? 4 : 0) + (second ? 2 : 0) + (third ? 1 : 0)]);
+    };
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+        const hi::ui::ColorPick color = litColor(on(30 + c), on(38 + c), on(72 + c));
+        colors.colors[c] = on(80 + c) ? hi::ui::ColorPick::MatchGlobal : color;
+    }
+    // The channels' CV colors the same way, from 48, 56 and 88 on, or Match channel by a fourth code, from 64 on, or
+    // Match global by a fifth, from 96 on
+    for (int c = 0; c < PolyQuanta::kChannels; ++c) {
+        const hi::ui::ColorPick cv = litColor(on(48 + c), on(56 + c), on(88 + c));
+        const bool matchChannel = on(64 + c);
+        colors.cvColors[c] = on(96 + c) ? hi::ui::ColorPick::MatchGlobal : matchChannel ? hi::ui::ColorPick::MatchChannel : cv;
+    }
     // The preset picked, a user's or, in a subfolder, a factory one by its code, each with its own file and state
     const bool factory = on(26);
     m.preset.folder = factory ? hi::dsp::kFactoryPresets : hi::dsp::kUserPresets;
@@ -67,6 +84,16 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     // The panel's theme, away from Default: Auto, Dark or Orange by two codes of its own (Panel theme)
     const bool picked = on(27), dark = on(28);
     m.panelTheme = !picked ? hi::ui::Theme::Auto : dark ? hi::ui::Theme::Dark : hi::ui::Theme::Orange;
+    // The global display colors: the display color by three codes of its own, "Channels ▸" by three more, or Rainbow or
+    // Match global by a fourth and a fifth, and "CV ▸" the same, or Match channel or Reverse
+    const bool displayFirst = on(46), displaySecond = on(47), displayThird = on(104);
+    hi::ui::pickedColor(litColor(displayFirst, displaySecond, displayThird), colors.global.display);
+    const hi::ui::ColorPick channels = litColor(on(105), on(106), on(107));
+    const bool rainbow = on(108);
+    colors.global.channels = on(109) ? hi::ui::ColorPick::MatchGlobal : rainbow ? hi::ui::ColorPick::Rainbow : channels;
+    const hi::ui::ColorPick cv = litColor(on(110), on(111), on(112));
+    const bool matchChannel = on(113);
+    colors.global.cv = on(114) ? hi::ui::ColorPick::Reverse : matchChannel ? hi::ui::ColorPick::MatchChannel : cv;
 }
 
 // A tuning setup, named for the failed checks and the golden.

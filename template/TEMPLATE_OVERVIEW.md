@@ -116,7 +116,7 @@ struct YourModuleWidget : ModuleWidget {
 
 ### Coordinate System
 - **Millimeter-based** - Consistent with Rack's `mm2px` and panel SVGs
-- **Centered layout** - Scales with HP size changes
+- **Centered layout** - Scales with HP size changes, between the 1 HP side margins every FUNmodules module with controls keeps
 - **Professional spacing** - Follows Eurorack standards
 
 ## 🔍 Quality Assurance

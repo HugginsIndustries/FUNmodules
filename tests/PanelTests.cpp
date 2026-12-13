@@ -32,7 +32,7 @@ void testScrewPlaces() {
         {9, {{0.5f, true}, {8.5f, true}, {0.5f, false}, {8.5f, false}}},
         {13, {{0.5f, true}, {12.5f, true}, {0.5f, false}, {12.5f, false}}},
         {14, {{1.5f, true}, {12.5f, true}, {1.5f, false}, {12.5f, false}}},
-        {48, {{1.5f, true}, {46.5f, true}, {1.5f, false}, {46.5f, false}}},
+        {50, {{1.5f, true}, {48.5f, true}, {1.5f, false}, {48.5f, false}}},
     };
     for (const Case& c : cases) {
         const std::vector<hi::ui::ScrewPlace> got = hi::ui::screwPlaces(c.hp);
@@ -44,7 +44,7 @@ void testScrewPlaces() {
 }
 
 // A set of joined panels places its screws as one panel of its whole width, and each panel shows those on its own HPs,
-// from its own left edge: a 2 HP Blank each side of PolyQuanta's 48 HP holds them in its inner corners, the left one's
+// from its own left edge: a 2 HP Blank each side of PolyQuanta's 50 HP holds them in its inner corners, the left one's
 // right and the right one's left, and PolyQuanta none; a 1 HP Blank each side holds none, and PolyQuanta all four, in
 // its corners; two 1 HP Blanks, 2 HP, the top left on the left one and the bottom right on the right one. A panel alone
 // shows its own width's screws.
@@ -52,12 +52,12 @@ void testJoinedScrewPlaces() {
     using Places = std::vector<hi::ui::ScrewPlace>;
     struct Case { const char* what; int setHp, offsetHp, ownHp; Places screws; };
     const Case cases[] = {
-        {"the left 2 HP Blank beside PolyQuanta", 52, 0, 2, {{1.5f, true}, {1.5f, false}}},
-        {"PolyQuanta between 2 HP Blanks", 52, 2, 48, {}},
-        {"the right 2 HP Blank beside PolyQuanta", 52, 50, 2, {{0.5f, true}, {0.5f, false}}},
-        {"the left 1 HP Blank beside PolyQuanta", 50, 0, 1, {}},
-        {"PolyQuanta between 1 HP Blanks", 50, 1, 48, {{0.5f, true}, {47.5f, true}, {0.5f, false}, {47.5f, false}}},
-        {"the right 1 HP Blank beside PolyQuanta", 50, 49, 1, {}},
+        {"the left 2 HP Blank beside PolyQuanta", 54, 0, 2, {{1.5f, true}, {1.5f, false}}},
+        {"PolyQuanta between 2 HP Blanks", 54, 2, 50, {}},
+        {"the right 2 HP Blank beside PolyQuanta", 54, 52, 2, {{0.5f, true}, {0.5f, false}}},
+        {"the left 1 HP Blank beside PolyQuanta", 52, 0, 1, {}},
+        {"PolyQuanta between 1 HP Blanks", 52, 1, 50, {{0.5f, true}, {49.5f, true}, {0.5f, false}, {49.5f, false}}},
+        {"the right 1 HP Blank beside PolyQuanta", 52, 51, 1, {}},
         {"the left of two 1 HP Blanks", 2, 0, 1, {{0.5f, true}}},
         {"the right of two 1 HP Blanks", 2, 1, 1, {{0.5f, false}}},
     };
@@ -68,7 +68,7 @@ void testJoinedScrewPlaces() {
             same = got[i].xHp == c.screws[i].xHp && got[i].top == c.screws[i].top;
         check(same, std::string(c.what) + " shows its screws of the joined panel");
     }
-    for (int hp : {1, 2, 8, 9, 13, 14, 48}) {
+    for (int hp : {1, 2, 8, 9, 13, 14, 50}) {
         const Places alone = hi::ui::joinedScrewPlaces(hp, 0, hp), own = hi::ui::screwPlaces(hp);
         bool same = alone.size() == own.size();
         for (size_t i = 0; same && i < own.size(); ++i) same = alone[i].xHp == own[i].xHp && alone[i].top == own[i].top;

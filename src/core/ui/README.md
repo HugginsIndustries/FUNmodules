@@ -1,6 +1,6 @@
-# Menu helpers
+# Shared UI
 
-How the shared menu items in `MenuHelpers.*` work, which every module's menus are built from. `docs/architecture.md` maps the rest of `src/core/ui/`.
+How the shared menu items in `MenuHelpers.*`, which every module's menus are built from, and the lit styles in `LitDisplays.*`, which every module's displays and knob rings are drawn with, work. `docs/architecture.md` maps the rest of `src/core/ui/`.
 
 ## Items that keep the menu open
 
@@ -49,3 +49,16 @@ How the shared menu items in `MenuHelpers.*` work, which every module's menus ar
 
 - Rack removes a module when Undo takes back its add, which Ctrl+Z can do while the module's menu is open, and every item reads its module each frame.
   - So `MenuModule::gone` asks the engine for the module by its id, and once the engine no longer has it, an item reads nothing and is disabled with what it last showed, opens no submenu and runs no action; a slider deletes its quantity, so Rack's `Slider` draws an empty bar and a drag changes nothing; and the closing item's action doesn't run.
+
+## Lit displays and light strips
+
+- `LitDisplays.*` holds the lit styles every module draws its displays and knob rings with, which implement **Lit displays** and **Knob rings** in `docs/design.md`. `src/core/LitColors.hpp` holds the colors and `src/core/LightStrip.hpp` a ring's lit parts, which the core tests check without Rack.
+- A lit display draws its black box in `draw`, which dims with the room, and its text in `drawLayer` for layer 1, Rack's light layer, which Rack draws after dimming the room, so the text stays at full brightness, as PolyQuanta's readouts, name boxes and strip boxes do.
+  - `setUpLitText` sets the font, size, alignment and color for the text, and returns false while the font can't load, when the display draws nothing.
+  - A display reads its color each frame, so a pick shows at once: a `MenuBox` through a pointer to a `LitColor` its module keeps, or none in the module browser, where `litColorOf` reads a new module's, Orange. A knob ring holds a pointer to its module's `DisplayColors` and its channel, and lights in the colors they resolve to, `channelColor` and `cvColor`, or Orange with none.
+- A light strip draws its whole travel black in `draw`, with `drawStripBlack`, and its lit stretches in `drawLayer` for layer 1, with `drawLitStrip`, each stretch once, as `stripLights` gives them.
+  - `drawLitStrip` blends as Rack's `LightWidget` does, and adds a glow round each stretch scaled by Rack's Light bloom, `settings::haloBrightness`, with none in a framebuffer such as the module browser's preview, as Rack's `drawHalo` skips it (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/LightWidget.cpp).
+  - The glow is two ramps stacked, `kGlowRamps`: a brighter one over the first 0.5 mm past the strip's edge, and a faint wash out to `kGlowReachMM`, 1.7 mm, both sides of the strip alike and round the lit run's ends. A light's halo reaches four times its radius, which on a strip this thin read as the strip's own blurred edge, so the reach is set in mm.
+  - A module keeps its strips at least twice `kGlowReachMM` apart, so their glows don't overlap, as PolyQuanta's layout check checks.
+- `createColorPickItem`, in `PanelMenus.*` beside the theme's item, so the lit styles don't depend on the menus, builds a color setting's item for a `ColorPick`, such as PolyQuanta's "Color ▸" and "CV color ▸": the rules its `PickRules` offers, a separator, then the eight colors, the picked one ticked and shown as its value. Built in a `ModuleScope`, a pick is one step named after its path and its row, such as "Color Green" or "Display color Channels Rainbow".
+- `createDisplayColorItem`, beside it, builds "Display color ▸" for a module's `GlobalColors`: the eight colors, which pick the display color, its value, then a separator, "Channels ▸" and "CV ▸", each a `createColorPickItem`.

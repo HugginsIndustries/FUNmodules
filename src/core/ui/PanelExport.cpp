@@ -64,7 +64,7 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
     out << "  <g id=\"components\">\n";
 
     // Each control, light and jack the widget shows, as a simple shape at its centre, and a layout's sections, its
-    // dividers, its knob rings' dots, each ring with its extent, its name, readout and menu boxes, its arrows, and its
+    // dividers, its knob rings' strips, each ring with its extent, its name, readout and menu boxes, its arrows, and its
     // labels, each label with the box the layout sizes for it, over the panel's background
     for (widget::Widget* w : mw->children) {
         if (!w || !w->isVisible()) continue;
@@ -82,11 +82,10 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
                     out << "    <rect class=\"label-box\" " << box << "/>\n";
                     const rack::math::Vec c = ringCentre(it);
                     const float r = ringRadiusMM(it);
-                    for (int i = 0; i < kRingDots; ++i) {
-                        const float a = ringAngle((float)i / (float)(kRingDots - 1));
-                        out << rack::string::f("    <circle cx=\"%.3f\" cy=\"%.3f\" r=\"%.3f\" fill=\"%s\"/>\n", c.x + r * std::sin(a),
-                                               c.y - r * std::cos(a), kRingLineMM * 0.5f, svgColor(ringDotGrey()).c_str());
-                    }
+                    // Its strip's black along the knob's whole travel, three quarters of a turn clockwise through the top
+                    const float a0 = ringAngle(0.f), a1 = ringAngle(1.f);
+                    out << rack::string::f("    <path d=\"M %.3f %.3f A %.3f %.3f 0 1 1 %.3f %.3f\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%.2f\"/>\n",
+                                           c.x + r * std::sin(a0), c.y - r * std::cos(a0), r, r, c.x + r * std::sin(a1), c.y - r * std::cos(a1), kRingLineMM);
                 }
                 if (it.kind == Kind::Arrow) {
                     const bool left = it.id == kArrowLeft;
@@ -96,7 +95,9 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
                 }
                 if (it.kind == Kind::NameBox || it.kind == Kind::Readout || it.kind == Kind::MenuBox) {
                     out << "    <rect class=\"text-box\" " << box << " rx=\"0.5\" ry=\"0.5\"/>\n";
-                    out << rack::string::f("    <text class=\"label\" x=\"%.3f\" y=\"%.3f\" font-size=\"%.3f\" fill=\"%s\">%s</text>\n", it.x, it.y, svgFontSizeMM(it.textPx), light.c_str(), it.text.c_str());
+                    // In a new module's lit color, Orange (Lit displays in docs/design.md)
+                    out << rack::string::f("    <text class=\"label\" x=\"%.3f\" y=\"%.3f\" font-size=\"%.3f\" fill=\"%s\">%s</text>\n", it.x, it.y, svgFontSizeMM(it.textPx),
+                                           svgColor(litColor(hi::ui::LitColor::Orange)).c_str(), it.text.c_str());
                 }
                 if (it.kind == Kind::Label) {
                     out << "    <rect class=\"label-box\" " << box << "/>\n";

@@ -6,66 +6,6 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, and a resizable Blank panel.
 
-### M3i - Lit Displays and Knob Rings
-
-- **Status**: ⏳ Planned
-- **Goal**: PolyQuanta's text displays and knob rings light up as Rack's lights do, each channel in a color picked from its name box, in shared styles every later module uses, and its panel gains a margin of background down each side, the look every module takes.
-- **Design**: **Lit displays**, **Knob rings**, **Global strip**, **Presets of its own**, **Initialize**, **Side margins** and **The panel's sections** in `docs/design.md`.
-
-#### Decisions
-
-- The developer asked for it after testing Blank, as the next milestone in this release:
-  - "all the text displays (channel names, settings strip on top) should illuminate like the per-channel output readings. ideally using a shared style, possibly with the ability to select color for each channel/display. default orange. with white, green, and red options to start with."
-  - "if possible, also make the knob arcs into light strips. change the grey dots to a black strip. then the knobs setting becomes white light, with the CV display using the channels color. default color should be orange to match the panel. should work with racks light bloom setting."
-  - "the shared styles go into the core for reuse on other modules."
-- The developer settled where the colors are picked and what a preset holds, asked as one numbered set: "3 - probably option a / 4 - probably option a for now."
-  - 3: each channel has one color, picked from its name box's menu, which lights its name, its readout and its knobs' CV light, and the global strip has its own, picked in the module menu's Panel section (**Lit displays**).
-  - 4: a preset holds the channels' colors with their names, and leaves out the strip's color with the theme (**Presets of its own**).
-- The developer pointed out that a White channel's CV light can't show over the setting's white: "it would have to basically control the white illumination directly since you couldn't overlay the white over white when the CV reduces the set value." Of the options, the developer picked "1 - a": on a White channel, the strip is lit white from the knob's zero to where CV moves it (**Knob rings**).
-  - The same overlap hides every color's CV light, since a light over white shows white, so every ring lights each part of its strip once: the channel's color between the setting and where CV moves it, and white on the rest from the zero to the setting (**Knob rings**).
-- The developer added side margins to this milestone, after testing Blank: "i think i'd like polyquanta to gain 1 HP on each side for the background. it looks much better with the border all the way around it. we'll make that the default look for the modules i think."
-  - PolyQuanta grows from 48 to 50 HP, with its sections as they are, 1 HP further in from each side edge (**Side margins**).
-  - The template takes the same margin, since new modules start from it.
-- First passes for the developer to judge in VCV Rack: the lit text has no glow; the shades of White, Green and Red; and the menu labels "Color ▸" and "Strip color ▸".
-- The shared styles go in `src/core/ui`, and the colors and anything else pure in `src/core`, where core tests reach them: the lit text, the colors and their menu, and the light strip.
-- Saving the colors changes patch JSON, so the work starts with the read-only report `CLAUDE.md`'s For the advisor asks for there.
-
-#### Scope
-
-- Lit text in its color for each channel's name box and readout and the global strip's four boxes, the name box's text, cursor and selection while it's typed in included.
-- Each channel's color and the strip's color, saved with the patch, with their menus, as **Lit displays** says, and kept by presets and reset by Initialize as **Presets of its own** and **Initialize** say.
-- Each knob's ring as a light strip, glowing by Rack's Light bloom, as **Knob rings** says.
-- The shipped presets remade with the `presets` target, so each holds the channels' colors.
-- PolyQuanta's panel at 50 HP with its sections moved 1 HP in, and the template's controls inside the same margin (**Side margins**).
-- Update `docs/architecture.md`, `src/core/ui/README.md`, `tests/README.md`, `README.md` where it describes the panel, its width included, and `CHANGELOG.md`'s `[Unreleased]` entry for the new panel, its width included.
-
-#### Traps
-
-- Rack draws each module's light layer, layer 1, at full brightness however far the room is dimmed, which is how the readouts' text stays lit today while their boxes, drawn in `draw`, dim with the panel (read in `src/PolyQuanta.cpp`'s `CentsDisplay`).
-- The name box is Rack's `ui::TextField`, which draws its text, cursor and selection in its own `draw` (inferred), so lighting it moves that drawing to the light layer while its editing stays as it is.
-- Rack's lights draw their glow in `drawHalo`, scaled by `settings::haloBrightness`, skipped while drawn into a framebuffer such as the module browser's, and blended with `NVG_ONE_MINUS_DST_COLOR, NVG_ONE` (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/LightWidget.cpp), so the strip's glow follows the same rules to match them.
-- The ring's colors are named functions today, `ringDotGrey`, `ringSettingGrey` and `ringCvOrange` in `src/core/ui/PanelLayout.hpp`, which the light strip replaces, so they're renamed or removed with their callers.
-- A knob's ring reads its CV on the UI thread each frame (read in `src/PolyQuanta.cpp`), and its channel's color is read there too, so nothing new crosses to the audio thread.
-- A preset saved from the PRESET box drops the keys in `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the strip's color key goes in that list and the channels' colors stay out of it, and the preset fingerprint follows the channels' colors.
-- PolyQuanta's table of positions places its sections from the panel's width and `kMargin`, which is both the 1 mm from each side edge to the frames and the gap between frames (read in `src/PolyQuanta.cpp`), so the side margin is a value of its own, and the frames between keep their widths and gaps.
-- The shipped presets hold each setting by its key, so they're remade with the `presets` target once the colors' keys exist, as `CLAUDE.md` says.
-
-#### Acceptance
-
-- Each display and ring draws in its channel's color, or the strip's, and a new module's are Orange: `module-check`.
-- Each color pick is one undo step, a saved patch loads its colors, Initialize returns them to Orange, and a preset saved from the PRESET box holds the channels' colors and leaves out the strip's: `module-check`.
-- The ring's setting and CV arcs keep their places: the existing ring tests pass.
-- A ring lights white from the zero to the setting less the CV's stretch and its channel's color on the CV's stretch, raising and lowering the value, and on a White channel white from the zero to where CV moves it: `module-check`.
-- Every control of PolyQuanta's and the template's sits at least 1 HP in from the panel's side edges, and PolyQuanta's panel is 50 HP: `module-check`.
-- The patch golden gains only the colors' keys: `make -C tests/harness golden-check`.
-- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`.
-- `make quick` and `make core_tests` pass.
-- Spot check: the developer turns Room brightness down in Rack's View menu and sees the names, the strip and the rings stay lit, then picks a color from a channel's name box and sees its name, readout and CV light take it, with the panel's background showing down both sides of PolyQuanta.
-
-#### Release checks
-
-- Manual: in VCV Rack, with the room dimmed, PolyQuanta's displays and knob rings stay lit, each channel's in its color.
-
 ### M3j - Tweaks and Shipped Presets
 
 - **Status**: ⏳ Planned
@@ -133,7 +73,6 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 
 - **Status**: ⏳ Planned
 - **Goal**: The scale expander is registered in the plugin as a layout module, with its box, knob, jacks and light in place on a plain panel and doing nothing, for the developer to try in Rack beside PolyQuanta.
-- **Depends on**: Lit Displays and Knob Rings, whose lit text and light strip its box and ring use.
 - **Design**: **Expanders**, **Scale expander**, **Joined panels**, **Side margins**, **Panel theme**, **Lit displays**, **Knob rings** and **Labels drawn by the module** in `docs/design.md`.
 
 #### Decisions
@@ -579,7 +518,6 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux is registered in the plugin as a layout module, with its starting jacks, controls, lights, readouts and menus in place on a plain panel and doing nothing, for the developer to try in Rack.
-- **Depends on**: Lit Displays and Knob Rings, whose lit text and light strip its readouts and rings use.
 - **Design**: **PolyFlux**, **Channels grouped on the panel**, **Side margins**, **The randomize panel** and **Features shared through the core** in `docs/design.md`.
 
 #### Decisions

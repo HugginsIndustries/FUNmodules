@@ -23,4 +23,36 @@ namespace hi { namespace ui {
         hi::ui::menu::addSection(menu, "Panel");
         menu->addChild(createThemeItem(&pick->panelTheme));
     }
+
+    namespace {
+        // Adds a row for each of the eight colors to `sub`, the one `isPicked` names ticked, and `pick` picking it
+        void addColorRows(rack::ui::Menu* sub, std::function<bool(hi::ui::LitColor)> isPicked, std::function<void(hi::ui::LitColor)> pick) {
+            for (hi::ui::LitColor c : hi::ui::kLitColors)
+                sub->addChild(hi::ui::menu::createCheckItem(hi::ui::litColorName(c), "",
+                    [isPicked, c]{ return isPicked(c); },
+                    [pick, c]{ pick(c); }));
+        }
+    }
+
+    hi::ui::menu::StayOpenItem* createColorPickItem(const std::string& title, hi::ui::ColorPick* pick, const hi::ui::PickRules& rules) {
+        return hi::ui::menu::createSubmenuItem(title, [pick, rules](rack::ui::Menu* sub) {
+            for (hi::ui::ColorPick rule : rules)
+                sub->addChild(hi::ui::menu::createCheckItem(hi::ui::colorPickName(rule), "",
+                    [pick, rule]{ return *pick == rule; },
+                    [pick, rule]{ *pick = rule; }));
+            sub->addChild(new rack::ui::MenuSeparator);
+            addColorRows(sub, [pick](hi::ui::LitColor c){ return *pick == hi::ui::pickOf(c); },
+                              [pick](hi::ui::LitColor c){ *pick = hi::ui::pickOf(c); });
+        })->withValue([pick]{ return std::string(hi::ui::colorPickName(*pick)); });
+    }
+
+    hi::ui::menu::StayOpenItem* createDisplayColorItem(const std::string& title, hi::ui::GlobalColors* colors) {
+        return hi::ui::menu::createSubmenuItem(title, [colors](rack::ui::Menu* sub) {
+            addColorRows(sub, [colors](hi::ui::LitColor c){ return colors->display == c; },
+                              [colors](hi::ui::LitColor c){ colors->display = c; });
+            sub->addChild(new rack::ui::MenuSeparator);
+            sub->addChild(createColorPickItem("Channels", &colors->channels, hi::ui::kGlobalChannelPicks));
+            sub->addChild(createColorPickItem("CV", &colors->cv, hi::ui::kGlobalCvPicks));
+        })->withValue([colors]{ return std::string(hi::ui::litColorName(colors->display)); });
+    }
 }} // namespace hi::ui

@@ -18,7 +18,8 @@
  * - Context menu system for advanced controls
  * - JSON state persistence
  * - The panel every FUNmodules module shares: a plain background in the module's theme, drawn in code, its screws
- *   placed by its width, and "Theme ▸" in its menu's Panel section (Panel theme and Panel screws in docs/design.md)
+ *   placed by its width, a margin of the background 1 HP wide down each side that every control stays inside, and
+ *   "Theme ▸" in its menu's Panel section (Panel theme, Panel screws and Side margins in docs/design.md)
  * - Proper VCV Rack 2 integration
  *
  * ## Usage
@@ -256,14 +257,17 @@ struct TemplateModuleWidget : ModuleWidget {
         // ───────────────────────────────────────────────────────────────────────────────────────
         // UI Layout Coordinate System and Placement Constants
         // ───────────────────────────────────────────────────────────────────────────────────────
-        // All component positions are defined in millimeters for consistency with panel SVGs.
-        // The coordinate system is centered horizontally (cxMM) and scales automatically with
-        // panel width changes, requiring no code edits when changing HP size.
+        // All component positions are defined in millimeters, and every control sits between leftMM and rightMM:
+        // every FUNmodules module with controls keeps a margin of its panel's background 1 HP wide down each side, so
+        // the background shows all the way round its controls and sections (Side margins in docs/design.md). The
+        // coordinate system is centered horizontally (cxMM) and follows kWidthHp, requiring no code edits when
+        // changing HP size.
         // ───────────────────────────────────────────────────────────────────────────────────────
-        
-        // Coordinate system conversion (1 HP = 5.08 mm in Eurorack standard)
-        const float pxPerMM = RACK_GRID_WIDTH / 5.08f;                          // Pixels per millimeter conversion
-        const float cxMM = (box.size.x * 0.5f) / pxPerMM;                       // Panel center X in millimeters
+
+        // The side margins' inner edges, and the middle between them
+        const float leftMM = hi::ui::layout::kSideMarginMM;
+        const float rightMM = (float)kWidthHp * hi::ui::layout::kHpMM - hi::ui::layout::kSideMarginMM;
+        const float cxMM = (leftMM + rightMM) * 0.5f;
         
         // Layout constants (adjust these for your module)
         const float yKnobMM = 30.0f;                                            // Knob Y position
@@ -271,7 +275,7 @@ struct TemplateModuleWidget : ModuleWidget {
         const float yInputMM = 80.0f;                                           // Input jack Y position
         const float yOutputMM = 100.0f;                                         // Output jack Y position
         const float yLEDMM = 60.0f;                                             // LED Y position
-        const float dxLEDMM = 10.0f;                                            // LED X offset from center
+        const float dxLEDMM = 10.0f;                                            // LED X offset from center, inside rightMM
 
         // ───────────────────────────────────────────────────────────────────────────────────────
         // Control Elements - Knobs, Buttons, Switches

@@ -46,6 +46,7 @@ These need a person, real devices, or a VM.
 - [ ] In VCV Rack, switching from 12-EDO to Bohlen-Pierce turns an offset of +7 st to +8 st, and Undo brings back 12-EDO with +7 st.
 - [ ] In VCV Rack, a Blank drops in at 1 HP, resizes from either edge, and follows the plugin's default theme along with PolyQuanta.
 - [ ] In VCV Rack, Blanks beside PolyQuanta read as one panel with it, with no line or seam between them at any zoom and the screws placed for the whole set, and two PolyQuantas side by side keep the line between them.
+- [ ] In VCV Rack, with the room dimmed, PolyQuanta's displays and knob rings stay lit, each channel's in its colors.
 
 ## Release Flow
 

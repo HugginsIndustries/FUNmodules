@@ -1,10 +1,13 @@
 #pragma once
 /*
- * PanelMenus.hpp — the menu section every module's panel shares: the module menu's Panel section with "Theme ▸" (Panel
- * theme in docs/design.md). A free function, so the module harness builds it and drives its rows without a window.
+ * PanelMenus.hpp — the menu items every module's panel shares: the module menu's Panel section with "Theme ▸" (Panel
+ * theme in docs/design.md), and the display colors' items, a channel's "Color ▸" and "CV color ▸", and "Display color
+ * ▸" (Lit displays). Free functions, so the module harness builds them and drives their rows without a window.
  */
 #include "MenuHelpers.hpp"
+#include "../LitColors.hpp"
 #include "../PanelTheme.hpp"
+#include <string>
 
 namespace hi { namespace ui {
     // The Theme item's title, with which its rows' undo step names start.
@@ -24,4 +27,16 @@ namespace hi { namespace ui {
     void appendPanelSection(rack::ui::Menu* menu, TModule* module) {
         appendPanelSection(menu, static_cast<rack::engine::Module*>(module), static_cast<ThemePick*>(module));
     }
+
+    // A color setting's item, titled `title`, such as a channel's "Color ▸": a submenu of the rules `rules` offers, such
+    // as Match global, then a separator and the eight colors, the pick `pick` points to ticked, its value the pick's
+    // name, such as "Rainbow". Every row is a stay-open item, so colors can be compared without reopening the menu, and
+    // a pick is one undo step for the module of the ModuleScope it's built in, named after its item's path and its row,
+    // such as "Color Green" (Menu changes undo in docs/design.md).
+    hi::ui::menu::StayOpenItem* createColorPickItem(const std::string& title, hi::ui::ColorPick* pick, const hi::ui::PickRules& rules);
+    // "Display color ▸", titled `title`, the global display colors `colors` (Lit displays in docs/design.md): the eight
+    // colors, which set the display color, its value, then a separator, "Channels ▸" and "CV ▸", each a color setting's
+    // item, with Match global and Rainbow, and Match channel and Reverse. Its rows are as createColorPickItem's, so
+    // "Channels ▸"'s Rainbow is the step "Display color Channels Rainbow".
+    hi::ui::menu::StayOpenItem* createDisplayColorItem(const std::string& title, hi::ui::GlobalColors* colors);
 }} // namespace hi::ui

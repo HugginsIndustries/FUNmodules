@@ -130,6 +130,24 @@ void channelNamesFromJson(const json_t* root, ChannelNames& names, int count) no
     }
 }
 
+void channelColorsToJson(json_t* root, const hi::ui::DisplayColors& colors, int count) noexcept {
+    json_t* a = json_array();
+    json_t* cv = json_array();
+    for (int c = 0; c < count; ++c) {
+        json_array_append_new(a, json_string(hi::ui::colorPickWord(colors.colors[c])));
+        json_array_append_new(cv, json_string(hi::ui::colorPickWord(colors.cvColors[c])));
+    }
+    json_object_set_new(root, "channelColors", a);
+    json_object_set_new(root, "channelCvColors", cv);
+}
+
+void channelColorsFromJson(const json_t* root, hi::ui::DisplayColors& colors, int count) noexcept {
+    for (int c = 0; c < count; ++c) {
+        hi::ui::colorPickFromWord(json_string_value(entry(root, "channelColors", c)), hi::ui::kChannelColorPicks, colors.colors[c]);
+        hi::ui::colorPickFromWord(json_string_value(entry(root, "channelCvColors", c)), hi::ui::kChannelCvPicks, colors.cvColors[c]);
+    }
+}
+
 void tuningToJson(json_t* root, const TuningSettings& t) noexcept {
     setInt(root, "tuningMode", t.tuningMode);
     setInt(root, "edo", t.edo);
@@ -211,6 +229,18 @@ void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept {
     hi::ui::themeFromWord(json_string_value(json_object_get(root, "panelTheme")), pick);
 }
 
+void displayColorsToJson(json_t* root, const hi::ui::GlobalColors& colors) noexcept {
+    json_object_set_new(root, "displayColor", json_string(hi::ui::litColorWord(colors.display)));
+    json_object_set_new(root, "displayChannelsColor", json_string(hi::ui::colorPickWord(colors.channels)));
+    json_object_set_new(root, "displayCvColor", json_string(hi::ui::colorPickWord(colors.cv)));
+}
+
+void displayColorsFromJson(const json_t* root, hi::ui::GlobalColors& colors) noexcept {
+    hi::ui::litColorFromWord(json_string_value(json_object_get(root, "displayColor")), colors.display);
+    hi::ui::colorPickFromWord(json_string_value(json_object_get(root, "displayChannelsColor")), hi::ui::kGlobalChannelPicks, colors.channels);
+    hi::ui::colorPickFromWord(json_string_value(json_object_get(root, "displayCvColor")), hi::ui::kGlobalCvPicks, colors.cv);
+}
+
 void panelWidthToJson(json_t* root, int hp) noexcept {
     json_object_set_new(root, "width", json_integer(hp));
 }
@@ -231,7 +261,8 @@ void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept
 }
 
 void dropNonPresetKeys(json_t* data) noexcept {
-    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint", "panelTheme"}) json_object_del(data, key);
+    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint", "panelTheme", "displayColor", "displayChannelsColor", "displayCvColor"})
+        json_object_del(data, key);
 }
 
 uint64_t presetFingerprint(const json_t* module) noexcept {

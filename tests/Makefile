@@ -36,6 +36,7 @@ SRCS := main.cpp \
 	StripStepsTests.cpp \
 	PresetListTests.cpp \
 	PanelTests.cpp \
+	LitDisplaysTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/ChannelInputs.cpp \
@@ -58,7 +59,9 @@ SRCS := main.cpp \
 	../src/core/PresetList.cpp \
 	../src/core/PanelTheme.cpp \
 	../src/core/PanelScrews.cpp \
-	../src/core/PanelSets.cpp
+	../src/core/PanelSets.cpp \
+	../src/core/LitColors.cpp \
+	../src/core/LightStrip.cpp
 # Headers the sources include, so header edits rebuild the tests too.
 HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
 # The tests build twice, each to its own binary: OUT with the compiler's defaults, and OUT_FMA at x86-64-v3 with every

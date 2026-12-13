@@ -59,6 +59,18 @@ inline std::vector<PatchKey> patchKeys() {
         return a;
     });
 
+    // The channels' color and CV color picks, each as an array of their words (Lit displays)
+    add("channelColors", [](M m) {
+        json_t* a = json_array();
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) json_array_append_new(a, json_string(hi::ui::colorPickWord(m.displayColors.colors[c])));
+        return a;
+    });
+    add("channelCvColors", [](M m) {
+        json_t* a = json_array();
+        for (int c = 0; c < PolyQuanta::kChannels; ++c) json_array_append_new(a, json_string(hi::ui::colorPickWord(m.displayColors.cvColors[c])));
+        return a;
+    });
+
     // The tuning; an unequal tuning's notes, period and name only while one plays, and the scale only once one is set
     // (Patches hold their tunings)
     add("tuningMode", [](M m) { return json_integer(m.tuning.settings().tuningMode); });
@@ -100,6 +112,11 @@ inline std::vector<PatchKey> patchKeys() {
 
     // The panel's theme, the module's own pick, as its word, whatever the pick (Panel theme)
     add("panelTheme", [](M m) { return json_string(hi::ui::themeWord(m.panelTheme)); });
+
+    // The global display colors, each as its word, whatever it is (Lit displays)
+    add("displayColor", [](M m) { return json_string(hi::ui::litColorWord(m.displayColors.global.display)); });
+    add("displayChannelsColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.channels)); });
+    add("displayCvColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.cv)); });
     return keys;
 }
 
