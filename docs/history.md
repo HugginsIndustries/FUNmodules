@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-12
 
+### Docs: Move M3j's shipped presets to TODO.md's ongoing work, and renumber New Panel Art to M3j
+
+- Tweaks and Shipped Presets became TODO lines that never block a release (the developer's: "i think we'll take M3j - Tweaks and Shipped Presets and convert it to TODO items that can be done whenever and don't block the milestone completion."): tuning the shipped presets by ear is an ongoing line, and each tweak becomes its own line when the developer lists it. New Panel Art, now v2.3.0's last milestone, takes its ID (the developer's: "oh and M3k becomes M3j").
+- TODO.md splits into an Ongoing section and a One-off section, each grouped by topic, a layout the tracker skill now gives every project's TODO.md (the developer's: "everything on the TODO that's ongoing work like that should move to an "Ongoing" section, and still organized by topic like "Scales and tunings", "Presets and defaults", etc.").
+
 ### M3i - Lit Displays and Knob Rings
 
 - PolyQuanta's name boxes, readouts and global strip boxes draw their text on Rack's light layer, so it stays bright when the room is dimmed and on a bypassed module, in styles shared in the core for every later module (the developer's: "all the text displays (channel names, settings strip on top) should illuminate like the per-channel output readings. ideally using a shared style, possibly with the ability to select color for each channel/display." and "the shared styles go into the core for reuse on other modules.").
