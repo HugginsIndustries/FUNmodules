@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-12
 
+### Docs: Plan Output units, Hertz or cents for the readouts, in M3j with the README's panel image
+
+- In place of a look pass, M3j gains an "Output units ▸" pick in the Panel section, showing each channel's readout in Hertz or cents (the developer's: "panel is mostly fine. there's only one thing i've been thinking of changing: * add an option for "Output units" under the panel menu section. * options are "Cents (¢)" (current) and "Hertz (Hz)" (new) * add the conversion math to display the Hz output of each channel."), and becomes Output Units and Panel Art.
+- A new module shows Hertz, by Rack's standard of 0 V at C4, 261.6256 Hz (the developer's: "make Hz the new default. i think it's more useful as a reading of the outputs."). The units are the panel's look, so presets saved from the PRESET box leave them out and Initialize resets them.
+
 ### Docs: Move M3j's shipped presets to TODO.md's ongoing work, and renumber New Panel Art to M3j
 
 - Tweaks and Shipped Presets became TODO lines that never block a release (the developer's: "i think we'll take M3j - Tweaks and Shipped Presets and convert it to TODO items that can be done whenever and don't block the milestone completion."): tuning the shipped presets by ear is an ongoing line, and each tweak becomes its own line when the developer lists it. New Panel Art, now v2.3.0's last milestone, takes its ID (the developer's: "oh and M3k becomes M3j").

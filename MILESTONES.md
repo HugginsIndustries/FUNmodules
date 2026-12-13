@@ -4,34 +4,52 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, and a resizable Blank panel.
+PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, readouts in Hertz or cents, and a resizable Blank panel.
 
-### M3j - New Panel Art
+### M3j - Output Units and Panel Art
 
 - **Status**: ⏳ Planned
-- **Goal**: PolyQuanta's finished panel gets its final look pass: the README's panel image, and the polish the developer asks for once every control works.
-- **Design**: **Title between the screws**, **Panel theme**, **Global strip**, **Labels drawn by the module**, **The panel's sections** and **Channels grouped on the panel** in `docs/design.md`, and the layout approved in New Panel Layout.
+- **Goal**: PolyQuanta's readouts show each channel's output in Hertz by default, or in cents, picked from the Panel section, and the README shows the finished panel.
+- **Design**: **Output units**, **Readouts show the output**, **Cents to two decimals**, **Panel theme**, **Presets of its own** and **Initialize** in `docs/design.md`.
+
+#### Decisions
+
+- The developer found the panel mostly fine and asked for one change in place of a look pass: "panel is mostly fine. there's only one thing i've been thinking of changing: * add an option for "Output units" under the panel menu section. * options are "Cents (¢)" (current) and "Hertz (Hz)" (new) * add the conversion math to display the Hz output of each channel."
+- A new module shows Hertz: "make Hz the new default. i think it's more useful as a reading of the outputs."
+- The developer took the recommendation on presets, "1 - a": the units are the panel's look, so a preset saved from the PRESET box leaves them out with the theme, and Initialize puts them back to Hertz (**Output units**).
+- Hertz follows Rack's pitch standard, 1 V per octave with 0 V at C4, the SDK's `dsp::FREQ_C4`, 261.6256 Hz, as **Output units** says.
+- First passes for the developer to judge in VCV Rack: Hertz's format, two decimals and kHz from 10 kHz up, and "Output units ▸"'s place after "Display color ▸".
+- The conversion and the text it shows are pure, so they go in `src/core`, beside `centsText`, where the core tests reach them.
 
 #### Scope
 
-- The look changes the developer asks for after living with the panel, such as label sizes, colours, spacing or the title, in the layout table's constants.
-- Replace `res/images/PolyQuanta.png`, the README's panel image, with an image of the new panel.
-- Add any look change users would notice to `CHANGELOG.md`'s `[Unreleased]` entry for the new panel.
+- "Output units ▸" in PolyQuanta's Panel section with "Hertz (Hz)" and "Cents (¢)", through the shared menu items, its pick saved with the patch, left out of PRESET-box presets and reset by Initialize, as **Output units** says.
+- Each channel's readout in the units picked.
+- Replace `res/images/PolyQuanta.png`, the README's panel image, with an image of the new panel, from a screenshot the developer takes in VCV Rack once the units are built.
+- Update `README.md` where it describes the readouts, `docs/architecture.md`, `src/core/ui/README.md` and `tests/README.md` as they need, and `CHANGELOG.md`'s `[Unreleased]`.
 
 #### Traps
 
+- The readout box's width is measured from `kReadoutWidest`, "-12000.00¢" (read in `src/PolyQuanta.cpp`), so the widest Hertz text, "267.90 kHz" at 10 V, must fit within it, or the constant and the box change with it, which moves the approved layout.
+- The readout formats its text in its `drawLayer`, on the UI thread, from the engine's last output, so the Hertz text adds nothing to `process()`.
+- A preset saved from the PRESET box drops the keys in `dropNonPresetKeys`'s list (`src/core/SettingsJson.cpp`), so the units' key goes in that list and stays out of the preset fingerprint, as the theme's does.
+- A screenshot the developer saves in VCV Rack may land in Rack's user folder, which sessions never read, as `CLAUDE.md` says, so the developer copies it into the scratch folder for the session.
 - Rack draws only an SVG's paths, shapes and gradients, never its `<text>` or `<image>` elements (read in the Rack SDK's `dep/include/nanosvg.h`), so any lettering added to the art is converted to paths, as Rack's panel guide asks (https://vcvrack.com/manual/Panel).
-- Labels, sections, the title, the strip's boxes and its arrows are drawn by the module from the layout table, over a plain background in its theme that the module also draws, with no panel SVG (read in `src/PolyQuanta.cpp`).
 - "Export layout SVG (user folder)", in dev builds only, writes the layout into Rack's user folder, which sessions never touch, so only the developer runs it.
 
 #### Acceptance
 
-- `make quick`, `make core_tests` and `module-check` pass.
-- Spot check: in VCV Rack, the developer looks over the finished panel and approves its look.
+- The Hertz text matches Rack's standard at known voltages, such as 0 V "261.63 Hz", 1 V "523.25 Hz", −1 V "130.81 Hz", −10 V "0.26 Hz" and 10 V "267.90 kHz", with the switch to kHz at 10 kHz: `make core_tests`.
+- "Output units ▸" lists "Hertz (Hz)" and "Cents (¢)", shows its pick, starts on Hertz, makes each pick one undo step, and each readout shows its channel's output in the units picked: `module-check`.
+- A saved patch loads the pick, Initialize returns it to Hertz, and a preset saved from the PRESET box leaves it out: `make core_tests` and `module-check`.
+- The patch golden gains only the units' key: `make -C tests/harness golden-check`.
+- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`.
+- `make quick` and `make core_tests` pass.
+- Spot check: in VCV Rack, the developer sees a new PolyQuanta's readouts in Hertz, switches "Output units ▸" to cents and back, and approves the finished panel and the README's image of it.
 
 #### Release checks
 
-- Manual: in VCV Rack, PolyQuanta's new panel shows its title, the global strip's preset, tuning, root and scale boxes, each channel's block with its knobs, rings and labels, and IN 1–8, MOD 1–8, CHANGE 1–8 and OUT 1–8 with their poly jacks.
+- Manual: in VCV Rack, PolyQuanta's new panel shows its title, the global strip's preset, tuning, root and scale boxes, each channel's block with its knobs, rings and labels, its readout in Hertz, and IN 1–8, MOD 1–8, CHANGE 1–8 and OUT 1–8 with their poly jacks.
 
 ## v2.4.0 — Scales in Motion
 
@@ -455,7 +473,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 
 - **Status**: ⏳ Planned
 - **Goal**: The scale expander's finished panel gets its look pass, in the look of PolyQuanta's finished panel.
-- **Depends on**: Scale List and Morph, which settles the expander's controls, and New Panel Art, whose look the expander follows.
+- **Depends on**: Scale List and Morph, which settles the expander's controls, and Output Units and Panel Art, whose look the expander follows.
 - **Starts when**: Once the developer approves the expander's layout as its feature milestones leave it.
 - **Design**: **Labels drawn by the module**, **Panel theme**, **Lit displays**, **Joined panels** and **Side margins** in `docs/design.md`.
 
@@ -756,7 +774,7 @@ PolyFlux, a 16-channel clock, LFO and random sequencer with chance on every puls
 
 - **Status**: ⏳ Planned
 - **Goal**: PolyFlux's panel art is drawn over its approved layout, in the look of PolyQuanta's new panel.
-- **Depends on**: Assignable CV Inputs on PolyFlux, which settles the last of PolyFlux's controls on the panel, and New Panel Art, whose lettering and look PolyFlux's art follows.
+- **Depends on**: Assignable CV Inputs on PolyFlux, which settles the last of PolyFlux's controls on the panel, and Output Units and Panel Art, whose lettering and look PolyFlux's art follows.
 - **Starts when**: Once the developer approves PolyFlux's layout as its feature milestones leave it.
 
 #### Scope
