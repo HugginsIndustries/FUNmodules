@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Record keyboard mapping as an open question
+
+- `docs/design.md`'s open questions gain **Keyboard mapping**, each key of a MIDI keyboard playing one step of the tuning or one note of the scale, as a pick on PolyQuanta or on an input expander (the developer's: "an option to map a MIDI keyboard to the chosen tuning. so like each key would play one step of the chosen tuning." and "or maybe that'd be better as an expander module to have more options for how you want it to map (like maybe map the chosen scale so every key is in the scale)?").
+
 ### Docs: Move the unused logo SVGs out of the packages in M3k's last slice
 
 - `res/images/logo.svg` and `logo-1.svg`, about 205 KB each, ship in every package though nothing in the plugin uses them, so M3k's last slice moves them to `docs/images/` beside the README's image.
