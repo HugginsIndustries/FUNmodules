@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Group MOS Scales and Reference Pitch as M3k1 and M3k2, built at the same time and tested together
+
+- MOS Scales and Reference Pitch become one group, built at the same time in two sessions, then tested and landed together, so both are ready for one test (the developer's: "was wondering if you could run both overnight so they're ready to test together when i get up." and "if both are running/testing together their milestones should be grouped first.").
+- MOS Scales still takes the Scale header's "MOS 12/gen 1" fix from Reference Pitch.
+
 ### Docs: Plan MOS Scales in M3k, real MOS scales by size, generator and mode, before Reference Pitch, now M3l
 
 - The Scale menu's MOS presets were never chosen: a 2025 overhaul read a table of note counts as generators and replaced it with each EDO's four smallest coprime generators, so of 2100 items 366 were MOS scales within 4:1, and only 7 EDOs offered their fifth (measured by the MOS presets report; the developer's: "i always felt the options didn't make a whole lot of sense.").

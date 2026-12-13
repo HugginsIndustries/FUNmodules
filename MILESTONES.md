@@ -6,7 +6,7 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for each channel, readouts in Hertz or cents, MOS scales and a reference pitch for every tuning, and a resizable Blank panel.
 
-### M3k - MOS Scales
+### M3k1 - MOS Scales
 
 - **Status**: ⏳ Planned
 - **Goal**: The Scale menu offers each tuning's real MOS scales, chosen by the intervals their generators approximate, by size, generator and mode, and the header recognises a MOS by the same test.
@@ -18,7 +18,8 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - The MOS presets report, `artifacts/scratch/mos-presets/report.md`, is the starting point. Today's generators are each EDO's four smallest coprime ones, from a 2025 overhaul that read a table of note counts as generators (`git show a987d9b`), so of the menu's 2100 items, 366 are MOS scales within 4:1 (measured in the report).
 - The developer took the report's choices of generators nearest the ten just intervals ("1 - a"), every mode brightest first ("4 - a"), and the size-first layout with the header unchanged ("5 - a").
 - The step limit is 6:1, in place of the report's 4:1, which keeps magic's 7- and 10-note scales, and the sizes are 4 to 24: "6:1 and 4–24".
-- This milestone takes the equal-scale fix for "MOS 12/gen 1" from Reference Pitch, since its MOS test rejects equal scales by itself, and comes before it: "6 - a".
+- This milestone takes the equal-scale fix for "MOS 12/gen 1" from Reference Pitch, since its MOS test rejects equal scales by itself: "6 - a".
+- This milestone and Reference Pitch are built at the same time, each in its own session, then tested and landed together: "if both are running/testing together their milestones should be grouped first." and "Yes, group them". They change different functions of `src/core/ui/QuantizerMenus.cpp` and `tests/ScaleTests.cpp`, this milestone the Scale item's MOS part and Reference Pitch the Root item (inferred in the MOS presets report).
 - Detection and the menu share one MOS test in `src/core`, done in integers: a chain is its own generator's MOS when it keeps two sizes of every interval class with the generator a hair above and below, checked as g·k ± 1 in N·k steps rather than with floats, since the plugin builds with `-funsafe-math-optimizations`.
 - `curated`, `isMOS`, `generateCycle` and `patternLS` in `src/core/PolyQuantaCore.cpp` go with the code that replaces them. `findBestGenerator` stays, since the benchmark builds its 7-note masks with it (`tests/harness/bench.cpp`).
 - First passes for the developer to judge in VCV Rack: the labels, the right-hand text, and whether a "13 to 24 notes ▸" group helps a large EDO's long list of sizes.
@@ -84,7 +85,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 - MOS scales whose period is a fraction of the octave, such as 12-EDO's octatonic and 22-EDO's pajara decatonic, which neither the menu nor detection handles.
 
-### M3l - Reference Pitch
+### M3k2 - Reference Pitch
 
 - **Status**: ⏳ Planned
 - **Goal**: Every tuning sits on a reference pitch picked from 15 standards, A4 = 440 Hz in a new module, and the Root menu, the notes' names and the cents readouts count from it.
@@ -103,6 +104,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - "Output units ▸" gains three cents counts beside Hertz: "i might actually want both of the options for the cents readings. i could see both being useful. default is still Hz either way." and "i'd add a forth "Cents from reference (¢)" to automatically use whatever the selected reference pitch is."
 - A reference of 440 Hz changes nothing in 12-EDO, since every reference is measured from Rack's A4, the SDK's `dsp::FREQ_A4` at 0.75 V; measured from `FREQ_C4`, A4 lands on the float 0.74999976 instead (measured in the report).
 - The placement goes into each table's `originCents`, built on the UI thread by `tableForSettings`, and the reference's shift travels in the published table with it, so a reference change switches both on one sample.
+- Built, tested and landed with MOS Scales, as that milestone's Decisions say, which takes the Scale header's "MOS 12/gen 1" fix.
 - The stored root keeps counting from the tuning's step 0, today's C, so patches, presets and goldens keep their roots, and only the Root rows' labels and order change.
 - First passes for the developer to judge in VCV Rack: the rows' labels, "Reference pitch ▸"'s place in the Tuning menu, and a large EDO's Root submenus titled by their first and last rows' note names, such as "A–E", in place of step ranges.
 - The work touches the scale tables, the quantizer's per-sample path, patch JSON and the notes' names, risky areas by `CLAUDE.md`'s For the advisor, whose read-only report is the reference pitch report above.
