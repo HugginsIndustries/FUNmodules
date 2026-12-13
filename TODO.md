@@ -23,6 +23,10 @@ Work that isn't a bug and needs no milestone, one line each: ongoing work, such 
 
 - Give Blank options later, such as showing the HI logo and the smiley, which left PolyQuanta's panel with its name badge: their art is in `res/PolyQuantaXL.svg`, and the badge's, the logo as drawn and the smiley in #EF7F22, in `/home/christian/dev/FUNmodules/artifacts/scratch/new-panel-layout/art/PolyQuantaBadge.svg`, drawn by `make_badge.py` there.
 
+### Scales and tunings
+
+- Check the Tuning menu's EDO descriptions in `src/core/TuningPresets.cpp` against published sources: 29-EDO's "Superpyth temperament; wide fifths." and 34-EDO's "Superpyth double; enhanced precision." have fifths of 703.45¢ and 705.88¢, while Wikipedia's superpythagorean example is 22-EDO's 709.09¢ (https://en.wikipedia.org/wiki/22_equal_temperament).
+
 ### Engine
 
 - Make `hi::dsp::clamp` in `src/core/PolyQuantaCore.hpp` cheaper: under the plugin's flags it compiles to calls to `fminf` and `fmaxf`, about 2 ns each, and `QuantaEngine::process` calls it on every channel's pass for the output limit, about 30 ns a sample with its 8 channels (inferred from the per-channel strength limit's cost in `docs/performance.md`). An inline `std::min` and `std::max` gives the same value for any number but NaN; check the goldens and run the benchmark alternately against main.

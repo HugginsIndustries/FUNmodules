@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Plan MOS Scales in M3k, real MOS scales by size, generator and mode, before Reference Pitch, now M3l
+
+- The Scale menu's MOS presets were never chosen: a 2025 overhaul read a table of note counts as generators and replaced it with each EDO's four smallest coprime generators, so of 2100 items 366 were MOS scales within 4:1, and only 7 EDOs offered their fifth (measured by the MOS presets report; the developer's: "i always felt the options didn't make a whole lot of sense.").
+- "MOS scales ▸" will offer each tuning's real MOS scales of 4 to 24 notes whose generator is its nearest step to one of ten just intervals, 3/2 first, so every tuning offers its fifth's scales and the families musicians name.
+- They run by size first, as the header reads (the developer's: "or should it be organized like it's displayed in the readout: "MOS 7 ▸ gen 4 (LSLSLSS)" instead of "Generator 4 ▸ 7-note (LSLSLSS)"?"), then generator, then every mode, brightest first.
+- A scale's large step may be up to 6 times its small one, in place of the report's 4:1, keeping magic's 7- and 10-note scales (the developer's: "6:1 and 4–24").
+- The header's detection takes the same test, so two step sizes alone no longer make a MOS, generators sharing a factor with the EDO count, and equal scales show none. That fix moves here from Reference Pitch, which becomes M3l.
+- `TODO.md` gains a check of 29- and 34-EDO's "Superpyth" descriptions, whose fifths are 703.45¢ and 705.88¢.
+
 ### Docs: Trim the 0% strength cases from Reference pitch and Output units
 
 - **Reference pitch** and **Output units** drop their sentences on what a 0% or lower strength does, since strength is mostly at 100% and a lower one pulling notes off the reference is expected (the developer's: "a majority of the time strength is going to be at 100%. turning it down is expected to usually produce out of tune notes generally.").

@@ -4,13 +4,91 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for each channel, readouts in Hertz or cents, a reference pitch under every tuning, and a resizable Blank panel.
+PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for each channel, readouts in Hertz or cents, MOS scales and a reference pitch for every tuning, and a resizable Blank panel.
 
-### M3k - Reference Pitch
+### M3k - MOS Scales
+
+- **Status**: ⏳ Planned
+- **Goal**: The Scale menu offers each tuning's real MOS scales, chosen by the intervals their generators approximate, by size, generator and mode, and the header recognises a MOS by the same test.
+- **Design**: **MOS scales**, **MOS detection** and **Scale presets in unequal tunings** in `docs/design.md`.
+
+#### Decisions
+
+- The developer asked whether the MOS presets make sense, suggesting they run by size as the header reads: "do the presets that are shown at each EDO make sense? are there any that shouldn't be there? any that should be available but aren't? does the MOS presets menu layout make sense? or should it be organized like it's displayed in the readout: "MOS 7 ▸ gen 4 (LSLSLSS)" instead of "Generator 4 ▸ 7-note (LSLSLSS)"?" After the advisor's first read: "i always felt the options didn't make a whole lot of sense."
+- The MOS presets report, `artifacts/scratch/mos-presets/report.md`, is the starting point. Today's generators are each EDO's four smallest coprime ones, from a 2025 overhaul that read a table of note counts as generators (`git show a987d9b`), so of the menu's 2100 items, 366 are MOS scales within 4:1 (measured in the report).
+- The developer took the report's choices of generators nearest the ten just intervals ("1 - a"), every mode brightest first ("4 - a"), and the size-first layout with the header unchanged ("5 - a").
+- The step limit is 6:1, in place of the report's 4:1, which keeps magic's 7- and 10-note scales, and the sizes are 4 to 24: "6:1 and 4–24".
+- This milestone takes the equal-scale fix for "MOS 12/gen 1" from Reference Pitch, since its MOS test rejects equal scales by itself, and comes before it: "6 - a".
+- Detection and the menu share one MOS test in `src/core`, done in integers: a chain is its own generator's MOS when it keeps two sizes of every interval class with the generator a hair above and below, checked as g·k ± 1 in N·k steps rather than with floats, since the plugin builds with `-funsafe-math-optimizations`.
+- `curated`, `isMOS`, `generateCycle` and `patternLS` in `src/core/PolyQuantaCore.cpp` go with the code that replaces them. `findBestGenerator` stays, since the benchmark builds its 7-note masks with it (`tests/harness/bench.cpp`).
+- First passes for the developer to judge in VCV Rack: the labels, the right-hand text, and whether a "13 to 24 notes ▸" group helps a large EDO's long list of sizes.
+- The work touches the mask writers, a risky area by `CLAUDE.md`'s For the advisor, whose read-only report is the MOS presets report.
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Core | ⏳ Planned | The MOS test, the scales a tuning offers, their modes, and the header's detection on the same test |
+| Menu and docs | ⏳ Planned | "MOS scales ▸" by size, generator and mode, and the docs |
+
+#### Core slice
+
+**Scope**
+
+- The MOS test in `hi::music::mos`: two sizes of every interval class, the generator's own MOS, any generator, and no equal scales (**MOS detection**).
+- The scales a tuning offers, as **MOS scales** gives them: each of the ten intervals' nearest step and its inverse, coprime or not, a generator of one step of N or of N / gcd left out, 4 to 24 notes, and at most 6:1.
+- Each scale's modes, brightest first, with their counts of generators above and below the root and their step patterns, and the mask each writes from the root.
+- `findMOS` on the same test, so the header follows **MOS detection**.
+
+**Traps**
+
+- Which of a generator and its inverse is the bright one depends on the size: porcupine's 1L 6s and 7L 1s have opposite bright generators, so brightness is worked out for each scale (inferred in the report).
+- `findMOS` loops over coprime generators only, so generators sharing a factor with N need their own loop.
+- In 5- to 8-EDO, a size above N writes all N notes under a wrong label today (measured in the report), so sizes above the step count are left out.
+- `mosPresets()` in `tests/TableDifferentialTests.cpp` builds its masks from `curated`, sizes 5 to 9, as inputs to the comparison of the two table implementations, so it moves to the new list, and `tests/README.md` describes it.
+- `testMaskWriters` in `tests/ScaleTests.cpp` writes "MOS preset generator 7, 7 notes" from `generateCycle(12, 7, 7)` and `generateCycle(24, 7, 7)`, so it moves to the new mode writer.
+- The goldens' MOS sweeps use hand-written masks, so `golden-check` doesn't change (measured in the report).
+
+**Acceptance**
+
+- 12-EDO's eight notes of fifths, {0,1,2,4,6,7,9,11}, are no MOS, and its eleven notes of fifths are generator 1's 1L 10s: `make core_tests`.
+- 12-EDO offers exactly 2L 3s and 5L 2s from its fifth; 31-EDO offers 5L 2s from 18 steps and 1L 9s from 3; 53-EDO 5L 7s from 31; 120-EDO 5L 2s from 70; 22-EDO 5L 2s at 4:1 and magic's 3L 4s at 6:1; and 5-EDO none: `make core_tests`.
+- Each scale's modes are its rotations, brightest first, 12-EDO's 5L 2s from Lydian to Locrian, each mode's mask is detected with its own note count, and each mode writes correctly at every root: `make core_tests`.
+- 24-EDO's major scale from 14 steps shows "MOS 7/gen 14", every note of an EDO shows none, and 12-EDO's Ionian still shows "MOS 7/gen 7": `make core_tests`.
+- Bohlen-Pierce's 3 steps, 439¢, name "9/7" as their nearest interval: `make core_tests`.
+- `make quick`, `make core_tests` and `make -C tests/harness golden-check` pass.
+
+#### Menu and docs slice
+
+**Scope**
+
+- "MOS scales ▸" in the Scale menu, by size, generator and mode, through the shared menu items, with its labels, right-hand text and checkmarks, hidden where the tuning has none, in place of "MOS presets (current EDO)" and its ★ (**MOS scales**).
+- `README.md`, `docs/architecture.md`, `src/core/ui/README.md`, `tests/README.md` and `CHANGELOG.md`'s `[Unreleased]`.
+
+**Traps**
+
+- A pick's undo step is named from the menu's path, as `src/core/ui/README.md` says, such as "Scale MOS scales MOS 7 gen 18/13 · 5L 2s 5|1" (inferred in the report).
+- The header keeps its form, so the SCALE box's width, from `kScaleWidest` in `src/PolyQuanta.cpp`, doesn't change.
+
+**Acceptance**
+
+- The submenu's rows in 12-EDO, 31-EDO and Bohlen-Pierce, its absence in 5-EDO, and a mode pick as one undo step with its checkmark: `module-check`.
+- `make quick`, `make core_tests`, `module-check` and `check-docs.ps1` pass.
+- Spot check: in VCV Rack, in 31-EDO, the developer opens Scale ▸ MOS scales ▸ MOS 7, picks meantone's Dorian and plays it.
+
+#### Release checks
+
+- Manual: in VCV Rack, 31-EDO's Scale ▸ MOS scales ▸ MOS 7 offers meantone's 5L 2s with its seven modes.
+
+#### Not included
+
+- MOS scales whose period is a fraction of the octave, such as 12-EDO's octatonic and 22-EDO's pajara decatonic, which neither the menu nor detection handles.
+
+### M3l - Reference Pitch
 
 - **Status**: ⏳ Planned
 - **Goal**: Every tuning sits on a reference pitch picked from 15 standards, A4 = 440 Hz in a new module, and the Root menu, the notes' names and the cents readouts count from it.
-- **Design**: **Reference pitch**, **1 V/oct from middle C**, **Root moves unequal tunings**, **Notes named in 12-EDO**, **MOS detection**, **Raw voices at 0%**, **Output units**, **Presets of its own** and **Initialize** in `docs/design.md`.
+- **Design**: **Reference pitch**, **1 V/oct from middle C**, **Root moves unequal tunings**, **Notes named in 12-EDO**, **Raw voices at 0%**, **Output units**, **Presets of its own** and **Initialize** in `docs/design.md`.
 
 #### Decisions
 
@@ -23,7 +101,6 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - The Root rows drop their step numbers: "i'd probably just drop the numbering and instead add the note numbers to the notes to make it clearer (A4, C4, etc)". Octave numbers go only on non-octave tunings' rows, whose names hold in one period, "yes, non-octave only", and the Root menu lists one period: "one period should be fine."
 - An unequal tuning's Root rows show where each root lands, as EDO rows show their offsets now: "3 - a, i mean this is already mostly the case (see screenshot of 13-EDO root menu). but we should make it consistent."
 - "Output units ▸" gains three cents counts beside Hertz: "i might actually want both of the options for the cents readings. i could see both being useful. default is still Hz either way." and "i'd add a forth "Cents from reference (¢)" to automatically use whatever the selected reference pitch is."
-- The fix for the Scale header's "MOS 12/gen 1" on every note of an EDO rides along, since this milestone renames the same menus' notes and retakes the README's image: "6 - a".
 - A reference of 440 Hz changes nothing in 12-EDO, since every reference is measured from Rack's A4, the SDK's `dsp::FREQ_A4` at 0.75 V; measured from `FREQ_C4`, A4 lands on the float 0.74999976 instead (measured in the report).
 - The placement goes into each table's `originCents`, built on the UI thread by `tableForSettings`, and the reference's shift travels in the published table with it, so a reference change switches both on one sample.
 - The stored root keeps counting from the tuning's step 0, today's C, so patches, presets and goldens keep their roots, and only the Root rows' labels and order change.
@@ -35,7 +112,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 | Slice | Status | Delivers |
 | --- | --- | --- |
 | Placement | ⏳ Planned | The 15 references, the setting in the patch, every tuning placed on the reference, and the shift before the strength blend |
-| Menus and names | ⏳ Planned | "Reference pitch ▸", the Root rows from the reference note, the names on the reference's 12-EDO, and the MOS fix |
+| Menus and names | ⏳ Planned | "Reference pitch ▸", the Root rows from the reference note, and the names on the reference's 12-EDO |
 | Readouts | ⏳ Planned | "Output units ▸"'s three cents counts on the reference |
 | Presets and README | ⏳ Planned | The shipped presets and goldens with the reference, the docs, the README's image retaken, and the unused logos out of the packages |
 
@@ -73,21 +150,18 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - "Reference pitch ▸" in the Tuning menu, through the shared menu items, its pick as its right-hand text, such as "A4 = 440 Hz" (**Reference pitch**).
 - The Root rows as **Notes named in 12-EDO** gives them: one period in pitch order from the reference note's row, named where each root lands, with no step number, and octave numbers in non-octave tunings only.
 - The notes' names measured on the reference's own 12-EDO, in `ScaleMask`'s naming, for the Root and Degrees rows and the ROOT box.
-- The Scale menu's header shows no MOS for a scale whose steps are all one size (**MOS detection**).
 - The Root and Scale items' rebuild keys include the reference.
 
 **Traps**
 
 - Large EDOs' Root submenus are titled by step ranges, such as "0..26" and "27..52" in 53-EDO, by `addRowsInSubmenus` in `src/core/ui/MenuHelpers.cpp`, which other menus share, so the Root menu's titles change without changing theirs.
 - The ROOT arrows step the stored root by one, wrapping (`src/core/StripSteps.cpp`), so they walk the rows in their new order.
-- `isMOS` accepts one step size as well as two, and `findBestGenerator` and the MOS presets call it too, so the fix belongs in `findMOS` unless they want it (read in `src/core/PolyQuantaCore.cpp`).
 
 **Acceptance**
 
 - "Reference pitch ▸" lists the 15 rows, shows its pick, starts on "A4 = 440 Hz", and each pick is one undo step: `module-check`.
 - The Root rows read, at 440 Hz: 12-EDO "A" to "G#" with a new module's "C" ticked; 13-EDO "A", "A# -7.69¢", "B -15.38¢", "C -23.08¢" …; 5-limit just's C "C +15.64¢"; Otonal 8–16's C and C# both "C +59.47¢"; and Bohlen-Pierce "A4", "A#4 +46.30¢", "C5 -7.39¢" … with a new module's "G5 +24.13¢". At C4 = 256 Hz, 12-EDO's start at "C": `make core_tests` and `module-check`.
 - At 415 Hz, 12-EDO's A row reads "A", and the Degrees rows read 13-EDO's "2 (D -38.46¢)" and 5-limit just's "4 (E +1.96¢)" on C at 440 Hz: `make core_tests`.
-- Every note of 12-, 13- and 24-EDO shows no MOS in the Scale header, and 12-EDO's Ionian still shows "MOS 7/gen 7": `make core_tests`.
 
 #### Readouts slice
 
