@@ -4,7 +4,123 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 ## v2.3.0 — Expressive Voices 2: Electric Boogaloo
 
-PolyQuanta's new 8-channel panel, with each channel's settings on its own knobs, CV for every knob, lit displays and knob rings in each channel's color, a gate on each note change, readouts in Hertz or cents, and a resizable Blank panel.
+PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for each channel, readouts in Hertz or cents, a reference pitch under every tuning, and a resizable Blank panel.
+
+### M3k - Reference Pitch
+
+- **Status**: ⏳ Planned
+- **Goal**: Every tuning sits on a reference pitch picked from 15 standards, A4 = 440 Hz in a new module, and the Root menu, the notes' names and the cents readouts count from it.
+- **Design**: **Reference pitch**, **1 V/oct from middle C**, **Root moves unequal tunings**, **Notes named in 12-EDO**, **MOS detection**, **Raw voices at 0%**, **Output units**, **Presets of its own** and **Initialize** in `docs/design.md`.
+
+#### Decisions
+
+- The developer asked for one reference pitch under every tuning after the Hertz readout showed Pythagorean's A4 at 438.51 Hz: "a concert-pitch setting (for doing 442, 444, 415, 432, etc - all the common ones) + spacing the tunings from A4 instead of C4. so that reference pitch is always that reference pitch."
+- The tuning's note nearest the reference note lands on the reference pitch in every tuning, and the Root menu starts at the reference note: "1 - option a, and the root menu now lists the notes in order starting with the reference note."
+- Each standard brings its own note, for Scientific pitch: "might have to actually be able to choose the reference note itself too for certain options. notably Scientific pitch which is C4 = 256 Hz".
+- The 15 standards are the developer's list, `artifacts/scratch/reference-pitch/pitch-list.md`, as checked against the sources in the reference pitch report's section 5, `artifacts/scratch/reference-pitch/report.md`, with the report's labels and 456 Hz kept: "4 - a". The code cites each standard's sources from that table.
+- Presets hold the reference with the tuning: ""presets saved from the PRESET box leave it out" doesn't make sense. the presets store the tuning right?"
+- The input is read as notes of Rack's standard ("1 - a" to the report's first decision), and the shift joins the note the quantizer plays, before the strength blend, so 0% is untouched: "1 - b is how it's supposed to work. generally i'm not inputting in-tune notes into the quantizer...that's kind of the whole point of the quantizer. i rarely ever use a keyboard since i mostly do generative music. turning strength down should produce out of tune notes."
+- The Root rows drop their step numbers: "i'd probably just drop the numbering and instead add the note numbers to the notes to make it clearer (A4, C4, etc)". Octave numbers go only on non-octave tunings' rows, whose names hold in one period, "yes, non-octave only", and the Root menu lists one period: "one period should be fine."
+- An unequal tuning's Root rows show where each root lands, as EDO rows show their offsets now: "3 - a, i mean this is already mostly the case (see screenshot of 13-EDO root menu). but we should make it consistent."
+- "Output units ▸" gains three cents counts beside Hertz: "i might actually want both of the options for the cents readings. i could see both being useful. default is still Hz either way." and "i'd add a forth "Cents from reference (¢)" to automatically use whatever the selected reference pitch is."
+- The fix for the Scale header's "MOS 12/gen 1" on every note of an EDO rides along, since this milestone renames the same menus' notes and retakes the README's image: "6 - a".
+- A reference of 440 Hz changes nothing in 12-EDO, since every reference is measured from Rack's A4, the SDK's `dsp::FREQ_A4` at 0.75 V; measured from `FREQ_C4`, A4 lands on the float 0.74999976 instead (measured in the report).
+- The placement goes into each table's `originCents`, built on the UI thread by `tableForSettings`, and the reference's shift travels in the published table with it, so a reference change switches both on one sample.
+- The stored root keeps counting from the tuning's step 0, today's C, so patches, presets and goldens keep their roots, and only the Root rows' labels and order change.
+- First passes for the developer to judge in VCV Rack: the rows' labels, "Reference pitch ▸"'s place in the Tuning menu, and a large EDO's Root submenus titled by their first and last rows' note names, such as "A–E", in place of step ranges.
+- The work touches the scale tables, the quantizer's per-sample path, patch JSON and the notes' names, risky areas by `CLAUDE.md`'s For the advisor, whose read-only report is the reference pitch report above.
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Placement | ⏳ Planned | The 15 references, the setting in the patch, every tuning placed on the reference, and the shift before the strength blend |
+| Menus and names | ⏳ Planned | "Reference pitch ▸", the Root rows from the reference note, the names on the reference's 12-EDO, and the MOS fix |
+| Readouts | ⏳ Planned | "Output units ▸"'s three cents counts on the reference |
+| Presets and README | ⏳ Planned | The shipped presets and goldens with the reference, the docs, and the README's image retaken |
+
+#### Placement slice
+
+**Scope**
+
+- The 15 references in `src/core`, each with its note, its Hz, its label and its sources, from the report's section 5.
+- `TuningSettings` gains the reference, in `operator==`, `tuningToJson` and `tuningFromJson`, saved as its note and its Hz (**Reference pitch**).
+- `tableForSettings` places each kind: an EDO or non-octave tuning with a step on the reference note of Rack's standard, and an unequal one from its root's 12-EDO pitch, moved so its note nearest the reference note sits on it, the upper one on a tie.
+- The reference's shift, its cents from 440 Hz, travels in the published table, and `QuantaEngine::process` adds it to the note the latch plays before `strengthBlend`, in both quantizer positions and in Every note's glide.
+- A `TuningModel` writer for the reference, publishing as a tuning change does, so the latches start again.
+
+**Traps**
+
+- `operator==` on `TuningSettings` lists its fields by hand, so without the reference there, an undo of a reference pick alone loads nothing (read in `src/core/TuningSettings.hpp`).
+- An unequal tuning's tie needs the 1e-9 tolerance `mask::retuned` uses, or the plugin's `-funsafe-math-optimizations` can flip it.
+- The change gates compare the note the latch plays, `lastNote` in `QuantaEngine::process`, so where the shift joins that note decides whether a reference pick fires them; it should fire as a tuning change does (inferred).
+- **Halfway inputs**' lower-note exception is tied to inputs below 0 V (`nearestAllowedNote`), while the placement moves every tuning's midpoints, so a tuned input on a midpoint should still play the same in every octave (inferred).
+- The shift adds one float add per channel per sample, so the benchmark runs, old and new builds alternately, as `CLAUDE.md` says.
+
+**Acceptance**
+
+- At 440 Hz, every 12-EDO and 120-EDO table's notes and midpoints are bit-identical to before, and the goldens change only in the scenarios the report's section 4 lists: `make core_tests` and `make -C tests/harness golden-check`.
+- Each kind lands its nearest note on the reference: 13-EDO and 10-EDO, Bohlen-Pierce, Pythagorean on F# with F# at 371.25 Hz and A at 440.00 Hz, 5-limit just on C with C at 264.00 Hz, and at C4 = 256 Hz a 12-EDO and a 53-EDO C at 256.00 Hz and Pythagorean on C with A at 432.00 Hz: `make core_tests`.
+- An imported tuning with two notes equally far from A puts the upper one on it: `make core_tests`.
+- At 415 Hz in 12-EDO, a 0.75 V input outputs 415.00 Hz at 100% strength and 0.75 V exactly at 0%: `make core_tests`.
+- The reference round-trips through a patch, a missing key loads 440 Hz, the preset fingerprint follows it, a recall sets it, a preset saved from the PRESET box holds it, Initialize resets it, and a pick is one undo step that starts the latches again: `make core_tests` and `module-check`.
+- The benchmark shows no change outside its noise, and `docs/performance.md` holds the new numbers.
+
+#### Menus and names slice
+
+**Scope**
+
+- "Reference pitch ▸" in the Tuning menu, through the shared menu items, its pick as its right-hand text, such as "A4 = 440 Hz" (**Reference pitch**).
+- The Root rows as **Notes named in 12-EDO** gives them: one period in pitch order from the reference note's row, named where each root lands, with no step number, and octave numbers in non-octave tunings only.
+- The notes' names measured on the reference's own 12-EDO, in `ScaleMask`'s naming, for the Root and Degrees rows and the ROOT box.
+- The Scale menu's header shows no MOS for a scale whose steps are all one size (**MOS detection**).
+- The Root and Scale items' rebuild keys include the reference.
+
+**Traps**
+
+- Large EDOs' Root submenus are titled by step ranges, such as "0..26" and "27..52" in 53-EDO, by `addRowsInSubmenus` in `src/core/ui/MenuHelpers.cpp`, which other menus share, so the Root menu's titles change without changing theirs.
+- The ROOT arrows step the stored root by one, wrapping (`src/core/StripSteps.cpp`), so they walk the rows in their new order.
+- `isMOS` accepts one step size as well as two, and `findBestGenerator` and the MOS presets call it too, so the fix belongs in `findMOS` unless they want it (read in `src/core/PolyQuantaCore.cpp`).
+
+**Acceptance**
+
+- "Reference pitch ▸" lists the 15 rows, shows its pick, starts on "A4 = 440 Hz", and each pick is one undo step: `module-check`.
+- The Root rows read, at 440 Hz: 12-EDO "A" to "G#" with a new module's "C" ticked; 13-EDO "A", "A# -7.69¢", "B -15.38¢", "C -23.08¢" …; 5-limit just's C "C +15.64¢"; Otonal 8–16's C and C# both "C +59.47¢"; and Bohlen-Pierce "A4", "A#4 +46.30¢", "C5 -7.39¢" … with a new module's "G5 +24.13¢". At C4 = 256 Hz, 12-EDO's start at "C": `make core_tests` and `module-check`.
+- At 415 Hz, 12-EDO's A row reads "A", and the Degrees rows read 13-EDO's "2 (D -38.46¢)" and 5-limit just's "4 (E +1.96¢)" on C at 440 Hz: `make core_tests`.
+- Every note of 12-, 13- and 24-EDO shows no MOS in the Scale header, and 12-EDO's Ionian still shows "MOS 7/gen 7": `make core_tests`.
+
+#### Readouts slice
+
+**Scope**
+
+- "Output units ▸" lists "Hertz (Hz)", "Cents from C4 (¢)", "Cents from A4 (¢)" and "Cents from reference (¢)", counting cents on the reference's own 12-EDO (**Output units**), with a patch word for each.
+
+**Traps**
+
+- The readout box's width comes from `kReadoutWidest`, "-12000.00¢" (`src/PolyQuanta.cpp`), and the widest new value, "-12999.39¢" from A4 at 466 Hz, has as many characters, which Share Tech Mono draws at one width.
+
+**Acceptance**
+
+- At 440 Hz, cents from C4 are volts × 1200; at 415 Hz, 415's A4 reads 900.00¢ from C4 and 0.00¢ from A4 and from the reference, and a 0 V input at 0% reads +101.27¢ from C4; at C4 = 256 Hz, 256 Hz reads 0.00¢ from C4 and from the reference, and 430.54 Hz 0.00¢ from A4: `make core_tests`.
+- "Output units ▸" lists its four rows, starts on Hertz, and each pick is one undo step, and every widest value fits its readout: `module-check`.
+
+#### Presets and README slice
+
+**Scope**
+
+- The shipped presets regenerated with the reference at 440 Hz by `make -C tests/harness presets`, with the four tuning presets' moves reviewed against the report's: 31-EDO meantone +9.68¢, 5-limit just +15.64¢, Bohlen-Pierce +22.17¢ and Werckmeister III +11.73¢.
+- The goldens regenerated, each change matched to the report's section 4.
+- `README.md`'s tunings and readouts, `docs/architecture.md`'s Quantizer section, `src/core/ui/README.md`, `tests/README.md` and `CHANGELOG.md`'s `[Unreleased]`.
+- The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta and cropped with `artifacts/scratch/output-units/crop_panel.py`.
+
+**Acceptance**
+
+- `make -C tests/harness presets` writes files identical to the committed `presets/PolyQuanta/`, `golden-check` passes on the regenerated goldens, and `make quick`, `make core_tests` and `check-docs.ps1` pass.
+- Spot check: in VCV Rack, the developer picks a reference such as A4 = 432 Hz and sees a playing channel's readout follow it, browses the Root menu in 12-EDO and in Bohlen-Pierce, and approves the README's new image.
+
+#### Release checks
+
+- Manual: in VCV Rack, a 12-EDO PolyQuanta at A4 = 415 Hz playing A reads 415.00 Hz.
 
 ## v2.4.0 — Scales in Motion
 
@@ -294,7 +410,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - **Status**: ⏳ Planned
 - **Goal**: The scale expander plays a list of scales in PolyQuanta's tuning: POSITION morphs between neighbouring entries one note at a time, and ADV and RESET step through them as a chord progression.
 - **Depends on**: Expander Link, whose reads of the expander's knob and jacks this plays.
-- **Design**: **Scale expander**, **Scale morph**, **Chords on the scale expander**, **Scales keep a note**, **Scales keep their shape across tunings**, **Presets of its own**, **Initialize** and **Trigger thresholds** in `docs/design.md`.
+- **Design**: **Scale expander**, **Scale morph**, **Chords on the scale expander**, **Scales keep a note**, **Scales keep their shape across tunings**, **Reference pitch**, **Presets of its own**, **Initialize** and **Trigger thresholds** in `docs/design.md`.
 
 #### Decisions
 
@@ -304,7 +420,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - Every entry plays in PolyQuanta's tuning, on a root of its own kept as a distance from PolyQuanta's ROOT, so changing ROOT moves the whole list, as transposing a progression does (**Scale expander**). The developer chose it in their answer to the advisor's first question after the plan's review: "1 - a". Chord presets are masks counted from the root (`src/core/ScaleDefs.cpp`), so with one root for the whole list an entry could change only a chord's type, never its root.
 - The list's menu can also add PolyQuanta's scale as it is, a custom one included, so a scale built on PolyQuanta joins the list, even in a tuning with no named scales. The developer's answer to the second question: "2 - a".
 - RESET clears ADV's steps, so POSITION's knob sets where a progression starts. This replaces the expanders report's RESET, which returned the position to the first entry and which the developer first accepted. Their answer to the third question: "3 - a".
-- The tables for every entry and every in-between step are built on the UI thread whenever the list, the tuning or the root changes. They're handed to the engine as one set through `TablePublisher`, and the engine indexes the set by the position each sample (**Scale morph**).
+- The tables for every entry and every in-between step are built on the UI thread whenever the list, the tuning, the root or the reference pitch changes. They're handed to the engine as one set through `TablePublisher`, and the engine indexes the set by the position each sample (**Scale morph**). Every table of the set carries the reference's placement and its shift (**Reference pitch**).
 - Through a step, the latch keeps its note while the note stays in the scale, and Directional keeps its direction (**Scale morph**).
 - The work touches the latch, the scale tables and mask writers, patch JSON and PolyQuanta's `process()`, all risky areas by `CLAUDE.md`'s For the advisor, so it starts with the read-only report it asks for.
 - The starting points are the Quantizer Modes report's section 5, in `artifacts/scratch/report-quantizer-modes/report.md`, and the expanders report, in `artifacts/scratch/expanders/report.md`.
@@ -317,7 +433,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
   - POSITION CV's span, 10 V across the list;
   - POSITION CV, ADV and RESET each reading a cable's first channel;
   - Rack's Randomize on PolyQuanta leaving the list as it is;
-  - a new entry starting on ROOT, PolyQuanta's scale included, with its own root then set from its row in the list's menu, since moving ROOT to build an entry moves the whole list.
+  - a new entry starting on ROOT, PolyQuanta's scale included, with its own root then set from its row in the list's menu, whose rows read as PolyQuanta's Root rows do (**Notes named in 12-EDO**), since moving ROOT to build an entry moves the whole list.
 
 #### Open questions
 

@@ -4,6 +4,17 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Plan a reference pitch under every tuning in M3k, with the Root menu, the notes' names and the cents readouts counting from it
+
+- Every tuning moves so its note nearest the reference note lands exactly on a reference pitch picked from 15 standards, A4 = 440 Hz in a new module (the developer's: "a concert-pitch setting (for doing 442, 444, 415, 432, etc - all the common ones) + spacing the tunings from A4 instead of C4. so that reference pitch is always that reference pitch."), each standard with its own note, so Scientific pitch is C4 = 256 Hz (the developer's: "might have to actually be able to choose the reference note itself too for certain options. notably Scientific pitch which is C4 = 256 Hz").
+- The 15 standards are the developer's list, checked against published sources by the reference pitch report, which named 422.5 Hz Handel's fork and found the sources giving 452–457 Hz for American high pitch, where 456 Hz stays.
+- Presets hold the reference with the tuning, in place of leaving it out with the panel's look (the developer's: ""presets saved from the PRESET box leave it out" doesn't make sense. the presets store the tuning right?").
+- The input is read as notes of Rack's standard, and the shift joins the note the quantizer plays before the strength blend, in place of after it, so a channel at 0% plays its input untouched (the developer's: "generally i'm not inputting in-tune notes into the quantizer...that's kind of the whole point of the quantizer." and "turning strength down should produce out of tune notes.").
+- The Root menu lists one period in pitch order from the reference note (the developer's: "the root menu now lists the notes in order starting with the reference note."), each row where its root lands, without step numbers (the developer's: "i'd probably just drop the numbering"), and with octave numbers only in non-octave tunings, whose notes' names change from one period to the next (the developer's: "yes, non-octave only").
+- "Output units ▸" counts cents from C4, from A4 or from the reference, beside Hertz (the developer's: "i might actually want both of the options for the cents readings. i could see both being useful." and "i'd add a forth "Cents from reference (¢)" to automatically use whatever the selected reference pitch is.").
+- At 440 Hz 12-EDO plays as before, while four shipped presets move: 31-EDO meantone +9.68¢, 5-limit just +15.64¢, Bohlen-Pierce +22.17¢ and Werckmeister III +11.73¢ (measured by the report's Python mirror of the code's arithmetic, on the CachyOS desktop).
+- The fix for "MOS 12/gen 1" rides along, and Scale List and Morph's tables also rebuild when the reference changes.
+
 ### M3j - Output Units and Panel Art
 
 - PolyQuanta's readouts show each channel's output in Hertz by default, by Rack's standard of 0 V at C4, 261.6256 Hz, or in cents, from "Output units ▸" in the Panel section. A patch saves the pick, presets saved from the PRESET box leave it out with the theme, and Initialize returns it to Hertz.
