@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Record Directional Snap playing past a slewed glide's landing
+
+- A known issue records the blip of the next scale note at the end of a Slew → Quantize rise with Directional, found in the test of MOS Scales and Reference Pitch, and left unfixed for now since it can sound good as an effect (the developer's: "we'll leave it for now (it can sound nice as an effect so not sure if i want to fix it)").
+
 ### Docs: Group MOS Scales and Reference Pitch as M3k1 and M3k2, built at the same time and tested together
 
 - MOS Scales and Reference Pitch become one group, built at the same time in two sessions, then tested and landed together, so both are ready for one test (the developer's: "was wondering if you could run both overnight so they're ready to test together when i get up." and "if both are running/testing together their milestones should be grouped first.").
