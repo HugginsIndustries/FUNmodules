@@ -241,6 +241,14 @@ void displayColorsFromJson(const json_t* root, hi::ui::GlobalColors& colors) noe
     hi::ui::colorPickFromWord(json_string_value(json_object_get(root, "displayCvColor")), hi::ui::kGlobalCvPicks, colors.cv);
 }
 
+void outputUnitsToJson(json_t* root, hi::ui::OutputUnits units) noexcept {
+    json_object_set_new(root, "outputUnits", json_string(hi::ui::outputUnitsWord(units)));
+}
+
+void outputUnitsFromJson(const json_t* root, hi::ui::OutputUnits& units) noexcept {
+    hi::ui::outputUnitsFromWord(json_string_value(json_object_get(root, "outputUnits")), units);
+}
+
 void panelWidthToJson(json_t* root, int hp) noexcept {
     json_object_set_new(root, "width", json_integer(hp));
 }
@@ -261,7 +269,8 @@ void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept
 }
 
 void dropNonPresetKeys(json_t* data) noexcept {
-    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint", "panelTheme", "displayColor", "displayChannelsColor", "displayCvColor"})
+    for (const char* key : {"presetFolder", "presetFile", "presetFingerprint", "panelTheme", "displayColor", "displayChannelsColor", "displayCvColor",
+                            "outputUnits"})
         json_object_del(data, key);
 }
 

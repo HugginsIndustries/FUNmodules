@@ -55,4 +55,13 @@ namespace hi { namespace ui {
             sub->addChild(createColorPickItem("CV", &colors->cv, hi::ui::kGlobalCvPicks));
         })->withValue([colors]{ return std::string(hi::ui::litColorName(colors->display)); });
     }
+
+    hi::ui::menu::StayOpenItem* createOutputUnitsItem(const std::string& title, hi::ui::OutputUnits* pick) {
+        return hi::ui::menu::createSubmenuItem(title, [pick](rack::ui::Menu* sub) {
+            for (hi::ui::OutputUnits units : hi::ui::kOutputUnitsPicks)
+                sub->addChild(hi::ui::menu::createCheckItem(hi::ui::outputUnitsName(units), "",
+                    [pick, units]{ return *pick == units; },
+                    [pick, units]{ *pick = units; }));
+        })->withValue([pick]{ return std::string(hi::ui::outputUnitsName(*pick)); });
+    }
 }} // namespace hi::ui

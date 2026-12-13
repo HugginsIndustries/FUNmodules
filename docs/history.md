@@ -2,6 +2,16 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-13
+
+### M3j - Output Units and Panel Art
+
+- PolyQuanta's readouts show each channel's output in Hertz by default, by Rack's standard of 0 V at C4, 261.6256 Hz, or in cents, from "Output units ▸" in the Panel section. A patch saves the pick, presets saved from the PRESET box leave it out with the theme, and Initialize returns it to Hertz.
+- Hertz reads to two decimals and in kHz from 10 kHz up, and its widest text, "267.90 kHz" at 10 V, fits the readout box unchanged, since Share Tech Mono draws every glyph it uses at one width.
+- The README shows the developer's screenshot of the new 50 HP panel at 800 px wide, up from 480. The image moved from `res/images/` to `docs/images/`, since every package ships all of `res/`, so the Linux package drops to 385 KiB with no PNG (measured on the CachyOS desktop).
+- The scale box's "MOS 12/gen 1" for every note of 12-EDO is an equal scale, with one step size, rather than a MOS, which has two. Its fix waits for the reference pitch milestone, which renames the same menus' notes and retakes the README's image.
+- Tested on v2.3.0-dev.12: a new PolyQuanta's readouts showed Hertz, and "Output units ▸" switched them to cents and back (the developer's: "spot check passed.").
+
 ## 2026-12-12
 
 ### Docs: Plan Output units, Hertz or cents for the readouts, in M3j with the README's panel image

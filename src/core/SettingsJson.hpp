@@ -1,7 +1,7 @@
 #pragma once
 // SettingsJson: every key a module's patch holds, and the plugin's own settings, which Rack keeps for it. Each group of
 // QuantaSettings, TuningSettings, ChannelNames, the channels' colors, the preset picked, the panel's theme, the global
-// display colors, a resizable panel's width and the plugin's default theme has its own pair, so a module saves and loads
+// display colors, the readouts' units, a resizable panel's width and the plugin's default theme has its own pair, so a module saves and loads
 // the groups it has; settingsToJson and settingsFromJson take every group of QuantaSettings. The channels' pairs and
 // those two take the module's channel count, so a patch holds only the channels the module has, such as PolyQuanta's 8.
 // Only a module's save and load code and the patch JSON tests include this, since it brings in Jansson: the Rack SDK's
@@ -10,6 +10,7 @@
 // integers and names load only from their own JSON type, and reals from any number.
 #include "ChannelNames.hpp"
 #include "LitColors.hpp"
+#include "OutputUnits.hpp"
 #include "PresetList.hpp"
 #include "QuantaSettings.hpp"
 #include "TuningSettings.hpp"
@@ -78,6 +79,14 @@ void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept;
 void displayColorsToJson(json_t* root, const hi::ui::GlobalColors& colors) noexcept;
 void displayColorsFromJson(const json_t* root, hi::ui::GlobalColors& colors) noexcept;
 
+// The readouts' units, "Output units ▸"'s pick (Output units in docs/design.md), under "outputUnits" as its word,
+// "hertz" or "cents" (hi::ui::outputUnitsWord), saved whatever the pick. A load takes only one of those words, and
+// otherwise keeps the pick as it was, so a preset the PRESET box saved, which leaves it out (dropNonPresetKeys), keeps
+// the module's own when it's recalled, as the panel's theme does, while a patch without it, loaded into a new module,
+// keeps the new module's Hertz.
+void outputUnitsToJson(json_t* root, hi::ui::OutputUnits units) noexcept;
+void outputUnitsFromJson(const json_t* root, hi::ui::OutputUnits& units) noexcept;
+
 // A resizable panel's width in whole HP, such as Blank's (Blank panel in docs/design.md), under "width", as Rack's own
 // Blank saves its width. A load takes only an integer of at least 1, and otherwise keeps the width as it was.
 void panelWidthToJson(json_t* root, int hp) noexcept;
@@ -92,15 +101,15 @@ void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept;
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;
 
 // Removes from `data`, a module's data as dataToJson gives it, what a preset the PRESET box saves never holds: the
-// preset picked, since a preset's own file names it, and the panel's look, its theme and the global display colors,
-// which aren't settings (Presets of its own in docs/design.md). A preset holds every setting, the channels' names and
+// preset picked, since a preset's own file names it, and the panel's look, its theme, the global display colors and the
+// readouts' units, which aren't settings (Presets of its own in docs/design.md). A preset holds every setting, the channels' names and
 // color picks included, as Rack's own do.
 void dropNonPresetKeys(json_t* data) noexcept;
 
 // The fingerprint of what a preset holds of a module whose JSON, as Rack's Module::toJson gives it, is `module`: its
 // "params", and its "data" without what dropNonPresetKeys removes, dumped compact with sorted keys and hashed with
 // 64-bit FNV-1a (http://www.isthe.com/chongo/tech/comp/fnv/). So the module's bypass, the preset picked, the panel's
-// theme and the global display colors change no fingerprint, and any knob, setting, channel name or channel's pick does.
+// theme, the global display colors and the readouts' units change no fingerprint, and any knob, setting, channel name or channel's pick does.
 uint64_t presetFingerprint(const json_t* module) noexcept;
 
 }} // namespace hi::dsp

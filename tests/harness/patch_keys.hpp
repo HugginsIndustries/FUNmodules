@@ -117,6 +117,9 @@ inline std::vector<PatchKey> patchKeys() {
     add("displayColor", [](M m) { return json_string(hi::ui::litColorWord(m.displayColors.global.display)); });
     add("displayChannelsColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.channels)); });
     add("displayCvColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.cv)); });
+
+    // The readouts' units, as their word, whatever they are (Output units)
+    add("outputUnits", [](M m) { return json_string(hi::ui::outputUnitsWord(m.outputUnits)); });
     return keys;
 }
 

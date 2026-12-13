@@ -47,6 +47,7 @@ These need a person, real devices, or a VM.
 - [ ] In VCV Rack, a Blank drops in at 1 HP, resizes from either edge, and follows the plugin's default theme along with PolyQuanta.
 - [ ] In VCV Rack, Blanks beside PolyQuanta read as one panel with it, with no line or seam between them at any zoom and the screws placed for the whole set, and two PolyQuantas side by side keep the line between them.
 - [ ] In VCV Rack, with the room dimmed, PolyQuanta's displays and knob rings stay lit, each channel's in its colors.
+- [ ] In VCV Rack, PolyQuanta's new panel shows its title, the global strip's preset, tuning, root and scale boxes, each channel's block with its knobs, rings and labels, its readout in Hertz, and IN 1–8, MOD 1–8, CHANGE 1–8 and OUT 1–8 with their poly jacks.
 
 ## Release Flow
 

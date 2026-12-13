@@ -266,6 +266,7 @@ void testPresetFingerprint() {
         {"the display color picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayColor\": \"red\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the display's Channels picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayChannelsColor\": \"blue\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the display's CV picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayCvColor\": \"reverse\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"the readouts' units picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"outputUnits\": \"cents\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the data's keys in another order", "{\"data\": {\"channelNames\": [\"A\"], \"stickinessCents\": 5.0}, \"params\": [{\"id\": 0, \"value\": 0.5}]}", true},
     };
     json_t* b = moduleJson(base);
@@ -283,6 +284,7 @@ void testPresetFingerprint() {
     json_object_set_new(data, "displayColor", json_string("red"));
     json_object_set_new(data, "displayChannelsColor", json_string("blue"));
     json_object_set_new(data, "displayCvColor", json_string("reverse"));
+    json_object_set_new(data, "outputUnits", json_string("cents"));
     json_t* colors = json_array();
     json_array_append_new(colors, json_string("green"));
     json_object_set_new(data, "channelColors", colors);
@@ -295,6 +297,7 @@ void testPresetFingerprint() {
     check(!json_object_get(data, "panelTheme"), "a preset's data loses the panel's theme");
     check(!json_object_get(data, "displayColor") && !json_object_get(data, "displayChannelsColor") && !json_object_get(data, "displayCvColor"),
           "a preset's data loses the global display colors");
+    check(!json_object_get(data, "outputUnits"), "a preset's data loses the readouts' units");
     check(json_object_get(data, "channelNames") && json_object_get(data, "channelColors") && json_object_get(data, "channelCvColors") &&
               json_object_get(data, "stickinessCents"),
           "a preset's data keeps the names, the channels' color picks, and the settings");
@@ -322,6 +325,30 @@ void testPanelTheme() {
         hi::dsp::panelThemeFromJson(j, loaded);
         json_decref(j);
         check(loaded == Theme::Auto, std::string("the patch ") + kept + " keeps the module's pick");
+    }
+}
+
+// The readouts' units save as their word, whatever the pick, and load back; a patch without them, or with a value that
+// isn't one of the words, keeps the pick the module had, so a preset the PRESET box saved, which leaves them out, keeps
+// the module's own when it's recalled (Output units in docs/design.md).
+void testOutputUnits() {
+    using hi::ui::OutputUnits;
+    for (OutputUnits pick : hi::ui::kOutputUnitsPicks) {
+        json_t* saved = json_object();
+        hi::dsp::outputUnitsToJson(saved, pick);
+        const char* word = json_string_value(json_object_get(saved, "outputUnits"));
+        check(word && std::string(word) == hi::ui::outputUnitsWord(pick), std::string("a pick of ") + hi::ui::outputUnitsName(pick) + " saves as its word");
+        OutputUnits loaded = pick == OutputUnits::Hertz ? OutputUnits::Cents : OutputUnits::Hertz;
+        hi::dsp::outputUnitsFromJson(saved, loaded);
+        json_decref(saved);
+        check(loaded == pick, std::string("a pick of ") + hi::ui::outputUnitsName(pick) + " loads back as saved");
+    }
+    for (const char* kept : {"{}", "{\"outputUnits\": \"Hertz\"}", "{\"outputUnits\": \"hz\"}", "{\"outputUnits\": 0}", "{\"outputUnits\": null}"}) {
+        json_t* j = moduleJson(kept);
+        OutputUnits loaded = OutputUnits::Cents;
+        hi::dsp::outputUnitsFromJson(j, loaded);
+        json_decref(j);
+        check(loaded == OutputUnits::Cents, std::string("the patch ") + kept + " keeps the module's units");
     }
 }
 
@@ -516,6 +543,7 @@ int run_patch_json_tests() {
     testPresetPick();
     testPresetFingerprint();
     testPanelTheme();
+    testOutputUnits();
     testChannelColors();
     testDisplayColors();
     testPanelWidth();

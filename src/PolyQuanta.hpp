@@ -27,7 +27,7 @@
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
 #include "core/Gate.hpp" // Each CHANGE jack's gate
 #include "core/ChannelInputs.hpp" // Each channel's input from its own IN, POLY IN or spreading, and Auto's width
-#include "core/CentsText.hpp" // Cents shown to two decimals
+#include "core/OutputUnits.hpp" // The readouts' units, Hertz or cents, and the text they show
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
@@ -35,7 +35,7 @@
 #include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the name box's copy
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
-#include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares, and "Color ▸"
+#include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares, "Color ▸" and "Output units ▸"
 #include "core/ui/LitDisplays.hpp" // The lit displays' text and light strips
 
  using namespace rack;

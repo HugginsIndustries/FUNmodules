@@ -2899,11 +2899,13 @@ void checkPanelMenu() {
     };
     hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
     hi::ui::menu::StayOpenItem* displayItem = itemInSection(menu, "Panel", "Display color");
+    hi::ui::menu::StayOpenItem* unitsItem = itemInSection(menu, "Panel", "Output units");
     rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
-    check(themeItem && displayItem && exportItem && itemCount(menu) == 3,
-          "the Panel section has Theme, Display color and, given the export, the layout export, which closes the menu");
-    check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Display color") && itemCount(releaseMenu) == 2,
-          "without the export, as in a release build, the Panel section has Theme and Display color only");
+    check(themeItem && displayItem && unitsItem && exportItem && itemCount(menu) == 4,
+          "the Panel section has Theme, Display color, Output units and, given the export, the layout export, which closes the menu");
+    check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Display color") &&
+              itemInSection(releaseMenu, "Panel", "Output units") && itemCount(releaseMenu) == 3,
+          "without the export, as in a release build, the Panel section has Theme, Display color and Output units only");
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
     delete releaseMenu;
@@ -3515,21 +3517,22 @@ std::vector<std::string> layoutOf(rack::ui::Menu* menu) {
     return out;
 }
 
-// A color setting's item: in the menu `build` builds, the item `itemOf` finds, then within its submenu the items named
-// `nested` in turn, such as "Channels" in "Display color ▸". Its rows' steps are named `title` and the row's text.
-struct ColorMenu {
+// A pick's item, such as a color setting's or "Output units ▸": in the menu `build` builds, the item `itemOf` finds,
+// then within its submenu the items named `nested` in turn, such as "Channels" in "Display color ▸". Its rows' steps are
+// named `title` and the row's text.
+struct PickMenu {
     std::function<rack::ui::Menu*()> build;
     std::function<hi::ui::menu::StayOpenItem*(rack::ui::Menu*)> itemOf;
     std::vector<std::string> nested;
     std::string title;
 };
 
-// A ColorMenu's item, opened through its menus, which it keeps until it goes, as an open menu keeps the ones it was
+// A PickMenu's item, opened through its menus, which it keeps until it goes, as an open menu keeps the ones it was
 // opened from; its item is nullptr if any is missing.
-struct OpenedColorMenu {
+struct OpenedPickMenu {
     std::vector<rack::ui::Menu*> menus;
     hi::ui::menu::StayOpenItem* item = nullptr;
-    explicit OpenedColorMenu(const ColorMenu& at) {
+    explicit OpenedPickMenu(const PickMenu& at) {
         menus.push_back(at.build());
         item = at.itemOf(menus.back());
         for (const std::string& name : at.nested) {
@@ -3538,14 +3541,14 @@ struct OpenedColorMenu {
             item = itemNamed(menus.back(), name);
         }
     }
-    ~OpenedColorMenu() { for (auto menu = menus.rbegin(); menu != menus.rend(); ++menu) delete *menu; }
-    OpenedColorMenu(const OpenedColorMenu&) = delete;
-    OpenedColorMenu& operator=(const OpenedColorMenu&) = delete;
+    ~OpenedPickMenu() { for (auto menu = menus.rbegin(); menu != menus.rend(); ++menu) delete *menu; }
+    OpenedPickMenu(const OpenedPickMenu&) = delete;
+    OpenedPickMenu& operator=(const OpenedPickMenu&) = delete;
 };
 
 // Picks the row `row` of `at`'s item, as a click on it does, and whether it has one.
-bool pickColorRow(const ColorMenu& at, const std::string& row) {
-    OpenedColorMenu opened(at);
+bool pickRow(const PickMenu& at, const std::string& row) {
+    OpenedPickMenu opened(at);
     rack::ui::Menu* sub = opened.item ? opened.item->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* r = sub ? itemNamed(sub, row) : nullptr;
     if (r) click(r);
@@ -3553,17 +3556,17 @@ bool pickColorRow(const ColorMenu& at, const std::string& row) {
     return r != nullptr;
 }
 
-// A color setting's item for `name`, `at`, picking module `m`'s setting `pick`, named by `nameOf` (Lit displays in
-// docs/design.md): a new module's is `fresh`, which the item shows as its value. It lists exactly `rows`, in that
-// order, a separator as "—", and each row that isn't a submenu is a pick, the one picked alone ticked, each one step
-// named after its row, which Undo and Redo take back and forth. Its last pick is `fresh`, so the setting ends as it
-// started.
+// A pick's item for `name`, `at`, picking module `m`'s setting `pick`, named by `nameOf`, such as a color setting's (Lit
+// displays in docs/design.md) or the readouts' units (Output units): a new module's is `fresh`, which the item shows as
+// its value. It lists exactly `rows`, in that order, a separator as "—", and each row that isn't a submenu is a pick,
+// the one picked alone ticked, each one step named after its row, which Undo and Redo take back and forth. Its last pick
+// is `fresh`, so the setting ends as it started.
 template <class Pick>
-void checkColorPicks(rack::engine::Module* m, Pick* pick, Pick fresh, const char* (*nameOf)(Pick), const std::vector<std::string>& rows,
-                     const ColorMenu& at, const std::string& name) {
+void checkPicks(rack::engine::Module* m, Pick* pick, Pick fresh, const char* (*nameOf)(Pick), const std::vector<std::string>& rows,
+                const PickMenu& at, const std::string& name) {
     const std::string freshName = nameOf(fresh);
     check(*pick == fresh, name + " is " + freshName + " in a new module");
-    OpenedColorMenu opened(at);
+    OpenedPickMenu opened(at);
     hi::ui::menu::StayOpenItem* item = opened.item;
     rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
     check(sub != nullptr, "the menu of " + name + " has " + at.title + " ▸");
@@ -3610,7 +3613,7 @@ bool sameColors(const hi::ui::DisplayColors& a, const hi::ui::DisplayColors& b) 
 
 // Each channel's color and CV color, from "Color ▸" and "CV color ▸" in its name box's menu, and the global display
 // colors, from "Display color ▸" in the module menu's Panel section, with its "Channels ▸" and "CV ▸" (Lit displays in
-// docs/design.md), as checkColorPicks drives them, each with its rules above a separator and then the eight colors,
+// docs/design.md), as checkPicks drives them, each with its rules above a separator and then the eight colors,
 // White, Red, Orange, Yellow, Green, Blue, Indigo and Violet, in the developer's order, and the display color's eight
 // above a separator and its two submenus. A pick of one leaves every other. Each channel's readout and name box are
 // lit in its color, and its knob rings in its color and CV color, and the strip's four boxes in the display color, as
@@ -3629,27 +3632,27 @@ void checkColors() {
         rows.insert(rows.end(), eight.begin(), eight.end());
         return rows;
     };
-    const ColorMenu colorAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "Color"); }, {}, "Color"};
-    const ColorMenu cvAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "CV color"); }, {}, "CV color"};
+    const PickMenu colorAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "Color"); }, {}, "Color"};
+    const PickMenu cvAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "CV color"); }, {}, "CV color"};
     auto displayItem = [](rack::ui::Menu* menu) { return itemInSection(menu, "Panel", "Display color"); };
-    const ColorMenu displayAt{[m]{ return polyQuantaMenu(m); }, displayItem, {}, "Display color"};
-    const ColorMenu channelsAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"Channels"}, "Display color Channels"};
-    const ColorMenu globalCvAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"CV"}, "Display color CV"};
-    checkColorPicks(m, &m->displayColors.colors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global"}), colorAt,
-                    "channel 4's color");
-    checkColorPicks(m, &m->displayColors.cvColors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Match channel"}),
-                    cvAt, "channel 4's CV color");
+    const PickMenu displayAt{[m]{ return polyQuantaMenu(m); }, displayItem, {}, "Display color"};
+    const PickMenu channelsAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"Channels"}, "Display color Channels"};
+    const PickMenu globalCvAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"CV"}, "Display color CV"};
+    checkPicks(m, &m->displayColors.colors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global"}), colorAt,
+               "channel 4's color");
+    checkPicks(m, &m->displayColors.cvColors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Match channel"}),
+               cvAt, "channel 4's CV color");
     std::vector<std::string> displayRows = eight;
     displayRows.insert(displayRows.end(), {"—", "Channels", "CV"});
-    checkColorPicks(m, &m->displayColors.global.display, LitColor::Orange, hi::ui::litColorName, displayRows, displayAt, "the display color");
-    checkColorPicks(m, &m->displayColors.global.channels, ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Rainbow"}),
-                    channelsAt, "the display's Channels");
-    checkColorPicks(m, &m->displayColors.global.cv, ColorPick::MatchChannel, hi::ui::colorPickName, withEight({"Match channel", "Reverse"}),
-                    globalCvAt, "the display's CV");
+    checkPicks(m, &m->displayColors.global.display, LitColor::Orange, hi::ui::litColorName, displayRows, displayAt, "the display color");
+    checkPicks(m, &m->displayColors.global.channels, ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Rainbow"}),
+               channelsAt, "the display's Channels");
+    checkPicks(m, &m->displayColors.global.cv, ColorPick::MatchChannel, hi::ui::colorPickName, withEight({"Match channel", "Reverse"}),
+               globalCvAt, "the display's CV");
 
     // A pick of each in turn leaves every other: what the module's colors should then be, from a new module's
     hi::ui::DisplayColors expected(P::kChannels);
-    const struct { const ColorMenu* at; const char* row; std::function<void()> sets; const char* what; } picks[] = {
+    const struct { const PickMenu* at; const char* row; std::function<void()> sets; const char* what; } picks[] = {
         {&colorAt, "Green", [&]{ expected.colors[3] = hi::ui::pickOf(LitColor::Green); }, "Green for channel 4's color"},
         {&cvAt, "Match channel", [&]{ expected.cvColors[3] = ColorPick::MatchChannel; }, "Match channel for channel 4's CV color"},
         {&displayAt, "Indigo", [&]{ expected.global.display = LitColor::Indigo; }, "Indigo for the display color"},
@@ -3657,7 +3660,7 @@ void checkColors() {
         {&globalCvAt, "Reverse", [&]{ expected.global.cv = ColorPick::Reverse; }, "Reverse for the display's CV"},
     };
     for (const auto& p : picks) {
-        const bool picked = pickColorRow(*p.at, p.row);
+        const bool picked = pickRow(*p.at, p.row);
         p.sets();
         check(picked && sameColors(m->displayColors, expected), std::string(p.what) + " sets it and leaves every other color setting as it was");
     }
@@ -3682,7 +3685,7 @@ void checkColors() {
         std::string readout, name, ring, box;
         auto see = [](std::string& wrong, bool ok, const std::string& what) { if (!ok && wrong.empty()) wrong = ": " + what + " isn't"; };
         for (rack::widget::Widget* child : w->children) {
-            if (auto* d = dynamic_cast<PolyQuantaWidget::CentsDisplay*>(child)) {
+            if (auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child)) {
                 ++readouts;
                 see(readout, d->litColor() == colorOf(d->ch), "channel " + std::to_string(d->ch + 1) + "'s");
             } else if (auto* n = dynamic_cast<PolyQuantaWidget::NameBox*>(child)) {
@@ -3724,6 +3727,90 @@ void checkColors() {
     rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
     checkLit(browser, orange, orange, LitColor::Orange, "in the module browser");
     delete browser;
+}
+
+// Each channel's readout shows its output in the units "Output units ▸" picks, in the module menu's Panel section
+// (Output units in docs/design.md): the item lists "Hertz (Hz)" and "Cents (¢)", Hertz in a new module, each pick one
+// step, as checkPicks drives it. Each readout shows its channel's output as hi::ui::readoutText gives it in the units
+// picked, following a pick at once, Hertz by Rack's pitch standard from the Rack SDK's own C4, the output limit's 10 V
+// included, and "—" for each channel not playing, as every readout does in the module browser, which has no module.
+// The widest text either unit shows over the output's ±10 V fits the readout's box, which kReadoutWidest sizes.
+void checkReadouts() {
+    using namespace hi::ui::layout;
+    using hi::ui::OutputUnits;
+    typedef PolyQuanta P;
+    check((float)hi::ui::kFreqC4 == rack::dsp::FREQ_C4, "the core's C4 is the Rack SDK's dsp::FREQ_C4");
+    freshHistory();
+    WidgetScene widgetScene;
+    PolyQuanta* m = addedModule();
+    const PickMenu unitsAt{[m]{ return polyQuantaMenu(m); }, [](rack::ui::Menu* menu) { return itemInSection(menu, "Panel", "Output units"); },
+                           {}, "Output units"};
+    checkPicks(m, &m->outputUnits, OutputUnits::Hertz, hi::ui::outputUnitsName, {"Hertz (Hz)", "Cents (¢)"}, unitsAt, "the readouts' units");
+
+    // Channels 1-4 play C4, C5 and C3, and 6 V raised 5 octaves, which the output limit holds at 10 V, unglided, and
+    // channels 5-8 nothing
+    const float played[] = {0.f, 1.f, -1.f, 6.f};
+    const float outputs[] = {0.f, 1.f, -1.f, 10.f};
+    const int playing = 4;
+    m->inputs[P::POLY_INPUT].channels = playing;
+    m->outputs[P::POLY_OUTPUT].channels = 1;
+    for (int c = 0; c < playing; ++c) {
+        m->params[(size_t)P::blockParam(c, K::RiseTime)].setValue(0.f);
+        m->params[(size_t)P::blockParam(c, K::FallTime)].setValue(0.f);
+        m->inputs[P::POLY_INPUT].setVoltage(played[c], c);
+    }
+    m->params[(size_t)P::blockParam(3, K::Octave)].setValue(5.f);
+    rack::engine::Module::ProcessArgs args;
+    args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
+    for (int i = 0; i < 8; ++i, ++args.frame) m->process(args);
+    bool asPlayed = m->engine.processedChannels() == playing;
+    for (int c = 0; c < playing; ++c) asPlayed = asPlayed && m->engine.lastOut(c) == outputs[c];
+    check(asPlayed, "channels 1-4 output C4, C5, C3 and the output limit, 10 V, and no other channel plays");
+
+    // Every readout of `w` shows its channel's output in `units`, or "—" for a channel not playing, or only "—" when
+    // `silent`, naming the first that doesn't
+    auto checkTexts = [&](rack::app::ModuleWidget* w, OutputUnits units, bool silent, const std::string& where) {
+        int readouts = 0;
+        std::string wrong;
+        for (rack::widget::Widget* child : w->children) {
+            auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child);
+            if (!d) continue;
+            ++readouts;
+            const std::string want = !silent && d->ch < playing ? hi::ui::readoutText(outputs[d->ch], units) : "—";
+            if (wrong.empty() && d->text() != want)
+                wrong = rack::string::f(": channel %d's shows \"%s\", not \"%s\"", d->ch + 1, d->text().c_str(), want.c_str());
+        }
+        check(readouts == P::kChannels && wrong.empty(), where + wrong);
+    };
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    checkTexts(w, OutputUnits::Hertz, false, "in a new module, each playing channel's readout shows its output in Hertz, and each other \"—\"");
+    pickRow(unitsAt, "Cents (¢)");
+    checkTexts(w, OutputUnits::Cents, false, "once Cents is picked, each playing channel's readout shows its output in cents at once");
+    pickRow(unitsAt, "Hertz (Hz)");
+    checkTexts(w, OutputUnits::Hertz, false, "once Hertz is picked again, each playing channel's readout shows its output in Hertz at once");
+    delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
+    rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
+    checkTexts(browser, OutputUnits::Hertz, true, "in the module browser, every readout shows \"—\"");
+    delete browser;
+
+    // The widest text either unit shows, a hundredth of a volt apart from -10 V to 10 V, against kReadoutWidest, which
+    // the readout's box is measured from
+    const Table t = polyQuantaLayout();
+    const Item* readout = nullptr;
+    for (const Item& it : t) if (it.kind == Kind::Readout && !readout) readout = &it;
+    check(readout != nullptr, "the panel's table has a readout");
+    if (!readout) return;
+    float widest = 0.f;
+    std::string widestText;
+    for (int hundredths = -1000; hundredths <= 1000; ++hundredths) {
+        for (OutputUnits units : hi::ui::kOutputUnitsPicks) {
+            const std::string text = hi::ui::readoutText(hundredths / 100.0, units);
+            const float width = textWidthMM(text, readout->textPx);
+            if (width > widest) { widest = width; widestText = text; }
+        }
+    }
+    check(widest <= textWidthMM(readout->text, readout->textPx) + 1e-4f,
+          "the widest readout from -10 V to 10 V in either unit, \"" + widestText + "\", fits the readout's box, as \"" + readout->text + "\" does");
 }
 
 // Every module with controls keeps a margin of its panel's background 1 HP wide down each side (Side margins in
@@ -4719,6 +4806,7 @@ void checkPresets() {
     check(firstData && json_object_get(firstData, "channelNames") && !json_object_get(firstData, "presetFolder") && !json_object_get(firstData, "presetFile"),
           "a saved preset holds the channels' names and no pick");
     check(firstData && !json_object_get(firstData, "panelTheme"), "a preset saved from the PRESET box leaves out the panel's theme");
+    check(firstData && !json_object_get(firstData, "outputUnits"), "a preset saved from the PRESET box leaves out the readouts' units");
     check(firstData && json_object_get(firstData, "channelColors") && json_object_get(firstData, "channelCvColors") && !json_object_get(firstData, "displayColor") &&
               !json_object_get(firstData, "displayChannelsColor") && !json_object_get(firstData, "displayCvColor"),
           "a preset saved from the PRESET box holds the channels' color picks and leaves out the global display colors");
@@ -4731,6 +4819,7 @@ void checkPresets() {
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
     m->panelTheme = hi::ui::Theme::Orange;
+    m->outputUnits = hi::ui::OutputUnits::Cents;            // and First's a new module's Hertz
     const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::LitColor::White, hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
     m->displayColors.global = ownGlobal;
     if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
@@ -4738,6 +4827,7 @@ void checkPresets() {
           "a recall plays what the preset holds, the channels' names included");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
     check(m->panelTheme == hi::ui::Theme::Orange, "a recall keeps the module's own theme");
+    check(m->outputUnits == hi::ui::OutputUnits::Cents, "a recall keeps the module's own readouts' units");
     check(m->displayColors.colors[2] == hi::ui::pickOf(hi::ui::LitColor::Green) && m->displayColors.colors[0] == hi::ui::ColorPick::MatchGlobal &&
               m->displayColors.cvColors[2] == hi::ui::ColorPick::MatchChannel && m->displayColors.cvColors[0] == hi::ui::ColorPick::MatchGlobal,
           "a recall gives the channels the color picks the preset holds");
@@ -4751,6 +4841,8 @@ void checkPresets() {
     check(boxText() == "First", "a theme picked doesn't mark the preset changed, as \"" + boxText() + "\" does");
     m->displayColors.global = globalColors(hi::ui::LitColor::Green, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
     check(boxText() == "First", "the display colors picked don't mark the preset changed, as \"" + boxText() + "\" does");
+    m->outputUnits = hi::ui::OutputUnits::Hertz;
+    check(boxText() == "First", "the readouts' units picked don't mark the preset changed, as \"" + boxText() + "\" does");
     m->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Red);
     check(boxText() == "*First", "a channel's color picked marks the preset changed, not " + boxText());
     m->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
@@ -5719,6 +5811,7 @@ int main() {
     checkBlankResize();
     checkPanelWidgets();
     checkColors();
+    checkReadouts();
     checkSideMargins();
     checkJoinedPanels();
     checkModuleMenu();

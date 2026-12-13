@@ -58,6 +58,7 @@ everyNoteRise8 false
 forcedChannels 0
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "default"
 polyFadeSec 0.10000000149011612
 quantRoundMode 0
@@ -138,6 +139,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -221,6 +223,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -304,6 +307,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -387,6 +391,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -470,6 +475,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -553,6 +559,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -636,6 +643,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -719,6 +727,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
@@ -802,6 +811,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -885,6 +895,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -968,6 +979,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -1051,6 +1063,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -1134,6 +1147,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -1217,6 +1231,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -1300,6 +1315,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -1383,6 +1399,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
@@ -1466,6 +1483,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -1552,6 +1570,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -1638,6 +1657,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -1724,6 +1744,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -1810,6 +1831,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -1896,6 +1918,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -1982,6 +2005,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -2068,6 +2092,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
@@ -2154,6 +2179,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -2240,6 +2266,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -2326,6 +2353,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -2412,6 +2440,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -2498,6 +2527,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -2584,6 +2614,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -2670,6 +2701,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -2756,6 +2788,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
@@ -2842,6 +2875,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -2928,6 +2962,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -3014,6 +3049,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -3100,6 +3136,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -3186,6 +3223,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -3272,6 +3310,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -3358,6 +3397,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -3444,6 +3484,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
@@ -3529,6 +3570,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -3611,6 +3653,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -3693,6 +3736,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -3775,6 +3819,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
@@ -3857,6 +3902,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -3939,6 +3985,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -4021,6 +4068,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "cents"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -4103,6 +4151,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
+outputUnits "hertz"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"

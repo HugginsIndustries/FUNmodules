@@ -1,11 +1,13 @@
 #pragma once
 /*
  * PanelMenus.hpp — the menu items every module's panel shares: the module menu's Panel section with "Theme ▸" (Panel
- * theme in docs/design.md), and the display colors' items, a channel's "Color ▸" and "CV color ▸", and "Display color
- * ▸" (Lit displays). Free functions, so the module harness builds them and drives their rows without a window.
+ * theme in docs/design.md), the display colors' items, a channel's "Color ▸" and "CV color ▸", and "Display color
+ * ▸" (Lit displays), and the readouts' "Output units ▸" (Output units). Free functions, so the module harness builds
+ * them and drives their rows without a window.
  */
 #include "MenuHelpers.hpp"
 #include "../LitColors.hpp"
+#include "../OutputUnits.hpp"
 #include "../PanelTheme.hpp"
 #include <string>
 
@@ -39,4 +41,10 @@ namespace hi { namespace ui {
     // item, with Match global and Rainbow, and Match channel and Reverse. Its rows are as createColorPickItem's, so
     // "Channels ▸"'s Rainbow is the step "Display color Channels Rainbow".
     hi::ui::menu::StayOpenItem* createDisplayColorItem(const std::string& title, hi::ui::GlobalColors* colors);
+    // "Output units ▸", titled `title`, the readouts' units `pick` (Output units in docs/design.md): a submenu of
+    // "Hertz (Hz)" and "Cents (¢)", the pick ticked, its value the pick's name, such as "Hertz (Hz)". Its rows are
+    // stay-open items, so the readouts can be compared without reopening the menu, and a pick is one undo step for the
+    // module of the ModuleScope it's built in, named after its item and its row, such as "Output units Cents (¢)" (Menu
+    // changes undo).
+    hi::ui::menu::StayOpenItem* createOutputUnitsItem(const std::string& title, hi::ui::OutputUnits* pick);
 }} // namespace hi::ui

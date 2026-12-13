@@ -41,6 +41,7 @@ SRCS := main.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/ChannelInputs.cpp \
 	../src/core/CentsText.cpp \
+	../src/core/OutputUnits.cpp \
 	../src/core/SettingsJson.cpp \
 	../src/core/ChannelNames.cpp \
 	../src/core/QuantLatch.cpp \

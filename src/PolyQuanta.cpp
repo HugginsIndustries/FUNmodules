@@ -107,8 +107,9 @@
  *   `hi::dsp::TuningModel` (src/core/TuningModel.hpp), the tuning, root and scale, whose every writer publishes the
  *   quantizer's table, `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's name,
  *   `preset`, a `hi::dsp::PresetPick` (src/core/PresetList.hpp), the preset picked, and `panelTheme`, its
- *   `hi::ui::ThemePick`'s (src/core/PanelTheme.hpp), the panel's theme, and `displayColors`, a `hi::ui::DisplayColors`
- *   (src/core/LitColors.hpp), the global display colors and each channel's color and CV color picks.
+ *   `hi::ui::ThemePick`'s (src/core/PanelTheme.hpp), the panel's theme, `displayColors`, a `hi::ui::DisplayColors`
+ *   (src/core/LitColors.hpp), the global display colors and each channel's color and CV color picks, and
+ *   `outputUnits`, a `hi::ui::OutputUnits` (src/core/OutputUnits.hpp), the readouts' units.
  * - dataToJson() and dataFromJson() save and load them through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns every one of them, and every knob, to a new module's.
  *
@@ -130,7 +131,8 @@
  * - **Per-knob menus**: each knob that plays has its own "Apply to ▸", and each TIME knob its direction's slew
  *   options, Every note and Constant time, with theirs. Built in core (src/core/ui/ChannelMenus.hpp).
  * - **Panel**: the shared "Theme ▸", the module's pick of its panel's theme, which a patch saves, and the plugin's
- *   default, "Display color ▸", the global display colors, and in a dev build the panel layout export (appendPanelMenu).
+ *   default, "Display color ▸", the global display colors, "Output units ▸", the readouts' units, and in a dev build the
+ *   panel layout export (appendPanelMenu).
  * - **Name boxes**: each block's channel name, typed in, which names the channel's IN, OUT, MOD and CHANGE jacks
  *   and its knobs (nameChannelControls), a rename one undo step, and a right click's menu of
  *   Rack's text items, "Color ▸", the channel's color, the channel's Change gate length with its "Apply to ▸", and
@@ -144,6 +146,7 @@
  *   inside a margin of the background 1 HP wide down each side (Side margins in docs/design.md).
  * - The name boxes, readouts and strip boxes draw their text lit, on Rack's light layer, in each channel's color or the
  *   strip's (Lit displays in docs/design.md, src/core/ui/LitDisplays.hpp).
+ * - Each readout shows its channel's output in the units picked, Hertz or cents (Output units in docs/design.md).
  * - Each knob's ring is a light strip, lit in its channel's color to its setting and in its CV color where CV through
  *   the MOD inputs moves it (polyQuantaRing, Knob rings in docs/design.md).
  *
@@ -410,6 +413,9 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // and its CV color, which lights its knobs' CV arcs (Lit displays in docs/design.md). UI thread only: process()
     // never reads them.
     hi::ui::DisplayColors displayColors{kChannels};
+    // The units each channel's readout shows its output in, "Output units ▸"'s pick, Hertz in a new module (Output units
+    // in docs/design.md). UI thread only: process() never reads it.
+    hi::ui::OutputUnits outputUnits = hi::ui::OutputUnits::Hertz;
 
     // Names each channel's knobs and jacks after the channel (Channel names in docs/design.md): every knob of its block
     // its name and then the knob's words, such as "CHANNEL 01 step" and "CHANNEL 01 period shift" in a tuning whose
@@ -569,8 +575,8 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // JSON Persistence: dataToJson() and dataFromJson() - Save and Restore the Settings
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-    // Every setting a patch holds, the channels' names and color picks, the preset picked, the panel's theme and the
-    // global display colors, through the core's SettingsJson, which names each key.
+    // Every setting a patch holds, the channels' names and color picks, the preset picked, the panel's theme, the global
+    // display colors and the readouts' units, through the core's SettingsJson, which names each key.
     json_t* dataToJson() override {
         json_t* rootJ = json_object();
         hi::dsp::settingsToJson(rootJ, settings, kChannels);
@@ -580,14 +586,15 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         hi::dsp::presetToJson(rootJ, preset);
         hi::dsp::panelThemeToJson(rootJ, panelTheme);
         hi::dsp::displayColorsToJson(rootJ, displayColors.global);
+        hi::dsp::outputUnitsToJson(rootJ, outputUnits);
         return rootJ;
     }
 
     // Loads every setting, name and the preset picked from the patch, a key it lacks keeping its default (Old patches
     // in docs/design.md), so a preset the PRESET box saved, which holds no pick, leaves none picked wherever it's loaded,
     // while one Rack's own Preset menu saved, a default preset or a duplicate brings back the pick it holds (Presets of
-    // its own). The panel's theme and the global display colors load into the module's own, so a preset the PRESET box
-    // saved, which holds none of them, keeps the module's.
+    // its own). The panel's theme, the global display colors and the readouts' units load into the module's own, so a
+    // preset the PRESET box saved, which holds none of them, keeps the module's.
     void dataFromJson(json_t* rootJ) override {
         hi::dsp::QuantaSettings loaded;
         hi::dsp::settingsFromJson(rootJ, loaded, kChannels);
@@ -604,6 +611,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         hi::dsp::presetFromJson(rootJ, loadedPick);
         preset = loadedPick;
         hi::dsp::panelThemeFromJson(rootJ, panelTheme);
+        hi::dsp::outputUnitsFromJson(rootJ, outputUnits);
         hi::dsp::TuningSettings loadedTuning;
         hi::dsp::tuningFromJson(rootJ, loadedTuning);
         tuning.load(loadedTuning);                  // publishes its table if it differs, which resets the latches
@@ -614,7 +622,8 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // Module Lifecycle: onReset(const ResetEvent&) - Initialize
     // ═══════════════════════════════════════════════════════════════════════════════════════════════════
     // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): every setting the
-    // patch holds, the names, the global display colors and the channels' picks, no preset picked, the panel's theme on Default and the tuning, root and scale as a new module has them, then every knob,
+    // patch holds, the names, the global display colors and the channels' picks, no preset picked, the panel's theme on
+    // Default, the readouts' units on Hertz and the tuning, root and scale as a new module has them, then every knob,
     // which Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and
     // the lights. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in
     // steps.
@@ -624,6 +633,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         displayColors = hi::ui::DisplayColors(kChannels);
         preset = hi::dsp::PresetPick();
         panelTheme = hi::ui::Theme::Default;
+        outputUnits = hi::ui::OutputUnits::Hertz;
         tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
         Module::onReset(e);                                             // every knob to its default
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
@@ -917,7 +927,9 @@ namespace pqlayout {
     const char* const kScaleWidest = "Chord: Quartal Triad (1–4–b7), MOS 3/gen 5";
     const float kArrowW = 1.8f, kArrowH = 2.4f;                   // the ◀ and ▶ beside each box
     const float kArrowGap = 0.6f;                                 // an arrow to its box
-    const char* const kReadoutWidest = "-12000.00¢";              // the widest readout, CentsDisplay's limit
+    // The widest readout, -10 V in cents, the readout's limit, as wide as 10 V's "267.90 kHz" in Hertz, since Share Tech
+    // Mono draws every glyph either shows at one width (Output units in docs/design.md)
+    const char* const kReadoutWidest = "-12000.00¢";
 }
 
 // PolyQuanta's panel layout (hi::ui::layout): the screws, the title, every control, knob ring, light, readout, name
@@ -1191,8 +1203,9 @@ static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& 
 }
 
 // The module menu's Panel section, for module `m`: the shared section with "Theme ▸" (hi::ui::appendPanelSection), the
-// module's pick and the plugin's default; "Display color ▸", the global display colors, each pick one undo step (Lit
-// displays in docs/design.md); and, given `exportLayout`, "Export layout SVG (user folder)", which runs it.
+// module's pick and the plugin's default; "Display color ▸", the global display colors (Lit displays in
+// docs/design.md); "Output units ▸", the readouts' units (Output units), each pick of either one undo step; and, given
+// `exportLayout`, "Export layout SVG (user folder)", which runs it.
 // The export writes the panel's layout for drawing its art, so only a dev build gives it (Dev-build tools in
 // docs/design.md). It changes nothing in the module, so it's Rack's own item, which closes the menu, and records no undo
 // step (Menu changes undo). A free function, so the module harness builds it without a window.
@@ -1201,6 +1214,7 @@ static void appendPanelMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<v
     {
         hi::ui::menu::ModuleScope owner(m);
         menu->addChild(hi::ui::createDisplayColorItem("Display color", &m->displayColors.global));
+        menu->addChild(hi::ui::createOutputUnitsItem("Output units", &m->outputUnits));
     }
     if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
 }
@@ -1269,7 +1283,7 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<
 //
 // CUSTOM WIDGET CLASSES:
 // - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu)
-// - CentsDisplay: each channel's output in cents relative to 0 V = middle C
+// - Readout: each channel's output in Hertz or in cents, the units picked
 // - NameBox: each channel's name, typed in, which the module keeps and its jacks are named after
 // - hi::ui::layout::MenuBox: the global strip's boxes, each opening its menu (globalStripItem), the PRESET box showing
 //   the preset picked (polyQuantaStripBox)
@@ -1296,16 +1310,17 @@ struct PolyQuantaWidget : ModuleWidget {
         }
     };
 
-    // A channel's output in cents from middle C (0 V), 1 V to 1200 cents, to two decimals with its sign, centred in a
-    // black box filling its layout box, or "—" while the channel isn't playing, lit in its channel's color (Lit displays
-    // in docs/design.md). The text draws on the light layer, so it stays lit as the room dims, while the box is the
-    // panel's, dimming with it.
-    struct CentsDisplay : TransparentWidget {
+    // A channel's readout: its output in the module's units, in Hertz, or in cents from C4 at 0 V (hi::ui::readoutText),
+    // centred in a black box filling its layout box, or "—" while the channel isn't playing, lit in its channel's color
+    // (Output units and Lit displays in docs/design.md). The text draws on the light layer, so it stays lit as the room
+    // dims, while the box is the panel's, dimming with it. The text is formatted here, on the UI thread, from the
+    // engine's last output, so process() does nothing for it.
+    struct Readout : TransparentWidget {
         PolyQuanta* mod = nullptr;
         int ch = 0;
         float textPx = 9.f;
         const hi::ui::DisplayColors* colors = nullptr;   // its module's, or a new module's in the module browser
-        CentsDisplay(const hi::ui::layout::Item& at, PolyQuanta* m) {
+        Readout(const hi::ui::layout::Item& at, PolyQuanta* m) {
             box.size = mm2px(Vec(at.w, at.h));
             box.pos = mm2px(Vec(at.left(), at.top()));
             mod = m;
@@ -1314,15 +1329,16 @@ struct PolyQuantaWidget : ModuleWidget {
             colors = &polyQuantaColors(m);
         }
         hi::ui::LitColor litColor() const { return colors->channelColor(ch); }
+        // The text it shows: "—" while its channel isn't playing, as in the module browser, which has no module, and
+        // otherwise the channel's output, clamped to ±10 V, kReadoutWidest's width, in the module's units
+        std::string text() const {
+            if (!mod || ch >= std::max(0, mod->engine.processedChannels())) return "—";
+            return hi::ui::readoutText(rack::clamp(mod->engine.lastOut(ch), -10.f, 10.f), mod->outputUnits);
+        }
         void draw(const DrawArgs& args) override { hi::ui::layout::drawTextBox(args.vg, box.size); }
         void drawLayer(const DrawArgs& args, int layer) override {
             if (layer != 1 || !hi::ui::layout::setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)) return;
-            std::string txt = "—";
-            if (mod && ch < std::max(0, mod->engine.processedChannels())) {
-                // Clamped to ±10 V, kReadoutWidest's width
-                const float cents = rack::clamp(mod->engine.lastOut(ch) * 1200.f, -12000.f, 12000.f);
-                txt = hi::ui::centsText(cents, true);
-            }
+            const std::string txt = text();
             nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, txt.c_str(), nullptr);
         }
     };
@@ -1517,7 +1533,7 @@ struct PolyQuantaWidget : ModuleWidget {
                 case Kind::Input: addInput(createInputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
                 case Kind::Output: addOutput(createOutputCentered<ThemedPJ301MPort>(at, module, it.id)); break;
                 case Kind::Light: addChild(createLightCentered<SmallLight<GreenRedLight>>(at, module, it.id)); break;
-                case Kind::Readout: addChild(new CentsDisplay(it, module)); break;
+                case Kind::Readout: addChild(new Readout(it, module)); break;
                 case Kind::NameBox: addChild(new NameBox(it, module)); break;
                 case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning, presetView)); break;
                 case Kind::Arrow: addChild(polyQuantaArrow(it, module, presetView)); break;

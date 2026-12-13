@@ -4,6 +4,7 @@
 #include "../src/core/ScaleDefs.hpp"
 #include "../src/core/ScaleMask.hpp"
 #include "../src/core/CentsText.hpp"
+#include "../src/core/OutputUnits.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TuningLookups.hpp"
 #include "../src/core/QuantLatch.hpp"
@@ -650,6 +651,27 @@ void testCentsText() {
     check(hi::ui::floorToHundredth(15.489999) == 15.48, "a limit just under the next hundredth rounds down");
 }
 
+// A readout shows its output in Hertz by Rack's pitch standard, 1 V per octave with 0 V at C4, two decimals and in kHz
+// from 10 kHz up, or in cents from 0 V with their sign (Output units in docs/design.md).
+void testReadoutText() {
+    using hi::ui::OutputUnits;
+    using hi::ui::readoutText;
+    check(hi::ui::hertzOf(0.0) == hi::ui::kFreqC4 && hi::ui::kFreqC4 == 261.6256, "0 V plays C4, 261.6256 Hz");
+    check(readoutText(0.0, OutputUnits::Hertz) == "261.63 Hz" && readoutText(1.0, OutputUnits::Hertz) == "523.25 Hz" &&
+              readoutText(-1.0, OutputUnits::Hertz) == "130.81 Hz",
+          "an octave up doubles the frequency and one down halves it, to two decimals");
+    check(readoutText(-10.0, OutputUnits::Hertz) == "0.26 Hz" && readoutText(10.0, OutputUnits::Hertz) == "267.90 kHz",
+          "the readout's ends, -10 V and 10 V, read 0.26 Hz and 267.90 kHz");
+    using hi::ui::hertzText;
+    check(hertzText(9999.99) == "9999.99 Hz" && hertzText(9999.994) == "9999.99 Hz", "under 10 kHz reads in Hz");
+    check(hertzText(10000.0) == "10.00 kHz" && hertzText(9999.996) == "10.00 kHz", "from 10 kHz, as rounded, reads in kHz");
+    check(hertzText(26790.4) == "26.79 kHz" && hertzText(12345.0) == "12.35 kHz", "kHz show two decimals, a half rounding up");
+    check(hertzText(0.005) == "0.01 Hz" && hertzText(0.004) == "0.00 Hz", "Hz round half up to a hundredth");
+    check(readoutText(1.0, OutputUnits::Cents) == "+1200.00¢" && readoutText(-10.0, OutputUnits::Cents) == "-12000.00¢" &&
+              readoutText(0.0, OutputUnits::Cents) == "+0.00¢",
+          "cents show 1200 a volt from 0 V, with their sign");
+}
+
 // A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
 // a step on, and the editors start from the mask as it plays.
 void testScalesKeepANote() {
@@ -730,6 +752,7 @@ int run_scale_tests() {
     testUnequalDegreeNotes();
     testNoteLabels();
     testCentsText();
+    testReadoutText();
     testNonOctaveAndUnequalSwitches();
     testTiesGoUp();
     testPresetScales();

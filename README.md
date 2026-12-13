@@ -18,9 +18,9 @@ Experimental (but musical!) modules for VCV Rack 2. Have **FUN** 🙂
 ### PolyQuanta (WIP)
 
 <p align="center">
-  <img src="res/images/PolyQuanta.png"
+  <img src="docs/images/PolyQuanta.png"
        alt="PolyQuanta module UI"
-       width="480">
+       width="800">
   <br>
 </p>
 
@@ -33,6 +33,7 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
   * The channels' names and readouts and the global strip's boxes are lit, as Rack's lights are, so they stay bright when Rack's Room brightness is turned down.
   * Each channel has two colors, each one of eight, White, Red, Orange, Yellow, Green, Blue, Indigo or Violet, picked from "Color" and "CV color" in the menu a right click on its name box opens: its color lights its name, its readout and its knobs' settings, and its CV color lights where CV moves its knobs. Both start on "Match global", which follows the module menu's "Display color", and the CV color can also be "Match channel", the channel's own color.
   * "Display color", in the module menu's Panel section, picks the global strip's color, Orange at first, and in "Channels" and "CV" the colors a channel and its CV take on "Match global". "Channels" starts on "Match global", so a new module's channels light Orange, and "Rainbow" lights channel 1 White, 2 Red and so on, and "CV" starts on "Match channel", so a new module's CVs light in their channels' colors, while "Reverse" gives each channel's CV the color of its mirror, channel 8's for channel 1. Each pick is one undo step.
+  * Each channel's readout shows its output in Hertz, such as 261.63 Hz for 0 V, C4, by Rack's 1 V per octave, in kHz from 10 kHz up, or in cents from 0 V, picked by "Output units" in the module menu's Panel section. A new module shows Hertz, and each pick is one undo step.
   * Each knob's menu has "Apply to", which gives that knob's value alone to all, the odd or the even channels or any one channel.
   * The Tuning, Root and Scale boxes show the tuning, root and scale playing, and a click on one opens its menu.
   * Each box's ◀ and ▶ step to the previous or next item of its menu, wrapping at the ends, as one undo step: Tuning's through 54 tunings, the EDO menu's quick picks and then the non-octave, just and historical tunings, Root's through the roots, Scale's through the tuning's named scales, and Preset's through the presets. An arrow with nothing to step to is greyed, and its tooltip says why.
@@ -52,7 +53,7 @@ An **8-channel polyphonic Swiss-army quantizer**. Add controllable glides and sc
   * A bypassed PolyQuanta passes POLY IN to POLY OUT and each IN to its own OUT.
 * **Tunings**: one Tuning menu, opened from the panel's Tuning box, with EDOs from 1 to 120, non-octave tunings such as Bohlen-Pierce, Golden Ratio and the Carlos tunings, built-in just intonation and historical temperaments, and imported Scala (.scl) scale files, which the patch keeps.
 * **Root and scale**: set from the panel's Root and Scale boxes. Root moves the scale, or the whole tuning in just, historical and Scala tunings. The Scale menu has chords and scales for every EDO, the non-octave tunings and 12-note tunings, MOS presets in EDO and non-octave tunings, and a Degrees menu to tick any notes, each named by its nearest 12-EDO note. Changing the tuning carries the root and scale over.
-* **Quantizer**: Directional Snap, Nearest, Up and Down rounding, a Stickiness setting that holds a note while the input wavers near a boundary, and each channel's quantize strength, its block's Strength knob, from 0 to 100%; a channel at 0% plays its input. The panel shows channels 1–8's outputs in cents.
+* **Quantizer**: Directional Snap, Nearest, Up and Down rounding, a Stickiness setting that holds a note while the input wavers near a boundary, and each channel's quantize strength, its block's Strength knob, from 0 to 100%; a channel at 0% plays its input.
 * **Signal chain**: Slew → Quantize glides and then quantizes, so every note stays in tune, and Quantize → Slew quantizes and then glides between the notes, like a pitch bend.
 * **Glide/Slew**: each channel's own rise and fall, its block's slew row: the rise's Time and Curve shape a move up, and the fall's a move down. A Curve fully left starts fast and finishes slow, at 0 it's even, and fully right it starts slow and finishes fast. Both Times at 0 stop a channel's glides.
 * **Slew options**: in each Time knob's menu, under "Slew options", with "Apply to" for other channels.
