@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Record how maqams could play as more than their notes as an open question
+
+- The maqam presets are fixed note sets, several of them a Western scale's, while a maqam is built from ajnas, resting notes and melodic direction (the developer's: "we might have to rethink how Maqam is implemented in the module, though"), so **Maqams** asks which of those a quantizer should play.
+
 ### Docs: Record Directional Snap playing past a slewed glide's landing
 
 - A known issue records the blip of the next scale note at the end of a Slew → Quantize rise with Directional, found in the test of MOS Scales and Reference Pitch, and left unfixed for now since it can sound good as an effect (the developer's: "we'll leave it for now (it can sound nice as an effect so not sure if i want to fix it)").

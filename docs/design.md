@@ -333,6 +333,12 @@ The product's lasting design decisions: what it does and why. How the code does 
 - **12-EDO scales in compatible tunings.** How 12-EDO's chords and scales are offered in every EDO that's a multiple of 12 and in other tunings that hold 12-EDO's notes, with Root able to move them to roots 12-EDO lacks, such as a minor pentatonic on a quarter-tone root in 24-EDO. Today only 12-note unequal tunings list them, as **Scale presets in unequal tunings** says, and **Aligned notes follow the root** ticks only the aligned notes, not a scale.
 - **Input expander.** Whether CV for PolyQuanta's settings that have no knob, such as the stickiness and the root, comes as controls added to the scale expander, or as an input expander of its own (**Expanders**).
 - **Keyboard mapping.** Whether PolyQuanta can read its input as keys rather than pitches, 1/12 V per key as Rack's MIDI to CV sends them, so each key plays the next step of the tuning, or the next note of the scale, counted from an anchor key, as Scala's keyboard mappings map keys to a scale's degrees (https://www.huygens-fokker.org/scala/help.htm#mappings). And whether it comes as a pick in PolyQuanta's menu, or on an input expander (**Input expander**) with room for more ways to map, such as its own MIDI input or Scala's mapping files.
+- **Maqams.** PolyQuanta's maqam presets are each a fixed set of notes in 24-, 53- or 72-EDO, which several Western scales share, while a maqam is a modal framework: ajnas, its four-note building blocks, a lower one on the tonic and an upper one on its ghammaz, as Kurd is jins Kurd on D and jins Nahawand on G (https://www.maqamworld.com/en/maqam/kurd.php), with resting notes and a direction of melodic movement. Which of these a quantizer should play:
+  - notes that differ rising and falling, read from the direction Directional Snap already tracks (**Directional Snap**);
+  - ajnas as building blocks, so a change of maqam swaps a jins, as the scale expander's morph could (**Scale morph**);
+  - the tonic and ghammaz held more firmly as resting notes;
+  - each maqam's own intonation in cents, rather than one EDO's approximation of its in-between intervals.
+  - Its characteristic phrases belong to a sequencer rather than a quantizer.
 - **PolyFlux's later motion.** What PolyFlux adds once the developer has played it:
   - a row of step knobs that each channel reads at its own ratio and from its own start, so one phrase plays as a canon;
   - an envelope per channel on each gate;
