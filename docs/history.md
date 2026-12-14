@@ -2,6 +2,15 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-14
+
+### Docs: Plan Panel Design in M3l, the plugin's own components and themes built in the theme builder
+
+- v2.3.0 ends with a design milestone, after MOS Scales and Reference Pitch land with the theme builder still in the dev build (the developer's: "we should add custom components. various knobs, switches, jacks, lights, screws, etc. perhaps we should land the current milestones and add a dedicated design milestone as the last milestone for this release where i'll get the final screenshot. the theme builder gets it's fixes and stays for now.").
+- The themes start as Light, Dark, Dark low contrast and Orange, each a set of the theme builder's picks, matched to Bogaudio's themes, which the developer plays beside, and more may join (the developer's: "1 - a mostly, i may end up adding more themes/colors potentially.").
+- Each component is tried both drawn by the plugin's code and as light and dark SVG files, and the developer picks one way for each (the developer's: "we can try both options.").
+- The README's final image moves here from Reference Pitch.
+
 ## 2026-12-13
 
 ### Docs: Name the Xenharmonic Wiki as the source for tuning facts

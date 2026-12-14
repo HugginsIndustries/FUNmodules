@@ -200,6 +200,49 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 - Manual: in VCV Rack, a 12-EDO PolyQuanta at A4 = 415 Hz playing A reads 415.00 Hz.
 
+### M3l - Panel Design
+
+- **Status**: ⏳ Planned
+- **Goal**: The plugin's modules draw their own knobs, jacks, lights and screws, and offer themes the developer builds in the theme builder, starting with Light, Dark, Dark low contrast and Orange.
+- **Depends on**: Reference Pitch, whose testing branch brings the theme builder and the harness's preview target.
+- **Design**: **Panel theme**, **Knob rings**, **Lit displays**, **Labels drawn by the module**, **Panel screws** and **Blank panel** in `docs/design.md`.
+
+#### Decisions
+
+- The developer asked for this milestone while testing MOS Scales and Reference Pitch: "we should add custom components. various knobs, switches, jacks, lights, screws, etc. perhaps we should land the current milestones and add a dedicated design milestone as the last milestone for this release where i'll get the final screenshot. the theme builder gets it's fixes and stays for now."
+- The themes start as four, Light, Dark, Dark low contrast and Orange, from the developer's ask: "i want to try to build a few theme options. maybe a proper light theme, dark theme, dark theme (low contrast), and orange theme." More may join: "i may end up adding more themes/colors potentially."
+- Each theme is a set of the theme builder's picks, which the developer builds in a dev build, one pick for each drawn part, and keeps (the developer's: "if we could make each part of the drawn panel changeable with temp options that'd be nice. then i could pick the best combos to turn into the themes."). The kept picks are in `artifacts/scratch/reference-pitch/theme-picks.md`.
+- Bogaudio's Light, Dark and Dark low contrast themes are the colors to match (the developer's: "i use a lot of bogaudio modules in my patches so it'd be cool to be able to kind of match."). The builder's palette holds their colors, sampled from the developer's screenshots in `artifacts/scratch/reference-pitch/theme-refs/`.
+- Each component is tried both ways, as a builder pick to compare in VCV Rack: drawn by the plugin's code, taking every color from the theme as the knob rings and display boxes do, and as SVG files in a light and a dark version, as Rack's own components are (the developer's: "we can try both options."). The developer picks the way for each component.
+- `make -C tests/harness preview` renders each look on a full panel, so each round's looks can be seen before a build is installed.
+- The theme builder goes once the themes are set, and its picks become the themes.
+- The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake.
+
+#### Open questions
+
+- Whether today's Black theme stays beside the four, or Dark takes its place.
+- Which dark theme Auto shows while Rack's dark panel setting is on, once there are two.
+- The look of a switch and a button, which no module has yet.
+
+#### Scope
+
+- Knobs, jacks, lights and screws for every FUNmodules module, each offered both ways in the theme builder, then the developer's pick for each.
+- The themes in each module's "Theme ▸" and its "Default to" items, each saved in the patch by a word, as **Panel theme** says, with Blank following them.
+- The theme builder's picks, starting sets and menu removed once the themes are set.
+- The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta and cropped with `artifacts/scratch/output-units/crop_panel.py`.
+- `docs/design.md`'s **Panel theme**, `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s **Panel theme** bullet name the themes and the components.
+
+#### Traps
+
+- Rack 2.6.6's component library has a light and a dark version only of the PJ301M jack and the screw, `ThemedPJ301MPort` and `ThemedScrew`, so a light theme with Rack's knob keeps a dark knob (read in the Rack SDK's `include/componentlibrary.hpp`).
+
+#### Acceptance
+
+- Each theme draws every part in its own colors, and a release build offers no theme builder: `make -C tests/harness module-check`.
+- A patch saves and recalls each theme, and Initialize sets Default again: `module-check`.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `check-docs.ps1` pass.
+- Spot check: in VCV Rack, the developer tries each theme beside Bogaudio's modules and approves the README's new image.
+
 ## v2.4.0 — Scales in Motion
 
 A scale expander that joins PolyQuanta to morph between scales and step through chord progressions, and a signal chain for each channel.
