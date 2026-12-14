@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-13
 
+### Docs: Name the Xenharmonic Wiki as the source for tuning facts
+
+- `CLAUDE.md`'s **Tuning sources** has sessions read and cite the Xenharmonic Wiki for tuning facts, microtonal ones especially, which came up when the MOS labels took its backslash notation for a generator's steps (the developer's: "Xenharmonic Wiki is definitely the correct source for this information. i'd probably record that in the project instructions so sessions use that as a source when needed for anything related to tuning, particularly microtonal ones.").
+- Its pages refuse the fetch tool, so sessions read them through web search results, which quote them.
+
 ### Docs: Record how maqams could play as more than their notes as an open question
 
 - The maqam presets are fixed note sets, several of them a Western scale's, while a maqam is built from ajnas, resting notes and melodic direction (the developer's: "we might have to rethink how Maqam is implemented in the module, though"), so **Maqams** asks which of those a quantizer should play.

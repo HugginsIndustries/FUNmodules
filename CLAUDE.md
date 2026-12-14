@@ -65,6 +65,7 @@ Checks for a change:
 - **Compilers:** the plugin builds as C++11 with the SDK's flags, and `core_tests` as C++17 without them, in the two builds `docs/dev-setup.md` describes. Core code must compile as C++11, a test comparing its output with the module's allows a small tolerance, and a value a test checks exactly must hold whether or not a product rounds before its sum.
 - **Audio thread:** every module's `process()` and `QuantaEngine::process` allocate nothing, take no locks, and build no strings or logs.
 - **Menus:** every module's menu items are the shared `hi::ui::menu` items, used as `src/core/ui/README.md` says, so a setting keeps the menu open and a change is an undo step (**Menus stay open** and **Menu changes undo** in `docs/design.md`). Rack's own items are only for an action that changes nothing in the module, and for a text field's own edit items, whose edit is already one undo step.
+- **Tuning sources:** for a fact about tunings, microtonal ones especially, such as an EDO's intervals, a MOS scale, a temperament or a notation, read and cite the Xenharmonic Wiki, https://en.xen.wiki/. Its pages refuse the fetch tool, so read them through a web search, whose results quote them, and cite the page a result came from.
 
 ## Worktrees
 
