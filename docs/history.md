@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-14
 
+### Docs: Let the harness's preview target run without approval
+
+- CLAUDE.md's commands that run without approval now include `make -C tests/harness preview`, so each Panel Design round can render its looks for the developer without asking first (the developer's: "yes, add it.").
+
 ### Docs: Name the panel text outliner and src/core/ui's file map in CLAUDE.md's docs list
 
 - CLAUDE.md's docs list names `helpers/outline_text.py`, the panel text outliner, beside the scale converter, and `src/core/ui/README.md`'s map of the folder's files, which moved there from the architecture doc.

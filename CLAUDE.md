@@ -33,7 +33,7 @@ Current-state docs to keep in sync in the same change: `README.md`, `docs/archit
 These run without approval. `docs/dev-setup.md` says what each one covers.
 
 - `make quick`, `make core_tests`, `make dist`, and `make compiledb`.
-- `make -C tests/harness` and its targets: `golden`, `golden-check`, `module-check`, `presets`, and `run`, the benchmark, which takes a few minutes.
+- `make -C tests/harness` and its targets: `golden`, `golden-check`, `module-check`, `presets`, `preview`, which renders the panel into a scratch folder, and `run`, the benchmark, which takes a few minutes.
 - `scripts/set-version.sh`, the version command in the Release section.
 - `pwsh ~/.claude/skills/tracker/scripts/check-docs.ps1`.
 - Never `make clean`: the SDK's clean also deletes `dist/`. To force a rebuild, remove `build/`.
