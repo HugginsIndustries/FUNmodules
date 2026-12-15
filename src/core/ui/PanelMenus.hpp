@@ -16,8 +16,9 @@ namespace hi { namespace ui {
     constexpr const char* kThemeTitle = "Theme";
 
     // Adds the module menu's Panel section with "Theme ▸", its value the module's pick, such as "Default": its submenu
-    // lists the module's own pick, `pick`, Default, Orange, Dark or Auto, ticked, then the plugin's default for every
-    // module, "Default to Orange", "Default to Dark" and "Default to Auto", ticked (hi::ui::defaultTheme). Every row is a
+    // lists the module's own pick, `pick`, Default, Orange, Dark, Black or Auto, ticked, then the plugin's default for
+    // every module, "Default to Orange", "Default to Dark", "Default to Black" and "Default to Auto", ticked
+    // (hi::ui::defaultTheme). Every row is a
     // stay-open item, so themes can be compared without reopening the menu, and each panel shows its new theme from the
     // next frame. It builds them in a ModuleScope of `module` of its own, so a pick is one undo step whatever menu it's
     // added to, since the patch saves the pick, while the plugin's default is a preference Rack's settings keep, which
@@ -42,9 +43,9 @@ namespace hi { namespace ui {
     // "Channels ▸"'s Rainbow is the step "Display color Channels Rainbow".
     hi::ui::menu::StayOpenItem* createDisplayColorItem(const std::string& title, hi::ui::GlobalColors* colors);
     // "Output units ▸", titled `title`, the readouts' units `pick` (Output units in docs/design.md): a submenu of
-    // "Hertz (Hz)" and "Cents (¢)", the pick ticked, its value the pick's name, such as "Hertz (Hz)". Its rows are
-    // stay-open items, so the readouts can be compared without reopening the menu, and a pick is one undo step for the
-    // module of the ModuleScope it's built in, named after its item and its row, such as "Output units Cents (¢)" (Menu
-    // changes undo).
+    // the four units in kOutputUnitsPicks' order, the pick ticked, its value the pick's name, such as "Hertz (Hz)".
+    // Its rows are stay-open items, so the readouts can be compared without reopening the menu, and a pick is one
+    // undo step for the module of the ModuleScope it's built in, named after its item and its row, such as "Output
+    // units Cents from A4 (¢)" (Menu changes undo).
     hi::ui::menu::StayOpenItem* createOutputUnitsItem(const std::string& title, hi::ui::OutputUnits* pick);
 }} // namespace hi::ui

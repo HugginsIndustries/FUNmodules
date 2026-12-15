@@ -5,6 +5,7 @@
 // through the same stops. Rack's Randomize picks the tuning, the root and the scale from the same lists (Rack's
 // Randomize on PolyQuanta). UI thread only, as the tuning model's writers are. Rack-free, so the core tests test every
 // list.
+#include "MosScales.hpp"
 #include "TuningModel.hpp"
 #include "TuningPresets.hpp"
 #include "Uniform.hpp"
@@ -48,13 +49,36 @@ int stepRoot(const hi::dsp::TuningModel& tuning, int direction);
 // 1-EDO, where it's greyed.
 bool canStepRoot(const hi::dsp::TuningModel& tuning, int direction);
 
-// The preset scale, as its index in the tuning's presetScales(), that SCALE's ▶ (`direction` 1) or ◀ (-1) goes to,
-// wrapping, or -1 when the tuning has none. From a custom scale it steps from the preset last picked, scaleIndex.
-int stepScale(const hi::dsp::TuningModel& tuning, int direction);
+// A scale SCALE's arrows stop at, a row of the Scale menu: one of the tuning's named scales, or a mode of one of its MOS
+// scales that is no named scale (Strip arrows in docs/design.md).
+struct ScaleStop {
+    int preset = -1;          // the named scale, as its index in the tuning's presetScales(), or -1 for a MOS mode
+    mos::MosScale scale;      // a MOS mode's scale, as "MOS scales ▸" lists it
+    mos::Mode mode;           // a MOS mode
+};
 
-// Whether SCALE's arrow `direction` goes to a named scale other than the one playing: not in a tuning with no named
-// scale, nor in one whose one named scale plays, where it's greyed. From a custom scale it always does, to a named one.
-bool canStepScale(const hi::dsp::TuningModel& tuning, int direction);
+// Every stop of `tuning`, in the Scale menu's order: its named scales, then the modes of its MOS scales (mosScales),
+// by size, then generator, then mode, brightest first, but those that are named scales, which the arrows reach as
+// those, so each scale comes once and the SCALE box shows a MOS stop by its MOS label.
+std::vector<ScaleStop> scaleStops(const hi::dsp::TuningModel& tuning);
+
+// The stop playing, as its index in `stops`, the tuning's scaleStops(): the named scale playing, or the MOS mode, or -1
+// for any other scale, such as a custom scale that is no MOS, or a MOS the menu doesn't offer.
+int scaleStopOf(const hi::dsp::TuningModel& tuning, const std::vector<ScaleStop>& stops);
+
+// The stop SCALE's ▶ (`direction` 1) or ◀ (-1) goes to, as its index in `stops`, the tuning's scaleStops(), wrapping,
+// or -1 when there's none. From a scale that is no stop it steps from the named scale last picked, scaleIndex.
+int stepScaleStop(const hi::dsp::TuningModel& tuning, const std::vector<ScaleStop>& stops, int direction);
+
+// Plays `stop` on `tuning`, as its row in the Scale menu does: a named scale's pick, or a MOS mode written from the
+// root.
+void playScaleStop(hi::dsp::TuningModel& tuning, const ScaleStop& stop);
+
+// Whether SCALE's arrows have a stop to go to other than the scale playing, the same each way: not in a tuning with no
+// stop, nor in one whose one stop plays, where they're greyed. Read every frame, so it counts the named scales and the
+// cached MOS scales rather than listing the stops: two named scales are two stops, and each MOS scale has at least 4
+// modes, of which a tuning's one named scale can be at most one, so a MOS scale always leaves stops to go to.
+bool hasOtherScaleStop(const hi::dsp::TuningModel& tuning);
 
 // Rack's Randomize's picks for the strip, each drawn from `uniform`: a random stop of tuningStops(), played as its row
 // plays it, then a random root of that tuning's rootCount(), then a random preset scale of it, if it has any (Rack's

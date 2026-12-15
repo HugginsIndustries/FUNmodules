@@ -23,8 +23,8 @@ const int kRuns = 8;
 
 // Every setting outside the tuning, for run `run`: the switches and the settings of two or three values by their codes,
 // every other number its own value, away from its default and from every other setting's and each setup's tuning
-// settings, the channels' names and color picks, the preset picked, the panel's theme, the global display colors and
-// the readouts' units.
+// settings, the reference pitch, the channels' names and color picks, the preset picked, the panel's theme, the global
+// display colors and the readouts' units.
 inline void setEverySetting(PolyQuanta& m, int run) {
     std::vector<bool> used((size_t)1 << kRuns, false);
     auto on = [run, &used](int code) {
@@ -42,6 +42,11 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     hi::dsp::QuantizerSettings& q = m.settings.quantizer;
     q.roundMode = 3; q.stickinessCents = 7.5f;
     setTuning(m, [](hi::dsp::TuningSettings& t) { t.scaleIndex = 8; });
+    // The reference pitch, on a note and at a frequency no other setting's value matches: E4 = 329.625 Hz, exact in
+    // binary (Reference pitch)
+    hi::dsp::ReferencePitch reference;
+    reference.note = 4; reference.hz = 329.625;
+    m.tuning.setReference(reference);
     out.fadeSec = 0.1875f;
     out.spreading = on(15);
     q.position = on(25) ? 1 : 0;
@@ -95,8 +100,10 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     const hi::ui::ColorPick cv = litColor(on(110), on(111), on(112));
     const bool matchChannel = on(113);
     colors.global.cv = on(114) ? hi::ui::ColorPick::Reverse : matchChannel ? hi::ui::ColorPick::MatchChannel : cv;
-    // The readouts' units, Cents or Hertz by a code of their own (Output units)
-    m.outputUnits = on(115) ? hi::ui::OutputUnits::Cents : hi::ui::OutputUnits::Hertz;
+    // The readouts' units, each of the four by two codes of their own (Output units)
+    const bool cents = on(115), fromA4 = on(116);
+    m.outputUnits = cents ? (fromA4 ? hi::ui::OutputUnits::CentsFromA4 : hi::ui::OutputUnits::CentsFromC4)
+                          : (fromA4 ? hi::ui::OutputUnits::CentsFromReference : hi::ui::OutputUnits::Hertz);
 }
 
 // A tuning setup, named for the failed checks and the golden.

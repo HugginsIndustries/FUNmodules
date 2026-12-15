@@ -63,19 +63,40 @@ TuningTable unequalTable(const UnequalTuning& tuning, int rootNote, const uint8_
     return t;
 }
 
+void placeOnReference(TuningTable& t, const ReferencePitch& reference) {
+    // A note a tie's width further from the reference note than the other still ties, so the float rounding of the
+    // notes' cents, as under the plugin's -funsafe-math-optimizations, can't flip a tie, as in mask::retuned
+    const double kTie = 1e-9;
+    const double target = referenceNoteCents(reference);
+    const TableNote below = noteAtOrBelow(t, target);
+    const TableNote above = noteOfNumber(noteNumber(below, t) + 1, t);
+    t.onReference = noteCents(above, t) - target <= target - noteCents(below, t) + kTie ? above : below;
+    // The note's own cents, which with an origin of 0 are its offset alone: exactly the target in an EDO whose step
+    // count is a multiple of 4, so its origin stays 0
+    t.originCents += target - noteCents(t.onReference, t);
+    t.shiftCents = referenceShiftCents(reference);
+    t.shiftVolts = (float)(t.shiftCents / 1200.0);
+}
+
 TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const UnequalTuning& unequal,
-                             int rootNote, const std::vector<uint8_t>& mask) {
-    if (tuningMode == kTuningUnequal) return unequalTable(unequal, rootNote, mask.data(), (int)mask.size());
-    int n;
-    float periodOct;
-    if (tuningMode == kTuningEdo) {
-        n = edo > 0 ? edo : 12;
-        periodOct = 1.f;
+                             int rootNote, const std::vector<uint8_t>& mask, const ReferencePitch& reference) {
+    TuningTable t;
+    if (tuningMode == kTuningUnequal) {
+        t = unequalTable(unequal, rootNote, mask.data(), (int)mask.size());
     } else {
-        n = nonOctaveSteps;
-        periodOct = nonOctavePeriodOct;
+        int n;
+        float periodOct;
+        if (tuningMode == kTuningEdo) {
+            n = edo > 0 ? edo : 12;
+            periodOct = 1.f;
+        } else {
+            n = nonOctaveSteps;
+            periodOct = nonOctavePeriodOct;
+        }
+        t = makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), (int)mask.size(), rootNote);
     }
-    return makeEqualTable(n, 1200.0 * (double)periodOct, mask.data(), (int)mask.size(), rootNote);
+    placeOnReference(t, reference);
+    return t;
 }
 
 QuantizerTables quantizerTables(TuningTable scale) {

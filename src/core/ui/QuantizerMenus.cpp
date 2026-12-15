@@ -1,8 +1,10 @@
 #include "QuantizerMenus.hpp"
 #include "../CentsText.hpp"
-#include "../PolyQuantaCore.hpp"
+#include "../MosScales.hpp"
+#include "../ReferencePitch.hpp"
 #include "../ScaleMask.hpp"
 #include "../TuningPresets.hpp"
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -27,27 +29,46 @@ void appendSignalChainMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     }));
 }
 
-// The Scale menu header's value: the scale's name, with its MOS when it is one. A preset's name
-// carries its category, such as "Chord:" or "Maqām:", which it keeps, except "Scale:", which the
-// header already says.
-static std::string scaleValueText(const hi::dsp::TuningModel* tm) {
-    // The preset that holds the scale as it plays, if any
-    std::string scaleStr = "Custom";
-    if (const hi::music::Scale* matchingScale = tm->playingPreset()) scaleStr = matchingScale->name;
+// A named scale's name as the SCALE box and the Scale menu's named scales show it: its category, such as "Chord:" or
+// "Maqām:", kept, but "Scale:", which the box's own name already says.
+static std::string namedScaleText(const hi::music::Scale& scale) {
     static const std::string kScalePrefix = "Scale: ";
-    if (scaleStr.compare(0, kScalePrefix.size(), kScalePrefix) == 0) scaleStr.erase(0, kScalePrefix.size());
-    int mosM = 0, mosG = 0;
-    if (tm->mos(mosM, mosG))
-        return rack::string::f("%s, MOS %d/gen %d", scaleStr.c_str(), mosM, mosG);
-    return scaleStr;
+    std::string name = scale.name;
+    if (name.compare(0, kScalePrefix.size(), kScalePrefix) == 0) name.erase(0, kScalePrefix.size());
+    return name;
+}
+
+// The SCALE box's and the Scale item's value (MOS detection in docs/design.md): a named scale's name, a custom scale
+// that is a MOS by its label, such as "MOS 7 · gen 18\31 · 5L 2s · 3|3 Dorian", and any other scale "Custom".
+static std::string scaleValueText(const hi::dsp::TuningModel* tm) {
+    if (const hi::music::Scale* named = tm->playingPreset()) return namedScaleText(*named);
+    if (const hi::music::mos::MosMode* mos = tm->mos()) return hi::music::mos::mosLabel(*mos, tm->scaleSteps());
+    return "Custom";
+}
+
+// The MOS playing, if it is one of `scales`, the ones "MOS scales ▸" lists, otherwise nullptr.
+static const hi::music::mos::MosMode* listedMos(const hi::dsp::TuningModel* tm,
+                                                const std::vector<hi::music::mos::MosScale>& scales) {
+    const hi::music::mos::MosMode* mos = tm->mos();
+    return (mos && std::find(scales.begin(), scales.end(), mos->scale) != scales.end()) ? mos : nullptr;
+}
+
+// A size's row in "MOS scales ▸", such as "MOS 7", and a mode's, such as "3|3  LsLLLsL": how many bright generators
+// climb above and below its root, then its steps, as the rows show them and SCALE's arrows name their steps.
+static std::string mosSizeText(int notes) { return rack::string::f("MOS %d", notes); }
+static std::string mosModeText(const hi::music::mos::Mode& mode) {
+    return rack::string::f("%d|%d  %s", mode.up, mode.down, mode.pattern.c_str());
 }
 
 // An EDO as the EDO rows and the EDO item show it: its number and its step size.
 static std::string edoLabel(int e) { return std::to_string(e) + " (" + hi::ui::centsText(1200.0 / e) + ")"; }
 
+// A non-octave preset's step size, its period over its steps, in cents.
+static std::string nonOctaveStep(const hi::music::NonOctavePreset& p) { return hi::ui::centsText(1200.0 * p.periodOct / p.steps); }
+
 // A non-octave preset as its row in the Tuning menu shows it: its name, steps and step size.
 static std::string nonOctaveLabel(const hi::music::NonOctavePreset& p) {
-    return rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, hi::ui::centsText(1200.0 * p.periodOct / p.steps).c_str());
+    return rack::string::f("%s — %d steps / period (%s)", p.name, p.steps, nonOctaveStep(p).c_str());
 }
 
 // The Tuning menu's group of built-in unequal tunings that holds `u`.
@@ -76,15 +97,15 @@ static hi::ui::menu::StayOpenItem* tuningStopRow(hi::dsp::TuningModel* tm, int i
 }
 
 // The Tuning menu header's value, the tuning playing (One Tuning menu in docs/design.md): an EDO by its number
-// and step size, and a non-octave preset or an unequal tuning by its name. A non-octave tuning that is no
-// preset, which no menu sets, shows nothing.
+// and step size, a non-octave preset by its name and step size, and an unequal tuning, whose steps vary, by its
+// name. A non-octave tuning that is no preset, which no menu sets, shows nothing.
 static std::string tuningValueText(const hi::dsp::TuningModel* tm) {
     const hi::dsp::TuningSettings& t = tm->settings();
     if (t.tuningMode == hi::dsp::kTuningEdo)
         return (t.edo >= 1 && t.edo <= 120) ? std::to_string(t.edo) + "-EDO (" + hi::ui::centsText(1200.0 / t.edo) + ")" : std::string();
     if (t.tuningMode == hi::dsp::kTuningNonOctave) {
         const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(t.nonOctaveSteps, t.nonOctavePeriodOct);
-        return preset ? std::string(preset->name) : std::string();
+        return preset ? std::string(preset->name) + " (" + nonOctaveStep(*preset) + ")" : std::string();
     }
     return t.unequal.name;
 }
@@ -164,6 +185,17 @@ hi::ui::menu::StayOpenItem* createTuningItem(hi::dsp::TuningModel& tuning,
         addUnequalGroup(kJustIntonationTitle);
         addUnequalGroup(kHistoricalTitle);
 
+        // Reference pitch: the 15 standards, low to high, each placing every tuning on its note and Hz, its value the
+        // reference playing, such as "A4 = 440 Hz" (Reference pitch in docs/design.md)
+        tuningMenu->addChild(hi::ui::menu::createSubmenuItem(kReferenceTitle, [tm](rack::ui::Menu* sm) {
+            for (const hi::music::ReferenceStandard& standard : hi::music::referenceStandards()) {
+                const hi::dsp::ReferencePitch pitch = standard.pitch;
+                sm->addChild(hi::ui::menu::createCheckItem(hi::music::referenceRowText(standard), "",
+                    [tm, pitch]{ return tm->settings().reference == pitch; },
+                    [tm, pitch]{ tm->setReference(pitch); }));
+            }
+        })->withValue([tm]{ return hi::music::referenceText(tm->settings().reference); }));
+
         // Import: a Scala file, picked in the system's file dialog. A one-off action outside the module, so it's
         // Rack's own item, which closes the menu (Menus stay open in docs/design.md). The import of the file picked is
         // one undo step, so a cancelled or failed import records none.
@@ -192,31 +224,30 @@ void appendStickinessMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer, con
     }));
 }
 
-// What the Root menu's rows are built from: the tuning's kind, its steps and period, and an unequal tuning's notes,
-// none of which a Root row changes. An undo can change them while the menu is open, so its open submenu is built
-// again when they do (Menus stay open in docs/design.md).
+// What the Root menu's rows are built from: the tuning's kind, its steps and period, an unequal tuning's notes, and
+// the reference pitch, which places and names them, none of which a Root row changes. An undo can change them while
+// the menu is open, so its open submenu is built again when they do (Menus stay open in docs/design.md).
 static std::string tuningShapeKey(const hi::dsp::TuningModel* tm) {
     const hi::dsp::TuningSettings& t = tm->settings();
     std::string key = rack::string::f("%d %d %.9g", t.tuningMode, tm->scaleSteps(), tm->periodOct());
     if (t.tuningMode == hi::dsp::kTuningUnequal)
         for (double offset : t.unequal.offsets) key += rack::string::f(" %.9g", offset);
+    key += rack::string::f(" reference %d %.17g", t.reference.note, t.reference.hz);
     return key;
 }
 
-// Root `n` as its Root row shows it in the tuning playing: a step naming its nearest 12-EDO note, or in an unequal
-// tuning a note's plain name.
-static std::string rootLabel(const hi::dsp::TuningModel* tm, int n) {
-    if (tm->settings().tuningMode == hi::dsp::kTuningUnequal) return hi::music::noteName(n);
-    return hi::music::noteLabel(n, hi::music::nearestNote(n, tm->scaleSteps(), tm->periodOct()));
-}
-
 std::string rootStepName(const hi::dsp::TuningModel& tuning, int root) {
-    return std::string(kRootTitle) + " " + rootLabel(&tuning, root);
+    return std::string(kRootTitle) + " " + hi::music::rootLabel(root, tuning.settings(), tuning.latest());
 }
 
-std::string scaleStepName(const hi::dsp::TuningModel& tuning, int index) {
+std::string scaleStopStepName(const hi::dsp::TuningModel& tuning, const hi::music::ScaleStop& stop) {
+    if (stop.preset < 0) {
+        const int N = tuning.scaleSteps();
+        return std::string(kScaleTitle) + " " + kMosScalesTitle + " " + mosSizeText(stop.scale.notes) + " " +
+               hi::music::mos::generatorLabel(stop.scale, N) + " " + mosModeText(stop.mode);
+    }
     const hi::music::scale::PresetScales presets = tuning.presetScales();
-    return std::string(kScaleTitle) + " " + presets.label + " " + presets.scales[index].name;
+    return std::string(kScaleTitle) + " " + presets.label + " " + presets.scales[stop.preset].name;
 }
 
 void fillTuningArrow(layout::ArrowButton& arrow, hi::dsp::TuningModel& tuning) {
@@ -245,39 +276,42 @@ void fillScaleArrow(layout::ArrowButton& arrow, hi::dsp::TuningModel& tuning) {
     const hi::ui::menu::MenuModule owner = hi::ui::menu::ModuleScope::module();
     hi::dsp::TuningModel* tm = &tuning;
     const int direction = arrow.stepDirection();
-    arrow.enabled = [tm, direction]{ return hi::music::canStepScale(*tm, direction); };
-    arrow.reason = []{ return std::string("No other named scale"); };
+    arrow.enabled = [tm]{ return hi::music::hasOtherScaleStop(*tm); };
+    arrow.reason = []{ return std::string("No other scale"); };
     arrow.stepBox = [owner, tm, direction]{
-        const int index = hi::music::stepScale(*tm, direction);
+        const std::vector<hi::music::ScaleStop> stops = hi::music::scaleStops(*tm);
+        const int index = hi::music::stepScaleStop(*tm, stops, direction);
         if (index < 0) return;
-        hi::ui::menu::recordChange(owner, scaleStepName(*tm, index), [tm, index]{ tm->pickPreset(index); });
+        const hi::music::ScaleStop stop = stops[(size_t)index];
+        hi::ui::menu::recordChange(owner, scaleStopStepName(*tm, stop), [tm, stop]{ hi::music::playScaleStop(*tm, stop); });
     };
 }
 
-// The Root item. In EDO and non-octave tunings each row is a step, numbered from 0, naming its pitch's nearest
-// 12-EDO note counted from C at step 0 (Notes named in 12-EDO in docs/design.md); in an unequal tuning Root
-// moves the tuning to one of the 12 notes, so the rows are their plain names (Root moves unequal tunings). A
-// free function, so the module harness can build it and drive its items without a window.
+// The Root item (Notes named in 12-EDO in docs/design.md): one period of rows in pitch order from the reference note's
+// row, each named where its root lands, with no step number (hi::music::rootRows). A large EDO's rows fall into
+// submenus titled by their first and last rows' note names, such as "A–D#" in 53-EDO, the one holding the root showing
+// its row (Menus stay open). A free function, so the module harness can build it and drive its items without a window.
 hi::ui::menu::StayOpenItem* createRootItem(hi::dsp::TuningModel& tuning) {
     hi::dsp::TuningModel* tm = &tuning;
     return hi::ui::menu::createSubmenuItem(kRootTitle, [tm](rack::ui::Menu* sm) {
-        if (tm->settings().tuningMode == hi::dsp::kTuningUnequal) {
-            for (int n = 0; n < 12; ++n)
-                sm->addChild(hi::ui::menu::createCheckItem(rootLabel(tm, n), "",
-                    [tm, n]{ return tm->settings().rootNote == n; },
-                    [tm, n]{ tm->setRoot(n); }));
-            return;
-        }
-        hi::ui::menu::addRowsInSubmenus(sm, tm->scaleSteps(), [tm](rack::ui::Menu* dst, int first, int last) {
-            for (int n = first; n <= last; ++n) {
-                dst->addChild(hi::ui::menu::createCheckItem(rootLabel(tm, n), "",
-                    [tm, n]{ return tm->settings().rootNote == n; },
-                    [tm, n]{ tm->setRoot(n); }));
+        const std::vector<hi::music::RootRow> rows = hi::music::rootRows(tm->settings(), tm->latest());
+        hi::ui::menu::addRowsInSubmenus(sm, (int)rows.size(), [tm, rows](rack::ui::Menu* dst, int first, int last) {
+            for (int k = first; k <= last; ++k) {
+                const int root = rows[(size_t)k].root;
+                dst->addChild(hi::ui::menu::createCheckItem(rows[(size_t)k].label, "",
+                    [tm, root]{ return tm->settings().rootNote == root; },
+                    [tm, root]{ tm->setRoot(root); }));
             }
+        }, [rows](int first, int last) { return rows[(size_t)first].name + "–" + rows[(size_t)last].name; },
+        [tm, rows](int first, int last) {
+            for (int k = first; k <= last; ++k)
+                if (rows[(size_t)k].root == tm->settings().rootNote) return rows[(size_t)k].label;
+            return std::string();
         });
     })->withValue([tm]{
         const int root = tm->settings().rootNote;
-        return (root >= 0 && root < hi::music::rootCount(*tm)) ? rootLabel(tm, root) : std::string();
+        return (root >= 0 && root < hi::music::rootCount(*tm)) ? hi::music::rootLabel(root, tm->settings(), tm->latest())
+                                                                : std::string();
     })->rebuildsWhen([tm]{ return tuningShapeKey(tm); });
 }
 
@@ -285,9 +319,40 @@ hi::ui::menu::StayOpenItem* createRootItem(hi::dsp::TuningModel& tuning) {
 // menu items have no tooltips, so the item shows it as its right-hand text.
 static const char* const kScaleKeepsANote = "A scale needs at least one note";
 
-// The Scale item: the tuning's preset scales, the MOS presets in EDO and non-octave tunings, and the custom
-// scale's editors, the Degrees rows among them. Its value names the scale and its MOS. A free function, so
-// the module harness can build it and read its items without a window.
+// A MOS scale's generator row in "MOS scales ▸" (MOS scales in docs/design.md), such as "gen 18\31 · 5L 2s": its
+// bright generator as steps of N in backslash notation, and its counts of large and small steps. Its right-hand text, such as
+// "696.77¢ ≈ 3/2", is the size of the pair's generator nearer one of the intervals, the bright one in an octave, in a
+// period `periodCents` wide, with that interval, and a tick after it while one of its modes plays (Menus stay open). Its
+// submenu holds the scale's modes, brightest first, each such as "5|1  LLsLLLs", 5L 2s's with their church names on the
+// right, ticked while it plays and writing its notes from the root.
+static hi::ui::menu::StayOpenItem* mosScaleItem(hi::dsp::TuningModel* tm, const hi::music::mos::MosScale& scale, int N,
+                                                double periodCents) {
+    const double cents = hi::music::mos::namedGenerator(scale, N, periodCents) * periodCents / N;
+    const std::string interval = hi::ui::centsText(cents) + " ≈ " + hi::music::mos::nearestInterval(cents).ratio;
+    hi::ui::menu::StayOpenItem* item = hi::ui::menu::createSubmenuItem(hi::music::mos::generatorLabel(scale, N),
+        [tm, scale, N](rack::ui::Menu* smModes) {
+            for (const hi::music::mos::Mode& mode : hi::music::mos::modesOf(scale, N)) {
+                const std::vector<uint8_t> mask = hi::music::mask::fromSteps(mode.notes, N);
+                const char* church = hi::music::mos::churchName(scale, mode);
+                hi::music::ScaleStop stop;   // played as SCALE's arrows play a MOS stop, though a mode a named scale matches is none
+                stop.scale = scale;
+                stop.mode = mode;
+                smModes->addChild(hi::ui::menu::createCheckItem(mosModeText(mode), church ? church : "",
+                    [tm, N, mask]{ return hi::music::mask::current(tm->settings().mask, N) == mask; },
+                    [tm, stop]{ hi::music::playScaleStop(*tm, stop); }));
+            }
+        });
+    item->getRightText = [interval]{ return interval; };
+    return item->tickedWhen([tm, scale]{
+        const hi::music::mos::MosMode* mos = tm->mos();
+        return mos && mos->scale == scale;
+    });
+}
+
+// The Scale item: the tuning's preset scales, the MOS scales in EDO and non-octave tunings, and the custom
+// scale's editors, the Degrees rows among them. Its value is the SCALE box's text (scaleValueText), and the named
+// scales' and MOS scales' rows show the pick playing within them (Menus stay open in docs/design.md). A free function,
+// so the module harness can build it and read its items without a window.
 hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
     hi::dsp::TuningModel* tm = &tuning;
     return hi::ui::menu::createSubmenuItem(kScaleTitle, [tm](rack::ui::Menu* sm) {
@@ -304,50 +369,39 @@ hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
                         [tm, scales, i]{ return tm->playingPreset() == &scales[i]; },
                         [tm, i]{ tm->pickPreset(i); }));
                 }
+            })->withValue([tm]{
+                const hi::music::Scale* named = tm->playingPreset();
+                return named ? namedScaleText(*named) : std::string();
             }));
         }
         
-        // MOS (Moment of Symmetry) presets, in EDO and non-octave tunings only (MOS detection in docs/design.md)
-        if (tm->settings().tuningMode != hi::dsp::kTuningUnequal) {
-            sm->addChild(hi::ui::menu::createSubmenuItem("MOS presets (current EDO)", [tm](rack::ui::Menu* smMos){
-                const int N = tm->scaleSteps();
-
-                // Get MOS generators for current EDO
-                auto it = hi::music::mos::curated.find(N);
-                if (it != hi::music::mos::curated.end()) {
-                    const auto& gens = it->second;
-                    for (int g : gens) {
-                        // Create submenu for each generator
-                        std::string genLabel = rack::string::f("Generator %d", g);
-                        smMos->addChild(hi::ui::menu::createSubmenuItem(genLabel, [tm, N, g](rack::ui::Menu* smGen){
-                            // Find the best generator for 7-note scales as reference
-                            int bestGen = hi::music::mos::findBestGenerator(N, 7);
-                        
-                            // Try different mode sizes (5-9 notes)
-                            for (int modeSize = 5; modeSize <= 9; modeSize++) {
-                                auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                if (cyc.size() >= 2 && hi::music::mos::isMOS(cyc, N)) {
-                                    std::string pattern = hi::music::mos::patternLS(cyc, N);
-                                    bool isBest = (g == bestGen && modeSize == 7);
-                                    std::string label = rack::string::f("%d-note (%s)%s", 
-                                        modeSize, pattern.c_str(), isBest ? " ★" : "");
-                                
-                                    smGen->addChild(hi::ui::menu::createItem(label, "", [tm, N, g, modeSize]{
-                                        // The generator's cycle from the root, as a root-relative mask
-                                        auto cyc = hi::music::mos::generateCycle(N, g, modeSize);
-                                        if (cyc.size() >= 2) tm->setScaleMask(hi::music::mask::fromSteps(cyc, N));
-                                    }));
-                                }
-                            }
-                        
-                            if (smGen->children.empty()) {
-                                smGen->addChild(rack::createMenuLabel("No valid MOS scales found"));
-                            }
+        // The tuning's MOS scales, by size, then generator, then mode, in EDO and non-octave tunings that have any (MOS
+        // scales in docs/design.md), the item showing the MOS playing as the SCALE box does, each size the rest of its
+        // label, and each generator row ticked, when it's one they list. The Scale submenu is built again when the
+        // tuning changes, so they follow it.
+        const std::vector<hi::music::mos::MosScale> scales = tm->mosScales();
+        if (!scales.empty()) {
+            const int N = tm->scaleSteps();
+            const double periodCents = 1200.0 * (double)tm->periodOct();
+            sm->addChild(hi::ui::menu::createSubmenuItem(kMosScalesTitle, [tm, N, periodCents, scales](rack::ui::Menu* smMos) {
+                for (size_t i = 0; i < scales.size(); ++i) {
+                    if (i > 0 && scales[i].notes == scales[i - 1].notes) continue;
+                    const int notes = scales[i].notes;
+                    smMos->addChild(hi::ui::menu::createSubmenuItem(mosSizeText(notes),
+                        [tm, N, periodCents, scales, notes](rack::ui::Menu* smSize) {
+                            for (const hi::music::mos::MosScale& scale : scales)
+                                if (scale.notes == notes) smSize->addChild(mosScaleItem(tm, scale, N, periodCents));
+                        })->withValue([tm, N, scales, notes]{
+                            // The rest of the MOS playing's label, such as "gen 18\31 · 5L 2s · 3|3 Dorian"
+                            const hi::music::mos::MosMode* mos = listedMos(tm, scales);
+                            return (mos && mos->scale.notes == notes) ? hi::music::mos::generatorLabel(mos->scale, N) + " · " +
+                                                                        hi::music::mos::modeLabel(mos->scale, mos->mode)
+                                                                      : std::string();
                         }));
-                    }
-                } else {
-                    smMos->addChild(rack::createMenuLabel("No MOS generators available"));
                 }
+            })->withValue([tm, N, scales]{
+                const hi::music::mos::MosMode* mos = listedMos(tm, scales);
+                return mos ? hi::music::mos::mosLabel(*mos, N) : std::string();
             }));
         }
 
@@ -377,16 +431,11 @@ hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
         sm->addChild(hi::ui::menu::createSubmenuItem("Degrees", [tm](rack::ui::Menu* smDeg){
             const int N = tm->scaleSteps();
             
-            // Row i, numbered i, toggles mask entry i, the step i steps above the root, and names that note's
-            // nearest 12-EDO note (Notes named in 12-EDO in docs/design.md). The rows tick the scale as it
-            // plays, and the only ticked row is disabled.
-            const float period = tm->periodOct();
-            hi::ui::menu::addRowsInSubmenus(smDeg, N, [tm, N, period](rack::ui::Menu* dst, int first, int last) {
+            // Row i, numbered i, toggles mask entry i and names its note (hi::music::degreeLabel; Notes named in
+            // 12-EDO in docs/design.md). The rows tick the scale as it plays, and the only ticked row is disabled.
+            hi::ui::menu::addRowsInSubmenus(smDeg, N, [tm, N](rack::ui::Menu* dst, int first, int last) {
                 for (int i = first; i <= last; ++i) {
-                    const hi::dsp::TuningSettings& t = tm->settings();
-                    const std::string label = hi::music::noteLabel(i, (t.tuningMode == hi::dsp::kTuningUnequal)
-                        ? hi::music::unequalDegreeNote(i, t.rootNote, t.unequal.offsets)
-                        : hi::music::degreeNote(i, t.rootNote, N, period));
+                    const std::string label = hi::music::degreeLabel(i, tm->settings(), tm->latest());
                     dst->addChild(hi::ui::menu::createCheckItem(label, "",
                         [tm, N, i]{ return hi::music::mask::isOn(tm->settings().mask, N, i); },
                         [tm, N, i]{ tm->setScaleMask(hi::music::mask::toggled(tm->settings().mask, N, i)); })
@@ -396,12 +445,12 @@ hi::ui::menu::StayOpenItem* createScaleItem(hi::dsp::TuningModel& tuning) {
             });
         }));
     })->withValue([tm]{ return scaleValueText(tm); })
-      // Its presets and Degrees rows are built from the tuning and, for the rows' note names, the root, none of which
-      // a Scale item changes
+      // Its presets and Degrees rows are built from the tuning and, for the rows' note names, the reference pitch and
+      // the root, none of which a Scale item changes
       ->rebuildsWhen([tm]{ return tuningShapeKey(tm) + rack::string::f(" root %d", tm->settings().rootNote); });
 }
 
-// The Round menu: the round modes by QuantizerSettings::roundMode, the first the default, each with what it does.
+// The Round menu: the round modes by QuantizerSettings::roundMode, each with what it does.
 void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     struct RoundMode { const char* name; const char* desc; };
     static const RoundMode kRoundModes[] = {
@@ -414,8 +463,7 @@ void appendRoundMenu(Menu* menu, hi::dsp::QuantizerSettings& quantizer) {
     hi::dsp::QuantizerSettings* q = &quantizer;
     menu->addChild(hi::ui::menu::createSubmenuItem("Round", [q](rack::ui::Menu* sm){
         for (int mode = 0; mode < kRoundModeCount; ++mode) {
-            sm->addChild(hi::ui::menu::createCheckItem(
-                rack::string::f("%s%s", kRoundModes[mode].name, mode == 0 ? " (default)" : ""), kRoundModes[mode].desc,
+            sm->addChild(hi::ui::menu::createCheckItem(kRoundModes[mode].name, kRoundModes[mode].desc,
                 [q, mode]{ return q->roundMode == mode; },
                 [q, mode]{ q->roundMode = mode; }));
         }

@@ -9,7 +9,9 @@ namespace hi { namespace ui {
 const char* outputUnitsName(OutputUnits units) {
     switch (units) {
         case OutputUnits::Hertz: return "Hertz (Hz)";
-        case OutputUnits::Cents: return "Cents (¢)";
+        case OutputUnits::CentsFromC4: return "Cents from C4 (¢)";
+        case OutputUnits::CentsFromA4: return "Cents from A4 (¢)";
+        case OutputUnits::CentsFromReference: return "Cents from reference (¢)";
     }
     return "";
 }
@@ -17,7 +19,9 @@ const char* outputUnitsName(OutputUnits units) {
 const char* outputUnitsWord(OutputUnits units) {
     switch (units) {
         case OutputUnits::Hertz: return "hertz";
-        case OutputUnits::Cents: return "cents";
+        case OutputUnits::CentsFromC4: return "centsFromC4";
+        case OutputUnits::CentsFromA4: return "centsFromA4";
+        case OutputUnits::CentsFromReference: return "centsFromReference";
     }
     return "";
 }
@@ -44,8 +48,18 @@ std::string hertzText(double hz) {
     return text;
 }
 
-std::string readoutText(double volts, OutputUnits units) {
-    return units == OutputUnits::Hertz ? hertzText(hertzOf(volts)) : centsText(volts * 1200.0, true);
+double centsFrom(double volts, OutputUnits units, const hi::dsp::ReferencePitch& reference) {
+    // Cents above the reference's own C4, which its shift moves from Rack's, 0 V
+    const double fromC4 = volts * 1200.0 - hi::dsp::referenceShiftCents(reference);
+    switch (units) {
+        case OutputUnits::CentsFromA4: return fromC4 - 900.0;
+        case OutputUnits::CentsFromReference: return fromC4 - 100.0 * reference.note;
+        default: return fromC4;
+    }
+}
+
+std::string readoutText(double volts, OutputUnits units, const hi::dsp::ReferencePitch& reference) {
+    return units == OutputUnits::Hertz ? hertzText(hertzOf(volts)) : centsText(centsFrom(volts, units, reference), true);
 }
 
 }} // namespace hi::ui

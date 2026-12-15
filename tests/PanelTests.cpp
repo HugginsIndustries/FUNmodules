@@ -132,8 +132,8 @@ void testPanelSets() {
     hi::ui::panelSets(nullptr, 0, nullptr);
 }
 
-// Default shows the plugin's default, Orange and Dark show themselves, and Auto, the pick's or the default's, shows Dark
-// while Rack's dark panel setting is on and Orange while it's off.
+// Default shows the plugin's default, Orange, Dark and Black show themselves, and Auto, the pick's or the default's,
+// shows Dark while Rack's dark panel setting is on and Orange while it's off.
 void testShownTheme() {
     struct Case { Theme pick, pluginDefault; bool preferDark; Theme shown; };
     const Case cases[] = {
@@ -141,6 +141,8 @@ void testShownTheme() {
         {Theme::Auto, Theme::Orange, false, Theme::Orange}, {Theme::Auto, Theme::Orange, true, Theme::Dark},
         {Theme::Default, Theme::Orange, true, Theme::Orange}, {Theme::Default, Theme::Dark, false, Theme::Dark},
         {Theme::Default, Theme::Auto, false, Theme::Orange}, {Theme::Default, Theme::Auto, true, Theme::Dark},
+        {Theme::Black, Theme::Orange, false, Theme::Black}, {Theme::Black, Theme::Orange, true, Theme::Black},
+        {Theme::Default, Theme::Black, true, Theme::Black},
     };
     for (const Case& c : cases)
         check(hi::ui::shownTheme(c.pick, c.pluginDefault, c.preferDark) == c.shown,

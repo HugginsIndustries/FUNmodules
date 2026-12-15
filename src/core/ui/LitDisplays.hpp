@@ -37,9 +37,9 @@ namespace hi { namespace ui {
             NVGcolor color;
         };
 
-        // The strip's unlit black from angle `from` to `to`, drawn in draw, so it dims with the panel, as a Rack light's
-        // background does.
-        void drawStripBlack(NVGcontext* vg, const StripShape& strip, float from, float to);
+        // The strip's unlit track in `color` from angle `from` to `to`, drawn in draw, so it dims with the panel, as a Rack
+        // light's background does. The lit strip blends over it as Rack's lights do, so a dark track shows it best.
+        void drawStripTrack(NVGcontext* vg, const StripShape& strip, float from, float to, NVGcolor color);
         // One ramp of a lit strip's glow: its brightness at the strip's edge, as a share of the strip's color times
         // Rack's Light bloom, which fades to nothing `reachMM` past the edge.
         struct GlowRamp {

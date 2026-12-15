@@ -3,20 +3,20 @@
 // knob's Apply to and each TIME knob's slew options, each changing exactly its channels, the name box's menu, its Copy
 // settings to copying a channel's settings, colors and knobs, with a copy playing the same through process(), each name
 // box's rename as one undo step, and the jacks' names following the channels' names, the Scale menu's presets in each
-// kind of tuning, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize, the detune, the
-// OCTAVE knob's shift and each channel's rise and fall through process(), the module menu's sections, every knob's
-// range, default, label, number and unit and how it reads typed text, the switches' choices, the vibrato through
-// process() with strum holding its note and each of its restarts, MOD 1-8 and MOD ALL through process() with the knobs'
-// rings following their CV and lit in their channel's color and CV color, each channel's two color picks and the
-// global display colors, the colors they resolve into and the displays lit in them, the side margins of PolyQuanta's
-// panel and the module template's, CHANGE 1-8 and CHANGES through process(), the patches of patch_saves.hpp saved by
-// dataToJson and loaded by dataFromJson into a new module and into one already set up, with every key in patch_keys.hpp
-// by name and value, a patch lacking keys loading their defaults, Initialize returning the module to a new one's, each
-// menu change as one step in Rack's undo history, named after its item, which Undo and Redo load, with the Root and
-// Scale submenus following the tuning an undo puts back, a menu's items doing nothing once the engine no longer has
-// their module, each module's panel theme picked from its Theme menu and the plugin's default kept through its Rack
-// settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own rack, as one undo
-// step, with its screws and handles following its width.
+// kind of tuning and its MOS scales, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize,
+// the detune, the OCTAVE knob's shift and each channel's rise and fall through process(), the module menu's sections,
+// every knob's range, default, label, number and unit and how it reads typed text, the switches' choices, the vibrato
+// through process() with strum holding its note and each of its restarts, MOD 1-8 and MOD ALL through process() with
+// the knobs' rings following their CV and lit in their channel's color and CV color, each channel's two color picks and
+// the global display colors, the colors they resolve into and the displays lit in them, the side margins of
+// PolyQuanta's panel and the module template's, CHANGE 1-8 and CHANGES through process(), the patches of
+// patch_saves.hpp saved by dataToJson and loaded by dataFromJson into a new module and into one already set up, with
+// every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
+// module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
+// load, with the Root and Scale submenus following the tuning an undo puts back, a menu's items doing nothing once the
+// engine no longer has their module, each module's panel theme picked from its Theme menu and the plugin's default kept
+// through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
+// rack, as one undo step, with its screws and handles following its width.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
 #include <cstring>
@@ -58,8 +58,8 @@ typedef hi::dsp::ChannelKnob K;
 int knobId(int c, int k) { return PolyQuanta::blockParam(c, k); }
 
 // Switching a non-octave tuning to an EDO, as an EDO row does, carries the root and the scale from the
-// non-octave tuning's step count, not from the EDO setting left from before, and publishes the table that
-// plays it.
+// non-octave tuning's notes as they sit on the reference, not from the EDO setting left from before, and publishes
+// the table that plays it.
 void checkNonOctaveToEdo() {
     PolyQuanta* m = new PolyQuanta();
     setTuning(*m, [](hi::dsp::TuningSettings& t) {
@@ -68,9 +68,15 @@ void checkNonOctaveToEdo() {
         t.rootNote = 2; t.mask = maskFrom(9, {0, 2, 3, 4, 5, 7, 8});
     });
     const std::vector<uint8_t> mask = m->tuning.settings().mask;
+    // Each tuning as it plays, placed on the module's reference, A4 = 440 Hz
+    const hi::music::mask::TuningShape nonOctave = hi::music::mask::shapeOf(hi::dsp::tableForSettings(m->tuning.settings()), false);
+    const hi::music::mask::TuningShape edo31 = hi::music::mask::shapeOf(hi::dsp::tableForSettings(hi::dsp::kTuningEdo, 31, 9, 0.f, {}, 0, {}), false);
     m->tuning.changeTuning(hi::dsp::kTuningEdo, m->tuning.settings().edo, 1.f);
-    const hi::music::mask::Retuned fromNonOctave = hi::music::mask::retuned(mask, 2, 9, 31);
-    const hi::music::mask::Retuned fromStaleEdo = hi::music::mask::retuned(mask, 2, 31, 31);
+    const hi::music::mask::Retuned fromNonOctave = hi::music::mask::retuned(mask, 2, nonOctave, edo31);
+    // The mask read as 31-EDO's, the stale EDO's, its rows past the 9 steps off
+    std::vector<uint8_t> staleMask = mask;
+    staleMask.resize(31, 0);
+    const hi::music::mask::Retuned fromStaleEdo = hi::music::mask::retuned(staleMask, 2, edo31, edo31);
     check(fromNonOctave.mask != fromStaleEdo.mask, "the check tells the non-octave step count from the stale EDO's");
     check(m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().edo == 31, "the switch lands on the EDO");
     check(m->tuning.settings().mask == fromNonOctave.mask && m->tuning.settings().rootNote == fromNonOctave.root, "the scale and root come from the 9 non-octave steps");
@@ -90,7 +96,8 @@ void checkUnequalTuningsCarryTheScale() {
     m->tuning.changeToUnequal(pythagorean);
     check(m->tuning.settings().tuningMode == hi::dsp::kTuningUnequal && m->tuning.settings().unequal.name == "Pythagorean", "picking Pythagorean plays it");
     check(m->tuning.settings().rootNote == 2 && m->tuning.settings().mask == major, "12-EDO D major carries into Pythagorean as major on D");
-    check(sameTable(m->tuning.latest(), hi::dsp::unequalTable(pythagorean, 2, major.data(), 12)), "the published table plays Pythagorean major on D");
+    check(sameTable(m->tuning.latest(), hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 13, 1.f, pythagorean, 2, major)),
+          "the published table plays Pythagorean major on D");
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
     check(m->tuning.settings().tuningMode == hi::dsp::kTuningEdo && m->tuning.settings().rootNote == 2 && m->tuning.settings().mask == major,
           "leaving Pythagorean for 12-EDO plays D major again");
@@ -126,8 +133,7 @@ void checkScalePresetsFollowTheTuning() {
     m->tuning.pickPreset(majorIndex);
     check(m->tuning.playingPreset() == &twelve.scales[majorIndex], "Major picked in Werckmeister III is named Major");
     check(stepsOf(m->tuning.latest().allowed) == std::vector<int>({0, 2, 4, 5, 7, 9, 11}), "Major in Werckmeister III plays its notes 0 2 4 5 7 9 11");
-    int mosM = 0, mosG = 0;
-    check(!m->tuning.mos(mosM, mosG), "no MOS shows in an unequal tuning, though Major is one in 12-EDO");
+    check(!m->tuning.mos(), "no MOS shows in an unequal tuning, though Major is one in 12-EDO");
     // From 8-EDO with every note, named 8-EDO Chromatic, to Otonal 8–16 with the same 8 notes: no name
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 8, 1.f);
     m->tuning.setScaleMask(hi::music::mask::full(8));
@@ -139,8 +145,9 @@ void checkScalePresetsFollowTheTuning() {
 
 // Each STEP knob, a period of the tuning either way, plays and reads the whole step of the playing tuning nearest it, in
 // every kind of tuning (Offsets in steps): typing 3 sets 3 of the tuning's steps per period, the knob between steps 3
-// and 4 reads 3 and 0 V plays the note 3 steps up, and its ends read and play a whole period's steps either way, 12 in
-// 12-EDO and 13 in Bohlen-Pierce. In Pythagorean and Otonal 8–16, unequal tunings, a step is one of their notes.
+// and 4 reads 3 and an input on the tuning's step 0 plays the note 3 steps up, and its ends read and play a whole
+// period's steps either way, 12 in 12-EDO and 13 in Bohlen-Pierce. In Pythagorean and Otonal 8–16, unequal tunings, a
+// step is one of their notes.
 void checkOffsetSteps() {
     struct Case { const char* name; void (*set)(PolyQuanta&); int steps; };
     const Case cases[] = {
@@ -175,11 +182,11 @@ void checkOffsetSteps() {
         check(std::fabs(h.knob(0, K::Step) - 3.f / (float)n) < 1e-6f, where + "typing 3 sets 3 of the tuning's steps per period");
         h.knob(0, K::Step, 3.3f / (float)n);
         check(q->getDisplayValueString() == "3" && q->getUnit() == " st", where + "the knob between steps 3 and 4 reads the step it plays, 3 st");
-        check(std::fabs(plays(0.f) - note(3)) < 1e-5f, where + "0 V plays the note 3 steps up");
+        check(std::fabs(plays(note(0)) - note(3)) < 1e-5f, where + "step 0 plays the note 3 steps up");
         for (int end : {1, -1}) {
             h.knob(0, K::Step, (float)end);
             const std::string steps = std::to_string(end * c.steps);
-            check(q->getDisplayValueString() == steps && std::fabs(plays(0.f) - note(end * n)) < 1e-5f,
+            check(q->getDisplayValueString() == steps && std::fabs(plays(note(0)) - note(end * n)) < 1e-5f,
                   where + "the knob at its " + (end > 0 ? "top" : "bottom") + " reads " + q->getDisplayValueString() + " and plays " + steps +
                       " steps, a period " + (end > 0 ? "up" : "down"));
         }
@@ -188,9 +195,9 @@ void checkOffsetSteps() {
 
 // A STEP knob stays where it is across a tuning change, a share of the period, and plays the new tuning's step nearest
 // it, counting an unequal tuning's notes (Offsets in steps): 7 steps of 12-EDO, 7/12 of a period, read 11 steps in
-// 19-EDO, whose period is the octave too, and play within half a step of 700 cents; read 8 in Bohlen-Pierce, 7/12 of its
-// 13 steps, and play within half a step of 7/12 of its tritave; read 5 in Otonal 8–16, 7/12 of its 8 notes, where they
-// play the note 5 notes up; and read 7 again back in 12-EDO.
+// 19-EDO, whose period is the octave too, and play within half a step of 700 cents above an input on its step 0; read 8
+// in Bohlen-Pierce, 7/12 of its 13 steps, and play within half a step of 7/12 of its tritave; read 5 in Otonal 8–16, 7/12
+// of its 8 notes, where they play the note 5 notes up; and read 7 again back in 12-EDO.
 void checkOffsetAcrossTuningChange() {
     H h(1);
     h.knob(0, K::Strength, 0.f);
@@ -209,19 +216,20 @@ void checkOffsetAcrossTuningChange() {
     };
     for (const Step& st : steps) {
         st.set(*h.m);
-        h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(0.f, 0);
-        for (int i = 0; i < 4; ++i) h.step();
         const hi::dsp::TuningTable& table = h.m->tuning.latest();
+        const float step0 = hi::dsp::noteVolts(hi::dsp::noteOfNumber(0, table), table);
+        h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(step0, 0);
+        for (int i = 0; i < 4; ++i) h.step();
         const int reads = std::atoi(st.reads);
         const float out = h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0);
         const std::string where = std::string("7 steps of 12-EDO, then ") + st.name + ": ";
         check(h.knob(0, K::Step) == sevenSteps, where + "the knob stays at 7/12 of a period");
         check(q->getDisplayValueString() == st.reads, where + "the knob reads " + st.reads + " steps, not " + q->getDisplayValueString());
         check(std::fabs(out - hi::dsp::noteVolts(hi::dsp::noteOfNumber(reads, table), table)) < 1e-5f,
-              where + "0 V plays the note " + st.reads + " notes up");
+              where + "step 0 plays the note " + st.reads + " notes up");
         if (st.equal) {
             const float halfStep = 0.5f / hi::dsp::stepsPerOctave(table);
-            check(std::fabs(out - 7.f / 12.f * table.periodOct) <= halfStep, where + "it plays within half a step of 7/12 of the period");
+            check(std::fabs(out - step0 - 7.f / 12.f * table.periodOct) <= halfStep, where + "it plays within half a step of 7/12 of the period");
         }
     }
 }
@@ -315,6 +323,13 @@ std::vector<std::string> textsOf(rack::ui::Menu* menu) {
     return out;
 }
 
+// The right-hand texts of a menu's stay-open items, in order, without the tick and the submenu arrow.
+std::vector<std::string> rightTextsOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (hi::ui::menu::StayOpenItem* item : itemsOf(menu)) out.push_back(item->getRightText ? item->getRightText() : std::string());
+    return out;
+}
+
 // A Tuning menu's import that opens no file dialog and imports nothing.
 void noImport(const hi::ui::menu::RecordStep&) {}
 
@@ -340,8 +355,9 @@ void checkTuningMenu() {
     if (!tuning) { check(false, "the menu has a Tuning item"); return; }
     check(tuning->getRightText() == "12-EDO (100.00¢)", "a new module's Tuning header names 12-EDO, with its step");
     rack::ui::Menu* groups = tuning->createChildMenu();
-    check(textsOf(groups) == std::vector<std::string>({"EDO", "Non-octave", "Just intonation", "Historical temperaments", "Import Scala scale (.scl)…"}),
-          "the Tuning menu offers its four groups, in order, then the Scala import");
+    check(textsOf(groups) == std::vector<std::string>({"EDO", "Non-octave", "Just intonation", "Historical temperaments", "Reference pitch",
+                                                       "Import Scala scale (.scl)…"}),
+          "the Tuning menu offers its four groups, in order, then Reference pitch and the Scala import");
     hi::ui::menu::StayOpenItem* edoItem = itemStarting(groups, "EDO");
     hi::ui::menu::StayOpenItem* nonOctaveItem = itemStarting(groups, "Non-octave");
     hi::ui::menu::StayOpenItem* justItem = itemStarting(groups, "Just intonation");
@@ -373,7 +389,7 @@ void checkTuningMenu() {
     std::vector<std::string> nonOctaveNames;
     for (const std::string& row : textsOf(nonOctaveMenu)) nonOctaveNames.push_back(row.substr(0, row.find(" — ")));
     check(nonOctaveNames == std::vector<std::string>({"Carlos Alpha", "Carlos Beta", "Carlos Gamma", "Bohlen-Pierce", "Golden Ratio",
-                                                      "Fibonacci (5-tone)", "Fibonacci (8-tone)"}),
+                                                      "Fibonacci 5-tone", "Fibonacci 8-tone"}),
           "Non-octave offers the Carlos scales, Bohlen-Pierce, Golden Ratio and the Fibonacci tunings");
     hi::ui::menu::StayOpenItem* alphaRow = itemStarting(nonOctaveMenu, "Carlos Alpha");
     check(alphaRow && alphaRow->getText() == "Carlos Alpha — 9 steps / period (77.96¢)",
@@ -388,17 +404,18 @@ void checkTuningMenu() {
     check(textsOf(historicalMenu) == std::vector<std::string>({"Quarter-comma meantone", "Werckmeister III", "Vallotti"}),
           "Historical temperaments offers its three tunings");
 
-    // Picking a tuning through its row plays it, ticks it, and names it in the header and its group only. The
-    // first pick starts from 24-EDO D major, step 4, so carrying it changes both the root's number and the scale.
+    // Picking a tuning through its row plays it, ticks it, and names it in the header and its group only: an EDO and a
+    // non-octave preset with their step size, and an unequal tuning, whose steps vary, by its name alone. The first
+    // pick starts from 24-EDO D major, step 4, so carrying it changes both the root's number and the scale.
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 24, 1.f);
     m->tuning.setRoot(4); m->tuning.setScaleMask(maskFrom(24, {0, 4, 8, 10, 14, 18, 22}));
     struct Pick { rack::ui::Menu* group; const char* row; const char* header; std::vector<std::string> values; };
     const Pick picks[] = {
         {justMenu, "Pythagorean", "Pythagorean", {"", "", "Pythagorean", ""}},
-        {nonOctaveMenu, "Carlos Alpha", "Carlos Alpha", {"", "Carlos Alpha", "", ""}},
+        {nonOctaveMenu, "Carlos Alpha", "Carlos Alpha (77.96¢)", {"", "Carlos Alpha (77.96¢)", "", ""}},
         {historicalMenu, "Vallotti", "Vallotti", {"", "", "", "Vallotti"}},
         {justMenu, "Odd harmonics", "Odd harmonics", {"", "", "Odd harmonics", ""}},
-        {nonOctaveMenu, "Bohlen-Pierce", "Bohlen-Pierce", {"", "Bohlen-Pierce", "", ""}},
+        {nonOctaveMenu, "Bohlen-Pierce", "Bohlen-Pierce (146.30¢)", {"", "Bohlen-Pierce (146.30¢)", "", ""}},
         {ranges.size() == 4 ? ranges[0] : edoMenu, "19 (", "19-EDO (63.16¢)", {"19 (63.16¢)", "", "", ""}},
     };
     for (const Pick& p : picks) {
@@ -424,7 +441,8 @@ void checkTuningMenu() {
     });
     check(tuning->getRightText().empty() && nonOctaveItem->getRightText().empty(), "a non-octave tuning that is no preset names nothing");
 
-    // The Scale menu's Degrees rows in 5-limit just with Root C: row 4, the 5/4, names E, 13.69 cents flat
+    // The Scale menu's Degrees rows in 5-limit just with Root C: row 4, the 5/4, names E, 1.96 cents sharp, since the
+    // tuning's A, its 5/3, sits on A4 = 440 Hz
     hi::ui::menu::StayOpenItem* fiveLimit = itemStarting(justMenu, "5-limit just");
     if (fiveLimit) fiveLimit->action();
     m->tuning.setRoot(0); m->tuning.setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
@@ -435,7 +453,7 @@ void checkTuningMenu() {
     hi::ui::menu::StayOpenItem* degreesItem = scaleSub ? itemStarting(scaleSub, "Degrees") : nullptr;
     rack::ui::Menu* degreesMenu = degreesItem ? degreesItem->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* row4 = degreesMenu ? itemStarting(degreesMenu, "4 (") : nullptr;
-    check(m->tuning.settings().unequal.name == "5-limit just" && row4 && row4->getText() == "4 (E -13.69¢)", "5-limit just's Degrees row 4 on C names E -13.69¢");
+    check(m->tuning.settings().unequal.name == "5-limit just" && row4 && row4->getText() == "4 (E +1.96¢)", "5-limit just's Degrees row 4 on C names E +1.96¢");
 
     for (rack::ui::Menu* sub : ranges) delete sub;
     for (rack::ui::Menu* sub : {degreesMenu, scaleSub, scaleMenu, edoMenu, nonOctaveMenu, justMenu, historicalMenu, groups, menu}) delete sub;
@@ -457,9 +475,25 @@ std::vector<std::string> rowsOf(rack::ui::Menu* menu) {
     return out;
 }
 
-// The Root menu's rows and value, and the Degrees menu's rows, as createRootItem and createScaleItem build them.
+// The ticked rows of a Root or Degrees menu, through any submenus addRowsInSubmenus split it into.
+std::vector<std::string> tickedRowsOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (hi::ui::menu::StayOpenItem* item : itemsOf(menu)) {
+        if (item->buildSubmenu) {
+            rack::ui::Menu* sub = item->createChildMenu();
+            for (const std::string& row : tickedRowsOf(sub)) out.push_back(row);
+            delete sub;
+        } else if (item->isChecked()) {
+            out.push_back(item->getText());
+        }
+    }
+    return out;
+}
+
+// The Root menu's rows, its ticked rows, its value and its own items' texts and values, its submenus' titles and values
+// when it has them, and the Degrees menu's rows, as createRootItem and createScaleItem build them.
 struct NoteRows {
-    std::vector<std::string> root, degrees;
+    std::vector<std::string> root, rootTicked, rootTitles, rootPartValues, degrees;
     std::string rootValue;
 };
 NoteRows noteRowsOf(PolyQuanta* m) {
@@ -469,6 +503,9 @@ NoteRows noteRowsOf(PolyQuanta* m) {
     if (hi::ui::menu::StayOpenItem* root = itemStarting(rootMenu, "Root")) {
         rack::ui::Menu* sub = root->createChildMenu();
         out.root = rowsOf(sub);
+        out.rootTicked = tickedRowsOf(sub);
+        out.rootTitles = textsOf(sub);
+        out.rootPartValues = rightTextsOf(sub);
         out.rootValue = root->getRightText();
         delete sub;
     }
@@ -488,53 +525,116 @@ NoteRows noteRowsOf(PolyQuanta* m) {
     return out;
 }
 
-// Every Root and Degrees row names its note's nearest 12-EDO note, with its offset to two decimals, in every kind
-// of tuning, both counting from 0 (Notes named in 12-EDO); an unequal tuning's Root rows are the 12 plain names.
+// Every Root and Degrees row names its note's nearest 12-EDO note on the reference pitch's own 12-EDO, with its offset to
+// two decimals, in every kind of tuning (Notes named in 12-EDO): the Root rows list one period from the reference note's
+// row, each root where it lands, with no step number, ROOT's ▶ walks them in order, and the Degrees rows count the
+// scale's notes from 0. A non-octave tuning's rows carry octave numbers, in the period from the reference note. A large
+// EDO's Root submenus are titled by their first and last rows' note names, and its Degrees submenus by their numbers.
 void checkNoteRows() {
+    const std::vector<std::string> fromA = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
     PolyQuanta* m = new PolyQuanta();
-    m->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
-    m->tuning.setRoot(0); m->tuning.setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     NoteRows rows = noteRowsOf(m);
+    check(rows.root == fromA && rows.rootTicked == std::vector<std::string>({"C"}) && rows.rootValue == "C",
+          "a new module's 12-EDO Root rows run from A to G#, with C ticked and shown");
+    m->tuning.setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
+    rows = noteRowsOf(m);
     check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C)" && rows.degrees[4] == "4 (E)" && rows.degrees[7] == "7 (G)",
           "12-EDO's Degrees rows on C count from 0 and name C, E and G without offsets");
-    check(rows.root.size() == 12 && rows.root[0] == "0 (C)" && rows.rootValue == "0 (C)", "12-EDO's Root rows count from 0, and Root shows 0 (C)");
 
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 13, 1.f);
     m->tuning.setRoot(0); m->tuning.setScaleMask(hi::music::mask::full(13));
     rows = noteRowsOf(m);
-    check(rows.degrees.size() == 13 && rows.degrees[2] == "2 (D -15.38¢)", "13-EDO's Degrees row 2 on C names D -15.38¢");
-    check(rows.root.size() == 13 && rows.root[1] == "1 (C# -7.69¢)" && rows.degrees[1] == rows.root[1],
-          "13-EDO's Root row 1 and, on C, Degrees row 1 both name C# -7.69¢");
-    m->tuning.setRoot(1);
-    rows = noteRowsOf(m);
-    check(rows.rootValue == "1 (C# -7.69¢)" && rows.degrees[0] == "0 (C# -7.69¢)", "on root 1, Root shows it and Degrees row 0 names it");
+    check(rows.root.size() == 13 && std::vector<std::string>(rows.root.begin(), rows.root.begin() + 4) ==
+                                        std::vector<std::string>({"A", "A# -7.69¢", "B -15.38¢", "C -23.08¢"}),
+          "13-EDO's Root rows run A, A# -7.69¢, B -15.38¢, C -23.08¢, its step on A4 = 440 Hz first");
+    check(rows.rootValue == "C -23.08¢" && rows.rootTicked == std::vector<std::string>({"C -23.08¢"}) && rows.degrees.size() == 13 &&
+              rows.degrees[0] == "0 (C -23.08¢)" && rows.degrees[2] == "2 (D -38.46¢)",
+          "on 13-EDO's root 0, Root shows C -23.08¢, and its Degrees rows 0 and 2 name C -23.08¢ and D -38.46¢");
+    // ROOT's ▶ steps the root by one, so it walks the rows in their order, wrapping from the last to the first
+    {
+        const std::vector<std::string> order = rows.root;
+        size_t at = 3;                                  // C -23.08¢'s row
+        bool walks = true;
+        for (size_t k = 0; k < order.size(); ++k) {
+            m->tuning.setRoot(hi::music::stepRoot(m->tuning, 1));
+            at = (at + 1) % order.size();
+            walks = walks && noteRowsOf(m).rootValue == order[at];
+        }
+        check(walks, "ROOT's ▶ walks 13-EDO's Root rows in their order, wrapping from G# +7.69¢ to A");
+    }
 
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 24, 1.f);
-    m->tuning.setRoot(0);
+    m->tuning.setRoot(0); m->tuning.setScaleMask(hi::music::mask::full(24));
     rows = noteRowsOf(m);
     int halfway = 0;
     for (int step = 1; step < 24 && rows.root.size() == 24 && rows.degrees.size() == 24; step += 2) {
-        const std::string upper = std::to_string(step) + " (" + hi::music::noteName((step + 1) / 2) + " -50.00¢)";
-        halfway += rows.root[(size_t)step] == upper && rows.degrees[(size_t)step] == upper;
+        const std::string upper = std::string(hi::music::noteName((step + 1) / 2)) + " -50.00¢";
+        halfway += rows.root[(size_t)((step + 6) % 24)] == upper && rows.degrees[(size_t)step] == std::to_string(step) + " (" + upper + ")";
     }
-    check(halfway == 12, "24-EDO's odd Root and Degrees rows on C take the upper note's name, -50.00¢, in the plugin's build");
+    check(halfway == 12, "24-EDO's odd steps' Root rows, from A, and Degrees rows on C take the upper note's name, -50.00¢, in the plugin's build");
 
-    const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
-    m->tuning.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
-    m->tuning.setRoot(0);
-    rows = noteRowsOf(m);
-    check(rows.root.size() == 13 && rows.root[1] == "1 (C# +46.30¢)", "Bohlen-Pierce's Root row 1 names C# +46.30¢");
+    // A new module's root carried into Bohlen-Pierce, its step nearest middle C
+    {
+        PolyQuanta* bp = new PolyQuanta();
+        const hi::music::NonOctavePreset& preset = nonOctavePreset("Bohlen-Pierce");
+        bp->tuning.changeTuning(hi::dsp::kTuningNonOctave, preset.steps, preset.periodOct);
+        rows = noteRowsOf(bp);
+        check(rows.root.size() == 13 && std::vector<std::string>(rows.root.begin(), rows.root.begin() + 3) ==
+                                            std::vector<std::string>({"A4", "A#4 +46.30¢", "C5 -7.39¢"}),
+              "Bohlen-Pierce's Root rows run A4, A#4 +46.30¢, C5 -7.39¢, named with their octaves from A4");
+        check(bp->tuning.settings().rootNote == 0 && rows.rootValue == "G5 +24.13¢" && rows.rootTicked == std::vector<std::string>({"G5 +24.13¢"}),
+              "a new module's root carried into Bohlen-Pierce, its step nearest middle C, reads G5 +24.13¢ in the period from A4");
+        check(!rows.degrees.empty() && rows.degrees[0] == "0 (G5 +24.13¢)", "Bohlen-Pierce's Degrees rows carry octave numbers too");
+        delete bp;
+    }
 
     m->tuning.changeToUnequal(builtIn("5-limit just"));
-    m->tuning.setRoot(0);
+    m->tuning.setRoot(0); m->tuning.setScaleMask(maskFrom(12, {0, 2, 4, 5, 7, 9, 11}));
     rows = noteRowsOf(m);
-    check(rows.root == std::vector<std::string>({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}) && rows.rootValue == "C",
-          "5-limit just's Root menu lists the 12 plain note names");
-    check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C)" && rows.degrees[4] == "4 (E -13.69¢)",
-          "5-limit just's Degrees rows on C name C and, for the 5/4, E -13.69¢");
+    check(rows.root.size() == 12 && rows.root[0] == "A" && rows.root[3] == "C +15.64¢" && rows.rootValue == "C +15.64¢" &&
+              rows.rootTicked == std::vector<std::string>({"C +15.64¢"}),
+          "5-limit just's Root rows run from A, root C where it lands, C +15.64¢, ticked and shown");
+    check(rows.degrees.size() == 12 && rows.degrees[0] == "0 (C +15.64¢)" && rows.degrees[4] == "4 (E +1.96¢)",
+          "5-limit just's Degrees rows on C name C +15.64¢ and, for the 5/4, E +1.96¢");
+    m->tuning.changeToUnequal(builtIn("Otonal 8–16"));
+    rows = noteRowsOf(m);
+    check(rows.root.size() == 12 && rows.root[3] == "C# -40.53¢" && rows.root[4] == "C# -40.53¢",
+          "Otonal 8–16's roots C and C# both land 59.47 cents above C, C# -40.53¢");
 
-    // 53 rows split into two submenus, titled by their rows' numbers from 0
+    // Other references: the rows start at the reference note's
+    {
+        PolyQuanta* other = new PolyQuanta();
+        hi::dsp::ReferencePitch scientific;
+        scientific.note = 0; scientific.hz = 256.0;
+        other->tuning.setReference(scientific);
+        rows = noteRowsOf(other);
+        check(rows.root == std::vector<std::string>({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}) && rows.rootValue == "C",
+              "at C4 = 256 Hz, 12-EDO's Root rows run from C");
+        hi::dsp::ReferencePitch baroque;
+        baroque.hz = 415.0;
+        other->tuning.setReference(baroque);
+        rows = noteRowsOf(other);
+        check(rows.root == fromA, "at A4 = 415 Hz, 12-EDO's Root rows run from A, with no offsets");
+        delete other;
+    }
+
+    // 53 rows split into two submenus: the Root rows' titled by their first and last rows' names, the Degrees rows' by
+    // their numbers from 0
     m->tuning.changeTuning(hi::dsp::kTuningEdo, 53, 1.f);
+    rows = noteRowsOf(m);
+    check(rows.rootTitles == std::vector<std::string>({"A–D#", "D#–A"}),
+          "53-EDO's Root submenus are titled by their first and last rows' names, A–D# and D#–A");
+    // The Root submenu holding the root shows its row, and the other nothing, following a root in the other one
+    const std::vector<hi::music::RootRow> rootRows = hi::music::rootRows(m->tuning.settings(), m->tuning.latest());
+    for (int k : {3, 40}) {
+        m->tuning.setRoot(rootRows[(size_t)k].root);
+        rows = noteRowsOf(m);
+        const std::vector<std::string> want = k < 27 ? std::vector<std::string>({rows.rootValue, ""})
+                                                     : std::vector<std::string>({"", rows.rootValue});
+        check(!rows.rootValue.empty() && rows.rootValue == rootRows[(size_t)k].label && rows.rootPartValues == want,
+              "53-EDO's Root submenu holding row " + std::to_string(k) + ", " + rootRows[(size_t)k].label +
+              ", shows it, and the other nothing");
+    }
     rack::ui::Menu* scaleMenu = new rack::ui::Menu;
     scaleMenu->addChild(hi::ui::createScaleItem(m->tuning));
     rack::ui::Menu* scaleSub = itemStarting(scaleMenu, "Scale")->createChildMenu();
@@ -569,10 +669,10 @@ void checkStickinessMenu() {
     delete sub; delete menu; delete m;
 }
 
-// Each channel's OCTAVE knob moves it by whole periods of the playing tuning (Period shift): at +1 it plays an octave
-// higher in 12-EDO and 5-limit just and a tritave higher in Bohlen-Pierce, in both signal chains, and its label and unit
-// read "CHANNEL 01 octave shift" and " oct" in the first two and "CHANNEL 01 period shift" and " period" in
-// Bohlen-Pierce.
+// Each channel's OCTAVE knob moves it by whole periods of the playing tuning (Period shift): at +1 an input on the
+// tuning's first note plays an octave higher in 12-EDO and 5-limit just and a tritave higher in Bohlen-Pierce, in both
+// signal chains, and its label and unit read "CHANNEL 01 octave shift" and " oct" in the first two and "CHANNEL 01
+// period shift" and " period" in Bohlen-Pierce.
 void checkPeriodShift() {
     struct Case { const char* name; void (*set)(PolyQuanta&); bool octave; };
     const Case cases[] = {
@@ -589,10 +689,11 @@ void checkPeriodShift() {
             c.set(*h.m);
             h.noSlew(); h.mode(pos, 1, 0.f);
             h.knob(0, K::Octave, 1.f);
-            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(0.f, 0);   // the tuning's first note, at middle C
+            const hi::dsp::TuningTable& table = h.m->tuning.latest();
+            h.m->inputs[PolyQuanta::POLY_INPUT].setVoltage(hi::dsp::noteVolts(hi::dsp::noteOfNumber(0, table), table), 0);
             for (int i = 0; i < 4; ++i) h.step();
-            const float period = (float)(h.m->tuning.latest().periodCents / 1200.0);
-            check(std::fabs(h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0) - period) < 1e-6f,
+            const float periodUp = hi::dsp::noteVolts(hi::dsp::noteOfNumber(table.size(), table), table);
+            check(std::fabs(h.m->outputs[PolyQuanta::POLY_OUTPUT].getVoltage(0) - periodUp) < 1e-6f,
                   where + chainName(pos) + "OCTAVE at +1 plays a period higher, " + (c.octave ? "an octave" : "a tritave"));
             rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)knobId(0, K::Octave)];
             const std::string label = q->getLabel(), unit = q->getUnit();
@@ -777,7 +878,8 @@ void checkQuantizeStrength() {
     }
 }
 
-// The Quantization section's other menus set their settings and show them: Signal chain, Round and Strum.
+// The Quantization section's other menus set their settings and show them: Signal chain, Round and Strum. A new module
+// rounds to Nearest (Nearest by default).
 void checkQuantizationMenus() {
     PolyQuanta* m = new PolyQuanta();
     rack::ui::Menu* menu = new rack::ui::Menu;
@@ -794,6 +896,9 @@ void checkQuantizationMenus() {
 
     hi::ui::menu::StayOpenItem* round = itemStarting(menu, "Round");
     rack::ui::Menu* roundSub = round ? round->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* nearest = roundSub ? itemNamed(roundSub, "Nearest") : nullptr;
+    check(m->settings.quantizer.roundMode == 1 && nearest && nearest->isChecked() && round->getRightText() == "Nearest",
+          "Round: a new module rounds to Nearest, which the menu ticks and shows");
     hi::ui::menu::StayOpenItem* up = roundSub ? itemNamed(roundSub, "Up") : nullptr;
     if (up) up->action();
     check(up && m->settings.quantizer.roundMode == 2 && up->isChecked() && round->getRightText() == "Up", "Round: Up sets the round mode, ticks it and shows it");
@@ -1485,7 +1590,8 @@ void checkImport() {
     check(tuningHeader(m) == "Just major scale, Ptolemy's intense diatonic", "the Tuning menu's header shows the file's description");
     check(m->tuning.settings().rootNote == 2 && stepsOf(m->tuning.settings().mask) == std::vector<int>({0, 1, 2, 3, 4, 5, 6}),
           "12-EDO D major carries into the 7-note file as every note on D");
-    check(sameTable(m->tuning.latest(), hi::dsp::unequalTable(m->tuning.settings().unequal, 2, m->tuning.settings().mask.data(), 7)),
+    check(sameTable(m->tuning.latest(), hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 13, 1.f, m->tuning.settings().unequal, 2,
+                                                                   m->tuning.settings().mask)),
           "the published table plays the import on D");
 
     // Failures leave the tuning, scale and table as they were
@@ -1572,11 +1678,12 @@ void checkSaveAndLoad() {
 void checkMissingKeysLoadDefaults() {
     const std::vector<patchkeys::PatchKey> keys = patchkeys::patchKeys();
     const std::vector<patchsaves::Setup> setups = patchsaves::tuningSetups();
-    // Numbers, arrays, each kind of a channel's own key, a switch and the names, each away from its default in the
-    // module loaded into in some run
+    // Numbers, arrays, each kind of a channel's own key, a switch, the names and the reference pitch, each away from its
+    // default in the module loaded into in some run
     const std::vector<std::string> missing = {"forcedChannels", "polyFadeSec", "stickinessCents", "strumMs", "strumEnabled",
                                               "everyNoteRise2", "everyNoteFall5", "constantTimeRise4", "constantTimeFall7",
-                                              "changeGateSec3", "depthInSteps6", "stepsInScale2", "channelNames"};
+                                              "changeGateSec3", "depthInSteps6", "stepsInScale2", "channelNames",
+                                              "referenceNote", "referenceHz"};
     auto isMissing = [&missing](const std::string& name) {
         for (const std::string& m : missing) if (m == name) return true;
         return false;
@@ -1675,6 +1782,46 @@ void checkNoStep(const std::function<void()>& change, const std::string& what) {
     const int done = stepsDone();
     change();
     check(stepsDone() == done, what + " records no step");
+}
+
+// "Initialize" in channel 4's name box menu, its last item, gives channel 4 what Rack's Initialize gives it, as one undo
+// step named "Initialize channel" (Initialize): its every setting and its two color picks as a new module's, every knob
+// of its block at a new module's value, DEPTH at its cents default though Depth in steps was on, and its name, which its
+// knobs and jacks follow, back to "CHANNEL 04", leaving every other channel's settings, colors, knobs and name.
+void checkInitializeChannel() {
+    const int c = 3;
+    PolyQuanta* m = copyModule(c);
+    PolyQuanta* fresh = addedModule();
+    hi::dsp::ChannelSettings before[PolyQuanta::kChannels];
+    for (int o = 0; o < PolyQuanta::kChannels; ++o) before[o] = m->settings.channels[o];
+    const std::vector<float> knobsBefore = knobValues(m);
+    const hi::dsp::ChannelNames namesBefore = m->names;
+    const hi::ui::DisplayColors colorsBefore = m->displayColors;
+    rack::ui::Menu* menu = nameBoxMenu(m, c);
+    const std::vector<hi::ui::menu::StayOpenItem*> items = itemsOf(menu);
+    hi::ui::menu::StayOpenItem* init = items.empty() ? nullptr : items.back();
+    check(init && init->getText() == "Initialize", "the name box menu's last item is Initialize");
+    if (init) checkOneStep(m, "Initialize channel", [init]{ click(init); }, "channel 4's Initialize");
+    const std::vector<float> knobsAfter = knobValues(m), knobsFresh = knobValues(fresh);
+    for (int o = 0; o < PolyQuanta::kChannels; ++o) {
+        const bool own = o == c;
+        const std::string which = own ? "gives channel 4 a new module's" : "leaves channel " + std::to_string(o + 1) + "'s";
+        check(sameChannel(m->settings.channels[o], own ? fresh->settings.channels[o] : before[o]), "Initialize " + which + " settings");
+        check(m->displayColors.colors[o] == (own ? fresh->displayColors.colors[o] : colorsBefore.colors[o]) &&
+              m->displayColors.cvColors[o] == (own ? fresh->displayColors.cvColors[o] : colorsBefore.cvColors[o]),
+              "Initialize " + which + " color picks");
+        check(m->names.names[o] == (own ? hi::dsp::defaultChannelName(o) : namesBefore.names[o]), "Initialize " + which + " name");
+        for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k) {
+            const size_t id = (size_t)knobId(o, k);
+            check(knobsAfter[id] == (own ? knobsFresh[id] : knobsBefore[id]),
+                  "Initialize " + which + " " + m->paramQuantities[id]->getLabel() + " knob");
+        }
+    }
+    check(m->paramQuantities[(size_t)knobId(c, K::Step)]->getLabel() == fresh->paramQuantities[(size_t)knobId(c, K::Step)]->getLabel(),
+          "channel 4's knobs are named after its name again");
+    delete menu;
+    removeModule(fresh);
+    removeModule(m);
 }
 
 // Initialize returns the module to a new module's state (Initialize): a module of each tuning setup in each run of
@@ -2013,6 +2160,189 @@ void checkUndoStepNames() {
     delete applySub; delete menu; removeModule(m);
 }
 
+// A menu holding the Scale item, built for the module as the SCALE box builds it.
+rack::ui::Menu* scaleMenuFor(PolyQuanta* m) {
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    hi::ui::menu::ModuleScope owner(m);
+    menu->addChild(hi::ui::createScaleItem(m->tuning));
+    return menu;
+}
+
+// The Scale menu's "MOS scales ▸" in the tuning `m` plays, opened as the SCALE box opens it, or nullptr when it has none,
+// with every menu it opened, to delete.
+struct MosMenu {
+    rack::ui::Menu* menu = nullptr;
+    rack::ui::Menu* scaleSub = nullptr;
+    rack::ui::Menu* mosSub = nullptr;
+    hi::ui::menu::StayOpenItem* scale = nullptr;
+    ~MosMenu() { delete mosSub; delete scaleSub; delete menu; }
+};
+void openMosMenu(PolyQuanta* m, MosMenu& out) {
+    out.menu = scaleMenuFor(m);
+    out.scale = itemStarting(out.menu, "Scale");
+    out.scaleSub = out.scale ? out.scale->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* mos = out.scaleSub ? itemNamed(out.scaleSub, "MOS scales") : nullptr;
+    out.mosSub = mos ? mos->createChildMenu() : nullptr;
+}
+
+// What the Scale menu's rows that group picks show (Menus stay open): the named scales' row's value, "MOS scales ▸"'s,
+// each "MOS N ▸"'s by its size, and each generator row of size `notes` by its text, ticked or not.
+struct ScaleRowsShown {
+    std::string named, mos;
+    std::map<std::string, std::string> sizes;
+    std::map<std::string, bool> generators;
+};
+ScaleRowsShown scaleRowsShown(PolyQuanta* m, rack::ui::Menu* scaleSub, rack::ui::Menu* mosSub, int notes) {
+    ScaleRowsShown out;
+    if (hi::ui::menu::StayOpenItem* named = itemNamed(scaleSub, m->tuning.presetScales().label)) out.named = named->getRightText();
+    if (hi::ui::menu::StayOpenItem* mos = itemNamed(scaleSub, "MOS scales")) out.mos = mos->getRightText();
+    for (hi::ui::menu::StayOpenItem* size : itemsOf(mosSub)) {
+        out.sizes[size->getText()] = size->getRightText();
+        if (size->getText() != "MOS " + std::to_string(notes)) continue;
+        rack::ui::Menu* gens = size->createChildMenu();
+        for (hi::ui::menu::StayOpenItem* gen : itemsOf(gens)) out.generators[gen->getText()] = gen->isChecked && gen->isChecked();
+        delete gens;
+    }
+    return out;
+}
+
+// Each "MOS N ▸" but `except` shows nothing, and each generator row but `ticked` has no tick.
+bool othersBlank(const ScaleRowsShown& shown, const std::string& except, const std::string& ticked) {
+    for (const auto& size : shown.sizes) if (size.first != except && !size.second.empty()) return false;
+    for (const auto& gen : shown.generators) if (gen.first != ticked && gen.second) return false;
+    return true;
+}
+
+// The Scale menu's "MOS scales ▸" (MOS scales): a row for each size the tuning offers, each size's generator rows from
+// the smallest generator with their sizes and intervals on the right, and each scale's modes, brightest first, 5L 2s's
+// with their church names, in 12-EDO, 31-EDO and Bohlen-Pierce, and no item in 5-EDO or an unequal tuning. A mode's pick
+// is one undo step named after its path, which plays the mode from the root and ticks its row alone. The rows that group
+// picks show the pick playing inside them and nothing otherwise (Menus stay open): the named scales' row its name,
+// "MOS scales ▸" the MOS's label, its size its label's rest, and its generator row a tick. The Scale item, as the SCALE
+// box, shows a named scale by its name alone, a custom MOS by its label, one the menu lists or not, and any other scale
+// as "Custom" (MOS detection).
+void checkMosScalesMenu() {
+    PolyQuanta* m = addedModule();
+    m->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
+    m->tuning.setRoot(2);
+    m->tuning.setScaleMask(hi::music::mask::full(12));
+    {
+        MosMenu twelve;
+        openMosMenu(m, twelve);
+        check(twelve.mosSub && textsOf(twelve.mosSub) == std::vector<std::string>({"MOS 5", "MOS 7"}),
+              "12-EDO's MOS scales offer MOS 5 and MOS 7");
+        hi::ui::menu::StayOpenItem* mos7 = twelve.mosSub ? itemNamed(twelve.mosSub, "MOS 7") : nullptr;
+        rack::ui::Menu* mos7Sub = mos7 ? mos7->createChildMenu() : nullptr;
+        check(mos7Sub && textsOf(mos7Sub) == std::vector<std::string>({"gen 7\\12 · 5L 2s"}) &&
+              rightTextsOf(mos7Sub) == std::vector<std::string>({"700.00¢ ≈ 3/2"}),
+              "12-EDO's MOS 7 holds 5L 2s from the fifth, 700.00¢ ≈ 3/2");
+        ScaleRowsShown shown = scaleRowsShown(m, twelve.scaleSub, twelve.mosSub, 7);
+        check(!m->tuning.mos() && m->tuning.playingPreset() && shown.named == twelve.scale->getRightText() && shown.mos.empty() &&
+              othersBlank(shown, "", ""), "12-EDO's Chromatic shows on the named scales' row, and no MOS row shows anything");
+        hi::ui::menu::StayOpenItem* diatonic = mos7Sub ? itemNamed(mos7Sub, "gen 7\\12 · 5L 2s") : nullptr;
+        rack::ui::Menu* modes = diatonic ? diatonic->createChildMenu() : nullptr;
+        check(modes && textsOf(modes) == std::vector<std::string>({"6|0  LLLsLLs", "5|1  LLsLLLs", "4|2  LLsLLsL", "3|3  LsLLLsL",
+                                                                    "2|4  LsLLsLL", "1|5  sLLLsLL", "0|6  sLLsLLL"}) &&
+              rightTextsOf(modes) == std::vector<std::string>({"Lydian", "Ionian", "Mixolydian", "Dorian", "Aeolian", "Phrygian", "Locrian"}),
+              "12-EDO's 5L 2s lists its seven modes, brightest first, with their church names");
+        hi::ui::menu::StayOpenItem* dorian = modes ? itemNamed(modes, "3|3  LsLLLsL") : nullptr;
+        if (dorian) {
+            checkOneStep(m, "Scale MOS scales MOS 7 gen 7\\12 · 5L 2s 3|3  LsLLLsL", [dorian]{ click(dorian); },
+                         "picking 12-EDO's Dorian from MOS scales");
+            std::vector<int> allowed;
+            for (int s = 0; s < 12; ++s) if (m->tuning.latest().allowed[(size_t)s]) allowed.push_back(s);
+            check(m->tuning.settings().rootNote == 2 && allowed == std::vector<int>({0, 2, 4, 5, 7, 9, 11}),
+                  "Dorian on D plays D Dorian, the root left on D");
+            int ticked = 0;
+            for (hi::ui::menu::StayOpenItem* row : itemsOf(modes)) ticked += row->isChecked && row->isChecked();
+            check(dorian->isChecked && dorian->isChecked() && ticked == 1, "the Dorian row alone is ticked");
+            check(twelve.scale->getRightText() == "Dorian", "the Scale item names Dorian alone, a named scale, not \"" +
+                  twelve.scale->getRightText() + "\"");
+            shown = scaleRowsShown(m, twelve.scaleSub, twelve.mosSub, 7);
+            check(shown.named == "Dorian" && shown.mos == "MOS 7 · gen 7\\12 · 5L 2s · 3|3 Dorian" &&
+                  shown.sizes["MOS 7"] == "gen 7\\12 · 5L 2s · 3|3 Dorian" && shown.generators["gen 7\\12 · 5L 2s"] &&
+                  othersBlank(shown, "MOS 7", "gen 7\\12 · 5L 2s"),
+                  "with 12-EDO's Dorian playing, the named scales' row shows Dorian, MOS scales its label, MOS 7 its rest, its "
+                  "generator row a tick, and MOS 5 nothing, not \"" + shown.mos + "\"");
+        }
+        check(dorian, "12-EDO's 5L 2s offers Dorian");
+        delete modes; delete mos7Sub;
+    }
+
+    m->tuning.changeTuning(hi::dsp::kTuningEdo, 31, 1.f);
+    {
+        MosMenu thirtyOne;
+        openMosMenu(m, thirtyOne);
+        check(thirtyOne.mosSub && textsOf(thirtyOne.mosSub) == std::vector<std::string>({"MOS 4", "MOS 5", "MOS 6", "MOS 7", "MOS 8",
+              "MOS 9", "MOS 10", "MOS 11", "MOS 12", "MOS 13", "MOS 14", "MOS 15", "MOS 16", "MOS 17", "MOS 19", "MOS 21", "MOS 22",
+              "MOS 23", "MOS 24"}), "31-EDO's MOS scales offer its sizes from 4 to 24, but 18 and 20");
+        hi::ui::menu::StayOpenItem* mos7 = thirtyOne.mosSub ? itemNamed(thirtyOne.mosSub, "MOS 7") : nullptr;
+        rack::ui::Menu* mos7Sub = mos7 ? mos7->createChildMenu() : nullptr;
+        check(mos7Sub && textsOf(mos7Sub) == std::vector<std::string>({"gen 28\\31 · 1L 6s", "gen 5\\31 · 6L 1s", "gen 9\\31 · 3L 4s",
+                                                                       "gen 18\\31 · 5L 2s"}) &&
+              rightTextsOf(mos7Sub) == std::vector<std::string>({"1083.87¢ ≈ 28/15", "193.55¢ ≈ 9/8", "348.39¢ ≈ 11/9", "696.77¢ ≈ 3/2"}),
+              "31-EDO's MOS 7 holds four scales from the smallest generator, meantone's 5L 2s last, 696.77¢ ≈ 3/2");
+        hi::ui::menu::StayOpenItem* meantone = mos7Sub ? itemNamed(mos7Sub, "gen 18\\31 · 5L 2s") : nullptr;
+        rack::ui::Menu* modes = meantone ? meantone->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* dorian = modes ? itemNamed(modes, "3|3  LsLLLsL") : nullptr;
+        if (dorian) click(dorian);
+        ScaleRowsShown shown = scaleRowsShown(m, thirtyOne.scaleSub, thirtyOne.mosSub, 7);
+        check(dorian && !m->tuning.playingPreset() && thirtyOne.scale->getRightText() == "MOS 7 · gen 18\\31 · 5L 2s · 3|3 Dorian" &&
+              shown.named.empty() && shown.mos == "MOS 7 · gen 18\\31 · 5L 2s · 3|3 Dorian" &&
+              shown.sizes["MOS 7"] == "gen 18\\31 · 5L 2s · 3|3 Dorian" && shown.generators["gen 18\\31 · 5L 2s"] &&
+              othersBlank(shown, "MOS 7", "gen 18\\31 · 5L 2s"),
+              "31-EDO's meantone Dorian, a custom scale, shows its MOS label in the Scale item and MOS scales, its rest on MOS 7 "
+              "and a tick on its generator row alone, and nothing on the named scales' row, not \"" + thirtyOne.scale->getRightText() + "\"");
+        // A MOS of 3 notes, which the menu doesn't list, shows on the Scale item alone
+        m->tuning.setScaleMask(hi::music::mask::fromSteps({0, 1, 2}, 31));
+        shown = scaleRowsShown(m, thirtyOne.scaleSub, thirtyOne.mosSub, 7);
+        check(!m->tuning.playingPreset() && thirtyOne.scale->getRightText() == "MOS 3 · gen 30\\31 · 1L 2s · 0|2" && shown.named.empty() &&
+              shown.mos.empty() && othersBlank(shown, "", ""),
+              "31-EDO's three steps from the root show their MOS label, 1L 2s, on the Scale item alone, not \"" +
+              thirtyOne.scale->getRightText() + "\"");
+        // A custom scale that is no MOS, of three step sizes
+        m->tuning.setScaleMask(hi::music::mask::fromSteps({0, 1, 3}, 31));
+        shown = scaleRowsShown(m, thirtyOne.scaleSub, thirtyOne.mosSub, 7);
+        check(!m->tuning.playingPreset() && !m->tuning.mos() && thirtyOne.scale->getRightText() == "Custom" && shown.named.empty() &&
+              shown.mos.empty() && othersBlank(shown, "", ""), "31-EDO's custom scale of three step sizes reads Custom, and no row shows it");
+        delete modes; delete mos7Sub;
+    }
+
+    const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
+    m->tuning.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
+    {
+        MosMenu tritave;
+        openMosMenu(m, tritave);
+        check(tritave.mosSub && textsOf(tritave.mosSub) == std::vector<std::string>({"MOS 4", "MOS 5", "MOS 6", "MOS 7", "MOS 8", "MOS 9"}),
+              "Bohlen-Pierce's MOS scales offer MOS 4 to MOS 9");
+        hi::ui::menu::StayOpenItem* mos4 = tritave.mosSub ? itemNamed(tritave.mosSub, "MOS 4") : nullptr;
+        rack::ui::Menu* mos4Sub = mos4 ? mos4->createChildMenu() : nullptr;
+        check(mos4Sub && textsOf(mos4Sub) == std::vector<std::string>({"gen 11\\13 · 1L 3s", "gen 10\\13 · 1L 3s"}) &&
+              rightTextsOf(mos4Sub) == std::vector<std::string>({"292.61¢ ≈ 6/5", "438.91¢ ≈ 9/7"}),
+              "Bohlen-Pierce's 1L 3s rows name their smaller generators, nearer an interval than their bright ones");
+        hi::ui::menu::StayOpenItem* mos9 = tritave.mosSub ? itemNamed(tritave.mosSub, "MOS 9") : nullptr;
+        rack::ui::Menu* mos9Sub = mos9 ? mos9->createChildMenu() : nullptr;
+        check(mos9Sub && textsOf(mos9Sub) == std::vector<std::string>({"gen 3\\13 · 4L 5s"}) &&
+              rightTextsOf(mos9Sub) == std::vector<std::string>({"438.91¢ ≈ 9/7"}),
+              "Bohlen-Pierce's MOS 9 holds the Lambda's 4L 5s from 3 steps, 438.91¢ ≈ 9/7");
+        delete mos9Sub; delete mos4Sub;
+    }
+
+    m->tuning.changeTuning(hi::dsp::kTuningEdo, 5, 1.f);
+    {
+        MosMenu five;
+        openMosMenu(m, five);
+        check(five.scaleSub && !itemNamed(five.scaleSub, "MOS scales"), "5-EDO's Scale menu has no MOS scales");
+    }
+    m->tuning.changeToUnequal(builtIn("5-limit just"));
+    {
+        MosMenu just;
+        openMosMenu(m, just);
+        check(just.scaleSub && !itemNamed(just.scaleSub, "MOS scales"), "5-limit just's Scale menu has no MOS scales");
+    }
+    removeModule(m);
+}
+
 // A TIME knob of the slew row, by name, with its direction, the name its slew options' undo steps start with, and the
 // word their "Apply to ▸" steps name it by.
 struct SlewTime { int k; const char* name; hi::dsp::SlewDirection d; const char* way; const char* word; };
@@ -2239,7 +2569,7 @@ void checkUndoSliderDrag() {
 }
 
 // Channel 4's name box menu holds its Change gate section after Rack's text items and before "Copy settings to ▸",
-// which comes last (Change gates): the section's label, its Length slider and its "Apply to ▸". The slider is a log
+// which comes just before the menu's last item, the channel's Initialize (Change gates, Copy a channel): the section's label, its Length slider and its "Apply to ▸". The slider is a log
 // taper from 1 ms at its left end to 2 s at its right, each tenfold of time a third of 3.3 tenfolds, so 10 ms and
 // 100 ms sit at 30% and 61% of its way, and a new channel's 200 ms at 70%, reading "200" in " ms". Its "Apply to ▸ Odd"
 // gives channel 4's length to channels 1, 3, 5 and 7 alone, as one step named "Apply change gate length to Odd".
@@ -2259,7 +2589,7 @@ void checkChangeGateMenu() {
     }
     check(selectAll >= 0 && selectAll < label && label < slider && slider < applyTo && applyTo < copy,
           "the Change gate section's label, Length and Apply to sit after Select all and before Copy settings to");
-    check(copy == (int)menu->children.size() - 1, "Copy settings to is the menu's last item");
+    check(copy == (int)menu->children.size() - 2, "Copy settings to comes just before the menu's last item, Initialize");
 
     hi::ui::menu::MenuSlider* length = sliderLabelled(menu, "Length");
     float& sec = m->settings.channels[3].changeGateSec;
@@ -2395,9 +2725,69 @@ rack::ui::Menu* openSubmenu(rack::ui::Menu* parent, hi::ui::menu::StayOpenItem* 
     return parent->childMenu;
 }
 
+// "Reference pitch ▸", in the Tuning menu after Historical temperaments (Reference pitch): it lists the 15 standards low
+// to high, its value "A4 = 440 Hz" in a new module, whose row is the one ticked, and each pick plays its reference, shown
+// as its value, as one undo step named after the rows on the way to it. A pick starts the latches again: IN 1 on A, 0.75
+// V, plays 415 Hz once A4 = 415 Hz is picked and fires CHANGE 1, and Undo plays 0.75 V again.
+void checkReferencePitchMenu() {
+    typedef PolyQuanta P;
+    freshHistory();
+    PolyQuanta* m = addedModule();
+    m->params[(size_t)knobId(0, K::RiseTime)].setValue(0.f);
+    m->params[(size_t)knobId(0, K::FallTime)].setValue(0.f);
+    rack::engine::Module::ProcessArgs args;
+    args.sampleRate = 48000.f; args.sampleTime = 1.f / 48000.f; args.frame = 0;
+    m->inputs[P::CH_INPUT].channels = 1;
+    m->inputs[P::CH_INPUT].setVoltage(0.75f);
+    auto play = [&](int n) { for (int i = 0; i < n; ++i) { m->process(args); args.frame++; } };
+    play(24000);                                                    // past its first note's gate
+    rack::ui::Menu* tuningMenu = tuningMenuFor(m, noImport);
+    hi::ui::menu::StayOpenItem* tuning = itemStarting(tuningMenu, "Tuning");
+    rack::ui::Menu* groups = tuning ? tuning->createChildMenu() : nullptr;
+    hi::ui::menu::StayOpenItem* reference = groups ? itemStarting(groups, "Reference pitch") : nullptr;
+    rack::ui::Menu* rowsMenu = reference ? reference->createChildMenu() : nullptr;
+    if (!rowsMenu) { check(false, "the Tuning menu has Reference pitch"); delete groups; delete tuningMenu; removeModule(m); return; }
+    check(reference->getRightText() == "A4 = 440 Hz", "a new module's Reference pitch shows A4 = 440 Hz");
+    check(textsOf(rowsMenu) == std::vector<std::string>({"A4 = 392 Hz (French Baroque)", "A4 = 415 Hz (Baroque)", "A4 = 422.5 Hz (Handel's fork)",
+                                                        "A4 = 430 Hz (Classical)", "C4 = 256 Hz (Scientific)", "A4 = 432 Hz (Verdi)",
+                                                        "A4 = 435 Hz (Diapason normal)", "A4 = 439 Hz (New Philharmonic)",
+                                                        "A4 = 440 Hz (Concert pitch)", "A4 = 442 Hz", "A4 = 443 Hz", "A4 = 444 Hz",
+                                                        "A4 = 452.5 Hz (Old Philharmonic)", "A4 = 456 Hz (US high pitch)", "A4 = 466 Hz (Chorton)"}),
+          "Reference pitch lists its 15 standards, low to high");
+    std::vector<std::string> ticked;
+    for (hi::ui::menu::StayOpenItem* row : itemsOf(rowsMenu)) if (row->isChecked()) ticked.push_back(row->getText());
+    check(ticked == std::vector<std::string>({"A4 = 440 Hz (Concert pitch)"}), "a new module ticks A4 = 440 Hz (Concert pitch) alone");
+    const std::vector<hi::music::ReferenceStandard>& standards = hi::music::referenceStandards();
+    std::vector<hi::ui::menu::StayOpenItem*> rows = itemsOf(rowsMenu);
+    for (size_t i = 0; i < rows.size() && i < standards.size(); ++i) {
+        hi::ui::menu::StayOpenItem* row = rows[i];
+        const std::string text = row->getText();
+        checkOneStep(m, tuning->getText() + " " + reference->getText() + " " + text, [row]{ click(row); }, "picking " + text);
+        check(m->tuning.settings().reference == standards[i].pitch && row->isChecked() && reference->getRightText() == hi::music::referenceText(standards[i].pitch),
+              "picking " + text + " plays it, ticks its row and shows it, not " + reference->getRightText());
+    }
+    // A4 = 415 Hz, picked while IN 1 plays A at A4 = 440 Hz
+    hi::ui::menu::StayOpenItem* concert = itemStarting(rowsMenu, "A4 = 440 Hz");
+    hi::ui::menu::StayOpenItem* baroque = itemStarting(rowsMenu, "A4 = 415 Hz");
+    if (!concert || !baroque) { check(false, "Reference pitch has A4 = 440 Hz and A4 = 415 Hz"); delete rowsMenu; delete groups; delete tuningMenu; removeModule(m); return; }
+    click(concert);
+    play(24000);
+    click(baroque);
+    play(1);
+    const float moved = m->engine.lastOut(0);
+    check(std::fabs(rack::dsp::FREQ_C4 * std::pow(2.f, moved) - 415.f) < 0.005f && m->outputs[P::CHANGE_OUTPUT].getVoltage() == 10.f,
+          rack::string::f("a pick of A4 = 415 Hz moves IN 1's A to 415.00 Hz at once, firing CHANGE 1, not %.4f Hz", rack::dsp::FREQ_C4 * std::pow(2.f, moved)));
+    APP->history->undo();
+    play(1);
+    check(m->engine.lastOut(0) == 0.75f, "Undo of the pick plays IN 1's A at 0.75 V again");
+    delete rowsMenu; delete groups; delete tuningMenu;
+    removeModule(m);
+}
+
 // The Root and Scale submenus, open while an undo or redo changes the tuning, are built again for the tuning it
 // plays, so no row is left open for a step the tuning no longer has, while a change from their own rows leaves them
-// open (Menus stay open).
+// open (Menus stay open). A reference pick builds an open Root submenu again too, since its rows start at the note
+// on the reference.
 void checkSubmenusFollowUndo() {
     PolyQuanta* m = addedModule();
     rack::widget::Widget* overlay = new rack::widget::Widget;    // what Rack's menu overlay is to its menus
@@ -2436,7 +2826,9 @@ void checkSubmenusFollowUndo() {
     root->followRows();
     rootSub = menu->childMenu;
     check(rootSub && itemsOf(rootSub).size() == 19, "after Redo, the open Root submenu is built again with 19-EDO's 19 rows");
-    if (rootSub) click(itemStarting(rootSub, "2 ("));
+    hi::ui::menu::StayOpenItem* rootTwo = rootSub ? itemNamed(rootSub, hi::music::rootLabel(2, m->tuning.settings(), m->tuning.latest())) : nullptr;
+    check(rootTwo != nullptr, "19-EDO's Root rows hold root 2's");
+    if (rootTwo) click(rootTwo);
     root->followRows();
     check(m->tuning.settings().rootNote == 2 && menu->childMenu == rootSub, "picking a root leaves the Root submenu as it is");
 
@@ -2447,6 +2839,16 @@ void checkSubmenusFollowUndo() {
     scale->followRows();
     check(!hi::music::mask::isOn(m->tuning.settings().mask, 19, 1) && menu->childMenu == scaleSub && scaleSub->childMenu == degrees,
           "toggling a degree leaves Scale ▸ Degrees as it is");
+
+    // A reference picked while Root is open names its rows again: at C4 = 256 Hz, 19-EDO's start at C
+    rootSub = openSubmenu(menu, root);
+    check(rootSub && !rowsOf(rootSub).empty() && rowsOf(rootSub)[0] == "A", "19-EDO's Root rows start at A, at A4 = 440 Hz");
+    hi::dsp::ReferencePitch scientific;
+    scientific.note = 0; scientific.hz = 256.0;
+    m->tuning.setReference(scientific);
+    root->followRows();
+    rootSub = menu->childMenu;
+    check(rootSub && !rowsOf(rootSub).empty() && rowsOf(rootSub)[0] == "C", "after a pick of C4 = 256 Hz, the open Root submenu is built again from C");
 
     menu->setChildMenu(nullptr);
     overlay->removeChild(menu);
@@ -2543,16 +2945,14 @@ void checkUndoTuningChange() {
 }
 
 // The panel's layout table (hi::ui::layout): no two controls, lights, readouts, name boxes, strip boxes, arrows,
-// dividers, labels or screws overlap, labels sit at least 0.6 mm from each other and from the dividers, no two frames
-// overlap and none covers a screw, the frames sit exactly 1 mm apart across and down and exactly 1 HP and 1 mm in from
-// the side edges (The panel's sections, Side margins), no two knob rings' glows overlap (Knob rings), everything has a
-// size and sits within the panel, and each control, light, readout, box, arrow and label within its frame, but the
-// title, the one label on the panel's background, which keeps the labels' 0.6 mm from every section, reads "POLYQUANTA:
-// EXPRESSIVE POLYPHONIC QUANTIZER", and has its capitals centred between the panel's top edge and the global strip's,
-// the highest section (Title between the screws). Every screw the panel can show joined with its neighbours (Joined
-// panels), within 1 HP of a side edge, misses every other item, the title included. The capitals' middle is worked out
-// apart from capitalsMiddleMM, from Share Tech Mono's ascent, descent and cap height as fontTools reads them: 885, -242
-// and 700 units.
+// dividers, labels, pieces of art or screws overlap, labels sit at least 0.6 mm from each other and from the dividers,
+// no two frames overlap and none covers a screw, the frames sit exactly 1 mm apart across and down and exactly 1 HP and
+// 1 mm in from the side edges (The panel's sections, Side margins), no two knob rings' glows overlap (Knob rings),
+// everything has a size and sits within the panel, and each control, light, readout, box, arrow and label within its
+// frame, but the art, the title and the maker's marks, on the panel's background, which keeps the labels' 0.6 mm from
+// every section (Title between the screws, Maker's marks), and no label sits on the background. Every screw the panel
+// can show joined with its neighbours (Joined panels), within 1 HP of a side edge, misses every other item, the art
+// included.
 // Each label's box is its text's widest as Rack draws it (textWidthMM), since the harness measures no font, and every
 // label is in capitals.
 std::string layoutItemName(const hi::ui::layout::Item& it) {
@@ -2571,6 +2971,7 @@ std::string layoutItemName(const hi::ui::layout::Item& it) {
         case Kind::MenuBox: return "the global strip's box " + std::to_string(it.id);
         case Kind::Arrow: return rack::string::f("the %s arrow at %.2f, %.2f mm", it.id == hi::ui::layout::kArrowLeft ? "left" : "right", it.x, it.y);
         case Kind::Label: return rack::string::f("the label \"%s\" at %.2f, %.2f mm", it.text.c_str(), it.x, it.y);
+        case Kind::Art: return "the art " + it.text;
     }
     return "";
 }
@@ -2587,27 +2988,17 @@ void checkPanelLayout() {
     };
     auto text = [](const Item& it) { return it.kind == Kind::Label; };
     const Table t = polyQuantaLayout();
-    std::vector<std::string> unframed;
-    for (const Item& it : t) if (it.kind == Kind::Label && it.frame < 0) unframed.push_back(it.text);
-    check(unframed == std::vector<std::string>({"POLYQUANTA: EXPRESSIVE POLYPHONIC QUANTIZER"}),
-          "the one label on the panel's background is the title, not " + std::to_string(unframed.size()) + " label(s)");
-    float stripTop = panelH;
-    for (const Item& it : t) if (it.kind == Kind::Frame) stripTop = std::min(stripTop, it.top());
-    for (const Item& it : t) {
-        if (it.kind != Kind::Label || it.frame >= 0) continue;
-        const float capitalsMiddle = it.top() + pxToMM(it.textPx) * (885.f - 350.f) / (885.f + 242.f);
-        check(std::fabs(capitalsMiddle - stripTop * 0.5f) < 1e-3f,
-              rack::string::f("the title's capitals are centred at %.3f mm, between the panel's top and the strip's at %.3f mm, not at %.3f mm",
-                              stripTop * 0.5f, stripTop, capitalsMiddle));
-    }
+    int unframed = 0;
+    for (const Item& it : t) if (it.kind == Kind::Label && it.frame < 0) ++unframed;
+    check(unframed == 0, "no label sits on the panel's background, the title being art, not " + std::to_string(unframed) + " label(s)");
     for (size_t i = 0; i < t.size(); ++i) {
         const Item& a = t[i];
         check(a.left() >= 0.f && a.right() <= panelW && a.top() >= 0.f && a.bottom() <= panelH, layoutItemName(a) + " sits within the panel");
         check(a.w > 0.f && a.h > 0.f, layoutItemName(a) + rack::string::f(" has a size, not %.2f x %.2f mm", a.w, a.h));
-        const bool frameless = a.kind == Kind::Frame || a.kind == Kind::Screw;
+        const bool frameless = a.kind == Kind::Frame || a.kind == Kind::Screw || a.kind == Kind::Art;
         if (frameless || a.kind != Kind::Label)
             check(frameless == (a.frame < 0), layoutItemName(a) + (frameless ? " has no frame" : " has a frame"));
-        if (a.kind == Kind::Label && a.frame < 0)
+        if ((a.kind == Kind::Label || a.kind == Kind::Art) && a.frame < 0)
             for (const Item& f : t)
                 if (f.kind == Kind::Frame) check(!closer(a, f, labelClearance), layoutItemName(a) + " keeps 0.6 mm from every section");
         if (a.frame >= 0 && a.frame < (int)t.size())
@@ -2685,12 +3076,144 @@ void checkPanelLayout() {
             }
 }
 
+// The plain fill colour of each of `image`'s shapes, in their order, 0xRRGGBB, or 0x1000000 for a shape filled otherwise
+std::vector<unsigned> shapeFills(const NSVGimage* image) {
+    std::vector<unsigned> fills;
+    for (const NSVGshape* s = image ? image->shapes : nullptr; s; s = s->next)
+        fills.push_back(s->fill.type != NSVG_PAINT_COLOR ? 0x1000000u
+                                                         : (s->fill.color & 0xFF) << 16 | (s->fill.color & 0xFF00) | (s->fill.color >> 16 & 0xFF));
+    return fills;
+}
+
+// The fill colours the SVG file at `path` gives its shapes (shapeFills), parsed afresh in Rack's nanosvg, apart from
+// Rack's cache, whose shared image the panel recolours
+std::vector<unsigned> fileFills(const std::string& path) {
+    NSVGimage* image = nsvgParseFromFile(path.c_str(), "px", 96.f);
+    const std::vector<unsigned> fills = shapeFills(image);
+    if (image) nsvgDelete(image);
+    return fills;
+}
+
+// A box's text draws on the baseline that centres its capitals in the box (capsCentredBaseline), half the capitals'
+// height below its middle, and a label below its line's top by the font's ascent (textAscent), by the metrics of
+// Share Tech Mono's own file, the harness's copy of Rack's: its hhea ascent and descent, which nanovg's font size spans,
+// and its OS/2 cap height (https://learn.microsoft.com/en-us/typography/opentype/spec/os2).
+void checkTextMetrics() {
+    using namespace hi::ui::layout;
+    const std::vector<uint8_t> font = rack::system::readFile(std::string(PQ_REPO) + "/tests/harness/assets/fonts/ShareTechMono-Regular.ttf");
+    auto u16 = [&font](size_t at) { return at + 1 < font.size() ? (int)(font[at] << 8 | font[at + 1]) : 0; };
+    auto s16 = [&u16](size_t at) { return (int)(int16_t)u16(at); };
+    auto u32 = [&u16](size_t at) { return (size_t)u16(at) << 16 | (size_t)u16(at + 2); };
+    size_t hhea = 0, os2 = 0;
+    for (int i = 0, n = u16(4); i < n; ++i) {
+        const size_t entry = 12 + 16 * (size_t)i;
+        if (entry + 16 > font.size()) break;
+        const std::string tag(font.begin() + (long)entry, font.begin() + (long)entry + 4);
+        if (tag == "hhea") hhea = u32(entry + 8);
+        if (tag == "OS/2") os2 = u32(entry + 8);
+    }
+    check(hhea && os2 && u16(os2) >= 2, "the labels' font has its hhea table and an OS/2 table with a cap height");
+    if (!hhea || !os2 || u16(os2) < 2) return;
+    const float ascent = (float)s16(hhea + 4), descent = (float)s16(hhea + 6), capHeight = (float)s16(os2 + 88);
+    const float size = 9.f, middle = 10.f;   // text at 9 px in a box whose middle is 10 px down
+    const float baseline = middle + 0.5f * capHeight * size / (ascent - descent);
+    check(std::fabs(capsCentredBaseline(middle, size) - baseline) < 1e-4f,
+          rack::string::f("a box's text at 9 px draws its capitals centred on its box's middle, on a baseline %.3f px below it, not %.3f px",
+                          baseline - middle, capsCentredBaseline(middle, size) - middle));
+    check(std::fabs(textAscent(size) - ascent * size / (ascent - descent)) < 1e-4f,
+          rack::string::f("a line at 9 px has its baseline %.3f px below its top, not %.3f px", ascent * size / (ascent - descent), textAscent(size)));
+}
+
+// The art on the panel's background (Title between the screws, Maker's marks): the title, centred on the panel's width
+// in the strip above the sections, and the HI logo, the wordmark and the smiley, left to right, one row centred on the
+// panel's width in the strip below them, each one of the repo's res/ SVGs, which Rack's own nanosvg parses into shapes,
+// in a box with the file's proportions, filling its strip, between the sections and the panel's edge as the layout fits
+// it, but for an equal small margin above and below, the marks 1.3 mm apart. The title and the wordmark, outlines at
+// one height, are drawn at one height, so at one font size. All but the logo are drawn in one colour by the theme,
+// every shape of each, black on Orange and the logo's orange, #EF7F22, on Dark and Black.
+void checkPanelArt() {
+    using namespace hi::ui::layout;
+    const Table t = polyQuantaLayout();
+    const float panelW = pqlayout::kWidth;
+    float sectionsTop = kPanelHeightMM, sectionsFoot = 0.f;
+    for (const Item& it : t)
+        if (it.kind == Kind::Frame) { sectionsTop = std::min(sectionsTop, it.top()); sectionsFoot = std::max(sectionsFoot, it.bottom()); }
+    std::vector<Item> above, below;
+    for (const Item& it : t)
+        if (it.kind == Kind::Art) (it.y < sectionsTop ? above : below).push_back(it);
+    std::sort(below.begin(), below.end(), [](const Item& a, const Item& b) { return a.x < b.x; });
+    check(above.size() == 1 && above[0].text == "res/PolyQuantaTitle.svg" && above[0].id == kArtTitle,
+          "the art above the sections is the title, in the title's one colour by the theme");
+    check(below.size() == 3 && below[0].text == "res/logo.svg" && below[0].id == kArtLogo && below[1].text == "res/wordmark.svg" &&
+              below[1].id == kArtMarks && below[2].text == "res/smiley.svg" && below[2].id == kArtMarks,
+          "the art below the sections is the logo in its own colours, then the wordmark and the smiley in the marks' one colour by the theme");
+    if (above.size() != 1 || below.size() != 3) return;
+    const Item& title = above[0];
+    const float margin = title.top();
+    check(margin > 0.f && margin < 1.f, rack::string::f("the art's margin above the title is small, not %.3f mm", margin));
+    auto fills = [margin](const Item& a, float stripTop, float stripFoot, const char* strip) {
+        check(std::fabs(a.top() - stripTop - margin) < 1e-4f && std::fabs(stripFoot - a.bottom() - margin) < 1e-4f,
+              layoutItemName(a) + rack::string::f(" fills the strip %s the sections, %.3f to %.3f mm, but for %.3f mm above and below, not %.3f and %.3f mm",
+                                                  strip, stripTop, stripFoot, margin, a.top() - stripTop, stripFoot - a.bottom()));
+    };
+    fills(title, 0.f, sectionsTop, "above");
+    for (const Item& a : below) fills(a, sectionsFoot, kPanelHeightMM, "below");
+    check(std::fabs(title.x - panelW * 0.5f) < 1e-4f,
+          rack::string::f("the title is centred on the panel's width, at %.3f mm, not %.3f mm", panelW * 0.5f, title.x));
+    const float rowMiddle = (below[0].left() + below[2].right()) * 0.5f;
+    check(std::fabs(rowMiddle - panelW * 0.5f) < 1e-4f,
+          rack::string::f("the maker's marks are one row centred on the panel's width, at %.3f mm, not %.3f mm", panelW * 0.5f, rowMiddle));
+    const float markGap = 1.3f;
+    for (size_t i = 1; i < below.size(); ++i)
+        check(std::fabs(below[i].left() - below[i - 1].right() - markGap) < 1e-4f,
+              layoutItemName(below[i]) + rack::string::f(" sits %.3f mm right of %s, not %.3f mm", markGap,
+                                                         layoutItemName(below[i - 1]).c_str(), below[i].left() - below[i - 1].right()));
+    check(std::fabs(title.h - below[1].h) < 1e-4f,
+          rack::string::f("the title and the wordmark are one height, so one font size, not %.3f and %.3f mm", title.h, below[1].h));
+
+    std::vector<Item> art = above;
+    art.insert(art.end(), below.begin(), below.end());
+    for (const Item& a : art) {
+        const std::string name = layoutItemName(a);
+        std::shared_ptr<rack::window::Svg> svg = rack::window::Svg::load(std::string(PQ_REPO) + "/" + a.text);
+        check(svg && svg->handle && svg->handle->shapes, name + " parses in Rack's nanosvg into shapes");
+        if (!svg || !svg->handle || svg->handle->height <= 0.f) continue;
+        const float fileRatio = svg->handle->width / svg->handle->height;
+        check(std::fabs(a.w / a.h - fileRatio) < 1e-4f,
+              name + rack::string::f("'s box keeps its file's proportions, %.4f, not %.4f", fileRatio, a.w / a.h));
+        const std::vector<unsigned> own = fileFills(std::string(PQ_REPO) + "/" + a.text);
+        if (a.id == kArtLogo) {
+            std::vector<unsigned> colors = own;
+            std::sort(colors.begin(), colors.end());
+            colors.erase(std::unique(colors.begin(), colors.end()), colors.end());
+            check(colors == std::vector<unsigned>({0x000000, 0xEF7F22}),
+                  name + "'s file fills its shapes in #000000, its background, and #EF7F22, its letters, which the theme builder maps");
+        }
+        for (hi::ui::Theme theme : {hi::ui::Theme::Orange, hi::ui::Theme::Dark, hi::ui::Theme::Black}) {
+            recolorArt(svg->handle, a, theme);
+            if (a.id == kArtLogo) {
+                check(shapeFills(svg->handle) == own, name + " draws in its own colours on " + hi::ui::themeName(theme));
+                continue;
+            }
+            const bool orange = theme == hi::ui::Theme::Orange;
+            const NVGcolor expected = orange ? nvgRGB(0, 0, 0) : nvgRGB(0xEF, 0x7F, 0x22);
+            const unsigned packed = (unsigned)std::lround(expected.r * 255.f) | (unsigned)std::lround(expected.g * 255.f) << 8 |
+                                    (unsigned)std::lround(expected.b * 255.f) << 16 | 0xFFu << 24;
+            bool all = true;
+            for (NSVGshape* s = svg->handle->shapes; s; s = s->next) all = all && s->fill.type == NSVG_PAINT_COLOR && s->fill.color == packed;
+            check(all, name + " draws every shape " + (orange ? "black on " : "in the logo's orange on ") + hi::ui::themeName(theme));
+        }
+    }
+}
+
 // A label's box is as wide as Rack draws it at its widest, at a zoom times pixel ratio from 0.75 to 2, where fontstash
 // rounds each glyph's advance to whole pixels: "Attenuverter" at 7 px, a channel number and the widest readout at 9 px,
-// against widths worked out apart from textWidthMM, in Python, from fontstash's rounding and Share Tech Mono's advance.
+// and the SCALE box's widest MOS label at 8 px, its middle dots and backslash at the font's one advance, against widths
+// worked out apart from textWidthMM, in Python, from fontstash's rounding and Share Tech Mono's advance.
 void checkLabelWidths() {
     struct Width { const char* text; float px; float mm; };
-    const Width widths[] = {{"Attenuverter", 7.f, 16.0421f}, {"8", 9.f, 1.6321f}, {"-12000.00¢", 9.f, 16.3213f}};
+    const Width widths[] = {{"Attenuverter", 7.f, 16.0421f}, {"8", 9.f, 1.6321f}, {"-12000.00¢", 9.f, 16.3213f},
+                            {"MOS 7 · gen 59\\100 · 5L 2s · 4|2 Mixolydian", 8.f, 62.6351f}};
     for (const Width& w : widths) {
         const float got = hi::ui::layout::textWidthMM(w.text, w.px);
         check(std::fabs(got - w.mm) < 1e-3f, rack::string::f("\"%s\" at %g px is %.4f mm wide as Rack draws it, not %.4f", w.text, w.px, w.mm, got));
@@ -2864,12 +3387,267 @@ void checkJackNames() {
     delete m;
 }
 
-// PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, "Strip
-// color ▸" (Lit displays), which checkColors drives, and, given the export, as a dev build gives it, the layout export,
-// Rack's own item, which closes the menu, runs the export given and records no step. The export itself isn't run, since
-// it writes into Rack's user folder. The panel draws Orange's #EF7F22 while Orange shows and the sections' dark grey
-// while Dark does, for each pick under Rack's dark panel setting off and on, and the title, on the panel's background,
-// reads black while Orange shows and light while Dark does, while a label in a section reads light on both.
+// The Panel section's theme builder in `menu`, PolyQuanta `m`'s menu given the export, and what a panel of layout `t`
+// draws by its picks, as checkPanelMenu describes them.
+void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout::Table& t) {
+    using namespace hi::ui::layout;
+    auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+    auto rgb = [](unsigned c) { return nvgRGB(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF); };
+    const NVGcolor faint = nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha);
+    // A frame of each kind, in FrameKind's order, a label in each, and a divider, and each kind's parts
+    const Item* frames[3] = {};
+    const Item* labels[3] = {};
+    const Item* divider = nullptr;
+    const Item* title = nullptr;
+    const Item* marks = nullptr;
+    const Item* logo = nullptr;
+    for (const Item& it : t)
+        if (it.kind == Kind::Frame && !frames[(int)it.frameKind]) frames[(int)it.frameKind] = &it;
+    for (const Item& it : t) {
+        if (it.kind == Kind::Label && it.frame >= 0 && !labels[(int)t[(size_t)it.frame].frameKind]) labels[(int)t[(size_t)it.frame].frameKind] = &it;
+        if (it.kind == Kind::Divider && !divider) divider = &it;
+        if (it.kind == Kind::Art && it.id == kArtTitle) title = &it;
+        if (it.kind == Kind::Art && it.id == kArtMarks && !marks) marks = &it;
+        if (it.kind == Kind::Art && it.id == kArtLogo) logo = &it;
+    }
+    check(frames[0] && frames[1] && frames[2] && labels[0] && labels[1] && labels[2] && divider && title && marks && logo,
+          "the layout has sections, input strips and output strips, each with labels, dividers, a title, marks and a logo");
+    if (!frames[0] || !frames[1] || !frames[2] || !labels[0] || !labels[1] || !labels[2] || !divider || !title || !marks || !logo) return;
+    const struct { Part fill, outline, labels; } kinds[3] = {{Part::SectionFill, Part::SectionOutline, Part::SectionLabels},
+                                                             {Part::InputFill, Part::InputOutline, Part::InputLabels},
+                                                             {Part::OutputFill, Part::OutputOutline, Part::OutputLabels}};
+    // What the panel draws each part in now
+    auto drawn = [&](Part part) -> NVGcolor {
+        for (int k = 0; k < 3; ++k) {
+            if (part == kinds[k].fill) return frameFill(*frames[k]);
+            if (part == kinds[k].outline) return frameOutline(*frames[k]);
+            if (part == kinds[k].labels) return labelColor(t, *labels[k], m->panelTheme);
+        }
+        switch (part) {
+            case Part::Background: return panelColor(m->panelTheme);
+            case Part::Title: return artColor(*title, m->panelTheme);
+            case Part::Marks: return artColor(*marks, m->panelTheme);
+            case Part::LogoBackground: return artShapeColor(*logo, nvgRGB(0, 0, 0), m->panelTheme);
+            case Part::LogoLetters: return artShapeColor(*logo, nvgRGB(0xEF, 0x7F, 0x22), m->panelTheme);
+            case Part::RingTrack: return ringTrackColor();
+            case Part::StripArrows: return arrowColor(false);
+            default: return displayBoxColor();
+        }
+    };
+    std::vector<NVGcolor> fromTheme;
+    for (int p = 0; p < kPartCount; ++p) fromTheme.push_back(drawn((Part)p));
+    auto allFromTheme = [&]() {
+        for (int p = 0; p < kPartCount; ++p)
+            if (!same(drawn((Part)p), fromTheme[(size_t)p])) return false;
+        return true;
+    };
+    const NVGcolor themeBackground = themeColor(shownTheme(m->panelTheme));
+    check(same(fromTheme[(int)Part::Background], themeBackground) && same(frameFill(*frames[0]), sectionGrey()) &&
+              same(frameFill(*frames[1]), sectionGrey()) && same(frameFill(*frames[2]), nvgRGB(0, 0, 0)) &&
+              same(frameOutline(*frames[0]), faint) && same(frameOutline(*frames[1]), faint) && same(frameOutline(*frames[2]), faint) &&
+              same(labelColor(t, *labels[0], m->panelTheme), lightText()) && same(labelColor(t, *labels[1], m->panelTheme), lightText()) &&
+              same(labelColor(t, *labels[2], m->panelTheme), lightText()) && same(ringTrackColor(), nvgRGB(0, 0, 0)) &&
+              same(displayBoxColor(), nvgRGB(0, 0, 0)) && same(fromTheme[(int)Part::LogoBackground], nvgRGB(0, 0, 0)) &&
+              same(fromTheme[(int)Part::LogoLetters], nvgRGB(0xEF, 0x7F, 0x22)) && outlineMM() == kOutlineMM &&
+              screwLook == ScrewLook::Black && jackLook == JackLook::FollowRack,
+          "at first, every panel draws as its theme does: the sections and input strips dark grey, the output strips black, "
+          "each outlined faintly, 0.3 mm wide, every label in them light, the rings' track and the boxes black, the logo in "
+          "its own black and orange, and the screws black, with the jacks following Rack's dark panels");
+
+    hi::ui::menu::StayOpenItem* builder = itemInSection(menu, "Panel", "Theme builder");
+    rack::ui::Menu* rows = builder ? builder->createChildMenu() : nullptr;
+    check(rows != nullptr, "the Panel section has Theme builder ▸");
+    if (!rows) return;
+    std::vector<std::string> wantRows = {"Load set", "Outline width", "Screws", "Jacks"};
+    for (int p = 0; p < kPartCount; ++p) wantRows.push_back(partName((Part)p));
+    std::sort(wantRows.begin(), wantRows.end());
+    check(sortedTextsOf(rows) == wantRows, "Theme builder offers Load set, a pick for each part, the outline width, the screws and the jacks");
+    // A click on row `row` of `sub`, `item`'s submenu, which ticks it and shows `value` as the item's, changes nothing
+    // in the module and records no step
+    auto pick = [&](hi::ui::menu::StayOpenItem* item, rack::ui::Menu* sub, const std::string& row, const std::string& value) {
+        hi::ui::menu::StayOpenItem* r = itemNamed(sub, row);
+        if (!r) r = itemStarting(sub, row + " — ");
+        check(r != nullptr, item->getText() + " has " + row);
+        if (!r) return;
+        json_t* before = APP->engine->moduleToJson(m);
+        checkNoStep([r]{ click(r); }, item->getText() + " " + row);
+        json_t* after = APP->engine->moduleToJson(m);
+        check(json_equal(before, after), item->getText() + " " + row + " changes nothing in the module");
+        json_decref(before);
+        json_decref(after);
+        check(r->isChecked() && item->getRightText() == value, item->getText() + " " + row + " is ticked and shown as " + value);
+    };
+
+    // Each colour part offers Panel theme, today's colours, with the faint outline for an outline only, and Bogaudio's,
+    // and its pick, one no part draws as its theme does, draws that part alone, the dividers following the sections'
+    // labels and a greyed arrow clearer than the rest, until Panel theme puts it back
+    const NVGcolor grey88 = rgb(0x888888);
+    for (int p = 0; p < kPartCount; ++p) {
+        const Part part = (Part)p;
+        const std::string name = partName(part);
+        hi::ui::menu::StayOpenItem* item = itemNamed(rows, name);
+        rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
+        check(sub != nullptr, "Theme builder has " + name + " ▸");
+        if (!sub) continue;
+        const bool outline = part == Part::SectionOutline || part == Part::InputOutline || part == Part::OutputOutline;
+        check(textsOf(sub).size() == (outline ? 22u : 21u) && itemNamed(sub, "Panel theme") && itemStarting(sub, "Orange — ") &&
+                  itemStarting(sub, "#111111 — ") && (itemStarting(sub, "Faint — ") != nullptr) == outline,
+              name + " offers Panel theme, today's five colours" + (outline ? " and the faint outline" : "") + " and Bogaudio's fifteen");
+        check(item->getRightText() == "Panel theme", name + " shows Panel theme at first");
+        pick(item, sub, "#888888", "#888888");
+        bool others = true;
+        for (int q = 0; q < kPartCount; ++q)
+            if (q != p && !same(drawn((Part)q), fromTheme[(size_t)q])) others = false;
+        check(same(drawn(part), grey88) && others, name + " #888888 draws " + name + " in #888888, and only it");
+        if (part == Part::SectionLabels) {
+            NVGcolor line = grey88;
+            line.a = kDividerAlpha;
+            check(same(dividerColor(t, *divider), line), "the dividers follow the sections' labels, clearer");
+        }
+        if (part == Part::StripArrows) {
+            NVGcolor greyed = grey88;
+            greyed.a = kGreyedArrowAlpha;
+            check(same(arrowColor(true), greyed), "a greyed strip arrow keeps its pick's colour, clearer");
+        }
+        pick(item, sub, "Panel theme", "Panel theme");
+        check(allFromTheme(), name + " Panel theme draws every part as the theme does again");
+        delete sub;
+    }
+
+    // The logo's picks map its shapes by the colours its file gives them, though Rack's cache shares the image they
+    // recolour, so a pick maps each shape again after an earlier one: its background in its letters' orange, then its
+    // letters in #888888, keeps the background orange, and Panel theme gives both their own colours back
+    {
+        const std::string path = std::string(PQ_REPO) + "/" + logo->text;
+        std::shared_ptr<rack::window::Svg> svg = rack::window::Svg::load(path);
+        const std::vector<unsigned> own = fileFills(path);
+        hi::ui::menu::StayOpenItem* background = itemNamed(rows, "Logo background");
+        hi::ui::menu::StayOpenItem* letters = itemNamed(rows, "Logo letters");
+        rack::ui::Menu* backgrounds = background ? background->createChildMenu() : nullptr;
+        rack::ui::Menu* letterRows = letters ? letters->createChildMenu() : nullptr;
+        check(svg && svg->handle && !own.empty() && backgrounds && letterRows, "the logo parses, and Theme builder has its two picks");
+        if (svg && svg->handle && !own.empty() && backgrounds && letterRows) {
+            // Whether the logo draws its background in `back` and its letters in `front`, recoloured as a draw does
+            auto logoDraws = [&](unsigned back, unsigned front) {
+                recolorArt(svg->handle, *logo, m->panelTheme);
+                std::vector<unsigned> want;
+                for (unsigned c : own) want.push_back(c == 0x000000 ? back : c == 0xEF7F22 ? front : c);
+                return shapeFills(svg->handle) == want;
+            };
+            pick(background, backgrounds, "Orange", "Orange");
+            check(logoDraws(0xEF7F22, 0xEF7F22), "Logo background Orange draws the logo's background orange, its letters as they are");
+            pick(letters, letterRows, "#888888", "#888888");
+            check(logoDraws(0xEF7F22, 0x888888), "Logo letters #888888 then draws its letters #888888, its background still orange");
+            pick(background, backgrounds, "Panel theme", "Panel theme");
+            pick(letters, letterRows, "Panel theme", "Panel theme");
+            check(logoDraws(0x000000, 0xEF7F22), "Panel theme for both draws the logo in its own colours again");
+        }
+        delete backgrounds;
+        delete letterRows;
+    }
+
+    // The outline width, the screws and the jacks, each back to its first pick
+    const bool preferDark = rack::settings::preferDarkPanels;
+    auto jacksDark = [](bool rackDark) {
+        rack::settings::preferDarkPanels = rackDark;
+        return darkJacks();
+    };
+    hi::ui::menu::StayOpenItem* width = itemNamed(rows, "Outline width");
+    rack::ui::Menu* widths = width ? width->createChildMenu() : nullptr;
+    check(widths && sortedTextsOf(widths) == std::vector<std::string>({"Thin, 0.15 mm", "Today, 0.3 mm"}) &&
+              width->getRightText() == "Today, 0.3 mm",
+          "Outline width offers today's 0.3 mm, shown at first, and a thin 0.15 mm");
+    if (widths) {
+        pick(width, widths, "Thin, 0.15 mm", "Thin, 0.15 mm");
+        check(outlineMM() == 0.15f, "Thin outlines every section 0.15 mm wide");
+        pick(width, widths, "Today, 0.3 mm", "Today, 0.3 mm");
+        check(outlineMM() == 0.3f, "Today outlines every section 0.3 mm wide");
+        delete widths;
+    }
+    hi::ui::menu::StayOpenItem* screws = itemNamed(rows, "Screws");
+    rack::ui::Menu* screwRows = screws ? screws->createChildMenu() : nullptr;
+    check(screwRows && sortedTextsOf(screwRows) == std::vector<std::string>({"Black", "Silver"}) && screws->getRightText() == "Black",
+          "Screws offers Rack's black screws, shown at first, and its silver ones");
+    if (screwRows) {
+        pick(screws, screwRows, "Silver", "Silver");
+        check(screwLook == ScrewLook::Silver, "Silver gives every panel silver screws");
+        pick(screws, screwRows, "Black", "Black");
+        check(screwLook == ScrewLook::Black, "Black gives every panel black screws");
+        delete screwRows;
+    }
+    hi::ui::menu::StayOpenItem* jacks = itemNamed(rows, "Jacks");
+    rack::ui::Menu* jackRows = jacks ? jacks->createChildMenu() : nullptr;
+    check(jackRows && sortedTextsOf(jackRows) == std::vector<std::string>({"Dark", "Follow Rack", "Light"}) &&
+              jacks->getRightText() == "Follow Rack" && !jacksDark(false) && jacksDark(true),
+          "Jacks offers Follow Rack, shown at first, whose jacks are dark while Rack's dark panels are on, and Light and Dark");
+    if (jackRows) {
+        pick(jacks, jackRows, "Light", "Light");
+        check(!jacksDark(false) && !jacksDark(true), "Light jacks are light whatever Rack's dark panels setting");
+        pick(jacks, jackRows, "Dark", "Dark");
+        check(jacksDark(false) && jacksDark(true), "Dark jacks are dark whatever Rack's dark panels setting");
+        pick(jacks, jackRows, "Follow Rack", "Follow Rack");
+        check(!jacksDark(false) && jacksDark(true), "Follow Rack's jacks follow Rack's dark panels setting again");
+        delete jackRows;
+    }
+    rack::settings::preferDarkPanels = preferDark;
+
+    // Each set sets every pick, as its colours in Part's order, F the faint outline, the logo in its own colours, and
+    // its width, screws and jacks give it, and Panel theme puts every part back to its theme's
+    hi::ui::menu::StayOpenItem* load = itemNamed(rows, "Load set");
+    rack::ui::Menu* sets = load ? load->createChildMenu() : nullptr;
+    check(sets && sortedTextsOf(sets) == std::vector<std::string>({"Bogaudio Dark", "Bogaudio Dark low contrast", "Bogaudio Light",
+                                                                    "Panel theme", "Today's Black", "Today's Dark", "Today's Orange"}) &&
+              load->getRightText() == "Panel theme",
+          "Load set offers Panel theme, shown at first, today's three themes and Bogaudio's three");
+    if (sets) {
+        const unsigned F = 0x1000000u;
+        const struct { const char* row; unsigned colors[kPartCount]; float width; ScrewLook screws; JackLook jacks; } expected[] = {
+            {"Today's Orange", {0xEF7F22, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0, 0, 0, 0xEF7F22, 0, 0, 0xF2F2F2}, 0.3f,
+             ScrewLook::Black, JackLook::FollowRack},
+            {"Today's Dark", {0x303032, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0xEF7F22, 0xEF7F22, 0, 0xEF7F22, 0, 0,
+                              0xF2F2F2}, 0.3f,
+             ScrewLook::Black, JackLook::FollowRack},
+            {"Today's Black", {0, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0xEF7F22, 0xEF7F22, 0, 0xEF7F22, 0, 0, 0xF2F2F2}, 0.3f,
+             ScrewLook::Black, JackLook::FollowRack},
+            {"Bogaudio Light", {0xDDDDDD, 0xDDDDDD, 0xFAFAFA, 0xBBBBBB, 0xBBBBBB, 0xFAFAFA, 0xBBBBBB, 0x333333, 0x333333, 0x333333, 0x333333, 0x333333,
+                                0, 0xEF7F22, 0x333333, 0, 0x333333},
+             0.15f, ScrewLook::Silver, JackLook::Light},
+            {"Bogaudio Dark", {0x111111, 0x111111, 0xAAAAAA, 0x666666, 0x666666, 0xAAAAAA, 0x666666, 0xEEEEEE, 0x222222, 0xDDDDDD, 0xEEEEEE, 0xEEEEEE,
+                               0, 0xEF7F22, 0, 0, 0xEEEEEE},
+             0.15f, ScrewLook::Black, JackLook::Light},
+            {"Bogaudio Dark low contrast", {0x333333, 0x333333, 0xB3B3B3, 0x888888, 0x888888, 0xB3B3B3, 0x888888, 0xB3B3B3, 0x666666, 0xCCCCCC, 0xB3B3B3,
+                                            0xB3B3B3, 0, 0xEF7F22, 0, 0, 0xB3B3B3},
+             0.15f, ScrewLook::Black, JackLook::Light}};
+        for (const auto& e : expected) {
+            pick(load, sets, e.row, e.row);
+            std::string wrong;
+            for (int p = 0; p < kPartCount; ++p)
+                if (!same(drawn((Part)p), e.colors[p] == F ? faint : rgb(e.colors[p]))) wrong += std::string(" ") + partName((Part)p) + ",";
+            check(wrong.empty() && outlineMM() == e.width && screwLook == e.screws && jackLook == e.jacks,
+                  std::string(e.row) + " sets every part's colour, the outline width, the screws and the jacks" +
+                      (wrong.empty() ? std::string() : ", not" + wrong));
+        }
+        pick(load, sets, "Panel theme", "Panel theme");
+        check(allFromTheme() && outlineMM() == kOutlineMM && screwLook == ScrewLook::Black && jackLook == JackLook::FollowRack,
+              "Panel theme draws every part as the theme does again");
+        delete sets;
+    }
+    delete rows;
+}
+
+// PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, "Display
+// color ▸" (Lit displays) and "Output units ▸", and, given the export, as a dev build gives it, "Theme builder ▸" and
+// the layout export, Rack's own item, which closes the menu, runs the export given and records no step. The export
+// itself isn't run, since it writes into Rack's user folder.
+// - The theme builder offers Load set and a pick for each part, the outline width, the screws and the jacks, each pick
+//   ticked and shown as its value, changing nothing in the module and recording no step. Every part draws as the
+//   panel's theme does at first. A colour part offers Panel theme, today's colours, the faint outline for an outline
+//   only, and Bogaudio's, and a colour picked draws that part alone, the dividers following the sections' labels and a
+//   greyed strip arrow clearer. The outline width is 0.3 or 0.15 mm, the screws black or silver, and the jacks follow Rack's dark panels
+//   setting or are always light or dark. Each set sets every pick as it gives it, and Panel theme puts them all back. The panel draws Orange's #EF7F22 while Orange shows, the sections' dark grey while
+// Dark does and black while Black does, for each pick under Rack's dark panel setting off and on, and the title, art on
+// the panel's background, reads black while Orange shows and in the logo's orange, #EF7F22, while Dark or Black does,
+// while a label in a section reads light on all three.
 void checkPanelMenu() {
     using namespace hi::ui::layout;
     using hi::ui::Theme;
@@ -2878,9 +3656,8 @@ void checkPanelMenu() {
     const Item* title = nullptr;
     const Item* inSection = nullptr;
     for (const Item& it : t) {
-        if (it.kind != Kind::Label) continue;
-        if (it.frame < 0) title = &it;
-        else if (!inSection) inSection = &it;
+        if (it.kind == Kind::Art && it.text == "res/PolyQuantaTitle.svg") title = &it;
+        else if (it.kind == Kind::Label && it.frame >= 0 && !inSection) inSection = &it;
     }
     auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
     const std::string exportText = "Export layout SVG (user folder)";
@@ -2901,13 +3678,15 @@ void checkPanelMenu() {
     hi::ui::menu::StayOpenItem* displayItem = itemInSection(menu, "Panel", "Display color");
     hi::ui::menu::StayOpenItem* unitsItem = itemInSection(menu, "Panel", "Output units");
     rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
-    check(themeItem && displayItem && unitsItem && exportItem && itemCount(menu) == 4,
-          "the Panel section has Theme, Display color, Output units and, given the export, the layout export, which closes the menu");
+    check(themeItem && displayItem && unitsItem && exportItem && itemInSection(menu, "Panel", "Theme builder") && itemCount(menu) == 5,
+          "the Panel section has Theme, Display color, Output units and, given the export, Theme builder and the layout export, "
+          "which closes the menu");
     check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Display color") &&
               itemInSection(releaseMenu, "Panel", "Output units") && itemCount(releaseMenu) == 3,
           "without the export, as in a release build, the Panel section has Theme, Display color and Output units only");
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
+    checkThemeBuilder(menu, m, t);
     delete releaseMenu;
     delete menu;
 
@@ -2919,18 +3698,19 @@ void checkPanelMenu() {
         {"Dark", Theme::Dark, false, Theme::Dark}, {"Dark", Theme::Dark, true, Theme::Dark},
         {"Orange", Theme::Orange, false, Theme::Orange}, {"Orange", Theme::Orange, true, Theme::Orange},
         {"Auto", Theme::Auto, false, Theme::Orange}, {"Auto", Theme::Auto, true, Theme::Dark},
-        {"Default", Theme::Default, false, Theme::Orange}, {"Default", Theme::Default, true, Theme::Orange}};
+        {"Default", Theme::Default, false, Theme::Orange}, {"Default", Theme::Default, true, Theme::Orange},
+        {"Black", Theme::Black, false, Theme::Black}, {"Black", Theme::Black, true, Theme::Black}};
     for (const auto& p : picks) {
         m->panelTheme = p.pick;
         rack::settings::preferDarkPanels = p.rackDark;
         const std::string where = std::string(p.name) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
-        const bool orange = p.shown == Theme::Orange;
-        check(shownTheme(m->panelTheme) == p.shown, where + std::string(" shows ") + (orange ? "Orange" : "Dark"));
-        check(same(themeColor(shownTheme(m->panelTheme)), orange ? nvgRGB(0xEF, 0x7F, 0x22) : sectionGrey()),
-              std::string("the panel draws ") + (orange ? "#EF7F22" : "the sections' dark grey") + " on " + where);
-        check(title && same(labelColor(*title, m->panelTheme), orange ? nvgRGB(0, 0, 0) : lightText()),
-              std::string("the title reads ") + (orange ? "black" : "light") + " on " + where);
-        check(inSection && same(labelColor(*inSection, m->panelTheme), lightText()), "a label in a section reads light on " + where);
+        const bool orange = p.shown == Theme::Orange, black = p.shown == Theme::Black;
+        check(shownTheme(m->panelTheme) == p.shown, where + " shows " + hi::ui::themeName(p.shown));
+        check(same(panelColor(m->panelTheme), orange ? nvgRGB(0xEF, 0x7F, 0x22) : black ? nvgRGB(0, 0, 0) : sectionGrey()),
+              std::string("the panel draws ") + (orange ? "#EF7F22" : black ? "black" : "the sections' dark grey") + " on " + where);
+        check(title && title->id == kArtTitle && same(artColor(*title, m->panelTheme), orange ? nvgRGB(0, 0, 0) : nvgRGB(0xEF, 0x7F, 0x22)),
+              std::string("the title reads ") + (orange ? "black" : "in the logo's orange") + " on " + where);
+        check(inSection && same(labelColor(t, *inSection, m->panelTheme), lightText()), "a label in a section reads light on " + where);
     }
     rack::settings::preferDarkPanels = preferDark;
     hi::ui::setDefaultTheme(pluginDefault);
@@ -3002,6 +3782,49 @@ struct WidgetScene {
     WidgetScene& operator=(const WidgetScene&) = delete;
 };
 
+// PolyQuanta's screws, PanelScrews, show Rack's black screw, or its silver one while the theme builder's screws are
+// Silver, and its jacks, PanelJacks, Rack's light or dark PJ301M as the builder's jacks give it (darkJacks), each from
+// its next step.
+void checkBuilderComponents() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    PolyQuanta* m = addedModule();
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    PanelScrew* screw = nullptr;
+    if (rack::widget::Widget* panel = w->getPanel())
+        for (rack::widget::Widget* child : panel->children)
+            if (auto* s = dynamic_cast<PanelScrew*>(child)) screw = s;
+    PanelJack* in = dynamic_cast<PanelJack*>(w->getInput(PolyQuanta::CH_INPUT));
+    PanelJack* out = dynamic_cast<PanelJack*>(w->getOutput(PolyQuanta::CH_OUTPUT));
+    check(screw && in && out, "PolyQuanta's screws are PanelScrews and its jacks PanelJacks");
+    if (screw && in && out) {
+        auto svg = [](const char* file) { return rack::window::Svg::load(rack::asset::system(std::string("res/ComponentLibrary/") + file)); };
+        for (ScrewLook look : {ScrewLook::Silver, ScrewLook::Black}) {
+            screwLook = look;
+            screw->step();
+            const bool silver = look == ScrewLook::Silver;
+            check(screw->sw->svg == svg(silver ? "ScrewSilver.svg" : "ScrewBlack.svg"),
+                  std::string("a screw shows Rack's ") + (silver ? "silver" : "black") + " screw while the builder's screws are " + (silver ? "Silver" : "Black"));
+        }
+        const bool preferDark = rack::settings::preferDarkPanels;
+        const struct { JackLook look; bool rackDark, dark; const char* name; } cases[] = {
+            {JackLook::Light, true, false, "Light, with Rack's dark panels on"}, {JackLook::Dark, false, true, "Dark, with Rack's dark panels off"},
+            {JackLook::FollowRack, true, true, "Follow Rack, with Rack's dark panels on"},
+            {JackLook::FollowRack, false, false, "Follow Rack, with Rack's dark panels off"}};
+        for (const auto& c : cases) {
+            jackLook = c.look;
+            rack::settings::preferDarkPanels = c.rackDark;
+            in->step();
+            out->step();
+            const std::shared_ptr<rack::window::Svg> want = svg(c.dark ? "PJ301M-dark.svg" : "PJ301M.svg");
+            check(in->sw->svg == want && out->sw->svg == want, std::string("the jacks are Rack's ") + (c.dark ? "dark" : "light") + " PJ301M while the builder's jacks are " + c.name);
+        }
+        jackLook = JackLook::FollowRack;
+        rack::settings::preferDarkPanels = preferDark;
+    }
+    delete w;   // which removes its module from the engine and deletes it, as Rack's own removal does
+}
+
 // A Blank created from its model and added to the engine, as Rack adds one, so Undo finds it by its id.
 Blank* addedBlank() {
     Blank* b = dynamic_cast<Blank*>(modelBlank->createModule());
@@ -3053,10 +3876,11 @@ void checkPluginSettings() {
 
 // A module's "Theme ▸", in its module menu's Panel section (Panel theme in docs/design.md), for module `m` whose pick is
 // `pick`, its menu built by `buildMenu`, naming the module `name`: a new module is on Default, which the item shows as
-// its value. It lists the module's picks, Default, Orange, Dark and Auto, and the plugin's default, "Default to Orange",
-// "Default to Dark" and "Default to Auto", each ticked while it's in effect. Each pick is one step named after its row,
-// which Undo and Redo take back and forth, and the panel shows it: Orange or Dark as picked, Auto Dark while Rack's dark
-// panel setting is on and Orange while it's off, and Default the plugin's default. A change of the plugin's default
+// its value. It lists the module's picks, Default, Orange, Dark, Black and Auto, and the plugin's default, "Default to
+// Orange", "Default to Dark", "Default to Black" and "Default to Auto", each ticked while it's in effect. Each pick is
+// one step named after its row, which Undo and Redo take back and forth, and the panel shows it: Orange, Dark or Black
+// as picked, Auto Dark while Rack's dark panel setting is on and Orange while it's off, and Default the plugin's
+// default. A change of the plugin's default
 // changes nothing in the module, so it records no step, and a module on Default shows it at once.
 void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::function<rack::ui::Menu*()>& buildMenu, const std::string& name) {
     using hi::ui::Theme;
@@ -3071,18 +3895,21 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
     check(rows != nullptr, name + "'s Panel section has Theme ▸");
     if (rows) {
         check(themeItem->getRightText() == "Default", name + "'s Theme shows Default at first, not " + themeItem->getRightText());
-        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Dark", "Default", "Default to Auto", "Default to Dark", "Default to Orange", "Orange"}),
-              name + "'s Theme lists Default, Orange, Dark and Auto, then Default to Orange, Dark and Auto");
+        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Black", "Dark", "Default", "Default to Auto", "Default to Black",
+                                                               "Default to Dark", "Default to Orange", "Orange"}),
+              name + "'s Theme lists Default, Orange, Dark, Black and Auto, then Default to Orange, Dark, Black and Auto");
         // Each pick, the last back to Default, and the theme it shows under Rack's dark panel setting off and on, with
         // the plugin's default Orange
         const struct { const char* row; Theme theme; Theme light; Theme dark; } picks[] = {
             {"Dark", Theme::Dark, Theme::Dark, Theme::Dark},
+            {"Black", Theme::Black, Theme::Black, Theme::Black},
             {"Orange", Theme::Orange, Theme::Orange, Theme::Orange},
             {"Auto", Theme::Auto, Theme::Orange, Theme::Dark},
             {"Default", Theme::Default, Theme::Orange, Theme::Orange}};
         // The plugin's default, picked with the module on Default, and the theme the module shows then
         const struct { const char* row; Theme theme; Theme light; Theme dark; } defaults[] = {
             {"Default to Dark", Theme::Dark, Theme::Dark, Theme::Dark},
+            {"Default to Black", Theme::Black, Theme::Black, Theme::Black},
             {"Default to Auto", Theme::Auto, Theme::Orange, Theme::Dark},
             {"Default to Orange", Theme::Orange, Theme::Orange, Theme::Orange}};
         auto checkShown = [pick, &name](Theme light, Theme dark, const std::string& where) {
@@ -3730,22 +4557,25 @@ void checkColors() {
 }
 
 // Each channel's readout shows its output in the units "Output units ▸" picks, in the module menu's Panel section
-// (Output units in docs/design.md): the item lists "Hertz (Hz)" and "Cents (¢)", Hertz in a new module, each pick one
-// step, as checkPicks drives it. Each readout shows its channel's output as hi::ui::readoutText gives it in the units
-// picked, following a pick at once, Hertz by Rack's pitch standard from the Rack SDK's own C4, the output limit's 10 V
-// included, and "—" for each channel not playing, as every readout does in the module browser, which has no module.
-// The widest text either unit shows over the output's ±10 V fits the readout's box, which kReadoutWidest sizes.
+// (Output units in docs/design.md): the item lists "Hertz (Hz)" and the three cents counts, Hertz in a new module, each
+// pick one step, as checkPicks drives it. Each readout shows its channel's output as hi::ui::readoutText gives it in the
+// units picked on the module's reference pitch, following a pick at once, Hertz by Rack's pitch standard from the Rack
+// SDK's own C4, the output limit's 10 V included, and "—" for each channel not playing, as every readout does in the
+// module browser, which has no module. A reference pick moves the cents counts onto its own 12-EDO at once. The widest
+// text any unit shows over the output's ±10 V, on any reference, fits the readout's box, which kReadoutWidest sizes.
 void checkReadouts() {
     using namespace hi::ui::layout;
     using hi::ui::OutputUnits;
     typedef PolyQuanta P;
     check((float)hi::ui::kFreqC4 == rack::dsp::FREQ_C4, "the core's C4 is the Rack SDK's dsp::FREQ_C4");
+    check((float)hi::dsp::kRackA4Hz == rack::dsp::FREQ_A4, "the core's A4, from which every reference pitch is measured, is the Rack SDK's dsp::FREQ_A4");
     freshHistory();
     WidgetScene widgetScene;
     PolyQuanta* m = addedModule();
     const PickMenu unitsAt{[m]{ return polyQuantaMenu(m); }, [](rack::ui::Menu* menu) { return itemInSection(menu, "Panel", "Output units"); },
                            {}, "Output units"};
-    checkPicks(m, &m->outputUnits, OutputUnits::Hertz, hi::ui::outputUnitsName, {"Hertz (Hz)", "Cents (¢)"}, unitsAt, "the readouts' units");
+    checkPicks(m, &m->outputUnits, OutputUnits::Hertz, hi::ui::outputUnitsName,
+               {"Hertz (Hz)", "Cents from C4 (¢)", "Cents from A4 (¢)", "Cents from reference (¢)"}, unitsAt, "the readouts' units");
 
     // Channels 1-4 play C4, C5 and C3, and 6 V raised 5 octaves, which the output limit holds at 10 V, unglided, and
     // channels 5-8 nothing
@@ -3776,7 +4606,7 @@ void checkReadouts() {
             auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child);
             if (!d) continue;
             ++readouts;
-            const std::string want = !silent && d->ch < playing ? hi::ui::readoutText(outputs[d->ch], units) : "—";
+            const std::string want = !silent && d->ch < playing ? hi::ui::readoutText(outputs[d->ch], units, hi::dsp::ReferencePitch()) : "—";
             if (wrong.empty() && d->text() != want)
                 wrong = rack::string::f(": channel %d's shows \"%s\", not \"%s\"", d->ch + 1, d->text().c_str(), want.c_str());
         }
@@ -3784,10 +4614,35 @@ void checkReadouts() {
     };
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
     checkTexts(w, OutputUnits::Hertz, false, "in a new module, each playing channel's readout shows its output in Hertz, and each other \"—\"");
-    pickRow(unitsAt, "Cents (¢)");
-    checkTexts(w, OutputUnits::Cents, false, "once Cents is picked, each playing channel's readout shows its output in cents at once");
+    for (OutputUnits units : {OutputUnits::CentsFromC4, OutputUnits::CentsFromA4, OutputUnits::CentsFromReference}) {
+        pickRow(unitsAt, hi::ui::outputUnitsName(units));
+        checkTexts(w, units, false, std::string("once ") + hi::ui::outputUnitsName(units) + " is picked, each playing channel's readout shows its output in it at once");
+    }
     pickRow(unitsAt, "Hertz (Hz)");
     checkTexts(w, OutputUnits::Hertz, false, "once Hertz is picked again, each playing channel's readout shows its output in Hertz at once");
+    // At A4 = 415 Hz, channel 1's input, 0 V, Rack's C4, plays 415's own C4, 101.27 cents below it, which reads 0 cents
+    // from 415's C4 and 900 below its A4, the reference
+    {
+        hi::dsp::ReferencePitch baroque;
+        baroque.hz = 415.0;
+        m->tuning.setReference(baroque);
+        for (int i = 0; i < 8; ++i, ++args.frame) m->process(args);
+        auto readoutOf = [w](int ch) {
+            for (rack::widget::Widget* child : w->children)
+                if (auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child)) if (d->ch == ch) return d->text();
+            return std::string();
+        };
+        pickRow(unitsAt, "Cents from C4 (¢)");
+        const std::string fromC4 = readoutOf(0);
+        pickRow(unitsAt, "Cents from A4 (¢)");
+        const std::string fromA4 = readoutOf(0);
+        pickRow(unitsAt, "Cents from reference (¢)");
+        const std::string fromReference = readoutOf(0);
+        check(fromC4 == "+0.00¢" && fromA4 == "-900.00¢" && fromReference == "-900.00¢",
+              "at A4 = 415 Hz, channel 1's C4 reads +0.00¢ from C4 and -900.00¢ from A4 and the reference, not " + fromC4 + ", " + fromA4 + " and " + fromReference);
+        pickRow(unitsAt, "Hertz (Hz)");
+        m->tuning.setReference(hi::dsp::ReferencePitch());
+    }
     delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
     rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
     checkTexts(browser, OutputUnits::Hertz, true, "in the module browser, every readout shows \"—\"");
@@ -3802,15 +4657,16 @@ void checkReadouts() {
     if (!readout) return;
     float widest = 0.f;
     std::string widestText;
-    for (int hundredths = -1000; hundredths <= 1000; ++hundredths) {
-        for (OutputUnits units : hi::ui::kOutputUnitsPicks) {
-            const std::string text = hi::ui::readoutText(hundredths / 100.0, units);
-            const float width = textWidthMM(text, readout->textPx);
-            if (width > widest) { widest = width; widestText = text; }
+    for (const hi::music::ReferenceStandard& standard : hi::music::referenceStandards())
+        for (int hundredths = -1000; hundredths <= 1000; ++hundredths) {
+            for (OutputUnits units : hi::ui::kOutputUnitsPicks) {
+                const std::string text = hi::ui::readoutText(hundredths / 100.0, units, standard.pitch);
+                const float width = textWidthMM(text, readout->textPx);
+                if (width > widest) { widest = width; widestText = text; }
+            }
         }
-    }
     check(widest <= textWidthMM(readout->text, readout->textPx) + 1e-4f,
-          "the widest readout from -10 V to 10 V in either unit, \"" + widestText + "\", fits the readout's box, as \"" + readout->text + "\" does");
+          "the widest readout from -10 V to 10 V in any unit on any reference, \"" + widestText + "\", fits the readout's box, as \"" + readout->text + "\" does");
 }
 
 // Every module with controls keeps a margin of its panel's background 1 HP wide down each side (Side margins in
@@ -4140,6 +4996,161 @@ void checkKnobRings() {
     check(browser->settingArc().empty() && browser->cvArc().empty(), "a ring in the module browser draws no arcs");
 }
 
+// While a knob does nothing its ring goes dark, showing no lit arcs (Knob rings in docs/design.md): the vibrato's DEPTH,
+// OFFSET, DELAY, SWELL, WAVE, WIDTH and DRIFT while their channel's RATE plays 0, as a new module's does, and a curve
+// while its direction's TIME plays 0, each played as its setting plus its CV, so CV raising RATE or a TIME from 0 lights
+// them and CV taking RATE to 0 turns them dark, and while the module is bypassed they follow the settings alone. RATE's,
+// the TIMEs' and the top row's rings never go dark, and each ring follows its own channel.
+void checkRingsGoDark() {
+    using namespace hi::ui::layout;
+    typedef PolyQuanta P;
+    H h;
+    const int vibrato[] = {K::Depth, K::Offset, K::Delay, K::Swell, K::Wave, K::Width, K::Drift};
+    const int never[] = {K::Step, K::Octave, K::Strength, K::Detune, K::RiseTime, K::FallTime, K::Rate};
+    auto dark = [&h](int c, int k) {
+        std::unique_ptr<KnobRing> r(polyQuantaRing(ringItem(knobId(c, k)), h.m));
+        return r->dark();
+    };
+    // Whether every vibrato ring but RATE's of channel c is dark as `isDark`
+    auto vibratoDark = [&](int c, bool isDark) {
+        for (int k : vibrato) if (dark(c, k) != isDark) return false;
+        return true;
+    };
+    // Whether channel 1's DEPTH ring, its knob turned up so it has a setting's arc, shows that arc, or none at all
+    auto depthShows = [&h](bool lit) {
+        std::unique_ptr<KnobRing> r(polyQuantaRing(ringItem(knobId(0, K::Depth)), h.m));
+        const hi::ui::StripLights shown = r->shownLights(), lights = r->lights();
+        if (lights.setting.empty()) return false;
+        return lit ? shown.setting.from == lights.setting.from && shown.setting.to == lights.setting.to && shown.cv.from == lights.cv.from &&
+                         shown.cv.to == lights.cv.to
+                   : shown.setting.empty() && shown.cv.empty();
+    };
+    h.knob(0, K::Depth, 0.5f);
+    h.step();
+    bool neverDark = true;
+    for (int c = 0; c < P::kChannels; ++c)
+        for (int k : never) neverDark = neverDark && !dark(c, k);
+    check(vibratoDark(0, true) && dark(0, K::RiseCurve) && dark(0, K::FallCurve) && neverDark,
+          "a new module's vibrato rings and curve rings are dark, its RATE and TIMEs at 0, and no other ring");
+    check(depthShows(false), "a dark ring shows no lit arcs, though its knob is turned up");
+    h.knob(0, K::Rate, 0.5f);
+    h.knob(0, K::RiseTime, 0.5f);
+    h.step();
+    check(vibratoDark(0, false) && vibratoDark(1, true),
+          "with channel 1's RATE turned up its vibrato rings light, and channel 2's stay dark");
+    check(depthShows(true), "a lit ring shows its lit arcs in full");
+    check(!dark(0, K::RiseCurve) && dark(0, K::FallCurve),
+          "with channel 1's RISE TIME turned up its rise curve's ring lights, and its fall curve's stays dark");
+    // MOD 2's +1 V raises channel 2's RATE and FALL TIME from 0 to 0.1, and MOD 1's -5 V takes channel 1's RATE to 0
+    h.plugMod(1, P::kBlockKnobs);
+    h.playMod(1, K::Rate, 1.f);
+    h.playMod(1, K::FallTime, 1.f);
+    h.plugMod(0, P::kBlockKnobs);
+    h.playMod(0, K::Rate, -5.f);
+    h.step();
+    check(vibratoDark(1, false) && !dark(1, K::FallCurve) && dark(1, K::RiseCurve),
+          "CV raising channel 2's RATE and FALL TIME from 0 lights its vibrato rings and its fall curve's");
+    check(vibratoDark(0, true), "CV taking channel 1's RATE from 0.5 to 0 turns its vibrato rings dark");
+    APP->engine->bypassModule(h.m, true);
+    check(vibratoDark(0, false) && vibratoDark(1, true) && dark(1, K::FallCurve),
+          "while the module is bypassed, the rings follow the settings alone");
+    APP->engine->bypassModule(h.m, false);
+    h.plugMod(0, 0);
+    h.plugMod(1, 0);
+}
+
+// A stand-in for one of Rack's knob moves by `delta` of its value, as Rack's drag and scroll add theirs to the value its
+// quantity gives and set the sum (https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/Knob.cpp). Rack's own move can't
+// run in the harness, since it reads the keyboard's modifiers from the X display.
+void rackKnobMove(rack::engine::ParamQuantity* q, float delta) { q->setValue(q->getValue() + delta); }
+
+// STEP's drag and scroll land on the playing tuning's whole steps, and DEPTH's on eighth steps while its channel's
+// Depth in steps is on, through the module's own knob, so the knob sits where it reads (Offsets in steps and Vibrato in
+// docs/design.md): a drag passes a step once it has gone half the way, however slowly, and is one undo step from where
+// it started to the step it landed on, or none when it lands where it started; a scroll's ticks add up between
+// landings, and start again from where something else has set the knob; a tuning change leaves the knob where it is,
+// and its next move lands it on the new tuning's nearest step; and DEPTH in cents moves smoothly. A ring's CV arc ends
+// on the step STEP plays, and on the eighth step DEPTH in steps plays.
+void checkKnobsLand() {
+    typedef PolyQuantaWidget::KnobMenuTrimpot Knob;
+    PolyQuanta* m = addedModule();
+    WindowStandIn window;
+    auto knobFor = [m](int k) {
+        Knob* knob = rack::createParamCentered<Knob>(rack::math::Vec(), m, PolyQuanta::blockParam(0, k));
+        knob->getParamQuantity()->smoothEnabled = false;   // as the harness runs no engine to smooth it
+        return std::unique_ptr<Knob>(knob);
+    };
+    // A drag of `moves` moves by `delta` each, through the knob's own drag start, moves and end
+    auto drag = [](Knob* knob, int moves, float delta) {
+        rack::engine::ParamQuantity* q = knob->getParamQuantity();
+        rack::widget::Widget::DragStartEvent start;
+        start.button = GLFW_MOUSE_BUTTON_LEFT;
+        knob->onDragStart(start);
+        for (int i = 0; i < moves; ++i) knob->landingMove.move(q, [q, delta] { rackKnobMove(q, delta); });
+        rack::widget::Widget::DragEndEvent end;
+        end.button = GLFW_MOUSE_BUTTON_LEFT;
+        knob->onDragEnd(end);
+    };
+    const std::string moveName = rack::string::translate("Knob.history.move");
+    std::unique_ptr<Knob> step = knobFor(K::Step);
+    rack::engine::ParamQuantity* q = step->getParamQuantity();
+    checkNoStep([&] { drag(step.get(), 4, 0.01f); }, "a drag of STEP 0.48 of a 12-EDO step");
+    check(q->getValue() == 0.f, "a drag of STEP 0.48 of a step leaves it on 0");
+    checkOneStep(m, moveName, [&] { drag(step.get(), 5, 0.01f); }, "a drag of STEP 0.6 of a step");
+    check(q->getValue() == 1.f / 12.f && q->getDisplayValue() == 1.f, "a drag of STEP 0.6 of a step lands it on +1 step");
+    drag(step.get(), 30, 0.01f);
+    check(q->getValue() == 5.f / 12.f && q->getDisplayValue() == 5.f, "a drag of STEP 3.6 steps on lands it on +5 steps");
+    // Scroll ticks of 0.36 of a step: the first leaves STEP on +5, and the second, 0.72 of a step in all, lands it on +6
+    step->landingMove.move(q, [q] { rackKnobMove(q, 0.03f); });
+    const float afterOne = q->getValue();
+    step->landingMove.move(q, [q] { rackKnobMove(q, 0.03f); });
+    check(afterOne == 5.f / 12.f && q->getValue() == 6.f / 12.f, "two scroll ticks of 0.36 of a step add up to land STEP on +6 steps");
+    q->setValue(0.f);
+    step->landingMove.move(q, [q] { rackKnobMove(q, 0.03f); });
+    check(q->getValue() == 0.f, "a scroll tick after STEP is set to 0 elsewhere moves it from 0, and leaves it there");
+    step->landingMove.stop();
+    q->setValue(5.f / 12.f);
+    const hi::music::NonOctavePreset& bp = nonOctavePreset("Bohlen-Pierce");
+    m->tuning.changeTuning(hi::dsp::kTuningNonOctave, bp.steps, bp.periodOct);
+    check(q->getValue() == 5.f / 12.f, "a change to Bohlen-Pierce leaves STEP where it is");
+    drag(step.get(), 1, 0.001f);
+    check(q->getValue() == 5.f / 13.f && q->getDisplayValue() == 5.f, "STEP's next drag lands it on Bohlen-Pierce's nearest step, +5");
+
+    std::unique_ptr<Knob> depth = knobFor(K::Depth);
+    rack::engine::ParamQuantity* d = depth->getParamQuantity();
+    const float cents = d->getValue();
+    drag(depth.get(), 3, 0.01f);
+    check(std::fabs(d->getValue() - (cents + 0.03f)) < 1e-6f, "in cents, a drag moves DEPTH smoothly");
+    m->settings.channels[0].depthInSteps = true;
+    d->setValue(hi::dsp::depthStepsTurn(0.75f));
+    checkOneStep(m, moveName, [&] { drag(depth.get(), 3, 0.01f); }, "a drag of DEPTH in steps");
+    check(d->getValue() == hi::dsp::depthStepsTurn(0.875f) && d->getDisplayValue() == 0.875f,
+          "a drag of DEPTH in steps 0.72 of an eighth step from 0.75 lands it on 0.875 steps");
+    step.reset();
+    depth.reset();
+    removeModule(m);
+
+    // CV of 0.6 of a step on STEP, and of 0.6 of an eighth step on DEPTH in steps, as each ring draws it
+    H h;
+    h.m->settings.channels[1].depthInSteps = true;
+    h.knob(1, K::Depth, hi::dsp::depthStepsTurn(0.75f));
+    h.knob(2, K::Depth, hi::dsp::depthStepsTurn(0.75f));
+    for (int c : {0, 1, 2}) h.plugMod(c, PolyQuanta::kBlockKnobs);
+    h.playMod(0, K::Step, 0.25f);   // 0.05 of a period, STEP's 0.2 a volt
+    h.playMod(1, K::Depth, 0.25f);  // 0.025 of DEPTH's turn, its 0.1 a volt, 0.6 of an eighth step's 1/24
+    h.playMod(2, K::Depth, 0.25f);
+    h.step();
+    std::unique_ptr<hi::ui::layout::KnobRing> stepRing(polyQuantaRing(ringItem(knobId(0, K::Step)), h.m));
+    std::unique_ptr<hi::ui::layout::KnobRing> stepsRing(polyQuantaRing(ringItem(knobId(1, K::Depth)), h.m));
+    std::unique_ptr<hi::ui::layout::KnobRing> centsRing(polyQuantaRing(ringItem(knobId(2, K::Depth)), h.m));
+    check(std::fabs(stepRing->cvArc().to - (1.f / 12.f + 1.f) / 2.f) < 1e-5f,   // on STEP's travel, -1 to 1
+          rack::string::f("STEP's CV arc ends on +1 step, the step its CV of 0.6 of a step plays, not at %.4f", stepRing->cvArc().to));
+    check(std::fabs(stepsRing->cvArc().to - hi::dsp::depthStepsTurn(0.875f)) < 1e-5f,
+          rack::string::f("DEPTH in steps' CV arc ends on 0.875 steps, the eighth step it plays, not at %.4f", stepsRing->cvArc().to));
+    check(std::fabs(centsRing->cvArc().to - (hi::dsp::depthStepsTurn(0.75f) + 0.025f)) < 1e-5f,
+          "DEPTH in cents' CV arc ends where its CV moves it");
+}
+
 // Each ring's lit parts through process() (Knob rings in docs/design.md): its channel's color from the knob's zero to
 // its setting, and its CV color over the stretch CV moves it, each part of the strip lit once, so CV toward the zero
 // cuts the setting's light short and CV past it lights only the CV's; with no MOD jack patched, the setting's light
@@ -4317,10 +5328,14 @@ void checkModInputs() {
                           "%g V, playing %g V", unmodulated[4], h.outJack(4)));
 }
 
-// Each global strip box is as wide as the longest value it shows, as Rack draws it (textWidthMM), plus its padding, so
-// none is cut short with "…": the TUNING box's every EDO, non-octave preset and built-in unequal tuning, the ROOT box's
-// every root of each, and the SCALE box's every preset scale of each, read through the boxes' own items
-// (globalStripItem), and the PRESET box's "SELECT PRESET".
+// The global strip's sizes (Global strip in docs/design.md): TUNING, ROOT and SCALE are each exactly as wide as the
+// widest value they show, as Rack draws it (textWidthMM), plus their padding, so none is cut short with "…" and none
+// has room to spare: the TUNING box's every EDO, non-octave preset and built-in unequal tuning, the ROOT box's every root
+// of each on every reference pitch, and the SCALE box's every preset scale of each, read through the boxes' own items
+// (globalStripItem), with every label of a MOS detection can find, of 2 to 24 notes of any generator in 2 to 120 steps
+// (hi::music::mos::mosLabel), which the SCALE box shows for a custom scale. Each box's arrows and the next box's sit
+// kGroupGap apart, and PRESET takes the strip's width left over, the last arrow ending at the strip's padding, with room
+// for "SELECT PRESET".
 void checkStripBoxWidths() {
     using namespace hi::ui::layout;
     const Table t = polyQuantaLayout();
@@ -4337,9 +5352,13 @@ void checkStripBoxWidths() {
     std::unique_ptr<hi::ui::menu::StayOpenItem> scale(globalStripItem(kScaleBox, m->tuning, nullptr));
     auto seeTuning = [&] {
         see(kTuningBox, tuning->getRightText());
-        rack::ui::Menu* rootRows = root->createChildMenu();
-        for (const std::string& row : rowsOf(rootRows)) see(kRootBox, row);
-        delete rootRows;
+        for (const hi::music::ReferenceStandard& standard : hi::music::referenceStandards()) {
+            m->tuning.setReference(standard.pitch);
+            rack::ui::Menu* rootRows = root->createChildMenu();
+            for (const std::string& row : rowsOf(rootRows)) see(kRootBox, row);
+            delete rootRows;
+        }
+        m->tuning.setReference(hi::dsp::ReferencePitch());
         const hi::music::scale::PresetScales presets = m->tuning.presetScales();
         for (int i = 0; i < presets.count; ++i) {
             m->tuning.pickPreset(i);
@@ -4349,11 +5368,42 @@ void checkStripBoxWidths() {
     for (int e = 1; e <= 120; ++e) { m->tuning.changeTuning(hi::dsp::kTuningEdo, e, 1.f); seeTuning(); }
     for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) { m->tuning.changeTuning(hi::dsp::kTuningNonOctave, p.steps, p.periodOct); seeTuning(); }
     for (const hi::dsp::UnequalTuning* u : hi::music::unequalPresets()) { m->tuning.changeToUnequal(*u); seeTuning(); }
+    // Every MOS detection can find, each mode of its scale as detection names it
+    for (int N = 2; N <= 120; ++N)
+        for (int g = 1; g < N; ++g)
+            for (int notes = 2; notes <= 24; ++notes) {
+                if (N / hi::music::mos::gcdInt(g, N) <= notes || !hi::music::mos::isMOS(N, g, notes)) continue;
+                std::vector<int> chain;
+                for (int j = 0; j < notes; ++j) chain.push_back((int)(((long long)j * g) % N));
+                std::sort(chain.begin(), chain.end());
+                hi::music::mos::MosMode found;
+                if (!hi::music::mos::findMOS(hi::music::mask::fromSteps(chain, N), N, found)) continue;
+                for (const hi::music::mos::Mode& mode : hi::music::mos::modesOf(found.scale, N)) {
+                    found.mode = mode;
+                    see(kScaleBox, hi::music::mos::mosLabel(found, N));
+                }
+            }
     see(kPresetBox, pqlayout::kPresetPrompt);
-    for (int b = 0; b < kGlobalStripBoxes; ++b)
-        check(!widest[b].empty() && textWidthMM(widest[b], px[b]) <= room[b] + 1e-4f,
-              rack::string::f("the global strip's box %d holds its widest value, \"%s\", %.2f mm wide, in %.2f mm", b, widest[b].c_str(),
-                              textWidthMM(widest[b], px[b]), room[b]));
+    for (int b = 0; b < kGlobalStripBoxes; ++b) {
+        const float need = textWidthMM(widest[b], px[b]);
+        check(!widest[b].empty() && (b == kPresetBox ? need <= room[b] + 1e-4f : std::fabs(need - room[b]) < 1e-4f),
+              rack::string::f("the global strip's box %d is as wide as its widest value, \"%s\", %.2f mm wide, in %.2f mm", b,
+                              widest[b].c_str(), need, room[b]));
+    }
+    // The groups, each box between its own arrows, in the strip's order, kGroupGap apart, from the strip's padding on
+    // the left to its padding on the right
+    std::vector<const Item*> row;
+    const Item* stripFrame = nullptr;
+    for (const Item& it : t)
+        if (it.kind == Kind::MenuBox || it.kind == Kind::Arrow) row.push_back(&it);
+    std::sort(row.begin(), row.end(), [](const Item* a, const Item* b) { return a->x < b->x; });
+    if (!row.empty() && row.front()->frame >= 0) stripFrame = &t[(size_t)row.front()->frame];
+    bool gaps = row.size() == 3 * (size_t)kGlobalStripBoxes && stripFrame;
+    for (size_t i = 2; gaps && i + 1 < row.size(); i += 3)
+        gaps = std::fabs(row[i + 1]->left() - row[i]->right() - pqlayout::kGroupGap) < 1e-3f;
+    check(gaps && std::fabs(row.front()->left() - stripFrame->left() - pqlayout::kPad) < 1e-3f &&
+          std::fabs(stripFrame->right() - row.back()->right() - pqlayout::kPad) < 1e-3f,
+          "the global strip's groups sit kGroupGap apart and fill the strip from padding to padding");
     delete m;
 }
 
@@ -4415,7 +5465,7 @@ void checkStripBoxes() {
                   "picking 19-EDO from the TUNING box plays it, and the box shows it, not " + boxes[kTuningBox]->value());
             check(browserBoxes[kTuningBox]->value() == "12-EDO (100.00¢)", "the module browser's TUNING box still shows 12-EDO");
             opened[kRootBox]->followRows();
-            hi::ui::menu::StayOpenItem* two = itemStarting(opened[kRootBox], "2 (");
+            hi::ui::menu::StayOpenItem* two = itemNamed(opened[kRootBox], hi::music::rootLabel(2, m->tuning.settings(), m->tuning.latest()));
             if (two) click(two);
             check(two && m->tuning.settings().rootNote == 2 && boxes[kRootBox]->value() == two->getText(),
                   "picking root 2 from the ROOT box plays it, and the box shows it, not " + boxes[kRootBox]->value());
@@ -4462,7 +5512,7 @@ void checkStripMenusFollowUndo() {
     root->followRows();
     check(rowsOf(root).size() == 19, "after Undo, the ROOT box's menu lists 19-EDO's 19 roots");
     // A root picked from the ROOT box's own menu leaves it as it is
-    hi::ui::menu::StayOpenItem* two = itemStarting(root, "2 (");
+    hi::ui::menu::StayOpenItem* two = itemNamed(root, hi::music::rootLabel(2, m->tuning.settings(), m->tuning.latest()));
     if (two) click(two);
     root->followRows();
     check(two && m->tuning.settings().rootNote == 2 && std::find(root->children.begin(), root->children.end(), two) != root->children.end(),
@@ -4615,10 +5665,11 @@ void checkArrowGreyed(PolyQuanta* m, int box, int direction, const std::shared_p
 // The TUNING, ROOT and SCALE boxes' arrows (Strip arrows): each click does what picking the next or previous row of
 // its box's menu does, as one step named as that row, every list wrapping at its ends. TUNING's walk every stop of
 // its list both ways, from 12-EDO back to it, and from an EDO off the list go to its neighbours on it. ROOT's walk
-// 12-EDO's roots and wrap, and step 31-EDO's and an unequal tuning's. SCALE's walk 12-EDO's named scales and wrap, and
-// from a custom scale step from the one last picked. An arrow with nothing to step to is greyed with its reason, and a
-// click on it does nothing: ROOT's in 1-EDO, SCALE's in 19-EDO while its one named scale plays, but not once the scale
-// is custom, and in a tuning with no named scale.
+// 12-EDO's roots and wrap, and step 31-EDO's and an unequal tuning's. SCALE's walk 12-EDO's stops, its named scales and
+// then its MOS modes, and wrap, and from a custom scale step from the one last picked. An arrow with nothing to step to
+// is greyed with its reason, and a click on it does nothing: ROOT's in 1-EDO, SCALE's in 5-EDO, which offers no MOS
+// scale, while its one named scale plays, but not once the scale is custom, and in a tuning with no named scale. 19-EDO's
+// one named scale steps to its MOS modes.
 void checkStripArrows() {
     PolyQuanta* a = addedModule();
     PolyQuanta* b = addedModule();
@@ -4666,11 +5717,19 @@ void checkStripArrows() {
     a->tuning.changeTuning(hi::dsp::kTuningEdo, 12, 1.f);
     a->tuning.pickPreset(0);
     const int count = a->tuning.presetScales().count;
-    for (int k = 1; k <= count; ++k) checkArrowMatchesRow(a, b, kScaleBox, 1, rack::string::f("SCALE's ▶ in 12-EDO, step %d", k));
+    const std::vector<hi::music::ScaleStop> twelveStops = hi::music::scaleStops(a->tuning);
+    const int lap = (int)twelveStops.size();
+    check(lap > count, "12-EDO's SCALE stops hold MOS modes after its named scales");
+    for (int k = 1; k <= lap; ++k) {
+        checkArrowMatchesRow(a, b, kScaleBox, 1, rack::string::f("SCALE's ▶ in 12-EDO, step %d", k));
+        if (k == count)
+            check(hi::music::scaleStopOf(a->tuning, twelveStops) == count && a->tuning.mos() && !a->tuning.playingPreset(),
+                  "SCALE's ▶ from 12-EDO's last named scale plays its first MOS mode, which the box shows as a MOS");
+    }
     check(a->tuning.settings().scaleIndex == 0 && a->tuning.playingPreset() == &a->tuning.presetScales().scales[0],
-          "SCALE's ▶ walks 12-EDO's named scales back to the first");
+          "SCALE's ▶ walks 12-EDO's stops back to the first named scale");
     checkArrowMatchesRow(a, b, kScaleBox, -1, "SCALE's ◀ from 12-EDO's first named scale");
-    check(a->tuning.settings().scaleIndex == count - 1, "SCALE's ◀ from the first named scale wraps to the last");
+    check(hi::music::scaleStopOf(a->tuning, twelveStops) == lap - 1, "SCALE's ◀ from the first named scale wraps to the last MOS mode");
     a->tuning.pickPreset(3);
     std::vector<uint8_t> custom = a->tuning.settings().mask;
     custom[1] = custom[1] ? 0 : 1;
@@ -4679,12 +5738,18 @@ void checkStripArrows() {
     checkArrowMatchesRow(a, b, kScaleBox, 1, "SCALE's ▶ from a custom scale");
     check(a->tuning.settings().scaleIndex == 4, "SCALE's ▶ from a custom scale picks the named scale after the one last picked");
     a->tuning.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    for (int direction : {1, -1}) {
+        a->tuning.pickPreset(0);
+        checkArrowMatchesRow(a, b, kScaleBox, direction, direction > 0 ? "SCALE's ▶ in 19-EDO playing its one named scale" : "SCALE's ◀ in 19-EDO playing its one named scale");
+        check(a->tuning.mos() && !a->tuning.playingPreset(), rack::string::f("SCALE's %s from 19-EDO's one named scale goes to a MOS mode", direction > 0 ? "▶" : "◀"));
+    }
+    a->tuning.changeTuning(hi::dsp::kTuningEdo, 5, 1.f);
     a->tuning.pickPreset(0);
-    for (int direction : {1, -1}) checkArrowGreyed(a, kScaleBox, direction, presets, direction > 0 ? "SCALE's ▶ in 19-EDO playing its one named scale" : "SCALE's ◀ in 19-EDO playing its one named scale");
-    std::vector<uint8_t> custom19 = a->tuning.settings().mask;
-    custom19[1] = custom19[1] ? 0 : 1;
-    a->tuning.setScaleMask(custom19);
-    checkArrowMatchesRow(a, b, kScaleBox, 1, "SCALE's ▶ in 19-EDO from a custom scale");
+    for (int direction : {1, -1}) checkArrowGreyed(a, kScaleBox, direction, presets, direction > 0 ? "SCALE's ▶ in 5-EDO playing its one named scale" : "SCALE's ◀ in 5-EDO playing its one named scale");
+    std::vector<uint8_t> custom5 = a->tuning.settings().mask;
+    custom5[1] = custom5[1] ? 0 : 1;
+    a->tuning.setScaleMask(custom5);
+    checkArrowMatchesRow(a, b, kScaleBox, 1, "SCALE's ▶ in 5-EDO from a custom scale");
     const hi::dsp::UnequalTuning* otonal = hi::music::findUnequalPreset("Otonal 8–16");
     if (otonal) {
         a->tuning.changeToUnequal(*otonal);
@@ -4794,6 +5859,9 @@ void checkPresets() {
     first->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
     first->displayColors.cvColors[2] = hi::ui::ColorPick::MatchChannel;
     first->displayColors.global = globalColors(hi::ui::LitColor::Red, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
+    hi::dsp::ReferencePitch scientific;                    // C4 = 256 Hz, and a new module's A4 = 440 Hz
+    scientific.note = 0; scientific.hz = 256.0;
+    first->tuning.setReference(scientific);
     APP->engine->bypassModule(first, true);
     const std::string firstPath = factoryFolder + "/02_Group/01_First.vcvm";
     hi::dsp::PresetPick none;
@@ -4805,6 +5873,9 @@ void checkPresets() {
     check(firstJ && !json_object_get(firstJ, "id") && !json_object_get(firstJ, "bypass"), "a preset saved while bypassed holds no id or bypass");
     check(firstData && json_object_get(firstData, "channelNames") && !json_object_get(firstData, "presetFolder") && !json_object_get(firstData, "presetFile"),
           "a saved preset holds the channels' names and no pick");
+    check(firstData && json_integer_value(json_object_get(firstData, "referenceNote")) == 0 &&
+              json_real_value(json_object_get(firstData, "referenceHz")) == 256.0,
+          "a preset saved from the PRESET box holds the reference pitch");
     check(firstData && !json_object_get(firstData, "panelTheme"), "a preset saved from the PRESET box leaves out the panel's theme");
     check(firstData && !json_object_get(firstData, "outputUnits"), "a preset saved from the PRESET box leaves out the readouts' units");
     check(firstData && json_object_get(firstData, "channelColors") && json_object_get(firstData, "channelCvColors") && !json_object_get(firstData, "displayColor") &&
@@ -4819,15 +5890,17 @@ void checkPresets() {
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
     m->panelTheme = hi::ui::Theme::Orange;
-    m->outputUnits = hi::ui::OutputUnits::Cents;            // and First's a new module's Hertz
+    m->outputUnits = hi::ui::OutputUnits::CentsFromA4;      // and First's a new module's Hertz
     const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::LitColor::White, hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
     m->displayColors.global = ownGlobal;
     if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
     check(m->params[(size_t)stepKnob].getValue() == 0.25f && m->settings.quantizer.stickinessCents == 12.5f && m->names.names[0] == "LEAD",
           "a recall plays what the preset holds, the channels' names included");
+    check(m->tuning.settings().reference == scientific && m->tuning.latest().shiftCents == hi::dsp::referenceShiftCents(scientific),
+          "a recall sets the reference pitch the preset holds, and plays it");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
     check(m->panelTheme == hi::ui::Theme::Orange, "a recall keeps the module's own theme");
-    check(m->outputUnits == hi::ui::OutputUnits::Cents, "a recall keeps the module's own readouts' units");
+    check(m->outputUnits == hi::ui::OutputUnits::CentsFromA4, "a recall keeps the module's own readouts' units");
     check(m->displayColors.colors[2] == hi::ui::pickOf(hi::ui::LitColor::Green) && m->displayColors.colors[0] == hi::ui::ColorPick::MatchGlobal &&
               m->displayColors.cvColors[2] == hi::ui::ColorPick::MatchChannel && m->displayColors.cvColors[0] == hi::ui::ColorPick::MatchGlobal,
           "a recall gives the channels the color picks the preset holds");
@@ -5256,8 +6329,10 @@ void checkNameBoxMenu() {
     all.push_back("CV color");
     all.push_back("Apply to");
     all.push_back("Copy settings to");
+    all.push_back("Initialize");
     std::sort(all.begin(), all.end());
-    check(itemTexts(menu) == all, "channel 4's name box menu offers Cut, Copy, Paste, Select all, Color, CV color, the gate length's Apply to and Copy settings to");
+    check(itemTexts(menu) == all,
+          "channel 4's name box menu offers Cut, Copy, Paste, Select all, Color, CV color, the gate length's Apply to, Copy settings to and Initialize");
     rack::ui::MenuItem* selectAll = textItem(menu, "Select all");
     if (selectAll) {
         click(selectAll);
@@ -5745,6 +6820,7 @@ int main() {
     checkInitialize();
     checkTuningMenu();
     checkNoteRows();
+    checkReferencePitchMenu();
     checkStickinessMenu();
     checkImport();
     checkOffsetSteps();
@@ -5768,6 +6844,7 @@ int main() {
     checkDetuneAndVibrato();
     checkRacksRandomize();
     checkCopyChannel();
+    checkInitializeChannel();
     checkCopyPlaysTheSame();
     checkKnobDisplays();
     checkSwitchChoices();
@@ -5778,10 +6855,13 @@ int main() {
     checkUndoImport();
     checkUndoTuningChange();
     checkUndoStepNames();
+    checkMosScalesMenu();
     checkSubmenusFollowUndo();
     checkGoneModuleMenus();
     checkShiftWordsFollowUndo();
     checkPanelLayout();
+    checkPanelArt();
+    checkTextMetrics();
     checkLabelWidths();
     checkPanelControls();
     checkNameBoxes();
@@ -5798,13 +6878,16 @@ int main() {
     checkPresets();
     checkShippedPresets();
     checkKnobRings();
+    checkRingsGoDark();
     checkRingLights();
+    checkKnobsLand();
     checkModInputs();
     checkNameBoxEdits();
     checkNameBoxRename();
     checkNameBoxMenu();
     checkPluginSettings();
     checkPanelMenu();
+    checkBuilderComponents();
     checkThemes();
     checkBlankMenu();
     checkBlankPatch();

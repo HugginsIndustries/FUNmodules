@@ -12,6 +12,7 @@ namespace hi { namespace ui {
             case Theme::Default: return "Default";
             case Theme::Orange: return "Orange";
             case Theme::Dark: return "Dark";
+            case Theme::Black: return "Black";
             case Theme::Auto: return "Auto";
         }
         return "";
@@ -22,6 +23,7 @@ namespace hi { namespace ui {
             case Theme::Default: return "default";
             case Theme::Orange: return "orange";
             case Theme::Dark: return "dark";
+            case Theme::Black: return "black";
             case Theme::Auto: return "auto";
         }
         return "";
@@ -39,7 +41,7 @@ namespace hi { namespace ui {
 
     Theme shownTheme(Theme pick, Theme pluginDefault, bool preferDark) {
         const Theme theme = pick == Theme::Default ? pluginDefault : pick;
-        if (theme == Theme::Orange || theme == Theme::Dark) return theme;
+        if (theme == Theme::Orange || theme == Theme::Dark || theme == Theme::Black) return theme;
         return preferDark ? Theme::Dark : Theme::Orange;
     }
 

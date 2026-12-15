@@ -21,9 +21,10 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  QuantLatch test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// The table for an EDO with a root-relative mask.
+// The table for an EDO with a root-relative mask, not placed on a reference, so its step 0 is on 0 V and the latch's
+// thresholds sit where the tests below count them.
 hi::dsp::TuningTable edoTable(int n, const std::vector<uint8_t>& mask, int root = 0) {
-    return hi::dsp::tableForSettings(0, n, 9, 0.f, {}, root, mask);
+    return hi::dsp::makeEqualTable(n, 1200.0, mask.data(), (int)mask.size(), root);
 }
 
 // Latch settings for a table, Nearest, stickiness 5 cents.
@@ -87,7 +88,8 @@ void testConfigDetector() {
 // Stickiness is set in cents, so in 9 steps of a fifth, 78 cents each, 20 cents
 // holds the latched step until the input is 20 cents past the 39-cent boundary, in Pre and Post.
 void testStickinessFollowsPeriod() {
-    const hi::dsp::TuningTable alpha = hi::dsp::tableForSettings(1, 12, 9, std::log2(1.5f), {}, 0, std::vector<uint8_t>(9, 1));
+    const std::vector<uint8_t> every(9, 1);
+    const hi::dsp::TuningTable alpha = hi::dsp::makeEqualTable(9, 1200.0 * (double)std::log2(1.5f), every.data(), 9, 0);   // step 0 on 0 V
     hi::dsp::LatchSettings s = settingsFor(alpha);
     s.stickinessCents = 20.f;
     const float boundary = 1200.f * alpha.periodOct / 18.f;   // midpoint of steps 0 and 1, in cents

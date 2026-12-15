@@ -21,7 +21,7 @@ Work that isn't a bug and needs no milestone, one line each: ongoing work, such 
 
 ### Modules
 
-- Give Blank options later, such as showing the HI logo and the smiley, which left PolyQuanta's panel with its name badge: their art is in `res/PolyQuantaXL.svg`, and the badge's, the logo as drawn and the smiley in #EF7F22, in `/home/christian/dev/FUNmodules/artifacts/scratch/new-panel-layout/art/PolyQuantaBadge.svg`, drawn by `make_badge.py` there.
+- Give Blank options later, such as showing the HI logo and the smiley, as PolyQuanta's panel does along its foot (**Maker's marks**): their art is in `res/logo.svg` and `res/smiley.svg`, and the old name badge's, the logo as drawn and the smiley in #EF7F22, in `/home/christian/dev/FUNmodules/artifacts/scratch/new-panel-layout/art/PolyQuantaBadge.svg`, drawn by `make_badge.py` there.
 
 ### Scales and tunings
 

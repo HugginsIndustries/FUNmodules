@@ -1,6 +1,6 @@
 // TuningModel: the tuning's writers, each publishing the table, and its reads.
 #include "TuningModel.hpp"
-#include "PolyQuantaCore.hpp"
+#include "MosScales.hpp"
 #include "ScalaParser.hpp"
 
 namespace hi { namespace dsp {
@@ -10,6 +10,7 @@ TuningModel::TuningModel() : tables(tableForSettings(s)) {}
 void TuningModel::changed() {
     presetCache.valid = false;
     mosCache.valid = false;
+    mosScalesCache.valid = false;
     tables.publish(tableForSettings(s));
 }
 
@@ -33,7 +34,8 @@ void TuningModel::carryScaleTo(const hi::music::mask::TuningShape& to) {
 
 void TuningModel::changeTuning(int mode, int steps, float periodOct) {
     const float from = this->periodOct();
-    carryScaleTo(hi::music::mask::shapeOf(tableForSettings(mode, steps, steps, periodOct, {}, 0, {}), false));
+    // Placed on the module's reference, as the tuning playing is, so the carry follows pitch
+    carryScaleTo(hi::music::mask::shapeOf(tableForSettings(mode, steps, steps, periodOct, {}, 0, {}, s.reference), false));
     s.tuningMode = mode;
     s.unequal = UnequalTuning();                  // as a patch saves none, so loading the settings back changes nothing
     if (mode == kTuningEdo) {
@@ -85,6 +87,11 @@ void TuningModel::pickPreset(int index) {
     changed();
 }
 
+void TuningModel::setReference(const ReferencePitch& reference) {
+    s.reference = reference;
+    changed();
+}
+
 int TuningModel::scaleSteps() const {
     const int N = (s.tuningMode == kTuningUnequal) ? (int)s.unequal.offsets.size()
                 : (s.tuningMode == kTuningEdo) ? s.edo : s.nonOctaveSteps;
@@ -105,18 +112,23 @@ const hi::music::Scale* TuningModel::playingPreset() const {
     return presetCache.preset;
 }
 
-bool TuningModel::mos(int& m, int& g) const {
+const hi::music::mos::MosMode* TuningModel::mos() const {
     if (!mosCache.valid) {
         const int N = scaleSteps();
         mosCache.found = s.tuningMode != kTuningUnequal && N >= 2 &&
-                         hi::music::mos::findMOS(hi::music::mask::current(s.mask, N), N, mosCache.m, mosCache.g);
+                         hi::music::mos::findMOS(hi::music::mask::current(s.mask, N), N, mosCache.mos);
         mosCache.valid = true;
     }
-    if (mosCache.found) {
-        m = mosCache.m;
-        g = mosCache.g;
+    return mosCache.found ? &mosCache.mos : nullptr;
+}
+
+const std::vector<hi::music::mos::MosScale>& TuningModel::mosScales() const {
+    if (!mosScalesCache.valid) {
+        mosScalesCache.scales = s.tuningMode == kTuningUnequal ? std::vector<hi::music::mos::MosScale>()
+                                                               : hi::music::mos::scalesOf(scaleSteps(), 1200.0 * (double)periodOct());
+        mosScalesCache.valid = true;
     }
-    return mosCache.found;
+    return mosScalesCache.scales;
 }
 
 }} // namespace hi::dsp

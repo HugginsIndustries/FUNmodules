@@ -40,10 +40,11 @@ void fail(const std::string& what) {
     ++failures;
 }
 
-struct Config { int tuningMode; int n; float periodOct; int root; std::vector<uint8_t> mask; };
+struct Config { int n; float periodOct; int root; std::vector<uint8_t> mask; };
 
+// The tuning's table, not placed on a reference, so its step 0 is on 0 V, as the step latch's was.
 hi::dsp::TuningTable tableFor(const Config& c) {
-    return hi::dsp::tableForSettings(c.tuningMode, c.n, c.n, c.periodOct, {}, c.root, c.mask);
+    return hi::dsp::makeEqualTable(c.n, 1200.0 * (double)c.periodOct, c.mask.data(), (int)c.mask.size(), c.root);
 }
 
 struct Sequence { std::string name; std::vector<float> in; int switchAt = -1; };
@@ -258,20 +259,20 @@ std::vector<Sequence> sequencesFor(const hi::dsp::TuningTable& t, float stick, s
 
 void runMatrix() {
     const float fifth = std::log2(3.f / 2.f);
-    struct Tuning { std::string name; int mode; int n; float p; std::vector<std::pair<std::string, std::vector<uint8_t>>> masks; };
+    struct Tuning { std::string name; int n; float p; std::vector<std::pair<std::string, std::vector<uint8_t>>> masks; };
     const std::vector<Tuning> tunings = {
-        {"12-EDO", 0, 12, 1.f, {{"major", degMask(12, {0, 2, 4, 5, 7, 9, 11})}, {"maj7", degMask(12, {0, 4, 7, 11})}}},
-        {"13-EDO", 0, 13, 1.f, {{"seven", degMask(13, {0, 2, 4, 6, 8, 10, 11})}, {"three", degMask(13, {0, 5, 9})}}},
-        {"31-EDO", 0, 31, 1.f, {{"meantone", degMask(31, {0, 5, 10, 13, 18, 23, 28})}, {"three", degMask(31, {0, 10, 18})}}},
-        {"120-EDO", 0, 120, 1.f, {{"MOS 7", degMask(120, {0, 22, 44, 66, 71, 93, 115})}, {"three", degMask(120, {0, 50, 70})}}},
-        {"9 steps of a fifth", 1, 9, fifth, {{"five", degMask(9, {0, 2, 4, 5, 7})}, {"two", degMask(9, {0, 4})}}},
+        {"12-EDO", 12, 1.f, {{"major", degMask(12, {0, 2, 4, 5, 7, 9, 11})}, {"maj7", degMask(12, {0, 4, 7, 11})}}},
+        {"13-EDO", 13, 1.f, {{"seven", degMask(13, {0, 2, 4, 6, 8, 10, 11})}, {"three", degMask(13, {0, 5, 9})}}},
+        {"31-EDO", 31, 1.f, {{"meantone", degMask(31, {0, 5, 10, 13, 18, 23, 28})}, {"three", degMask(31, {0, 10, 18})}}},
+        {"120-EDO", 120, 1.f, {{"MOS 7", degMask(120, {0, 22, 44, 66, 71, 93, 115})}, {"three", degMask(120, {0, 50, 70})}}},
+        {"9 steps of a fifth", 9, fifth, {{"five", degMask(9, {0, 2, 4, 5, 7})}, {"two", degMask(9, {0, 4})}}},
     };
     for (const Tuning& tu : tunings) {
         std::vector<std::pair<std::string, std::vector<uint8_t>>> masks = tu.masks;
         masks.insert(masks.begin(), {"chromatic", std::vector<uint8_t>((size_t)tu.n, 1)});
         for (const auto& mask : masks)
             for (int root : {0, tu.n / 2}) {
-                const Config c{tu.mode, tu.n, tu.p, root, mask.second};
+                const Config c{tu.n, tu.p, root, mask.second};
                 Config moved = c;
                 moved.root = (root + 1) % tu.n;
                 const hi::dsp::TuningTable t = tableFor(c), t2 = tableFor(moved);

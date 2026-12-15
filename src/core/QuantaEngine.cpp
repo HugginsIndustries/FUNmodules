@@ -95,6 +95,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
 
     // The STEP knobs play whole steps of the tuning, each the steps it reads (Offsets in steps in docs/design.md)
     const int notesPerPeriod = table.size();
+    // The reference pitch's move, which joins the note the quantizer plays before the strength blend, so a channel at 0%
+    // plays its input untouched (Reference pitch and Raw voices at 0% in docs/design.md): 0 at A4 = 440 Hz
+    const float referenceShift = table.shiftVolts;
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────
     // Pass 1: each channel's target, and whether it changed, for strum
@@ -209,7 +212,7 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             // Quantize → Slew: the latch and the round mode's neighbour, the strength blend, then the slew
             float yMix = yIn;
             if (quantized) {
-                playedNote = quantLatch.processPre(c, yIn);
+                playedNote = quantLatch.processPre(c, yIn) + referenceShift;
                 yMix = strengthBlend(playedNote, yIn, strength);
             }
 
@@ -231,10 +234,10 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
             if (__builtin_expect(anyEveryNote && !inStartDelay, 0)
                 && (target > yRaw ? ch.everyNote[kRise] : target < yRaw ? ch.everyNote[kFall] : true)) {
                 const float landingIn = target + shift;
-                playedNote = quantLatch.processPostEveryNote(c, yIn, landingIn, yRaw != target);
+                playedNote = quantLatch.processPostEveryNote(c, yIn, landingIn, yRaw != target) + referenceShift;
             } else {
                 if (__builtin_expect(anyEveryNote && inStartDelay, 0)) quantLatch.holdEveryNote(c);
-                playedNote = quantLatch.processPost(c, yIn);
+                playedNote = quantLatch.processPost(c, yIn) + referenceShift;
             }
             yFinal = strengthBlend(playedNote, yIn, strength);
         }
@@ -250,8 +253,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
         yOut += knob[ChannelKnob::Detune] / 1200.f;
 
         // The note change, which fires the channel's gate and restarts its vibrato (Change gates and Vibrato in
-        // docs/design.md): a change of the note the latch plays, its round mode's neighbour included, but not while a
-        // start delay holds the old note, so a strummed channel's fires when its new note is heard. A channel at 0%
+        // docs/design.md): a change of the note the latch plays, its round mode's neighbour included, or of the reference
+        // pitch's move, which plays it at another pitch as a tuning change can, but not while a start delay holds the old
+        // note, so a strummed channel's fires when its new note is heard. A channel at 0%
         // plays no note, so its input moving changes none, and raised again it compares with the note it played
         // before. A channel that starts playing starts over from its note, firing only when it joins the count.
         if (seedFromTarget[c]) hasNote[c] = false;
@@ -284,8 +288,9 @@ void QuantaEngine::process(const QuantaSettings& settings, const QuantizerTables
                     d.inScale = ch.stepsInScale;
                     d.playing = playing;
                     d.note = note;
+                    // The note the channel plays, without the reference's move, is a note of the tables
                     d.cents = playing
-                        ? stepDepthCents(nearestAllowedNote(note, tables.everyNote), steps, table, ch.stepsInScale)
+                        ? stepDepthCents(nearestAllowedNote(note - referenceShift, tables.everyNote), steps, table, ch.stepsInScale)
                         : averageStepDepthCents(steps, table);
                 }
                 vib.depthUpCents = d.cents.up;

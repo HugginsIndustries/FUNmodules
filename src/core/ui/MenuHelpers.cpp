@@ -97,6 +97,11 @@ namespace hi { namespace ui { namespace menu {
         return this;
     }
 
+    StayOpenItem* StayOpenItem::tickedWhen(std::function<bool()> ticked) {
+        isChecked = std::move(ticked);
+        return this;
+    }
+
     StayOpenItem* StayOpenItem::withStepName(std::string text) {
         ownStepText = std::move(text);
         return this;
@@ -261,10 +266,14 @@ namespace hi { namespace ui { namespace menu {
         return item;
     }
 
-    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows) {
+    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows,
+                           const std::function<std::string(int, int)>& title,
+                           const std::function<std::string(int, int)>& value) {
         auto addSubmenu = [&](int first, int last) {
-            menu->addChild(createListPartItem(rack::string::f("%d..%d", first, last),
-                [addRows, first, last](Menu* sub){ addRows(sub, first, last); }));
+            StayOpenItem* part = createListPartItem(title ? title(first, last) : rack::string::f("%d..%d", first, last),
+                [addRows, first, last](Menu* sub){ addRows(sub, first, last); });
+            if (value) part->withValue([value, first, last]{ return value(first, last); });
+            menu->addChild(part);
         };
         if (N > 72) {
             // Thirds, the first ones taking the remainder

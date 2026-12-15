@@ -113,6 +113,10 @@ namespace hi { namespace ui { namespace menu {
         // Shows what `value` returns as the right-hand text: on a submenu's parent, the value the
         // submenu picks, in the short form its ticked row shows, or "" when no row is ticked.
         StayOpenItem* withValue(std::function<std::string()> value);
+        // Ticks it while `ticked` returns true, after its right-hand text: for a submenu's parent whose
+        // right-hand text already says something else, such as a MOS generator row's cents, so it shows
+        // the pick playing within it by a tick instead of a value (Menus stay open in docs/design.md).
+        StayOpenItem* tickedWhen(std::function<bool()> ticked);
         // Names its undo step `text`, after its path, in place of its own text, which says nothing
         // without its knob, such as "Rise Constant time" for RISE TIME's "Constant time" or "Apply slew
         // rise time to" for its "Apply to ▸", whose rows then read "Apply slew rise time to Odd".
@@ -185,9 +189,13 @@ namespace hi { namespace ui { namespace menu {
                                    std::function<void(const RecordStep&)> action);
 
     // Adds menu rows 0..N-1 through addRows(menu, first, last): directly for up to 36 rows, in two
-    // submenus for up to 72, and in three above that. Each submenu is titled with its first and last
-    // row's numbers, counted from 0, as the Root and Degrees rows number themselves.
-    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows);
+    // submenus for up to 72, and in three above that. Each submenu is titled title(first, last), such as the Root
+    // menu's "A–D#", or without `title` by its first and last row's numbers, counted from 0, as the Degrees rows
+    // number themselves, such as "0..26". With `value`, each submenu shows value(first, last) as its value, such as
+    // the Root row playing within it, or "" for none.
+    void addRowsInSubmenus(Menu* menu, int N, const std::function<void(Menu*, int, int)>& addRows,
+                           const std::function<std::string(int, int)>& title = std::function<std::string(int, int)>(),
+                           const std::function<std::string(int, int)>& value = std::function<std::string(int, int)>());
 
     // A separator, then a label naming the section that follows.
     void addSection(Menu* m, const char* label);

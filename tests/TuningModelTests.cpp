@@ -2,7 +2,7 @@
 // that names the scale and its MOS follow the write, so no writer can leave process() or the Scale menu on an old
 // tuning; a Scala file that fails to parse changes nothing.
 #include "../src/core/TuningModel.hpp"
-#include "../src/core/PolyQuantaCore.hpp"
+#include "../src/core/MosScales.hpp"
 #include "../src/core/SettingsJson.hpp"
 #include "TableCompare.hpp"
 #include "TuningLookups.hpp"
@@ -36,11 +36,12 @@ void checkFollows(hi::dsp::TuningModel& model, const std::string& after) {
     const hi::music::Scale* preset =
         hi::music::scale::detectMatchingScale(hi::music::mask::current(s.mask, N), presets.scales, presets.count, s.scaleIndex);
     check(model.playingPreset() == preset, "after " + after + ", the named preset holds the scale");
-    int m = 0, g = 0, wantM = 0, wantG = 0;
+    hi::music::mos::MosMode wanted;
     const bool want = s.tuningMode != hi::dsp::kTuningUnequal && N >= 2 &&
-                      hi::music::mos::findMOS(hi::music::mask::current(s.mask, N), N, wantM, wantG);
-    const bool found = model.mos(m, g);
-    check(found == want && (!want || (m == wantM && g == wantG)), "after " + after + ", the MOS is the scale's");
+                      hi::music::mos::findMOS(hi::music::mask::current(s.mask, N), N, wanted);
+    const hi::music::mos::MosMode* found = model.mos();
+    check((found != nullptr) == want && (!want || (found->scale == wanted.scale && found->mode.down == wanted.mode.down)),
+          "after " + after + ", the MOS is the scale's");
 }
 
 // Each writer, on a model whose caches have just been read, changes the table it plays.
@@ -57,7 +58,7 @@ void testEveryWriterPublishes() {
         {"pickPreset", [&] {
             const hi::music::scale::PresetScales presets = model.presetScales();
             for (int i = 0; i < presets.count; ++i)
-                if (std::string(presets.scales[i].name) == "Maqām: Ajam") model.pickPreset(i);
+                if (std::string(presets.scales[i].name) == "Maqām: Ajam (Major)") model.pickPreset(i);
         }},
         {"changeTuning to Bohlen-Pierce", [&] {
             const hi::music::NonOctavePreset& bp = pqtests::nonOctavePreset("Bohlen-Pierce");
@@ -65,6 +66,11 @@ void testEveryWriterPublishes() {
         }},
         {"changeToUnequal", [&] { model.changeToUnequal(pqtests::builtIn("Werckmeister III")); }},
         {"playScala", [&] { check(model.playScala("! a test\nThirds\n2\n5/4\n2/1\n", "fallback").empty(), "a two-note file plays"); }},
+        {"setReference", [&] {
+            hi::dsp::ReferencePitch baroque;
+            baroque.hz = 415.0;
+            model.setReference(baroque);
+        }},
         {"load", [&] {
             hi::dsp::TuningSettings t;
             t.edo = 19; t.rootNote = 5; t.mask = maskOf(19, {0, 3, 6, 8, 11, 14, 17});
@@ -74,8 +80,7 @@ void testEveryWriterPublishes() {
     for (const Write& w : writes) {
         const hi::dsp::TuningTable before = model.latest();
         model.playingPreset();       // reading the caches before the write, as the open Scale menu does
-        int m = 0, g = 0;
-        model.mos(m, g);
+        model.mos();
         w.write();
         check(!pqtests::sameTable(model.latest(), before), std::string(w.name) + " changes the table");
         checkFollows(model, w.name);
@@ -84,9 +89,10 @@ void testEveryWriterPublishes() {
           "load replaces every setting, the unequal tuning included");
 }
 
-// A load publishes a table only when it changes the tuning, root or scale, so an undo that loads them unchanged leaves
-// the latches as they are: the first load after construction publishes its tuning, the same settings again publish
-// nothing, and a load with another scale publishes again; a new model loading a new model's settings publishes nothing.
+// A load publishes a table only when it changes the tuning, root, scale or reference pitch, so an undo that loads them
+// unchanged leaves the latches as they are: the first load after construction publishes its tuning, the same settings
+// again publish nothing, and a load with another scale publishes again, as does one with only another reference, as an
+// undo of a reference pick loads; a new model loading a new model's settings publishes nothing.
 void testLoadPublishesOnlyAChange() {
     hi::dsp::TuningModel model;
     const hi::dsp::TuningTable* first = &model.latest();
@@ -103,6 +109,12 @@ void testLoadPublishesOnlyAChange() {
     check(&model.latest() != loaded && pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(t)),
           "a load with another scale publishes it");
     checkFollows(model, "a load with another scale");
+    const hi::dsp::TuningTable* scaled = &model.latest();
+    t.reference.note = 0;
+    t.reference.hz = 256.0;
+    model.load(t);
+    check(&model.latest() != scaled && pqtests::sameTable(model.latest(), hi::dsp::tableForSettings(t)),
+          "a load with only another reference publishes it");
     hi::dsp::TuningModel fresh;
     const hi::dsp::TuningTable* freshFirst = &fresh.latest();
     fresh.load(hi::dsp::TuningSettings());
@@ -149,11 +161,11 @@ void testPickedPresetNamesTheScale() {
     int major = -1, ajam = -1;
     for (int i = 0; i < presets.count; ++i) {
         if (std::string(presets.scales[i].name) == "Pythagorean Major") major = i;
-        if (std::string(presets.scales[i].name) == "Maqām: Ajam") ajam = i;
+        if (std::string(presets.scales[i].name) == "Maqām: Ajam (Major)") ajam = i;
     }
-    if (major < 0 || ajam < 0) { check(false, "53-EDO has Pythagorean Major and Maqām: Ajam"); return; }
+    if (major < 0 || ajam < 0) { check(false, "53-EDO has Pythagorean Major and Maqām: Ajam (Major)"); return; }
     model.pickPreset(ajam);
-    check(model.playingPreset() == &presets.scales[ajam], "picking Maqām: Ajam names it");
+    check(model.playingPreset() == &presets.scales[ajam], "picking Maqām: Ajam (Major) names it");
     const std::vector<uint8_t> ajamMask = model.settings().mask;
     model.pickPreset(major);
     check(model.settings().mask == ajamMask && model.playingPreset() == &presets.scales[major],
@@ -200,6 +212,33 @@ void testPeriodChanges() {
     check(calls.size() == 2, "a patch's load calls nothing, whatever its period");
 }
 
+// A tuning change carries the root to the new tuning's step nearest its pitch, both tunings placed on the module's
+// reference (Scales keep their shape across tunings): at A4 = 440 Hz, 12-EDO E major goes to 10-EDO's step 4, E +20¢,
+// not step 3, 300¢, and to 13-EDO's step 5, E +38.46¢, not step 4, D# +46.15¢; and at C4 = 256 Hz, where 10-EDO's step 0
+// sits on C, to 10-EDO's step 3, E -40¢, not step 4, E +80¢.
+void testTuningChangesFollowPitch() {
+    // The pitch of the root playing, in cents above 0 V, in the period from the tuning's origin
+    auto rootCents = [](const hi::dsp::TuningModel& m) {
+        const hi::dsp::TuningTable& t = m.latest();
+        return t.originCents + t.offsets[(size_t)m.settings().rootNote];
+    };
+    struct Case { int edo; bool scientific; int root; double cents; };
+    for (const Case& c : {Case{10, false, 4, 420.0}, Case{13, false, 5, 438.4615}, Case{10, true, 3, 360.0}}) {
+        hi::dsp::TuningModel model;
+        if (c.scientific) {
+            hi::dsp::ReferencePitch scientific;
+            scientific.note = 0;
+            scientific.hz = 256.0;
+            model.setReference(scientific);
+        }
+        model.setRoot(4);
+        model.setScaleMask(maskOf(12, {0, 2, 4, 5, 7, 9, 11}));
+        model.changeTuning(hi::dsp::kTuningEdo, c.edo, 1.f);
+        const std::string where = "12-EDO E major in " + std::to_string(c.edo) + "-EDO" + (c.scientific ? " at C4 = 256 Hz" : "");
+        check(model.settings().rootNote == c.root && std::fabs(rootCents(model) - c.cents) < 0.01,
+              where + " has its root on step " + std::to_string(c.root) + ", not " + std::to_string(model.settings().rootNote));
+    }
+}
 } // namespace
 
 namespace pqtests {
@@ -212,6 +251,7 @@ int run_tuning_model_tests() {
     testPickedPresetNamesTheScale();
     testFailedScalaChangesNothing();
     testPeriodChanges();
+    testTuningChangesFollowPitch();
     if (failures) std::fprintf(stderr, "Tuning model tests FAILED: %d check(s)\n", failures);
     return failures ? 1 : 0;
 }

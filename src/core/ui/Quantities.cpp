@@ -17,10 +17,26 @@ namespace hi { namespace ui {
         return slewTimeUnit(hi::dsp::glide::knobToSec(getValue()), constantTime && *constantTime);
     }
 
+    float LandingQuantity::getValue() { return std::isnan(reached) ? ParamQuantity::getValue() : reached; }
+    void LandingQuantity::setValue(float value) {
+        if (std::isnan(reached)) {
+            ParamQuantity::setValue(value);
+            return;
+        }
+        reached = rack::math::clampSafe(value, getMinValue(), getMaxValue());
+        ParamQuantity::setValue(landing(reached));
+    }
+
+    float StepOffsetQuantity::landing(float value) {
+        return (float)hi::dsp::offsetSteps(value, notesPerPeriod()) / (float)notesPerPeriod();
+    }
     float StepOffsetQuantity::getDisplayValue() { return (float)hi::dsp::offsetSteps(getValue(), notesPerPeriod()); }
     void StepOffsetQuantity::setDisplayValue(float shown) { setValue(shown / (float)notesPerPeriod()); }
     std::string StepOffsetQuantity::getUnit() { return " st"; }
 
+    float DepthQuantity::landing(float value) {
+        return steps() ? hi::dsp::depthStepsTurn(hi::dsp::depthKnobSteps(value)) : value;
+    }
     float DepthQuantity::getDefaultValue() {
         return steps() ? hi::dsp::depthStepsTurn(hi::dsp::kDefaultDepthSteps) : ParamQuantity::getDefaultValue();
     }

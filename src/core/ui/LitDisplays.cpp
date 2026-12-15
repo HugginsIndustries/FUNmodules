@@ -20,10 +20,10 @@ namespace hi { namespace ui {
             return true;
         }
 
-        void drawStripBlack(NVGcontext* vg, const StripShape& strip, float from, float to) {
+        void drawStripTrack(NVGcontext* vg, const StripShape& strip, float from, float to, NVGcolor color) {
             nvgBeginPath(vg);
             nvgArc(vg, strip.centre.x, strip.centre.y, strip.radius, std::min(from, to), std::max(from, to), NVG_CW);
-            nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+            nvgStrokeColor(vg, color);
             nvgStrokeWidth(vg, strip.width);
             nvgLineCap(vg, NVG_BUTT);
             nvgStroke(vg);

@@ -12,7 +12,7 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
   - at 0.01 Hz and ±0.25 V, each one flips about 100 extra times over about 2 s;
   - at 0.05 Hz and ±1 V, only a peak that goes just past a note flickers;
   - at 0.2 Hz, nothing flickers.
-- **How much it matters**: Any slow LFO into Directional, the default rounding, gets a burst of audible note changes at each peak and trough: a short one at 0.05 Hz and a long one at 0.01 Hz. Faster sources pass through that speed too quickly to trigger it.
+- **How much it matters**: Any slow LFO into Directional gets a burst of audible note changes at each peak and trough: a short one at 0.05 Hz and a long one at 0.01 Hz. Faster sources pass through that speed too quickly to trigger it. Nearest is the default rounding, so it happens only where Directional is picked, as it still is in patches saved while Directional was the default.
 - **Since**: v2.0.0, where Directional took its direction from one sample's change and flickered below about 58¢ per second at 48 kHz (inferred).
 - **Where**: `QuantLatch::trackDirection` in `src/core/QuantLatch.cpp`: the direction lapses when the input moves less than `kDirectionMoveVolts` (1e-5 V) within `kDirectionHoldSec` (10 ms).
 
@@ -20,7 +20,7 @@ Known bugs: things that behave wrong. Improvements are planned work and go in `M
 
 - **What goes wrong**: With Slew → Quantize and Directional rounding, a rising glide whose target rests above the scale note it quantizes to plays the next scale note up once the slewed input passes that note, and drops back to it 10 ms after the glide stops. A falling glide whose target rests below its note does the same downward (inferred). With Every note on, the glide never passes the scale note its target quantizes to.
 - **How to make it happen**: A rising slew in Slew → Quantize with Directional, to a target that sits above its scale note, as a 12-EDO input often does in an unequal tuning. In 12-EDO C minor pentatonic, a 0.5 s linear Constant time rise from C to 30¢ above G plays Bb from 479 ms to 510 ms, then G, and with Constant time off the Bb lasts about 23 ms; rising to 30¢ below G, or with Nearest, it lands on G without passing it (measured 2026-12-13, in a probe of the core's latch and slew).
-- **How much it matters**: A blip of the next scale note, about 10 to 30 ms long, at the end of many rising glides, on the default rounding. It can sound good as an effect, so whether to fix it is open.
+- **How much it matters**: A blip of the next scale note, about 10 to 30 ms long, at the end of many rising glides with Directional, which patches saved while it was the default still play. It can sound good as an effect, so whether to fix it is open.
 - **Since**: v2.0.0 (inferred).
 - **Where**: `postNeighbour` and `QuantLatch::processPost` in `src/core/QuantLatch.cpp`, where `processPostEveryNote` holds Every note's glide to its landing.
 

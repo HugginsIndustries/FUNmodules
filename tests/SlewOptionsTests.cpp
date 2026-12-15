@@ -166,9 +166,8 @@ std::vector<float> notesFrom(Rig& r, float from, float until, float to) {
     return notes;
 }
 
-// With Directional, the default round mode, the glide passes every note to D4 for C#4 from E4, and once the slew has
-// caught up Directional's neighbour, C4, follows for its 10 ms before D4, as it does with Every note off: E D# D C D
-// against E D C D.
+// With Directional, the glide passes every note to D4 for C#4 from E4, and once the slew has caught up Directional's
+// neighbour, C4, follows for its 10 ms before D4, as it does with Every note off: E D# D C D against E D C D.
 void testDirectionalLanding() {
     for (bool on : {true, false}) {
         Rig r; r.everyNote(on); r.s.quantizer.roundMode = 0;

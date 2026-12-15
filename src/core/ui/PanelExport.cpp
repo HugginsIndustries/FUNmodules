@@ -6,19 +6,85 @@
 #include <app/ParamWidget.hpp>
 #include <app/PortWidget.hpp>
 #include <app/LightWidget.hpp>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <typeinfo>
+#include <vector>
 
 namespace PanelExport {
 
 using namespace rack;
 
-namespace {
-    // An SVG colour, such as "#303032", from a nanovg one
-    std::string svgColor(NVGcolor c) {
-        return rack::string::f("#%02X%02X%02X", (int)(c.r * 255.f + 0.5f), (int)(c.g * 255.f + 0.5f), (int)(c.b * 255.f + 0.5f));
-    }
+std::string svgPaint(const char* what, NVGcolor c) {
+    std::string out = rack::string::f("%s=\"%s\"", what, hi::ui::layout::svgColor(c).c_str());
+    if (c.a < 1.f) out += rack::string::f(" %s-opacity=\"%.3f\"", what, c.a);
+    return out;
+}
+
+// `text` with XML's special characters escaped
+static std::string escaped(const std::string& text) {
+    std::string out;
+    for (char c : text) out += c == '&' ? std::string("&amp;") : c == '<' ? std::string("&lt;") : c == '>' ? std::string("&gt;") : std::string(1, c);
+    return out;
+}
+
+std::string svgText(float x, float y, float px, NVGcolor color, const std::string& text) {
+    return rack::string::f("<text x=\"%.4f\" y=\"%.4f\" font-family=\"Share Tech Mono, monospace\" font-size=\"%.4f\" %s "
+                           "text-anchor=\"middle\">%s</text>\n",
+                           x, y, hi::ui::layout::svgFontSizeMM(px), svgPaint("fill", color).c_str(), escaped(text).c_str());
+}
+
+std::string svgRingArc(const hi::ui::layout::Item& ring, float from, float to, NVGcolor color) {
+    using namespace hi::ui::layout;
+    if (from == to) return std::string();
+    const rack::math::Vec c = ringCentre(ring);
+    const float r = ringRadiusMM(ring), a0 = ringAngle(std::min(from, to)), a1 = ringAngle(std::max(from, to));
+    return rack::string::f("<path d=\"M %.4f %.4f A %.4f %.4f 0 %d 1 %.4f %.4f\" fill=\"none\" %s stroke-width=\"%.4f\"/>\n",
+                           c.x + r * std::sin(a0), c.y - r * std::cos(a0), r, r, a1 - a0 > (float)M_PI ? 1 : 0,
+                           c.x + r * std::sin(a1), c.y - r * std::cos(a1), svgPaint("stroke", color).c_str(), kRingLineMM);
+}
+
+std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, float widthMM, bool layoutBoxes) {
+    using namespace hi::ui::layout;
+    std::string out = rack::string::f("<rect width=\"%.4f\" height=\"%.4f\" %s/>\n", widthMM, kRackRowMM, svgPaint("fill", panelColor(pick)).c_str());
+    // An item's box, as the layout sizes it, outlined with layoutBoxes
+    auto layoutBox = [&](const Item& it) {
+        if (layoutBoxes)
+            out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" fill=\"none\" stroke=\"#4DD0E1\" stroke-width=\"0.1\"/>\n",
+                                   it.left(), it.top(), it.w, it.h);
+    };
+    // In LayoutDrawing's order: sections, dividers, art, labels, then the rings' tracks, which their knobs draw
+    for (const Item& it : t)
+        if (it.kind == Kind::Frame)
+            out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" rx=\"1\" %s %s stroke-width=\"%.4f\"/>\n",
+                                   it.left(), it.top(), it.w, it.h, svgPaint("fill", frameFill(it)).c_str(),
+                                   svgPaint("stroke", frameOutline(it)).c_str(), outlineMM());
+    for (const Item& it : t)
+        if (it.kind == Kind::Divider)
+            out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" %s/>\n", it.left(), it.top(), it.w, it.h,
+                                   svgPaint("fill", dividerColor(t, it)).c_str());
+    for (const Item& it : t)
+        if (it.kind == Kind::Art) {
+            // Its SVG inlined as an image filling its box, in its colours as the panel draws them
+            const std::vector<uint8_t> file = rack::system::readFile(rack::asset::plugin(pluginInstance, it.text));
+            const std::string svg = recoloredArtSvg(std::string(file.begin(), file.end()), it, pick);
+            out += rack::string::f("<image x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" preserveAspectRatio=\"none\" "
+                                   "href=\"data:image/svg+xml;base64,%s\"/>\n",
+                                   it.left(), it.top(), it.w, it.h, rack::string::toBase64((const uint8_t*)svg.data(), svg.size()).c_str());
+            layoutBox(it);
+        }
+    for (const Item& it : t)
+        if (it.kind == Kind::Label) {
+            out += svgText(it.x, it.top() + textAscent(textHeightMM(it.textPx)), it.textPx, labelColor(t, it, pick), it.text);
+            layoutBox(it);
+        }
+    for (const Item& it : t)
+        if (it.kind == Kind::Ring) {
+            out += svgRingArc(it, 0.f, 1.f, ringTrackColor());
+            layoutBox(it);
+        }
+    return out;
 }
 
 void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleName) {
@@ -27,10 +93,11 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
     const float wMM = pxToMM(mw->box.size.x);
     const float hMM = hi::ui::layout::kRackRowMM;
 
-    // The panel's plain background, in the theme it shows
-    auto* panel = dynamic_cast<hi::ui::layout::ThemedPanel*>(mw->getPanel());
-    if (!panel) { WARN("Couldn't export the layout SVG: %s's panel isn't a themed panel", moduleName.c_str()); return; }
-    const std::string background = svgColor(hi::ui::layout::themeColor(hi::ui::layout::shownTheme(panel->pick())));
+    // The layout the panel draws, which its LayoutDrawing holds
+    hi::ui::layout::LayoutDrawing* drawing = nullptr;
+    for (widget::Widget* w : mw->children)
+        if (auto* d = dynamic_cast<hi::ui::layout::LayoutDrawing*>(w)) drawing = d;
+    if (!drawing) { WARN("Couldn't export the layout SVG: %s's panel has no layout", moduleName.c_str()); return; }
 
     // overlays/<moduleName>-panel-snapshot.svg in the plugin's folder of Rack's user folder
     std::string dir = ::rack::asset::user(::rack::string::f("%s/overlays", ::pluginInstance->slug.c_str()));
@@ -40,7 +107,7 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
     if (!out) { WARN("Couldn't export the layout SVG: can't write %s", finalPath.c_str()); return; }
 
 
-    // The SVG's header, its styles, and the panel's background
+    // The SVG's header and its styles
     out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     out << rack::string::f("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.3fmm\" height=\"%.3fmm\" viewBox=\"0 0 %.3f %.3f\" font-family=\"ShareTechMono,monospace\" font-size=\"3.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\">\n", wMM, hMM, wMM, hMM);
     out <<
@@ -52,57 +119,32 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
         "      .btn{fill:#303030;stroke:#aaa;stroke-width:0.35}\n"
         "      .sw{fill:#252525;stroke:#ba68c8;stroke-width:0.35}\n"
         "      .led{fill:#000}\n"
-        "      .text-box{fill:#000}\n"
-        "      .label-box{fill:none;stroke:#4dd0e1;stroke-width:0.1}\n"
-        "      .label{text-anchor:middle;dominant-baseline:middle;font-family:ShareTechMono,monospace}\n"
         "      .panel-group *{vector-effect:non-scaling-stroke}\n"
         "    ]]></style>\n"
         "  </defs>\n";
-    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n"
-        << rack::string::f("    <rect x=\"0\" y=\"0\" width=\"%.3f\" height=\"%.3f\" fill=\"%s\"/>\n", wMM, hMM, background.c_str())
-        << "  </g>\n";
+    // The panel's background, its sections, dividers, art, labels and rings' tracks, with their boxes
+    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n" << layoutSvg(*drawing->table, drawing->pick(), wMM, true) << "  </g>\n";
     out << "  <g id=\"components\">\n";
 
-    // Each control, light and jack the widget shows, as a simple shape at its centre, and a layout's sections, its
-    // dividers, its knob rings' strips, each ring with its extent, its name, readout and menu boxes, its arrows, and its
-    // labels, each label with the box the layout sizes for it, over the panel's background
+    // Each control, light and jack the widget shows, as a simple shape at its centre, and the layout's name, readout
+    // and menu boxes and its arrows, over the panel's background
     for (widget::Widget* w : mw->children) {
         if (!w || !w->isVisible()) continue;
-        if (auto* drawing = dynamic_cast<hi::ui::layout::LayoutDrawing*>(w)) {
+        if (w == drawing) {
             using namespace hi::ui::layout;
-            const std::string grey = svgColor(sectionGrey()), light = svgColor(lightText());
             for (const Item& it : *drawing->table) {
                 const std::string box = rack::string::f("x=\"%.3f\" y=\"%.3f\" width=\"%.3f\" height=\"%.3f\"", it.left(), it.top(), it.w, it.h);
-                if (it.kind == Kind::Frame)
-                    out << "    <rect " << box << " rx=\"1\" ry=\"1\" fill=\"" << (it.black ? std::string("#000000") : grey)
-                        << rack::string::f("\" stroke=\"#000000\" stroke-opacity=\"%.3f\" stroke-width=\"%.2f\"/>\n", kOutlineAlpha, kOutlineMM);
-                if (it.kind == Kind::Divider)
-                    out << "    <rect " << box << " fill=\"" << light << rack::string::f("\" fill-opacity=\"%.2f\"/>\n", kDividerAlpha);
-                if (it.kind == Kind::Ring) {
-                    out << "    <rect class=\"label-box\" " << box << "/>\n";
-                    const rack::math::Vec c = ringCentre(it);
-                    const float r = ringRadiusMM(it);
-                    // Its strip's black along the knob's whole travel, three quarters of a turn clockwise through the top
-                    const float a0 = ringAngle(0.f), a1 = ringAngle(1.f);
-                    out << rack::string::f("    <path d=\"M %.3f %.3f A %.3f %.3f 0 1 1 %.3f %.3f\" fill=\"none\" stroke=\"#000000\" stroke-width=\"%.2f\"/>\n",
-                                           c.x + r * std::sin(a0), c.y - r * std::cos(a0), r, r, c.x + r * std::sin(a1), c.y - r * std::cos(a1), kRingLineMM);
-                }
                 if (it.kind == Kind::Arrow) {
                     const bool left = it.id == kArrowLeft;
                     out << rack::string::f("    <polygon points=\"%.3f,%.3f %.3f,%.3f %.3f,%.3f\" fill=\"%s\"/>\n",
                                            left ? it.right() : it.left(), it.top(), left ? it.left() : it.right(), it.y,
-                                           left ? it.right() : it.left(), it.bottom(), light.c_str());
+                                           left ? it.right() : it.left(), it.bottom(), svgColor(arrowColor(false)).c_str());
                 }
                 if (it.kind == Kind::NameBox || it.kind == Kind::Readout || it.kind == Kind::MenuBox) {
-                    out << "    <rect class=\"text-box\" " << box << " rx=\"0.5\" ry=\"0.5\"/>\n";
-                    // In a new module's lit color, Orange (Lit displays in docs/design.md)
-                    out << rack::string::f("    <text class=\"label\" x=\"%.3f\" y=\"%.3f\" font-size=\"%.3f\" fill=\"%s\">%s</text>\n", it.x, it.y, svgFontSizeMM(it.textPx),
-                                           svgColor(litColor(hi::ui::LitColor::Orange)).c_str(), it.text.c_str());
-                }
-                if (it.kind == Kind::Label) {
-                    out << "    <rect class=\"label-box\" " << box << "/>\n";
-                    out << rack::string::f("    <text class=\"label\" x=\"%.3f\" y=\"%.3f\" font-size=\"%.3f\" fill=\"%s\">%s</text>\n", it.x, it.y, svgFontSizeMM(it.textPx),
-                                           svgColor(labelColor(it, drawing->pick())).c_str(), it.text.c_str());
+                    out << "    <rect " << box << " rx=\"0.5\" ry=\"0.5\" fill=\"" << svgColor(displayBoxColor()) << "\"/>\n";
+                    // In a new module's lit color, Orange (Lit displays in docs/design.md), its capitals centred in the box
+                    out << "    " << svgText(it.x, capsCentredBaseline(it.y, textHeightMM(it.textPx)), it.textPx,
+                                                 litColor(hi::ui::LitColor::Orange), it.text);
                 }
             }
             continue;

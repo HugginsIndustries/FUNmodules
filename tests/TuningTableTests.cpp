@@ -214,13 +214,14 @@ hi::dsp::UnequalTuning justMajor() {
     return j;
 }
 
-// Root moves an unequal tuning (Root moves unequal tunings): with Root D a just major table's first note
-// plays 200 cents above middle C, 0 V, and every note keeps its ratio to it, in every period; the scale
-// counts from the first note, and the lookups count from the origin. EDO and non-octave tables keep origin 0.
+// Root moves an unequal tuning (Root moves unequal tunings): before the table is placed on a reference
+// (placeOnReference), with Root D a just major table's first note plays 200 cents above middle C, 0 V, and every note
+// keeps its ratio to it, in every period; the scale counts from the first note, and the lookups count from the origin.
+// EDO and non-octave tables start with step 0 on 0 V, whatever the root.
 void testUnequalTableOrigin() {
     const hi::dsp::UnequalTuning just = justMajor();
     const std::vector<uint8_t> none;
-    const TuningTable d = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 2, none);
+    const TuningTable d = hi::dsp::unequalTable(just, 2, none.data(), 0);
     check(hi::dsp::checkTable(d) == nullptr, "just major on D holds the invariants");
     check(d.originCents == 200.0 && d.name == "Just major", "Root D puts the first note 200 cents above middle C");
     bool ratios = true, nearest = true;
@@ -237,13 +238,15 @@ void testUnequalTableOrigin() {
     check(nearestAt(0.0) == -1, "middle C, nearer the C# at 88 cents than the B at -94, plays that C#");
     check(nearestAt(150.0) == 0 && nearestAt(140.0) == -1, "the C#-D midpoint, at 144 cents, counts from the origin");
 
-    const TuningTable c = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 14, none);
+    const TuningTable c = hi::dsp::unequalTable(just, 14, none.data(), 0);
     check(c.originCents == 200.0, "a root above 11 wraps to its note name");
-    const TuningTable scale = hi::dsp::tableForSettings(hi::dsp::kTuningUnequal, 12, 9, 0.f, just, 2, degMask(7, {0, 2, 4}));
+    const std::vector<uint8_t> triad = degMask(7, {0, 2, 4});
+    const TuningTable scale = hi::dsp::unequalTable(just, 2, triad.data(), (int)triad.size());
     check(scale.allowed == std::vector<uint8_t>({1, 0, 1, 0, 1, 0, 0}), "the scale counts from the first note, whatever the root");
 
-    check(edo(12, kMajor, 5).originCents == 0.0 && hi::dsp::tableForSettings(1, 12, 13, std::log2(3.f), just, 5, none).originCents == 0.0,
-          "EDO and non-octave tables keep origin 0, whatever the root");
+    check(edo(12, kMajor, 5).originCents == 0.0 &&
+          hi::dsp::makeEqualTable(13, 1200.0 * (double)std::log2(3.f), kMajor.data(), 0, 5).originCents == 0.0,
+          "EDO and non-octave tables start with origin 0, whatever the root");
 }
 
 // The offsets move the input through the tuning's notes (Offsets in steps): in an unequal tuning, an octave one or

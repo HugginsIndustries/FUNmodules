@@ -157,7 +157,7 @@ private:
     const TuningTable* stepDepthTable = nullptr; // the table the depths were worked out on, as of the last call
     // The note change detector, which fires each channel's gate and restarts its vibrato (Change gates and
     // Vibrato in docs/design.md): the note the latch played on the channel's last pass that a start delay didn't hold,
-    // and whether it holds one since the channel started playing
+    // with the reference pitch's move, and whether it holds one since the channel started playing
     float lastNote[kChannelCount] = {};
     bool hasNote[kChannelCount] = {};
     // Set when a channel starts playing: its next pass starts its last output, strum change detector, slew and note

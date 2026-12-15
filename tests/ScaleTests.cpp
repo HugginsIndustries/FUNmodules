@@ -1,6 +1,6 @@
 // Unit tests for the scale data: the built-in scale tables and the preset a mask is named after, the
-// Root and Degrees menus' note names and the cents they show, MOS detection, the mask writers, and tuning
-// changes, unequal tunings included.
+// Root and Degrees menus' note names and the cents they show, the mask writers, and tuning changes, unequal
+// tunings included. MOS detection and the MOS scales' writers are tested in tests/MosScalesTests.cpp.
 #include "../src/core/ScaleDefs.hpp"
 #include "../src/core/ScaleMask.hpp"
 #include "../src/core/CentsText.hpp"
@@ -8,13 +8,14 @@
 #include "../src/core/TuningPresets.hpp"
 #include "TuningLookups.hpp"
 #include "../src/core/QuantLatch.hpp"
-#include "../src/core/PolyQuantaCore.hpp"
+#include "../src/core/MosScales.hpp"
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -43,8 +44,8 @@ const hi::music::Scale* findScale(int edo, const char* name) {
 
 // Scales whose definitions give the same steps: in 53-EDO the Pythagorean major is maqām Ajam.
 bool sameScaleByDefinition(int edo, const char* a, const char* b) {
-    return edo == 53 && ((std::strcmp(a, "Pythagorean Major") == 0 && std::strcmp(b, "Maqām: Ajam") == 0) ||
-                         (std::strcmp(a, "Maqām: Ajam") == 0 && std::strcmp(b, "Pythagorean Major") == 0));
+    return edo == 53 && ((std::strcmp(a, "Pythagorean Major") == 0 && std::strcmp(b, "Maqām: Ajam (Major)") == 0) ||
+                         (std::strcmp(a, "Maqām: Ajam (Major)") == 0 && std::strcmp(b, "Pythagorean Major") == 0));
 }
 
 // Each EDO lists exactly its own scales: the expected count, a mask of one entry per step, and no
@@ -116,7 +117,7 @@ int scaleIndexOf(int edo, const char* name) {
 // A picked preset names the scale on the Scale menu's header and ticks its row, both from
 // detectMatchingScale, also when another preset holds the same notes.
 void testPickedPresetNamesTheScale() {
-    const char* const sameNotes[] = {"Pythagorean Major", "Maqām: Ajam"};
+    const char* const sameNotes[] = {"Pythagorean Major", "Maqām: Ajam (Major)"};
     for (const char* name : sameNotes) {
         const int index = scaleIndexOf(53, name);
         check(index >= 0, std::string("53-EDO lists \"") + name + "\"");
@@ -146,71 +147,59 @@ hi::dsp::TuningTable tableFor(const Tuning& t, int root, const std::vector<uint8
     return hi::dsp::tableForSettings(t.tuningMode, t.steps, t.steps, t.periodOct, {}, root, mask);
 }
 
-// Each Degrees row names the note that sounds when only that row is on: the one step in the first
-// period that the quantizer then allows, counting from C at step 0.
+// The settings of `t` with `root` and a root-relative mask, at an A4 = 440 Hz reference.
+hi::dsp::TuningSettings settingsFor(const Tuning& t, int root, const std::vector<uint8_t>& mask) {
+    hi::dsp::TuningSettings s;
+    s.tuningMode = t.tuningMode;
+    s.edo = t.steps;
+    s.nonOctaveSteps = t.steps;
+    s.nonOctavePeriodOct = t.periodOct;
+    s.rootNote = root;
+    s.mask = mask;
+    return s;
+}
+
+// The 12-EDO note nearest entry `entry` of the placed table `t`, worked out apart from placedNote: its cents from the
+// table's origin, moved by whole periods into the period that starts at the note on the reference.
+hi::music::NearestNote soundingNote(const hi::dsp::TuningTable& t, int entry) {
+    const double start = t.originCents + (double)t.onReference.period * t.periodCents + t.offsets[(size_t)t.onReference.entry];
+    double cents = t.originCents + t.offsets[(size_t)entry];
+    while (cents < start - 1e-6) cents += t.periodCents;
+    while (cents >= start + t.periodCents - 1e-6) cents -= t.periodCents;
+    return hi::music::nearestNoteOf(cents / 100.0);
+}
+
+// Each Degrees row names the note that sounds when only that row is on, the one step the quantizer then allows, at its
+// copy in the period from the note on the reference, with its octave number in a non-octave tuning (Notes named in
+// 12-EDO in docs/design.md).
 void testDegreeNotes() {
+    int wrong = 0;
+    std::string first;
     for (const Tuning& t : kTunings) {
         const int N = t.steps;
         for (int root = 0; root < N; ++root) {
             for (int row = 0; row < N; ++row) {
                 std::vector<uint8_t> mask((size_t)N, 0);
                 mask[(size_t)row] = 1;
-                const hi::dsp::TuningTable table = tableFor(t, root, mask);
+                const hi::dsp::TuningSettings settings = settingsFor(t, root, mask);
+                const hi::dsp::TuningTable table = hi::dsp::tableForSettings(settings);
                 int sounding = -1;
                 for (int s = 0; s < N; ++s) if (table.allowed[(size_t)s]) sounding = s;
-                const double semis = sounding * 12.0 * t.periodOct / N;
-                const long nearest = std::lround(semis);
-                const int pitchClass = (int)(((nearest % 12) + 12) % 12);
-                const hi::music::NearestNote got = hi::music::degreeNote(row, root, N, t.periodOct);
-                const std::string what = std::string(t.name) + " root " + std::to_string(root) + " row " + std::to_string(row);
-                check(got.pitchClass == pitchClass, what + " names pitch class " + std::to_string(got.pitchClass) +
-                      ", the step that sounds is nearest " + std::to_string(pitchClass));
-                check(std::fabs(got.offsetSemis - (semis - (double)nearest)) < 1e-4, what + " has the sounding step's offset");
+                const bool octave = t.periodOct != 1.f;
+                const std::string want = hi::music::noteLabel(row, soundingNote(table, sounding), octave);
+                if ((hi::music::namesOctaves(table) != octave || hi::music::degreeLabel(row, settings, table) != want) && wrong++ == 0)
+                    first = std::string(" (") + t.name + " root " + std::to_string(root) + " row " + std::to_string(row) + ": " +
+                            hi::music::degreeLabel(row, settings, table) + ", not " + want + ")";
             }
         }
     }
+    check(wrong == 0, "each EDO and non-octave Degrees row names the note that sounds" + first);
 }
 
 std::vector<uint8_t> maskOf(int N, const std::vector<int>& steps) {
     std::vector<uint8_t> mask((size_t)N, 0);
     for (int s : steps) mask[(size_t)s] = 1;
     return mask;
-}
-
-// Every mode of a MOS scale is detected, with the generator that stacks up from its root over most
-// of the scale; a scale that isn't a MOS isn't.
-void testMOSDetection() {
-    struct Expect { const char* name; int N; std::vector<int> steps; int g; };
-    const Expect expects[] = {
-        {"12-EDO Lydian",            12, {0, 2, 4, 6, 7, 9, 11}, 7},
-        {"12-EDO Ionian",            12, {0, 2, 4, 5, 7, 9, 11}, 7},
-        {"12-EDO Mixolydian",        12, {0, 2, 4, 5, 7, 9, 10}, 7},
-        {"12-EDO Dorian",            12, {0, 2, 3, 5, 7, 9, 10}, 5},
-        {"12-EDO Aeolian",           12, {0, 2, 3, 5, 7, 8, 10}, 5},
-        {"12-EDO Phrygian",          12, {0, 1, 3, 5, 7, 8, 10}, 5},
-        {"12-EDO Locrian",           12, {0, 1, 3, 5, 6, 8, 10}, 5},
-        {"12-EDO major pentatonic",  12, {0, 2, 4, 7, 9}, 7},
-        {"12-EDO minor pentatonic",  12, {0, 3, 5, 7, 10}, 5},
-        {"19-EDO meantone major",    19, {0, 3, 6, 8, 11, 14, 17}, 11},
-        {"31-EDO meantone major",    31, {0, 5, 10, 13, 18, 23, 28}, 18},
-    };
-    for (const Expect& e : expects) {
-        int m = 0, g = 0;
-        const bool found = hi::music::mos::findMOS(maskOf(e.N, e.steps), e.N, m, g);
-        check(found, std::string(e.name) + " is detected as a MOS");
-        if (found) {
-            check(m == (int)e.steps.size(), std::string(e.name) + " has " + std::to_string(e.steps.size()) + " notes, found " + std::to_string(m));
-            check(g == e.g, std::string(e.name) + " has generator " + std::to_string(e.g) + ", found " + std::to_string(g));
-        }
-    }
-    // Scales with three step sizes, even when they lie on a chain of fifths
-    const std::vector<int> notMOS[] = {{0, 2, 3, 5, 7, 8, 11}, {0, 2, 4, 5, 7, 9}, {0, 2, 4, 7, 9, 11}};
-    for (const std::vector<int>& steps : notMOS) {
-        int m = 0, g = 0;
-        std::string name = "12-EDO {";
-        for (size_t i = 0; i < steps.size(); ++i) name += (i ? "," : "") + std::to_string(steps[i]);
-        check(!hi::music::mos::findMOS(maskOf(12, steps), 12, m, g), name + "} is not detected as a MOS");
-    }
 }
 
 // The steps the quantizer allows in the first period of an EDO with `root` and `mask`.
@@ -236,15 +225,32 @@ void checkWriter(const std::string& writer, int N, int root, const std::vector<u
           writer + " in " + edoName(N) + " at root " + std::to_string(root) + " allows the scale's steps above the root");
 }
 
+// The notes of the brightest mode of the MOS scale of `notes` notes that N steps of an octave offer with the generator
+// pair {g, N - g}, as the Scale menu's "MOS scales ▸" writes it, or none when it offers no such scale.
+std::vector<int> brightestMode(int N, int notes, int g) {
+    for (const hi::music::mos::MosScale& s : hi::music::mos::scalesOf(N, 1200.0))
+        if (s.notes == notes && (s.bright == g || s.dark(N) == g)) return hi::music::mos::modesOf(s, N)[0].notes;
+    return std::vector<int>();
+}
+
 // Every mask writer stores the scale root-relative, so at each root the quantizer allows the scale's
 // steps above that root.
+// The shape of `n` equal steps of a period `periodCents` wide, with step 0 on 0 V.
+hi::music::mask::TuningShape equalShape(int n, double periodCents = 1200.0) {
+    return hi::music::mask::shapeOf(hi::dsp::makeEqualTable(n, periodCents, nullptr, 0, 0), false);
+}
+// The shape of the built-in unequal tuning named `name`.
+hi::music::mask::TuningShape unequalShape(const std::string& name) {
+    return hi::music::mask::shapeOf(hi::dsp::unequalTable(pqtests::builtIn(name), 0, nullptr, 0), true);
+}
+
 void testMaskWriters() {
     namespace mask = hi::music::mask;
     const std::vector<int> major = {0, 2, 4, 5, 7, 9, 11};
     const std::vector<int> rast24 = {0, 4, 7, 10, 14, 18, 21};
     for (int root = 0; root < 12; ++root) {
         checkWriter("Preset \"Scale: Major\"", 12, root, mask::fromPreset(*findScale(12, "Scale: Major"), 12), major);
-        checkWriter("MOS preset generator 7, 7 notes", 12, root, mask::fromSteps(hi::music::mos::generateCycle(12, 7, 7), 12), {0, 2, 4, 6, 7, 9, 11});
+        checkWriter("MOS scales 5L 2s Lydian", 12, root, mask::fromSteps(brightestMode(12, 7, 7), 12), {0, 2, 4, 6, 7, 9, 11});
         checkWriter("Select aligned 12-EDO notes", 12, root, mask::aligned12(12), {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
         checkWriter("Select All Notes", 12, root, mask::full(12), {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
         checkWriter("Clear to Root", 12, root, mask::rootOnly(12), {0});
@@ -254,13 +260,13 @@ void testMaskWriters() {
         checkWriter("Degrees rows of major", 12, root, toggledMask, major);
 
         // An EDO change to a multiple keeps the scale and the root on their pitches
-        const mask::Retuned to24 = mask::retuned(maskOf(12, major), root, 12, 24);
+        const mask::Retuned to24 = mask::retuned(maskOf(12, major), root, equalShape(12), equalShape(24));
         check(to24.root == 2 * root, "12- to 24-EDO keeps root " + std::to_string(root) + " on the same pitch");
         checkWriter("12-EDO major changed to 24-EDO", 24, to24.root, to24.mask, {0, 4, 8, 10, 14, 18, 22});
     }
     for (int root = 0; root < 24; ++root) {
         checkWriter("Preset \"Maqām: Rast\"", 24, root, mask::fromPreset(*findScale(24, "Maqām: Rast"), 24), rast24);
-        checkWriter("MOS preset generator 7, 7 notes", 24, root, mask::fromSteps(hi::music::mos::generateCycle(24, 7, 7), 24), {0, 4, 7, 11, 14, 18, 21});
+        checkWriter("MOS scales 3L 4s from 7 steps, 6|0", 24, root, mask::fromSteps(brightestMode(24, 7, 7), 24), {0, 4, 7, 11, 14, 18, 21});
         // With 24-EDO and root 1 the aligned notes are the odd steps (Aligned notes follow the root)
         checkWriter("Select aligned 12-EDO notes", 24, root, mask::aligned12(24), {0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22});
         checkWriter("Invert Selection of Rast", 24, root, mask::inverted(maskOf(24, rast24), 24),
@@ -275,58 +281,116 @@ void testMaskWriters() {
           "24-EDO aligned notes at root 1 are the odd steps");
 
     // A note that rounds up to the new tuning's step count wraps to the period's start, a period up
-    check(stepsOf(mask::retuned(maskOf(12, {0, 11}), 0, 12, 5).mask) == std::vector<int>({0}),
+    check(stepsOf(mask::retuned(maskOf(12, {0, 11}), 0, equalShape(12), equalShape(5)).mask) == std::vector<int>({0}),
           "12- to 5-EDO moves B onto C, a period up");
-    check(stepsOf(mask::retuned(maskOf(12, major), 0, 12, 5).mask) == std::vector<int>({0, 1, 2, 3, 4}),
+    check(stepsOf(mask::retuned(maskOf(12, major), 0, equalShape(12), equalShape(5)).mask) == std::vector<int>({0, 1, 2, 3, 4}),
           "12-EDO major in 5-EDO plays every step, B on C");
-    check(stepsOf(mask::retuned(maskOf(12, major), 0, 12, 19).mask) == std::vector<int>({0, 3, 6, 8, 11, 14, 17}),
+    check(stepsOf(mask::retuned(maskOf(12, major), 0, equalShape(12), equalShape(19)).mask) == std::vector<int>({0, 3, 6, 8, 11, 14, 17}),
           "12-EDO C major in 19-EDO plays its nearest steps");
 }
 
-// Switching between EDO and non-octave tunings carries the scale over by each note's position in the
-// period (Scales keep their shape across tunings): between every pair of 1- to 60-step tunings with seeded
-// random scales and roots, every note of the new scale lies within half a new step of an old note's pitch,
-// around the period, every old note lands on one, and the root on its nearest step. A scale that plays every
-// note plays every note of the new tuning.
+// Table `t`'s tuning as the module plays it, its origin read from the table itself, so the checks below see where it
+// sits whatever shapeOf keeps.
+hi::music::mask::TuningShape placedShape(const hi::dsp::TuningTable& t, bool rootMovesTuning) {
+    hi::music::mask::TuningShape shape = hi::music::mask::shapeOf(t, rootMovesTuning);
+    shape.originCents = t.originCents;
+    return shape;
+}
+
+// The shape of `n`-EDO placed on `reference`, as the module plays it.
+hi::music::mask::TuningShape placedEdoShape(int n, const hi::dsp::ReferencePitch& reference) {
+    return placedShape(hi::dsp::tableForSettings(hi::dsp::kTuningEdo, n, n, 1.f, {}, 0, {}, reference), false);
+}
+
+// Scientific pitch, C4 = 256 Hz, whose reference note is C.
+hi::dsp::ReferencePitch scientificPitch() {
+    hi::dsp::ReferencePitch r;
+    r.note = 0;
+    r.hz = 256.0;
+    return r;
+}
+
+// Switching between EDO tunings, each placed on the reference pitch as the module plays them, carries the scale over by
+// each note's pitch (Scales keep their shape across tunings): between every pair of 1- to 60-EDO, at A4 = 440 Hz and at
+// C4 = 256 Hz, with seeded random scales and roots, every note of the new scale lies within half a new step of an old
+// note's pitch, around the octave, every old note lands on one, and the root on its nearest step. A scale that plays
+// every note plays every note of the new tuning.
 void testTuningChangesKeepTheShape() {
     namespace mask = hi::music::mask;
     std::mt19937 rng(1205);
-    // Whether step a of na and step b of nb are within half a step of nb of each other, around the period
-    auto near = [](int a, int na, int b, int nb) {
-        double d = std::fabs((double)a / na - (double)b / nb);
+    // Step k's pitch in the equal tuning `t`, as a share of its period above 0 V
+    auto share = [](const mask::TuningShape& t, int k) { return t.originCents / t.periodCents + (double)k / (double)t.offsets.size(); };
+    // Whether two shares are within half a step of nb steps of each other, around the period
+    auto near = [](double a, double b, int nb) {
+        double d = std::fabs(a - b);
         d -= std::floor(d);
         d = std::min(d, 1.0 - d);
-        return d <= 0.5 / nb + 1e-12;
+        return d <= 0.5 / nb + 1e-9;
     };
     int far = 0;
     std::string first;
-    for (int from = 1; from <= 60; ++from)
-        for (int to = 1; to <= 60; ++to) {
-            std::vector<uint8_t> m((size_t)from, 0);
-            for (auto& bit : m) bit = (rng() % 3 == 0) ? 1 : 0;
-            m[0] = 1;
-            const int root = (int)(rng() % (unsigned)from);
-            const mask::Retuned r = mask::retuned(m, root, from, to);
-            if (std::find(m.begin(), m.end(), 0) == m.end()) continue;   // every note: checked below
-            const std::string where = std::to_string(from) + " to " + std::to_string(to) + " at root " + std::to_string(root);
-            for (int j = 0; j < to; ++j) {
-                if (!r.mask[(size_t)j]) continue;
-                bool fromOld = false;
-                for (int i = 0; i < from; ++i) fromOld = fromOld || (m[(size_t)i] && near(root + i, from, r.root + j, to));
-                if (!fromOld && far++ == 0) first = where + ": new degree " + std::to_string(j);
+    for (const hi::dsp::ReferencePitch& reference : {hi::dsp::ReferencePitch(), scientificPitch()}) {
+        std::vector<mask::TuningShape> edos(61);
+        for (int n = 1; n <= 60; ++n) edos[(size_t)n] = placedEdoShape(n, reference);
+        for (int from = 1; from <= 60; ++from)
+            for (int to = 1; to <= 60; ++to) {
+                const mask::TuningShape& a = edos[(size_t)from];
+                const mask::TuningShape& b = edos[(size_t)to];
+                std::vector<uint8_t> m((size_t)from, 0);
+                for (auto& bit : m) bit = (rng() % 3 == 0) ? 1 : 0;
+                m[0] = 1;
+                const int root = (int)(rng() % (unsigned)from);
+                const mask::Retuned r = mask::retuned(m, root, a, b);
+                if (std::find(m.begin(), m.end(), 0) == m.end()) continue;   // every note: checked below
+                const std::string where = std::to_string(from) + " to " + std::to_string(to) + "-EDO at root " + std::to_string(root) +
+                                          (reference.note == 0 ? " at C4 = 256 Hz" : "");
+                for (int j = 0; j < to; ++j) {
+                    if (!r.mask[(size_t)j]) continue;
+                    bool fromOld = false;
+                    for (int i = 0; i < from; ++i) fromOld = fromOld || (m[(size_t)i] && near(share(a, root + i), share(b, r.root + j), to));
+                    if (!fromOld && far++ == 0) first = where + ": new degree " + std::to_string(j);
+                }
+                for (int i = 0; i < from; ++i) {
+                    if (!m[(size_t)i]) continue;
+                    bool landed = false;
+                    for (int j = 0; j < to; ++j) landed = landed || (r.mask[(size_t)j] && near(share(a, root + i), share(b, r.root + j), to));
+                    if (!landed && far++ == 0) first = where + ": degree " + std::to_string(i);
+                }
+                if (!near(share(a, root), share(b, r.root), to) && far++ == 0) first = where + ": the root";
             }
-            for (int i = 0; i < from; ++i) {
-                if (!m[(size_t)i]) continue;
-                bool landed = false;
-                for (int j = 0; j < to; ++j) landed = landed || (r.mask[(size_t)j] && near(root + i, from, r.root + j, to));
-                if (!landed && far++ == 0) first = where + ": degree " + std::to_string(i);
-            }
-            if (!near(root, from, r.root, to) && far++ == 0) first = where + ": the root";
-        }
+    }
     check(far == 0, "a tuning change keeps every note and the root within half a new step of their pitches" + (first.empty() ? "" : " (" + first + ")"));
 
+    // A switch and its way back keep the root when the other tuning has at least as many root positions, between every
+    // pair of the built-in EDO, non-octave and unequal tunings, placed on each reference
+    int lost = 0;
+    std::string lostFirst;
+    for (const hi::dsp::ReferencePitch& reference : {hi::dsp::ReferencePitch(), scientificPitch()}) {
+        std::vector<std::pair<std::string, mask::TuningShape>> tunings;
+        for (const hi::music::EdoQuickPick& p : hi::music::edoQuickPicks())
+            tunings.push_back({std::to_string(p.edo) + "-EDO", placedEdoShape(p.edo, reference)});
+        for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets())
+            tunings.push_back({p.name, placedShape(hi::dsp::tableForSettings(hi::dsp::kTuningNonOctave, p.steps, p.steps, p.periodOct, {}, 0, {},
+                                                                             reference), false)});
+        for (const hi::dsp::UnequalTuning* u : hi::music::unequalPresets())
+            tunings.push_back({u->name, mask::shapeOf(hi::dsp::unequalTable(*u, 0, nullptr, 0), true)});
+        auto rootPositions = [](const mask::TuningShape& t) { return t.rootMovesTuning ? 12 : (int)t.offsets.size(); };
+        for (const auto& a : tunings)
+            for (const auto& b : tunings) {
+                if (rootPositions(b.second) < rootPositions(a.second)) continue;
+                for (int root = 0; root < rootPositions(a.second); ++root) {
+                    const mask::Retuned there = mask::retuned(mask::rootOnly((int)a.second.offsets.size()), root, a.second, b.second);
+                    const mask::Retuned back = mask::retuned(there.mask, there.root, b.second, a.second);
+                    if (back.root != root && lost++ == 0)
+                        lostFirst = " (" + a.first + " to " + b.first + " and back at root " + std::to_string(root) +
+                                    (reference.note == 0 ? " at C4 = 256 Hz" : "") + ")";
+                }
+            }
+    }
+    check(lost == 0, "a switch and its way back keep the root, placed on the reference" + lostFirst);
+
     // With root F#, C lands on 19-EDO's C, not a step above it
-    const mask::Retuned fSharp = mask::retuned(maskOf(12, {0, 6}), 6, 12, 19);
+    const mask::Retuned fSharp = mask::retuned(maskOf(12, {0, 6}), 6, equalShape(12), equalShape(19));
     check(fSharp.root == 10 && fSharp.mask[9] && !fSharp.mask[10], "12-EDO F# and C in 19-EDO play steps 10 and 0");
 
     // A scale that plays every note, empty or full, plays every note of the new tuning
@@ -334,28 +398,22 @@ void testTuningChangesKeepTheShape() {
     for (int from : {1, 9, 12, 31})
         for (int to : {5, 12, 13, 53})
             for (const std::vector<uint8_t>& m : {std::vector<uint8_t>(), maskOf(from, {}), std::vector<uint8_t>((size_t)from, 1)}) {
-                const mask::Retuned r = mask::retuned(m, 1 % from, from, to);
+                const mask::Retuned r = mask::retuned(m, 1 % from, equalShape(from), equalShape(to));
                 everyNote = everyNote && stepsOf(mask::current(r.mask, to)).size() == (size_t)to;
             }
     check(everyNote, "a scale that plays every note keeps playing every note, as a new module's empty scale going to Bohlen-Pierce");
 
     // 12-EDO C major to Carlos Alpha, 9 steps of about a fifth, plays 7 of its steps, not all 9
     const std::vector<int> major = {0, 2, 4, 5, 7, 9, 11};
-    const mask::Retuned alpha = mask::retuned(maskOf(12, major), 0, 12, 9);
+    const hi::music::NonOctavePreset& carlosAlpha = hi::music::defaultNonOctavePreset();
+    const mask::Retuned alpha = mask::retuned(maskOf(12, major), 0, equalShape(12),
+                                              equalShape(carlosAlpha.steps, 1200.0 * (double)carlosAlpha.periodOct));
     check(alpha.root == 0 && stepsOf(alpha.mask) == std::vector<int>({0, 2, 3, 4, 5, 7, 8}), "12-EDO C major in Carlos Alpha holds its shape");
-    const Tuning alphaTuning = {"Carlos Alpha", 1, 9, hi::music::defaultNonOctavePreset().periodOct};
+    const Tuning alphaTuning = {"Carlos Alpha", 1, 9, carlosAlpha.periodOct};
     const hi::dsp::TuningTable alphaTable = tableFor(alphaTuning, alpha.root, alpha.mask);
     int playing = 0;
     for (uint8_t a : alphaTable.allowed) playing += a;
     check(playing == 7, "C major carried to Carlos Alpha plays 7 of its 9 steps");
-}
-
-hi::music::mask::TuningShape equalShape(int n, double periodCents = 1200.0) {
-    return hi::music::mask::shapeOf(hi::dsp::makeEqualTable(n, periodCents, nullptr, 0, 0), false);
-}
-// The shape of the built-in unequal tuning named `name`.
-hi::music::mask::TuningShape unequalShape(const std::string& name) {
-    return hi::music::mask::shapeOf(hi::dsp::unequalTable(pqtests::builtIn(name), 0, nullptr, 0), true);
 }
 
 // Switching into and out of an unequal tuning carries the scale over by position in the period (Scales keep
@@ -431,16 +489,17 @@ void testUnequalTuningChanges() {
         everyNote = everyNote && mask::retuned(m, 3, unequalShape("Otonal 8–16"), equalShape(31)).mask == mask::full(31);
     check(everyNote, "a scale that plays every note keeps playing every note into and out of an unequal tuning");
 
-    // Between EDO and non-octave tunings the shapes give retuned by step counts, bit for bit
+    // Between EDO and non-octave tunings with step 0 on 0 V each note goes by its share of the period, so the new
+    // tuning's period changes nothing
     bool same = true;
     for (int from : {5, 12, 19, 31})
         for (int to : {7, 12, 13, 53}) {
             const std::vector<uint8_t> m = maskOf(from, {0, 1, 3});
             const mask::Retuned a = mask::retuned(m, 2, equalShape(from), equalShape(to, 1901.955));
-            const mask::Retuned b = mask::retuned(m, 2, from, to);
+            const mask::Retuned b = mask::retuned(m, 2, equalShape(from), equalShape(to));
             same = same && a.root == b.root && a.mask == b.mask;
         }
-    check(same, "EDO and non-octave tuning changes are as before");
+    check(same, "a tuning change between equal tunings follows the period's shares, whatever the periods");
 }
 
 // Switches between non-octave and unequal tunings, both ways, and between unequal tunings, carry the scale
@@ -565,7 +624,7 @@ void testPresetScales() {
     check(presetScales(0, 121, 9, 1.f, {}).scales == nullptr, "an EDO beyond 120 lists none");
     struct Group { const char* preset; const char* label; };
     for (const Group& g : {Group{"Carlos Alpha", "Experimental"}, Group{"Bohlen-Pierce", "Bohlen-Pierce"},
-                           Group{"Golden Ratio", "Golden Ratio Scales"}, Group{"Fibonacci (5-tone)", "Fibonacci Scales"}}) {
+                           Group{"Golden Ratio", "Golden Ratio Scales"}, Group{"Fibonacci 5-tone", "Fibonacci Scales"}}) {
         const hi::music::NonOctavePreset& p = pqtests::nonOctavePreset(g.preset);
         const hi::music::scale::PresetScales s = presetScales(1, 12, p.steps, p.periodOct, {});
         check(s.scales == hi::music::scalesEDO(p.steps) && s.label == g.label, std::string(g.preset) + " lists its step count's presets under " + g.label);
@@ -579,8 +638,20 @@ void testPresetScales() {
     }
 }
 
-// Each Degrees row in an unequal tuning names the 12-EDO note nearest the note it names, which Root moves:
-// the note that sounds when only that row is on.
+// The settings of unequal tuning `t` with `root` and a root-relative mask, at `reference`.
+hi::dsp::TuningSettings unequalSettings(const hi::dsp::UnequalTuning& t, int root, const std::vector<uint8_t>& mask,
+                                        const hi::dsp::ReferencePitch& reference = hi::dsp::ReferencePitch()) {
+    hi::dsp::TuningSettings s;
+    s.tuningMode = hi::dsp::kTuningUnequal;
+    s.unequal = t;
+    s.rootNote = root;
+    s.mask = mask;
+    s.reference = reference;
+    return s;
+}
+
+// Each Degrees row in an unequal tuning, which Root moves, names the note that sounds when only that row is on, the
+// tuning's note `row` where the reference places it.
 void testUnequalDegreeNotes() {
     int wrong = 0;
     std::string first;
@@ -590,51 +661,120 @@ void testUnequalDegreeNotes() {
             for (int row = 0; row < (int)t.offsets.size(); ++row) {
                 std::vector<uint8_t> m(t.offsets.size(), 0);
                 m[(size_t)row] = 1;
-                const hi::dsp::TuningTable table = hi::dsp::unequalTable(t, root, m.data(), (int)m.size());
-                hi::dsp::TableNote k;
-                k.entry = row;
-                const double semis = hi::dsp::noteCents(k, table) / 100.0;
-                const hi::music::NearestNote got = hi::music::unequalDegreeNote(row, root, t.offsets);
-                const int pitchClass = (int)(((std::lround(semis) % 12) + 12) % 12);
-                if ((!table.allowed[(size_t)row] || got.pitchClass != pitchClass || std::fabs(got.offsetSemis - (semis - std::round(semis))) > 1e-6) &&
-                    wrong++ == 0)
+                const hi::dsp::TuningSettings settings = unequalSettings(t, root, m);
+                const hi::dsp::TuningTable table = hi::dsp::tableForSettings(settings);
+                const std::string want = hi::music::noteLabel(row, soundingNote(table, row), hi::music::namesOctaves(table));
+                if ((!table.allowed[(size_t)row] || hi::music::degreeLabel(row, settings, table) != want) && wrong++ == 0)
                     first = " (" + t.name + " root " + std::to_string(root) + " row " + std::to_string(row) + ")";
             }
     }
     check(wrong == 0, "each unequal Degrees row names the note that sounds" + first);
-    const hi::music::NearestNote e = hi::music::unequalDegreeNote(4, 0, pqtests::builtIn("5-limit just").offsets);
-    check(e.pitchClass == 4 && std::lround(e.offsetSemis * 100.f) == -14, "5-limit just's 5/4 on C is E -14 cents");
-    const hi::music::NearestNote eleven = hi::music::unequalDegreeNote(3, 2, pqtests::builtIn("Otonal 8–16").offsets);
-    check(eleven.pitchClass == 8 && std::lround(eleven.offsetSemis * 100.f) == -49, "Otonal 8–16's 11/8 on D is G# -49 cents");
 }
 
-// Every Root and Degrees row names its note's nearest 12-EDO note with its offset to two decimals, left out when
-// it rounds to 0.00, in every kind of tuning, both counting from 0 (Notes named in 12-EDO in docs/design.md).
+// The labels of the Root rows, laid out by rootRows, and of `settings`' Degrees rows.
+std::vector<std::string> rootLabels(const hi::dsp::TuningSettings& settings) {
+    std::vector<std::string> out;
+    for (const hi::music::RootRow& row : hi::music::rootRows(settings, hi::dsp::tableForSettings(settings))) out.push_back(row.label);
+    return out;
+}
+std::string degreeLabelOf(int row, const hi::dsp::TuningSettings& settings) {
+    return hi::music::degreeLabel(row, settings, hi::dsp::tableForSettings(settings));
+}
+std::string rootLabelOf(const hi::dsp::TuningSettings& settings) {
+    return hi::music::rootLabel(settings.rootNote, settings, hi::dsp::tableForSettings(settings));
+}
+
+// The Root rows list one period in pitch order from the reference note's row, each root named where it lands, with no
+// step number, and the Degrees rows count from 0, both naming each note's nearest 12-EDO note on the reference's own
+// 12-EDO with its offset to two decimals, left out when it rounds to 0.00, and with its octave number in a non-octave
+// tuning only (Notes named in 12-EDO in docs/design.md).
 void testNoteLabels() {
     using hi::music::noteLabel;
-    for (int row : {0, 4, 7})
-        check(noteLabel(row, hi::music::degreeNote(row, 0, 12, 1.f)) == std::to_string(row) + " (" + hi::music::noteName(row) + ")",
-              "12-EDO's Degrees row " + std::to_string(row) + " on C names its note without an offset");
-    check(noteLabel(2, hi::music::degreeNote(2, 0, 13, 1.f)) == "2 (D -15.38¢)", "13-EDO's Degrees row 2 on C is D -15.38 cents");
-    check(noteLabel(1, hi::music::nearestNote(1, 13, 1.f)) == "1 (C# -7.69¢)" &&
-          noteLabel(1, hi::music::degreeNote(1, 0, 13, 1.f)) == noteLabel(1, hi::music::nearestNote(1, 13, 1.f)),
-          "13-EDO's Root row 1 and, on C, Degrees row 1 name the same note, C# -7.69 cents");
-    check(noteLabel(4, hi::music::unequalDegreeNote(4, 0, pqtests::builtIn("5-limit just").offsets)) == "4 (E -13.69¢)",
-          "5-limit just's Degrees row 4, the 5/4, on C is E -13.69 cents");
-    check(noteLabel(1, hi::music::nearestNote(1, 13, pqtests::nonOctavePreset("Bohlen-Pierce").periodOct)) == "1 (C# +46.30¢)",
-          "Bohlen-Pierce's step 1, 146.30 cents above C, is C# +46.30 cents");
+    using hi::music::noteText;
+    using hi::music::nearestNoteOf;
+    const std::vector<std::string> fromA = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
+    hi::dsp::TuningSettings twelve;                          // a new module's: 12-EDO on C at A4 = 440 Hz
+    check(rootLabels(twelve) == fromA && rootLabelOf(twelve) == "C", "12-EDO's Root rows run from A to G#, and a new module's root reads C");
+    const std::vector<hi::music::RootRow> twelveRows = hi::music::rootRows(twelve, hi::dsp::tableForSettings(twelve));
+    check(twelveRows.size() == 12 && twelveRows[0].root == 9 && twelveRows[2].root == 11 && twelveRows[3].root == 0 && twelveRows[11].root == 8,
+          "12-EDO's Root rows pick roots 9, 10, 11, then 0 to 8");
+    twelve.mask = maskOf(12, {0, 2, 4, 5, 7, 9, 11});
+    check(degreeLabelOf(0, twelve) == "0 (C)" && degreeLabelOf(4, twelve) == "4 (E)" && degreeLabelOf(7, twelve) == "7 (G)",
+          "12-EDO's Degrees rows on C count from 0 and name C, E and G without offsets");
+
+    const Tuning thirteen = {"13-EDO", 0, 13, 1.f};
+    const hi::dsp::TuningSettings onC13 = settingsFor(thirteen, 0, hi::music::mask::full(13));
+    const std::vector<std::string> rows13 = rootLabels(onC13);
+    check(rows13.size() == 13 && std::vector<std::string>(rows13.begin(), rows13.begin() + 4) ==
+                                     std::vector<std::string>({"A", "A# -7.69¢", "B -15.38¢", "C -23.08¢"}),
+          "13-EDO's Root rows run A, A# -7.69¢, B -15.38¢, C -23.08¢ …");
+    check(degreeLabelOf(2, onC13) == "2 (D -38.46¢)", "13-EDO's Degrees row 2 on C reads 2 (D -38.46¢)");
+
+    const hi::dsp::TuningSettings fiveLimit = unequalSettings(pqtests::builtIn("5-limit just"), 0, maskOf(12, {0, 2, 4, 5, 7, 9, 11}));
+    const std::vector<hi::music::RootRow> fiveRows = hi::music::rootRows(fiveLimit, hi::dsp::tableForSettings(fiveLimit));
+    check(fiveRows.size() == 12 && fiveRows[0].root == 9 && fiveRows[0].label == "A" && fiveRows[3].root == 0 && fiveRows[3].label == "C +15.64¢" &&
+              rootLabelOf(fiveLimit) == "C +15.64¢",
+          "5-limit just's Root rows run from A, and its root C lands on C +15.64¢");
+    check(degreeLabelOf(4, fiveLimit) == "4 (E +1.96¢)", "5-limit just's Degrees row 4, the 5/4, on C reads 4 (E +1.96¢)");
+    const hi::dsp::TuningSettings otonal = unequalSettings(pqtests::builtIn("Otonal 8–16"), 0, {});
+    const std::vector<std::string> otonalRows = rootLabels(otonal);
+    check(otonalRows.size() == 12 && otonalRows[3] == "C# -40.53¢" && otonalRows[4] == "C# -40.53¢", "Otonal 8–16's roots C and C# both land 59.47 cents above C, C# -40.53¢");
+    // Each unequal root's label is the same whether its tuning plays or another root's does
+    int differ = 0;
+    for (const hi::dsp::UnequalTuning* tuning : hi::music::unequalPresets())
+        for (int playing : {0, 5})
+            for (int root = 0; root < 12; ++root) {
+                const hi::dsp::TuningSettings s = unequalSettings(*tuning, playing, {});
+                const hi::dsp::TuningSettings own = unequalSettings(*tuning, root, {});
+                differ += hi::music::rootLabel(root, s, hi::dsp::tableForSettings(s)) != rootLabelOf(own);
+            }
+    check(differ == 0, "an unequal root reads the same in the Root rows whichever root plays");
+
+    const hi::music::NonOctavePreset& bpPreset = pqtests::nonOctavePreset("Bohlen-Pierce");
+    const Tuning bohlenPierce = {"Bohlen-Pierce", 1, bpPreset.steps, bpPreset.periodOct};
+    const hi::dsp::TuningSettings bp = settingsFor(bohlenPierce, 0, {});
+    const std::vector<hi::music::RootRow> bpRows = hi::music::rootRows(bp, hi::dsp::tableForSettings(bp));
+    check(bpRows.size() == 13 && bpRows[0].label == "A4" && bpRows[1].label == "A#4 +46.30¢" && bpRows[1].name == "A#4" && bpRows[2].label == "C5 -7.39¢",
+          "Bohlen-Pierce's Root rows run A4, A#4 +46.30¢, C5 -7.39¢ …, with their octave numbers");
+    check(rootLabelOf(bp) == "G5 +24.13¢" && degreeLabelOf(0, bp) == "0 (G5 +24.13¢)",
+          "Bohlen-Pierce's root 0, its step nearest middle C, reads G5 +24.13¢ in the period from A4, in its Root and Degrees rows");
+
+    hi::dsp::TuningSettings scientific;
+    scientific.reference.note = 0; scientific.reference.hz = 256.0;
+    check(rootLabels(scientific) == std::vector<std::string>({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}),
+          "at C4 = 256 Hz, 12-EDO's Root rows run from C");
+    hi::dsp::TuningSettings baroque;
+    baroque.reference.hz = 415.0;
+    check(rootLabels(baroque) == fromA, "at A4 = 415 Hz, 12-EDO's Root rows run from A, whose row reads A");
+
+    // A large EDO's rows by name, which its Root submenus are titled by: 53-EDO's first, 27th, 28th and last
+    const Tuning fiftyThree = {"53-EDO", 0, 53, 1.f};
+    const hi::dsp::TuningSettings fifty = settingsFor(fiftyThree, 0, {});
+    const std::vector<hi::music::RootRow> rows53 = hi::music::rootRows(fifty, hi::dsp::tableForSettings(fifty));
+    check(rows53.size() == 53 && rows53[0].name == "A" && rows53[26].name == "D#" && rows53[27].name == "D#" && rows53[52].name == "A",
+          "53-EDO's Root rows run from A to D# and from D# to A in its two submenus");
+
     // Halfway between two notes, the upper one's name: every odd step of 24-EDO, whichever way its pitch rounds
+    const Tuning twentyFour = {"24-EDO", 0, 24, 1.f};
+    const hi::dsp::TuningSettings quarter = settingsFor(twentyFour, 0, hi::music::mask::full(24));
+    const hi::dsp::TuningTable quarterTable = hi::dsp::tableForSettings(quarter);
     int wrong = 0;
     for (int step = 1; step < 24; step += 2) {
-        const std::string upper = hi::music::noteName((step + 1) / 2);
-        wrong += noteLabel(step, hi::music::nearestNote(step, 24, 1.f)) != std::to_string(step) + " (" + upper + " -50.00¢)";
-        wrong += hi::music::nearestNoteOf(step / 2.0 - 1e-12).pitchClass != (step + 1) / 2 % 12;
+        const std::string upper = std::string(hi::music::noteName((step + 1) / 2)) + " -50.00¢";
+        wrong += hi::music::rootLabel(step, quarter, quarterTable) != upper;
+        wrong += hi::music::degreeLabel(step, quarter, quarterTable) != std::to_string(step) + " (" + upper + ")";
+        wrong += nearestNoteOf(step / 2.0 - 1e-12).pitchClass != (step + 1) / 2 % 12;
     }
     check(wrong == 0, "24-EDO's odd steps take the upper note's name, -50.00 cents, also a hair below halfway");
+    // The octave numbers count from C4 at 0 V
+    const hi::music::NearestNote b3 = nearestNoteOf(-0.6), c4 = nearestNoteOf(-0.2), c5 = nearestNoteOf(11.6);
+    check(b3.pitchClass == 11 && b3.octave == 3 && c4.pitchClass == 0 && c4.octave == 4 && c5.pitchClass == 0 && c5.octave == 5 &&
+              noteText(c5, true) == "C5 -40.00¢" && noteText(c5, false) == "C -40.00¢",
+          "60 cents below C4 is B3 +40.00¢, 20 below is C4 -20.00¢, and 1160 above is C5 -40.00¢");
     // The offset is left out only when it rounds to 0.00
-    check(noteLabel(3, hi::music::nearestNoteOf(4.00004)) == "3 (E)" && noteLabel(3, hi::music::nearestNoteOf(3.99996)) == "3 (E)",
+    check(noteLabel(3, nearestNoteOf(4.00004), false) == "3 (E)" && noteLabel(3, nearestNoteOf(3.99996), false) == "3 (E)",
           "an offset under half a hundredth of a cent is left out, with no minus sign");
-    check(noteLabel(3, hi::music::nearestNoteOf(4.00006)) == "3 (E +0.01¢)", "an offset that rounds to 0.01 cents shows");
+    check(noteLabel(3, nearestNoteOf(4.00006), false) == "3 (E +0.01¢)", "an offset that rounds to 0.01 cents shows");
 }
 
 // Every cents value shows two decimals, and the Stickiness limit is rounded down to a hundredth (Cents to two
@@ -652,10 +792,12 @@ void testCentsText() {
 }
 
 // A readout shows its output in Hertz by Rack's pitch standard, 1 V per octave with 0 V at C4, two decimals and in kHz
-// from 10 kHz up, or in cents from 0 V with their sign (Output units in docs/design.md).
+// from 10 kHz up, or in cents with their sign from the reference pitch's own C4, A4 or reference note (Output units in
+// docs/design.md).
 void testReadoutText() {
     using hi::ui::OutputUnits;
-    using hi::ui::readoutText;
+    const hi::dsp::ReferencePitch concert;
+    auto readoutText = [&concert](double volts, OutputUnits units) { return hi::ui::readoutText(volts, units, concert); };
     check(hi::ui::hertzOf(0.0) == hi::ui::kFreqC4 && hi::ui::kFreqC4 == 261.6256, "0 V plays C4, 261.6256 Hz");
     check(readoutText(0.0, OutputUnits::Hertz) == "261.63 Hz" && readoutText(1.0, OutputUnits::Hertz) == "523.25 Hz" &&
               readoutText(-1.0, OutputUnits::Hertz) == "130.81 Hz",
@@ -667,9 +809,38 @@ void testReadoutText() {
     check(hertzText(10000.0) == "10.00 kHz" && hertzText(9999.996) == "10.00 kHz", "from 10 kHz, as rounded, reads in kHz");
     check(hertzText(26790.4) == "26.79 kHz" && hertzText(12345.0) == "12.35 kHz", "kHz show two decimals, a half rounding up");
     check(hertzText(0.005) == "0.01 Hz" && hertzText(0.004) == "0.00 Hz", "Hz round half up to a hundredth");
-    check(readoutText(1.0, OutputUnits::Cents) == "+1200.00¢" && readoutText(-10.0, OutputUnits::Cents) == "-12000.00¢" &&
-              readoutText(0.0, OutputUnits::Cents) == "+0.00¢",
-          "cents show 1200 a volt from 0 V, with their sign");
+    check(readoutText(1.0, OutputUnits::CentsFromC4) == "+1200.00¢" && readoutText(-10.0, OutputUnits::CentsFromC4) == "-12000.00¢" &&
+              readoutText(0.0, OutputUnits::CentsFromC4) == "+0.00¢",
+          "at A4 = 440 Hz, cents from C4 show 1200 a volt from 0 V, with their sign");
+    check(readoutText(0.75, OutputUnits::CentsFromA4) == "+0.00¢" && readoutText(0.75, OutputUnits::CentsFromReference) == "+0.00¢" &&
+              readoutText(0.0, OutputUnits::CentsFromA4) == "-900.00¢",
+          "at A4 = 440 Hz, A4 reads 0.00 cents from A4 and from the reference, and C4 -900.00 from A4");
+    using hi::ui::centsFrom;
+    // At A4 = 415 Hz: 415's A4, which the module plays as every reference, from Rack's A4 at 0.75 V, reads 900 cents
+    // from its C4 and 0 from its A4 and the reference, and 0 V, Rack's C4, a 0% channel's untouched input, 101.27 cents
+    // above 415's C4
+    hi::dsp::ReferencePitch baroque;
+    baroque.hz = 415.0;
+    const double a415 = 0.75 + std::log2(415.0 / 440.0);
+    check(hi::ui::readoutText(a415, OutputUnits::CentsFromC4, baroque) == "+900.00¢" && hi::ui::readoutText(a415, OutputUnits::CentsFromA4, baroque) == "+0.00¢" &&
+              hi::ui::readoutText(a415, OutputUnits::CentsFromReference, baroque) == "+0.00¢" && std::fabs(centsFrom(a415, OutputUnits::CentsFromA4, baroque)) < 1e-6,
+          "at A4 = 415 Hz, 415 Hz reads 900.00 cents from C4 and 0.00 from A4 and from the reference");
+    check(hi::ui::readoutText(0.0, OutputUnits::CentsFromC4, baroque) == "+101.27¢", "at A4 = 415 Hz, 0 V reads +101.27 cents from C4");
+    // At C4 = 256 Hz: 256 Hz reads 0 cents from C4 and from the reference, and its A4, 430.54 Hz, 0 from A4
+    hi::dsp::ReferencePitch scientific;
+    scientific.note = 0; scientific.hz = 256.0;
+    const double c256 = 0.75 + std::log2(256.0 / 440.0), a256 = c256 + 0.75;
+    check(std::fabs(centsFrom(c256, OutputUnits::CentsFromC4, scientific)) < 1e-6 && std::fabs(centsFrom(c256, OutputUnits::CentsFromReference, scientific)) < 1e-6 &&
+              std::fabs(centsFrom(a256, OutputUnits::CentsFromA4, scientific)) < 1e-6 && hi::ui::readoutText(a256, OutputUnits::CentsFromA4, scientific) == "+0.00¢",
+          "at C4 = 256 Hz, 256 Hz reads 0.00 cents from C4 and from the reference, and 430.54 Hz 0.00 from A4");
+    check(std::fabs(256.0 * std::pow(2.0, 0.75) - 430.54) < 0.005, "Scientific pitch's A4 is 430.54 Hz");
+    // Hertz reads the output as it plays, whatever the reference
+    check(hi::ui::readoutText(a415, OutputUnits::Hertz, baroque) == "415.00 Hz" && hi::ui::readoutText(a415, OutputUnits::Hertz, scientific) == "415.00 Hz",
+          "Hertz reads 415.00 Hz for 415 Hz at any reference");
+    // The widest cents, -10 V from A4 at 466 Hz
+    hi::dsp::ReferencePitch chorton;
+    chorton.hz = 466.0;
+    check(hi::ui::readoutText(-10.0, OutputUnits::CentsFromA4, chorton) == "-12999.39¢", "-10 V reads -12999.39 cents from A4 at 466 Hz");
 }
 
 // A scale always keeps a note (Scales keep a note in docs/design.md): no writer leaves the mask without
@@ -711,7 +882,7 @@ void testScalesKeepANote() {
           "an empty 12-EDO mask, read as it plays, names Chromatic");
 
     // A tuning change from a mask of the wrong length, which plays every note, plays every note of the new one
-    check(stepsOf(mask::current(mask::retuned(maskOf(9, {0, 3}), 0, 12, 24).mask, 24)).size() == 24,
+    check(stepsOf(mask::current(mask::retuned(maskOf(9, {0, 3}), 0, equalShape(12), equalShape(24)).mask, 24)).size() == 24,
           "a tuning change from a mask of the wrong length plays every step of the new tuning");
 
     // Every preset has its root on, and so a note
@@ -745,7 +916,6 @@ int run_scale_tests() {
     testRepairedMasks();
     testPickedPresetNamesTheScale();
     testDegreeNotes();
-    testMOSDetection();
     testMaskWriters();
     testTuningChangesKeepTheShape();
     testUnequalTuningChanges();

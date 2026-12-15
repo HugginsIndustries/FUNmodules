@@ -2,9 +2,10 @@
 // settingsToJson and settingsFromJson in SettingsJson), written as Rack writes a patch, with JSON_INDENT(2) and
 // Jansson's default 17 significant digits: a generated tuning saves its settings and an unequal tuning its notes,
 // period and name, and each loads back exactly, a module of 8 channels saves and loads only its own, the preset picked
-// saves only while one is, and the channels' color picks, the panel's theme, the global display colors and a resizable
+// saves only while one is, the reference pitch saves as its note and its Hz, and the channels' color picks, the panel's theme, the global display colors and a resizable
 // panel's width save and load as their own keys.
 // module_check checks every key the module's patch holds.
+#include "../src/core/ReferencePitch.hpp"
 #include "../src/core/SettingsJson.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TableCompare.hpp"
@@ -54,7 +55,7 @@ template <int N> void loadSettings(const json_t* root, hi::dsp::QuantaSettings& 
 bool sameTuning(const hi::dsp::TuningSettings& a, const hi::dsp::TuningSettings& b) {
     bool same = a.edo == b.edo && a.tuningMode == b.tuningMode && a.nonOctaveSteps == b.nonOctaveSteps &&
                 a.nonOctavePeriodOct == b.nonOctavePeriodOct && a.mask == b.mask && a.rootNote == b.rootNote &&
-                a.scaleIndex == b.scaleIndex;
+                a.scaleIndex == b.scaleIndex && a.reference == b.reference;
     if (a.tuningMode == hi::dsp::kTuningUnequal)
         same = same && a.unequal.offsets == b.unequal.offsets && a.unequal.periodCents == b.unequal.periodCents &&
                a.unequal.name == b.unequal.name;
@@ -81,19 +82,20 @@ bool sameQuantizerAndChannels(const hi::dsp::QuantaSettings& a, const hi::dsp::Q
 using pqtests::sameTable;
 
 // Tuning settings away from every default, so a key that isn't saved or loaded shows: Carlos Beta, not the default
-// Carlos Alpha.
+// Carlos Alpha, and Scientific pitch, C4 = 256 Hz, not A4 = 440 Hz.
 hi::dsp::TuningSettings unusual() {
     hi::dsp::TuningSettings t;
     const hi::music::NonOctavePreset& beta = hi::music::nonOctavePresets()[1];
     t.edo = 19; t.nonOctaveSteps = beta.steps; t.nonOctavePeriodOct = beta.periodOct;
     t.scaleIndex = 3;
+    t.reference.note = 0; t.reference.hz = 256.0;
     return t;
 }
 
-// A patch saves and loads its tuning, scale and root exactly: 19-EDO with a scale and root 5, Carlos Beta with
-// a scale and root 2, the built-in Pythagorean with Root G, which loads as the same built-in, and an unequal
+// A patch saves and loads its tuning, scale, root and reference pitch exactly: 19-EDO with a scale and root 5, Carlos
+// Beta with a scale and root 2, the built-in Pythagorean with Root G, which loads as the same built-in, and an unequal
 // just tuning of the tritave, 3/1, with Root D, a scale and a name, whose notes, period and name load bit for
-// bit and rebuild the same table.
+// bit and rebuild the same table, each at C4 = 256 Hz, which the loaded table plays.
 void testRoundTrips() {
     hi::dsp::TuningSettings edo = unusual();
     edo.tuningMode = hi::dsp::kTuningEdo; edo.rootNote = 5;
@@ -120,7 +122,8 @@ void testRoundTrips() {
         const bool hasNotes = text.find("\"unequalNotes\"") != std::string::npos;
         check(hasNotes == (c.tuning.tuningMode == hi::dsp::kTuningUnequal), std::string(c.name) + ": only an unequal tuning saves its notes");
     }
-    check(hi::dsp::tableForSettings(roundTrip(tritave)).originCents == 200.0, "the unequal tuning loads with Root D's origin");
+    check(hi::dsp::tableForSettings(roundTrip(tritave)).shiftCents == hi::dsp::referenceShiftCents(tritave.reference),
+          "the loaded table plays the reference's shift");
     check(hi::music::findUnequalPreset(roundTrip(pythagorean).unequal) == &pqtests::builtIn("Pythagorean"),
           "a saved Pythagorean loads as the built-in Pythagorean, so the Tuning menu still names it");
 }
@@ -194,9 +197,35 @@ void testMissingKeysKeepDefaults() {
     hi::dsp::settingsFromJson(empty, settings, hi::dsp::kChannelCount);
     json_decref(empty);
     check(sameTuning(hi::dsp::TuningSettings(), loaded), "a patch without the tuning's keys loads its defaults");
+    check(loaded.reference.note == 9 && loaded.reference.hz == 440.0, "a patch without the reference's keys loads A4 = 440 Hz");
     check(sameQuantizerAndChannels(hi::dsp::QuantaSettings(), settings), "a patch without the quantizer's and channels' keys loads their defaults");
     const hi::music::NonOctavePreset* preset = hi::music::findNonOctavePreset(loaded.nonOctaveSteps, loaded.nonOctavePeriodOct);
     check(preset && std::string(preset->name) == "Carlos Alpha", "a patch without the non-octave keys loads Carlos Alpha, a preset");
+}
+
+// The reference pitch saves as its note, an integer, and its Hz, a real, at every reference, A4 = 440 Hz included
+// (Reference pitch in docs/design.md); a note outside 0 to 11 or not an integer, or a Hz not a number above 0, keeps
+// the reference as it was.
+void testReferencePitchKeys() {
+    hi::dsp::TuningSettings t;
+    std::string text;
+    roundTrip(t, &text);
+    check(text.find("\"referenceNote\": 9") != std::string::npos && text.find("\"referenceHz\": 440.0") != std::string::npos,
+          "A4 = 440 Hz saves as its note, 9, and its Hz: " + text);
+    for (const hi::music::ReferenceStandard& standard : hi::music::referenceStandards()) {
+        t.reference = standard.pitch;
+        check(roundTrip(t).reference == standard.pitch, hi::music::referenceRowText(standard) + " loads exactly");
+    }
+    const char* const wrong[] = {"{\"referenceNote\": 12, \"referenceHz\": 0.0}", "{\"referenceNote\": -1, \"referenceHz\": -415.0}",
+                                 "{\"referenceNote\": 9.0, \"referenceHz\": \"415\"}"};
+    for (const char* w : wrong) {
+        json_t* j = json_loads(w, 0, nullptr);
+        hi::dsp::TuningSettings loaded;
+        loaded.reference.note = 0; loaded.reference.hz = 256.0;
+        hi::dsp::tuningFromJson(j, loaded);
+        json_decref(j);
+        check(loaded.reference.note == 0 && loaded.reference.hz == 256.0, std::string(w) + " keeps the reference as it was");
+    }
 }
 
 // The preset picked saves its folder by name, its file and its fingerprint, and loads back exactly; none picked saves no
@@ -267,6 +296,7 @@ void testPresetFingerprint() {
         {"the display's Channels picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayChannelsColor\": \"blue\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the display's CV picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"displayCvColor\": \"reverse\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
         {"the readouts' units picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"outputUnits\": \"cents\", \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", true},
+        {"a reference pitch picked", "{\"params\": [{\"id\": 0, \"value\": 0.5}], \"data\": {\"referenceHz\": 415.0, \"stickinessCents\": 5.0, \"channelNames\": [\"A\"]}}", false},
         {"the data's keys in another order", "{\"data\": {\"channelNames\": [\"A\"], \"stickinessCents\": 5.0}, \"params\": [{\"id\": 0, \"value\": 0.5}]}", true},
     };
     json_t* b = moduleJson(base);
@@ -285,6 +315,8 @@ void testPresetFingerprint() {
     json_object_set_new(data, "displayChannelsColor", json_string("blue"));
     json_object_set_new(data, "displayCvColor", json_string("reverse"));
     json_object_set_new(data, "outputUnits", json_string("cents"));
+    json_object_set_new(data, "referenceNote", json_integer(9));
+    json_object_set_new(data, "referenceHz", json_real(415.0));
     json_t* colors = json_array();
     json_array_append_new(colors, json_string("green"));
     json_object_set_new(data, "channelColors", colors);
@@ -299,14 +331,14 @@ void testPresetFingerprint() {
           "a preset's data loses the global display colors");
     check(!json_object_get(data, "outputUnits"), "a preset's data loses the readouts' units");
     check(json_object_get(data, "channelNames") && json_object_get(data, "channelColors") && json_object_get(data, "channelCvColors") &&
-              json_object_get(data, "stickinessCents"),
-          "a preset's data keeps the names, the channels' color picks, and the settings");
+              json_object_get(data, "stickinessCents") && json_object_get(data, "referenceNote") && json_object_get(data, "referenceHz"),
+          "a preset's data keeps the names, the channels' color picks, and the settings, the reference pitch included");
     json_decref(b);
 }
 
-// The panel's theme saves as its word, whatever the pick, Default included, and loads back; a patch without it, or with a
-// value that isn't one of the words, keeps the pick the module had, so a preset the PRESET box saved, which leaves it
-// out, keeps the module's own when it's recalled (Presets of its own in docs/design.md).
+// The panel's theme saves as its word, whatever the pick, Default included, and loads back, Black as "black"; a patch
+// without it, or with a value that isn't one of the words, keeps the pick the module had, so a preset the PRESET box
+// saved, which leaves it out, keeps the module's own when it's recalled (Presets of its own in docs/design.md).
 void testPanelTheme() {
     using hi::ui::Theme;
     for (Theme pick : hi::ui::kThemePicks) {
@@ -319,6 +351,16 @@ void testPanelTheme() {
         json_decref(saved);
         check(loaded == pick, std::string("a pick of ") + hi::ui::themeName(pick) + " loads back as saved");
     }
+    json_t* black = json_object();
+    hi::dsp::panelThemeToJson(black, Theme::Black);
+    const char* blackWord = json_string_value(json_object_get(black, "panelTheme"));
+    check(blackWord && std::string(blackWord) == "black", "a pick of Black saves as \"black\"");
+    json_decref(black);
+    json_t* blackPatch = moduleJson("{\"panelTheme\": \"black\"}");
+    Theme blackLoaded = Theme::Orange;
+    hi::dsp::panelThemeFromJson(blackPatch, blackLoaded);
+    json_decref(blackPatch);
+    check(blackLoaded == Theme::Black, "the patch {\"panelTheme\": \"black\"} loads Black");
     for (const char* kept : {"{}", "{\"panelTheme\": \"Dark\"}", "{\"panelTheme\": 2}", "{\"panelTheme\": null}"}) {
         json_t* j = moduleJson(kept);
         Theme loaded = Theme::Auto;
@@ -338,17 +380,18 @@ void testOutputUnits() {
         hi::dsp::outputUnitsToJson(saved, pick);
         const char* word = json_string_value(json_object_get(saved, "outputUnits"));
         check(word && std::string(word) == hi::ui::outputUnitsWord(pick), std::string("a pick of ") + hi::ui::outputUnitsName(pick) + " saves as its word");
-        OutputUnits loaded = pick == OutputUnits::Hertz ? OutputUnits::Cents : OutputUnits::Hertz;
+        OutputUnits loaded = pick == OutputUnits::Hertz ? OutputUnits::CentsFromA4 : OutputUnits::Hertz;
         hi::dsp::outputUnitsFromJson(saved, loaded);
         json_decref(saved);
         check(loaded == pick, std::string("a pick of ") + hi::ui::outputUnitsName(pick) + " loads back as saved");
     }
-    for (const char* kept : {"{}", "{\"outputUnits\": \"Hertz\"}", "{\"outputUnits\": \"hz\"}", "{\"outputUnits\": 0}", "{\"outputUnits\": null}"}) {
+    for (const char* kept : {"{}", "{\"outputUnits\": \"Hertz\"}", "{\"outputUnits\": \"hz\"}", "{\"outputUnits\": \"cents\"}", "{\"outputUnits\": 0}",
+                             "{\"outputUnits\": null}"}) {
         json_t* j = moduleJson(kept);
-        OutputUnits loaded = OutputUnits::Cents;
+        OutputUnits loaded = OutputUnits::CentsFromReference;
         hi::dsp::outputUnitsFromJson(j, loaded);
         json_decref(j);
-        check(loaded == OutputUnits::Cents, std::string("the patch ") + kept + " keeps the module's units");
+        check(loaded == OutputUnits::CentsFromReference, std::string("the patch ") + kept + " keeps the module's units");
     }
 }
 
@@ -487,8 +530,9 @@ void testDisplayColors() {
     }
 }
 
-// The plugin's default theme saves in the plugin's settings as its word and loads back, and settings without it, or with
-// anything but "orange", "dark" or "auto", keep the default as it was, so Default, which isn't a default, never loads.
+// The plugin's default theme saves in the plugin's settings as its word and loads back, Black from "black", and settings
+// without it, or with anything but "orange", "dark", "black" or "auto", keep the default as it was, so Default, which
+// isn't a default, never loads.
 void testDefaultTheme() {
     using hi::ui::Theme;
     for (Theme theme : hi::ui::kThemeDefaults) {
@@ -501,6 +545,11 @@ void testDefaultTheme() {
         json_decref(settings);
         check(loaded == theme, std::string("a default of ") + hi::ui::themeName(theme) + " loads back from the plugin's settings");
     }
+    json_t* blackSettings = moduleJson("{\"defaultTheme\": \"black\"}");
+    Theme blackLoaded = Theme::Orange;
+    hi::dsp::defaultThemeFromJson(blackSettings, blackLoaded);
+    json_decref(blackSettings);
+    check(blackLoaded == Theme::Black, "the settings {\"defaultTheme\": \"black\"} load a default of Black");
     for (const char* kept : {"{}", "{\"defaultTheme\": \"default\"}", "{\"defaultTheme\": \"Purple\"}", "{\"defaultTheme\": 2}"}) {
         json_t* j = moduleJson(kept);
         Theme loaded = Theme::Dark;
@@ -540,6 +589,7 @@ int run_patch_json_tests() {
     testQuantizerRoundTrip();
     testModuleChannelsOnly();
     testMissingKeysKeepDefaults();
+    testReferencePitchKeys();
     testPresetPick();
     testPresetFingerprint();
     testPanelTheme();

@@ -50,8 +50,9 @@ void channelNamesFromJson(const json_t* root, ChannelNames& names, int count) no
 void channelColorsToJson(json_t* root, const hi::ui::DisplayColors& colors, int count) noexcept;
 void channelColorsFromJson(const json_t* root, hi::ui::DisplayColors& colors, int count) noexcept;
 
-// The tuning: an unequal tuning's notes, period and name only while it plays, and the scale only once one is set
-// (Patches hold their tunings in docs/design.md).
+// The tuning: an unequal tuning's notes, period and name only while it plays, the scale only once one is set
+// (Patches hold their tunings in docs/design.md), and the reference pitch as its note, "referenceNote", and its Hz,
+// "referenceHz" (Reference pitch). A load takes a note only from 0 to 11 and a Hz only above 0.
 void tuningToJson(json_t* root, const TuningSettings& t) noexcept;
 void tuningFromJson(const json_t* root, TuningSettings& t) noexcept;
 
@@ -64,7 +65,7 @@ void presetToJson(json_t* root, const PresetPick& pick) noexcept;
 void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
 
 // The module's own pick of its panel's theme (Panel theme in docs/design.md), under "panelTheme" as its word, "default",
-// "orange", "dark" or "auto" (hi::ui::themeWord), saved whatever the pick. A load takes only one of those words, and
+// "orange", "dark", "black" or "auto" (hi::ui::themeWord), saved whatever the pick. A load takes only one of those words, and
 // otherwise keeps the pick as it was, rather than loading a new module's, so a preset the PRESET box saved, which leaves
 // it out (dropNonPresetKeys), keeps the module's own pick when it's recalled, as the module keeps its bypass (Presets of
 // its own), while a patch without it, loaded into a new module, keeps the new module's Default.
@@ -80,10 +81,10 @@ void displayColorsToJson(json_t* root, const hi::ui::GlobalColors& colors) noexc
 void displayColorsFromJson(const json_t* root, hi::ui::GlobalColors& colors) noexcept;
 
 // The readouts' units, "Output units ▸"'s pick (Output units in docs/design.md), under "outputUnits" as its word,
-// "hertz" or "cents" (hi::ui::outputUnitsWord), saved whatever the pick. A load takes only one of those words, and
-// otherwise keeps the pick as it was, so a preset the PRESET box saved, which leaves it out (dropNonPresetKeys), keeps
-// the module's own when it's recalled, as the panel's theme does, while a patch without it, loaded into a new module,
-// keeps the new module's Hertz.
+// "hertz", "centsFromC4", "centsFromA4" or "centsFromReference" (hi::ui::outputUnitsWord), saved whatever the pick. A
+// load takes only one of those words, and otherwise keeps the pick as it was, so a preset the PRESET box saved, which
+// leaves it out (dropNonPresetKeys), keeps the module's own when it's recalled, as the panel's theme does, while a patch
+// without it, or holding "cents", which no word is now, keeps the module's units: a new module's Hertz.
 void outputUnitsToJson(json_t* root, hi::ui::OutputUnits units) noexcept;
 void outputUnitsFromJson(const json_t* root, hi::ui::OutputUnits& units) noexcept;
 
@@ -95,7 +96,7 @@ void panelWidthFromJson(const json_t* root, int& hp) noexcept;
 // The plugin's default theme (Panel theme in docs/design.md) in the plugin's own settings, which Rack keeps in
 // settings["pluginSettings"]["FUNmodules"] through the plugin's settingsToJson and settingsFromJson callbacks (the SDK's
 // include/plugin/callbacks.hpp), under "defaultTheme" as its word, such as {"defaultTheme": "orange"}. A load takes only
-// "orange", "dark" or "auto", and otherwise keeps the default as it was, so it stays Orange until a user's settings
+// "orange", "dark", "black" or "auto", and otherwise keeps the default as it was, so it stays Orange until a user's settings
 // hold one, since Rack calls settingsFromJson only once they hold the plugin's settings.
 void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept;
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;

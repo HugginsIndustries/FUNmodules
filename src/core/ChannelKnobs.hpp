@@ -54,6 +54,12 @@ struct ChannelKnob {
     static bool snaps(int k) { return k == Octave || k == Wave; }
     // Value v of knob k at the place it plays: its nearest whole value for a knob that snaps, and v for the rest.
     static float snapped(int k, float v) { return snaps(k) ? std::round(v) : v; }
+    // The knob whose 0, as played, leaves knob k doing nothing, which turns k's ring dark (Knob rings in docs/design.md): RATE
+    // for the vibrato's other knobs, since a rate of 0 turns the vibrato off, and its direction's TIME for a curve,
+    // since a move of no time has no shape; -1 for the rest.
+    static int switchedOffBy(int k) {
+        return k == RiseCurve ? RiseTime : k == FallCurve ? FallTime : k > Rate && k < Count ? Rate : -1;
+    }
 
     // Knob k's travel for a volt of CV, a tenth of its range, so 10 V moves it from end to end.
     static float perVolt(int k) { return (maxValue(k) - minValue(k)) / 10.f; }

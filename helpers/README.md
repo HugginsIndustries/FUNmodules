@@ -1,24 +1,47 @@
-# 12-EDO to N-EDO Scale Converter
+# Helpers
+
+Tools run by hand while making the plugin. Nothing here ships.
+
+- `outline_text.py` writes a line of text as an SVG of a font's glyph outlines, for a panel's title or the maker's wordmark: see [Panel text outliner](#panel-text-outliner).
+- The scale converter maps 12-EDO scale masks to any N-EDO: see [12-EDO to N-EDO Scale Converter](#12-edo-to-n-edo-scale-converter).
+
+## Panel text outliner
+
+- Rack draws a panel's SVGs with nanosvg, which draws no text, so a panel's title and the wordmark are SVGs of the font's outlines, and the font itself doesn't ship.
+- It sets the text as the font does, with each glyph's advance and the font's kern table, and refuses a font with GSUB or GPOS tables, whose ligatures and kerning it doesn't apply.
+- It gives every text one band, from the font's lowest to its highest point over its letters and digits, whatever letters the text holds, so texts drawn at one height are at one font size, their baselines level. It refuses a text reaching outside the band, such as one with brackets or accents.
+- The outlines are filled black, which the panel recolours by its theme, black on Orange and the logo's orange on Dark and Black.
+- It needs Python 3 and fontTools (`pip install fonttools`), and reads the font where it's installed. The panels use Righteous, Astigmatic's font under the SIL Open Font License, from https://fonts.google.com/specimen/Righteous.
+- PolyQuanta's title and the wordmark, at the panels' strips' 4.38 mm, its default height:
+
+```bash
+python3 helpers/outline_text.py /usr/local/share/fonts/r/Righteous_Regular.ttf "PolyQuanta: Expressive Polyphonic Quantizer" res/PolyQuantaTitle.svg
+python3 helpers/outline_text.py /usr/local/share/fonts/r/Righteous_Regular.ttf "Huggins Industries" res/wordmark.svg
+```
+
+- A new title's width and height go into its module's layout, as `kTitleArt` in `src/PolyQuanta.cpp` holds PolyQuanta's.
+
+## 12-EDO to N-EDO Scale Converter
 
 A utility tool for converting 12-EDO scale masks to any N-EDO using closest pitch matching, similar to the resampling behavior in the PolyQuanta module.
 
-## Building
+### Building
 
-### Console Version (Default)
+#### Console Version (Default)
 ```bash
 make
 ```
 This creates the `scale_converter` executable.
 
-### Web GUI
+#### Web GUI
 ```bash
 # Web GUI (works in any browser, no dependencies)
 make web
 ```
 
-## Usage
+### Usage
 
-### Console Version
+#### Console Version
 Run the program:
 ```bash
 ./scale_converter
@@ -29,7 +52,7 @@ Or run with a specific file:
 ./scale_converter <input_file>
 ```
 
-### Web GUI (Recommended)
+#### Web GUI (Recommended)
 ```bash
 # Using the launcher script
 ./web_launcher.sh
@@ -38,7 +61,7 @@ Or run with a specific file:
 xdg-open scale_converter_web.html
 ```
 
-### Startup Menu
+#### Startup Menu
 
 When you run the program, you'll see a startup menu:
 
@@ -60,7 +83,7 @@ Enter choice (1-2):
 - Original behavior for quick one-off conversions
 - Good for testing or when you don't want to create a file
 
-### Web GUI Features
+#### Web GUI Features
 
 - **Modern Interface**: Beautiful, intuitive web interface that works in any browser
 - **Real-time Preview**: See scale count and validation status as you type
@@ -70,7 +93,7 @@ Enter choice (1-2):
 - **Responsive Design**: Works on desktop, tablet, and mobile devices
 - **No Dependencies**: Works offline, no installation required
 
-### Console Features
+#### Console Features
 
 - **Startup Menu**: Choose between file input or manual entry
 - **File Output**: Results are automatically saved to a text file (you specify the filename)
@@ -78,7 +101,7 @@ Enter choice (1-2):
 - **Error Handling**: Robust error handling prevents crashes and provides helpful error messages
 - **Input Validation**: Validates all inputs and provides clear feedback on errors
 
-### Input Format
+#### Input Format
 
 Paste your 12-EDO scale definitions in the format used in ScaleDefs.cpp:
 
@@ -90,13 +113,13 @@ Paste your 12-EDO scale definitions in the format used in ScaleDefs.cpp:
 
 End your input with an empty line.
 
-### Conversion Modes
+#### Conversion Modes
 
 1. **Single EDO**: Convert to one specific EDO (e.g., 19-EDO)
 2. **Range**: Convert to a range of EDOs (e.g., 13-120)
 3. **Multiple Individual**: Convert to specific EDOs (e.g., 13,17,19,22)
 
-### Output Format
+#### Output Format
 
 The program outputs C++ array definitions to a text file, ready to paste into ScaleDefs.cpp, where each pasted array replaces that EDO's array. Each EDO's scale count comes from its array's size, so there is no count to update:
 
@@ -113,7 +136,7 @@ static const Scale SCALES_13EDO[] = {
 };
 ```
 
-## How It Works
+### How It Works
 
 The converter uses **closest pitch matching** to map 12-EDO intervals to any N-EDO:
 
@@ -121,7 +144,7 @@ The converter uses **closest pitch matching** to map 12-EDO intervals to any N-E
 2. The fractional position is mapped to the nearest pitch in the target EDO
 3. The root degree (bit 0) is always preserved as bit 0 in the target EDO
 
-### Example: 12-EDO Major → 19-EDO
+#### Example: 12-EDO Major → 19-EDO
 
 12-EDO Major: `{1,0,1,0,1,1,0,1,0,1,0,1}`
 - Root (0): 0/12 = 0.000 → 0/19 = 0 (position 0)
@@ -134,7 +157,7 @@ The converter uses **closest pitch matching** to map 12-EDO intervals to any N-E
 
 Result: `{1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0,0,1,0}`
 
-## Tips
+### Tips
 
 - **For GUI users**: Use the web interface for the best experience - it's intuitive and feature-rich
 - **For repeated use**: Create an `input.txt` file with your common scales and use option 1 in console
@@ -146,7 +169,7 @@ Result: `{1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0,0,1,0}`
 - Check the generated log files if you encounter any issues - they contain detailed debugging information
 - The program handles bad input and errors without crashing
 
-## Cleanup
+### Cleanup
 
 ```bash
 make clean

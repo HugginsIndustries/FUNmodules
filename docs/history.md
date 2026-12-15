@@ -4,6 +4,27 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-14
 
+### M3k2 - Reference Pitch
+
+- Every tuning sits on a reference pitch from 15 standards, A4 = 440 Hz in a new module, the Root menu lists one period from the reference note, and every note is named on the reference's own 12-EDO; the developer asked for it after Pythagorean's A4 read 438.51 Hz: "so that reference pitch is always that reference pitch."
+- The shift joins the note the quantizer plays, before the strength blend, so 0% leaves the input as it is (the developer's: "turning strength down should produce out of tune notes"), and presets hold the reference with the tuning (the developer's: "the presets store the tuning right?").
+- "Output units ▸" offers Hertz and cents from C4, from A4 and from the reference (the developer's: "i'd add a forth "Cents from reference (¢)" to automatically use whatever the selected reference pitch is").
+- The panel's title and maker's marks became SVGs, a new Black theme joined, and the strip's boxes each became as wide as their widest value, PRESET taking the rest (the developer's: "every field should be sized to it's largest option and then the preset field can take the remaining space").
+- Fixes from testing, v2.3.0-dev.16 to dev.24: Nearest as the default rounding, STEP and DEPTH landing on steps, a channel's own Initialize, rings going dark while their knob does nothing (the developer's: "the dimmed knob arcs should probably just be dimmed to 0% instead of 50%"), box text centred on its capitals, and SCALE's arrows stepping through the MOS modes after the named scales (the developer's: "the MOS scales exist but the arrows can't get to them"), skipping modes a named scale matches ("1a is fine for now").
+- A dev-build-only "Theme builder ▸" recolours each part of the drawn panel (the developer's: "i want to try to build a few theme options"), and the harness's "preview" target renders the panel without Rack, with Share Tech Mono committed under its licence ("1 - a" to each).
+- The README's new image and the strip arrows' hover look moved to Panel Design (the developer's: "perhaps we should land the current milestones and add a dedicated design milestone as the last milestone for this release where i'll get the final screenshot", and "1 - b", "2 - a").
+- Tested with MOS Scales on one testing branch from v2.3.0-dev.16: dev.23 passed ("ok, seems fine mostly."), then the review before landing found tuning switches counting steps from each tuning's first note, which placement had moved, so dev.24 counts by pitch from middle C (the developer's: "sure, fix it now"), and it passed on 2026-12-14: "works, land it."
+
+### M3k1 - MOS Scales
+
+- The Scale menu's "MOS scales ▸" replaced "MOS presets (current EDO)", whose generators were each EDO's four smallest coprime ones, so only 366 of its 2100 items were MOS scales within 4:1 (the developer's: "i always felt the options didn't make a whole lot of sense").
+- Each EDO and non-octave tuning offers its MOS scales of 4 to 24 notes, at most 6:1, from the generators nearest ten just intervals, every mode brightest first, by size, then generator, then mode ("1 - a", "4 - a", "5 - a"; the developer's: "6:1 and 4–24").
+- The menu and the SCALE box share one MOS test in integers, since the plugin builds with -funsafe-math-optimizations; it agrees with the report's float test on all 162,196 chains of 2- to 120-EDO.
+- The SCALE box shows a named scale by its name alone and a MOS by the menu's labels joined, with generators in backslash notation such as "gen 18\31" (the developer's: "mostly option 1", and "The usual way to write EDO steps uses a backslash").
+- 47 of the 294 preset scales' MOS readings changed with the new test, such as every Chromatic losing its MOS.
+- The table differential tests grew from 26.48 to 28.46 million checks, and make core_tests took 36.8 s against main's 34.9 s (measured 2026-12-13 on the CachyOS desktop).
+- Built beside Reference Pitch and tested and landed with it (the developer's: "if both are running/testing together their milestones should be grouped first."); the spot check in 31-EDO passed on v2.3.0-dev.16, and the final build, dev.24, on 2026-12-14.
+
 ### Docs: Plan Panel Design in M3l, the plugin's own components and themes built in the theme builder
 
 - v2.3.0 ends with a design milestone, after MOS Scales and Reference Pitch land with the theme builder still in the dev build (the developer's: "we should add custom components. various knobs, switches, jacks, lights, screws, etc. perhaps we should land the current milestones and add a dedicated design milestone as the last milestone for this release where i'll get the final screenshot. the theme builder gets it's fixes and stays for now.").

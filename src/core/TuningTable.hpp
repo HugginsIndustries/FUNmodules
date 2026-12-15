@@ -3,6 +3,8 @@
 // quantizer latch's thresholds between them, built off the audio thread so the latch doesn't scan the
 // scale. makeEqualTable builds EDO and non-octave tunings, and unequalTable unequal tunings, each a list of
 // notes and a period, such as just intonation, historical temperaments and Scala files. Its lookups work in cents, so they hold for any tuning.
+// tableForSettings places every tuning on its reference pitch (placeOnReference).
+#include "ReferencePitch.hpp"
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -29,12 +31,31 @@ constexpr double kMaxStickinessOfInterval = 0.4;
 // An unequal tuning is a list of notes and a period (One Tuning menu in docs/design.md).
 enum TuningMode { kTuningEdo = 0, kTuningNonOctave = 1, kTuningUnequal = 2 };
 
+// A note of the tuning: entry `entry` of `offsets` in period `period`, since on a tuning with uneven
+// intervals an entry alone doesn't give the pitch. The latch and the lookups below name notes this way,
+// and order them by pitch: by period, then by entry.
+struct TableNote {
+    int entry = 0;
+    int period = 0;
+};
+inline bool operator<(TableNote a, TableNote b) { return a.period != b.period ? a.period < b.period : a.entry < b.entry; }
+inline bool operator==(TableNote a, TableNote b) { return a.period == b.period && a.entry == b.entry; }
+inline bool operator!=(TableNote a, TableNote b) { return !(a == b); }
+
 struct TuningTable {
     double periodCents = 1200.0;           // the period, above 0, with periodOct finite
-    // The pitch of note 0 of period 0, in cents above 0 V, middle C, which every note and midpoint counts
-    // from: 0 in EDO and non-octave tunings, whose root moves the scale, and Root's 12-EDO pitch in an unequal
-    // tuning, whose root moves the tuning (Root moves unequal tunings in docs/design.md).
+    // The pitch of note 0 of period 0, in cents above 0 V, middle C, by Rack's standard, which every note and midpoint
+    // counts from: in EDO and non-octave tunings, whose root moves the scale, step 0 moved within half a step of 0 V so a
+    // step sits on the reference note, and in an unequal tuning, whose root moves the tuning, Root's 12-EDO pitch moved
+    // so the note nearest the reference note sits on it (placeOnReference; Root moves unequal tunings and Reference
+    // pitch in docs/design.md). 0 in every EDO whose step count is a multiple of 4 at an A4 reference.
     double originCents = 0.0;
+    // The reference pitch's move from Rack's standard (referenceShiftCents), which the quantizer adds to the note it
+    // plays, in cents, and in volts, as the engine adds it: 0 at A4 = 440 Hz, which changes no bit.
+    double shiftCents = 0.0;
+    float shiftVolts = 0.f;
+    // The note on the reference note (placeOnReference), from which the menus name one period of notes.
+    TableNote onReference;
     // The tuning's notes in one period, in cents above note 0: ascending, offsets[0] == 0, every one below
     // periodCents, and no two within kMinNoteGapCents, the last and the next period's first included.
     std::vector<double> offsets;
@@ -69,7 +90,8 @@ struct TuningTable {
 bool playsEveryNote(const uint8_t* mask, int maskLen, int n);
 
 // An equal tuning of n notes per period of periodCents, n >= 1, with the scale `mask` applied: entry i
-// of the root-relative mask allows note (root + i) mod n, or every note when playsEveryNote.
+// of the root-relative mask allows note (root + i) mod n, or every note when playsEveryNote. Step 0 is on 0 V until the
+// table is placed on a reference (placeOnReference).
 TuningTable makeEqualTable(int n, double periodCents, const uint8_t* mask, int maskLen, int root);
 
 // An unequal tuning, built in or imported: its notes in cents above its first note, which is 0, with its
@@ -86,14 +108,20 @@ inline bool operator!=(const UnequalTuning& a, const UnequalTuning& b) { return 
 
 // The table for an unequal tuning, moved so its first note sounds at Root's 12-EDO pitch, rootNote mod 12
 // semitones above middle C, with the root-relative scale `mask` applied from its first note, or every note
-// when playsEveryNote.
+// when playsEveryNote. Not yet placed on a reference (placeOnReference).
 TuningTable unequalTable(const UnequalTuning& tuning, int rootNote, const uint8_t* mask, int maskLen);
 
-// The table for PolyQuanta's tuning settings (TuningMode), with the quantizer's fallbacks: 12 steps for an
-// unset EDO, and every step allowed when the mask plays every note. A non-octave tuning plays its settings,
-// which TuningSettings default to Carlos Alpha.
+// Places `t` on `reference` (Reference pitch in docs/design.md): moves its origin so the note nearest the reference
+// note by Rack's standard (referenceNoteCents), the upper one on a tie within 1e-9 cents, sits on it, sets onReference
+// to that note, and sets the reference's shift. In an EDO or non-octave tuning every step is alike, so the step on the
+// reference note, its pitch class at an A4 reference round(3N/4), is the note there.
+void placeOnReference(TuningTable& t, const ReferencePitch& reference);
+
+// The table for PolyQuanta's tuning settings (TuningMode), placed on `reference`, by default a new module's, A4 =
+// 440 Hz, with the quantizer's fallbacks: 12 steps for an unset EDO, and every step allowed when the mask plays every
+// note. A non-octave tuning plays its settings, which TuningSettings default to Carlos Alpha.
 TuningTable tableForSettings(int tuningMode, int edo, int nonOctaveSteps, float nonOctavePeriodOct, const UnequalTuning& unequal,
-                             int rootNote, const std::vector<uint8_t>& mask);
+                             int rootNote, const std::vector<uint8_t>& mask, const ReferencePitch& reference = ReferencePitch());
 
 // Sets the table's scale: `allowed` from the root-relative mask as makeEqualTable describes, and
 // nextUp, nextDn, midUp, midDn, maxStickUp, maxStickDn and maxStickiness from it.
@@ -112,17 +140,6 @@ QuantizerTables quantizerTables(TuningTable scale);
 
 // The first invariant of TuningTable that `t` breaks, in a few words, or nullptr when it holds them all.
 const char* checkTable(const TuningTable& t);
-
-// A note of the tuning: entry `entry` of `offsets` in period `period`, since on a tuning with uneven
-// intervals an entry alone doesn't give the pitch. The latch and the lookups below name notes this way,
-// and order them by pitch: by period, then by entry.
-struct TableNote {
-    int entry = 0;
-    int period = 0;
-};
-inline bool operator<(TableNote a, TableNote b) { return a.period != b.period ? a.period < b.period : a.entry < b.entry; }
-inline bool operator==(TableNote a, TableNote b) { return a.period == b.period && a.entry == b.entry; }
-inline bool operator!=(TableNote a, TableNote b) { return !(a == b); }
 
 // A note's number across periods, period * size() + entry, which in an equal tuning is its step, and the
 // note a number names.
@@ -164,7 +181,8 @@ inline float moveBySteps(float volts, int steps, const TuningTable& t) {
 }
 
 // A note's pitch in cents above 0 V, and in volts, converted to float once: the one conversion every
-// note plays with. With originCents 0, as in EDO and non-octave tunings, adding it changes no bit.
+// note plays with, by Rack's standard, before the reference's shift. With originCents 0, as in 12-EDO at an A4
+// reference, adding it changes no bit.
 inline double noteCents(TableNote k, const TuningTable& t) {
     return t.originCents + (double)k.period * t.periodCents + t.offsets[(size_t)k.entry];
 }

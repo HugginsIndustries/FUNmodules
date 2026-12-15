@@ -2,15 +2,17 @@
 #include "../PanelScrews.hpp"
 #include "../PanelSets.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <map>
 namespace hi { namespace ui { namespace layout {
     namespace {
         // Share Tech Mono's metrics in its own units, as nanovg reads them: its em, which an SVG's font size spans, its
-        // hhea ascent and descent, which nanovg's font size spans, its capitals' height, its OS/2 sCapHeight, which H,
-        // P and O reach, and its glyphs' advances, every one of its ASCII glyphs and the cent sign the same, and its
-        // widest, which stands in for any other glyph. Read with fontTools from the file Rack 2.6.6 ships, Version
-        // 1.003, https://github.com/VCVRack/Rack/tree/v2.6.6/res/fonts. They're constants, so textWidthMM gives a
-        // label's width without a window, as the module harness checks it.
+        // hhea ascent and descent, which nanovg's font size spans, its OS/2 cap height, and its glyphs' advances, every one of its ASCII glyphs, the cent sign and the middle dot the
+        // same, and its widest, which stands in for any other glyph. Read with fontTools from the file Rack 2.6.6 ships,
+        // Version 1.003, https://github.com/VCVRack/Rack/tree/v2.6.6/res/fonts. They're constants, so textWidthMM gives
+        // a label's width without a window, as the module harness checks it.
         const int kUnitsPerEm = 1000, kAscent = 885, kDescent = -242, kCapHeight = 700;
         const int kAdvance = 540, kWidestAdvance = 1080;
 
@@ -19,20 +21,22 @@ namespace hi { namespace ui { namespace layout {
             for (size_t i = 0; i < text.size(); ++i) {
                 const unsigned char c = (unsigned char)text[i];
                 if (c >= 32 && c <= 126) each(kAdvance);
-                else if (c == 0xC2 && i + 1 < text.size() && (unsigned char)text[i + 1] == 0xA2) { each(kAdvance); ++i; }
-                else if (c >= 0xC0) each(kWidestAdvance);    // a character's first byte; its other bytes add nothing
+                else if (c == 0xC2 && i + 1 < text.size() &&
+                         ((unsigned char)text[i + 1] == 0xA2 || (unsigned char)text[i + 1] == 0xB7)) {
+                    each(kAdvance);                           // the cent sign or the middle dot
+                    ++i;
+                } else if (c >= 0xC0) each(kWidestAdvance);    // a character's first byte; its other bytes add nothing
             }
         }
     }
 
     float textHeightMM(float px) { return pxToMM(px); }
 
-    // The capitals sit on the baseline, kAscent under the line's top, and reach kCapHeight above it
-    float capitalsMiddleMM(float px) {
-        return pxToMM(px) * ((float)kAscent - (float)kCapHeight * 0.5f) / (float)(kAscent - kDescent);
-    }
-
     float svgFontSizeMM(float px) { return pxToMM(px) * (float)kUnitsPerEm / (float)(kAscent - kDescent); }
+
+    float textAscent(float size) { return size * (float)kAscent / (float)(kAscent - kDescent); }
+
+    float capsCentredBaseline(float middle, float size) { return middle + 0.5f * size * (float)kCapHeight / (float)(kAscent - kDescent); }
 
     float textWidthMM(const std::string& text, float px) {
         const float line = (float)(kAscent - kDescent);
@@ -87,10 +91,230 @@ namespace hi { namespace ui { namespace layout {
         return hi::ui::shownTheme(pick, hi::ui::defaultTheme(), rack::settings::preferDarkPanels);
     }
     NVGcolor themeColor(hi::ui::Theme shown) {
-        return shown == hi::ui::Theme::Dark ? sectionGrey() : nvgRGB(0xEF, 0x7F, 0x22);
+        switch (shown) {
+            case hi::ui::Theme::Dark: return sectionGrey();
+            case hi::ui::Theme::Black: return nvgRGB(0, 0, 0);
+            default: return nvgRGB(0xEF, 0x7F, 0x22);
+        }
     }
-    NVGcolor labelColor(const Item& label, hi::ui::Theme pick) {
-        return label.frame < 0 && shownTheme(pick) == hi::ui::Theme::Orange ? nvgRGB(0, 0, 0) : lightText();
+
+    // Bogaudio's colours are sampled from screenshots of its PolyCon16 in Rack, in its Light, Dark and Dark low contrast
+    // themes, each named by the theme and the part it's sampled from
+    const Swatch kSwatches[] = {
+        {"Today", "Faint", "black at 43%", 0x000000, true},
+        {"Today", "Orange", "#EF7F22", 0xEF7F22, false},
+        {"Today", "Dark grey", "#303032", 0x303032, false},
+        {"Today", "Black", "#000000", 0x000000, false},
+        {"Today", "Light text", "#F2F2F2", 0xF2F2F2, false},
+        {"Today", "White", "#FFFFFF", 0xFFFFFF, false},
+        {"Bogaudio", "#FAFAFA", "Light input box", 0xFAFAFA, false},
+        {"Bogaudio", "#F0F0F0", "Light jack ring", 0xF0F0F0, false},
+        {"Bogaudio", "#EEEEEE", "Light knob, Dark text", 0xEEEEEE, false},
+        {"Bogaudio", "#DDDDDD", "Light panel, Dark output text", 0xDDDDDD, false},
+        {"Bogaudio", "#CCCCCC", "Low contrast output text", 0xCCCCCC, false},
+        {"Bogaudio", "#C0C0C0", "Dark jack ring", 0xC0C0C0, false},
+        {"Bogaudio", "#BBBBBB", "Light output box, Low contrast knob and jack ring", 0xBBBBBB, false},
+        {"Bogaudio", "#B3B3B3", "Low contrast text and input box", 0xB3B3B3, false},
+        {"Bogaudio", "#AAAAAA", "Dark input box", 0xAAAAAA, false},
+        {"Bogaudio", "#888888", "Dark knob, Low contrast output box", 0x888888, false},
+        {"Bogaudio", "#666666", "Dark output box, Low contrast input text", 0x666666, false},
+        {"Bogaudio", "#444444", "Dark knob's edge", 0x444444, false},
+        {"Bogaudio", "#333333", "Light text and knob's edge, Low contrast panel", 0x333333, false},
+        {"Bogaudio", "#222222", "Dark input text, every jack's hole", 0x222222, false},
+        {"Bogaudio", "#111111", "Dark panel", 0x111111, false}};
+    const int kSwatchCount = (int)(sizeof(kSwatches) / sizeof(kSwatches[0]));
+    int partPicks[kPartCount] = {kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme,
+                                 kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme,
+                                 kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme};
+    OutlineWidth outlineWidth = OutlineWidth::Today;
+    ScrewLook screwLook = ScrewLook::Black;
+    JackLook jackLook = JackLook::FollowRack;
+
+    const char* partName(Part part) {
+        static const char* const names[kPartCount] = {"Background", "Section fill", "Input fill", "Output fill",
+                                                      "Section outline", "Input outline", "Output outline", "Section labels",
+                                                      "Input labels", "Output labels", "Title", "Marks", "Logo background",
+                                                      "Logo letters", "Ring track", "Display boxes", "Strip arrows"};
+        return names[(int)part];
+    }
+    bool partTakes(Part part, int swatch) {
+        return !kSwatches[swatch].faint || part == Part::SectionOutline || part == Part::InputOutline || part == Part::OutputOutline;
+    }
+    NVGcolor swatchColor(int swatch) {
+        const Swatch& s = kSwatches[swatch];
+        return s.faint ? nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha) : nvgRGB(s.rgb >> 16 & 0xFF, s.rgb >> 8 & 0xFF, s.rgb & 0xFF);
+    }
+    NVGcolor partColor(Part part, NVGcolor fromTheme) {
+        const int pick = partPicks[(int)part];
+        return pick == kFromTheme ? fromTheme : swatchColor(pick);
+    }
+    float outlineMM() { return outlineWidth == OutlineWidth::Thin ? kThinOutlineMM : kOutlineMM; }
+    bool darkJacks() { return jackLook == JackLook::FollowRack ? rack::settings::preferDarkPanels : jackLook == JackLook::Dark; }
+
+    namespace {
+        // A set's picks: each part's colour in Part's order, as 0xRRGGBB, kFaint for the faint outline or kTheme for the
+        // panel's theme's, and its outlines, screws and jacks
+        const unsigned kFaint = 0x1000000u, kTheme = 0x2000000u;
+        struct SetPicks {
+            unsigned colors[kPartCount];
+            OutlineWidth width;
+            ScrewLook screws;
+            JackLook jacks;
+        };
+        // Today's sets draw every panel as its theme draws it, but for its background and its title and marks. Bogaudio's
+        // put the sections on its panel's colour, since its knobs sit on the panel, marked by a thin line in its output
+        // box's grey, the input strips in its input box and the output strips in its output box, unlined, as its boxes
+        // are, each with its labels in that box's text, and the title, the marks and the strip's arrows in its text. The
+        // rings' track takes the light panel's text, the colour of its knobs' scale arcs, and black on the dark panels,
+        // whose light arcs would wash the lit strip out. The display boxes stay black, the screws are its own and the
+        // jacks its light ones. Every set draws the logo in its own colours, its background black and its letters orange.
+        SetPicks setPicks(ThemeSet set) {
+            const unsigned F = kFaint, T = kTheme, K = 0x000000, G = 0x303032, L = 0xF2F2F2, O = 0xEF7F22;
+            switch (set) {
+                case ThemeSet::Orange:
+                    return {{0xEF7F22, G, G, K, F, F, F, L, L, L, K, K, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
+                            JackLook::FollowRack};
+                case ThemeSet::Dark:
+                    return {{G, G, G, K, F, F, F, L, L, L, O, O, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
+                            JackLook::FollowRack};
+                case ThemeSet::Black:
+                    return {{K, G, G, K, F, F, F, L, L, L, O, O, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
+                            JackLook::FollowRack};
+                case ThemeSet::BogaudioLight:
+                    return {{0xDDDDDD, 0xDDDDDD, 0xFAFAFA, 0xBBBBBB, 0xBBBBBB, 0xFAFAFA, 0xBBBBBB, 0x333333, 0x333333, 0x333333,
+                             0x333333, 0x333333, K, O, 0x333333, K, 0x333333},
+                            OutlineWidth::Thin, ScrewLook::Silver, JackLook::Light};
+                case ThemeSet::BogaudioDark:
+                    return {{0x111111, 0x111111, 0xAAAAAA, 0x666666, 0x666666, 0xAAAAAA, 0x666666, 0xEEEEEE, 0x222222, 0xDDDDDD,
+                             0xEEEEEE, 0xEEEEEE, K, O, K, K, 0xEEEEEE},
+                            OutlineWidth::Thin, ScrewLook::Black, JackLook::Light};
+                case ThemeSet::BogaudioLowContrast:
+                    return {{0x333333, 0x333333, 0xB3B3B3, 0x888888, 0x888888, 0xB3B3B3, 0x888888, 0xB3B3B3, 0x666666, 0xCCCCCC,
+                             0xB3B3B3, 0xB3B3B3, K, O, K, K, 0xB3B3B3},
+                            OutlineWidth::Thin, ScrewLook::Black, JackLook::Light};
+                default:
+                    return {{T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T}, OutlineWidth::Today, ScrewLook::Black,
+                            JackLook::FollowRack};
+            }
+        }
+        // The swatch of a set's colour, by its place in kSwatches
+        int swatchOf(unsigned color) {
+            if (color == kTheme) return kFromTheme;
+            for (int s = 0; s < kSwatchCount; ++s)
+                if (color == kFaint ? kSwatches[s].faint : (!kSwatches[s].faint && kSwatches[s].rgb == color)) return s;
+            return kFromTheme;
+        }
+        // The pick of part `first`'s kind, in FrameKind's order from `first`, for a frame of kind `kind`
+        Part kindPart(Part first, FrameKind kind) { return (Part)((int)first + (int)kind); }
+        // The labels' colour in frame `frame` of table `t`
+        NVGcolor frameLabels(const Table& t, int frame) {
+            return partColor(kindPart(Part::SectionLabels, t[(size_t)frame].frameKind), lightText());
+        }
+    }
+
+    const char* themeSetName(ThemeSet set) {
+        switch (set) {
+            case ThemeSet::Orange: return "Today's Orange";
+            case ThemeSet::Dark: return "Today's Dark";
+            case ThemeSet::Black: return "Today's Black";
+            case ThemeSet::BogaudioLight: return "Bogaudio Light";
+            case ThemeSet::BogaudioDark: return "Bogaudio Dark";
+            case ThemeSet::BogaudioLowContrast: return "Bogaudio Dark low contrast";
+            default: return "Panel theme";
+        }
+    }
+    void loadThemeSet(ThemeSet set) {
+        const SetPicks picks = setPicks(set);
+        for (int p = 0; p < kPartCount; ++p) partPicks[p] = swatchOf(picks.colors[p]);
+        outlineWidth = picks.width;
+        screwLook = picks.screws;
+        jackLook = picks.jacks;
+    }
+    bool showsThemeSet(ThemeSet set) {
+        const SetPicks picks = setPicks(set);
+        for (int p = 0; p < kPartCount; ++p)
+            if (partPicks[p] != swatchOf(picks.colors[p])) return false;
+        return outlineWidth == picks.width && screwLook == picks.screws && jackLook == picks.jacks;
+    }
+
+    NVGcolor panelColor(hi::ui::Theme pick) { return partColor(Part::Background, themeColor(shownTheme(pick))); }
+    NVGcolor frameFill(const Item& frame) {
+        return partColor(kindPart(Part::SectionFill, frame.frameKind), frame.frameKind == FrameKind::Outputs ? nvgRGB(0, 0, 0) : sectionGrey());
+    }
+    NVGcolor frameOutline(const Item& frame) {
+        return partColor(kindPart(Part::SectionOutline, frame.frameKind), nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha));
+    }
+    NVGcolor labelColor(const Table& t, const Item& label, hi::ui::Theme pick) {
+        if (label.frame >= 0) return frameLabels(t, label.frame);
+        return shownTheme(pick) == hi::ui::Theme::Orange ? nvgRGB(0, 0, 0) : lightText();
+    }
+    NVGcolor dividerColor(const Table& t, const Item& divider) {
+        NVGcolor color = divider.frame >= 0 ? frameLabels(t, divider.frame) : lightText();
+        color.a = kDividerAlpha;
+        return color;
+    }
+    NVGcolor arrowColor(bool greyed) {
+        NVGcolor color = partColor(Part::StripArrows, lightText());
+        if (greyed) color.a = kGreyedArrowAlpha;
+        return color;
+    }
+    NVGcolor artColor(const Item& art, hi::ui::Theme pick) {
+        return partColor(art.id == kArtTitle ? Part::Title : Part::Marks,
+                         shownTheme(pick) == hi::ui::Theme::Orange ? nvgRGB(0, 0, 0) : themeColor(hi::ui::Theme::Orange));
+    }
+    NVGcolor ringTrackColor() { return partColor(Part::RingTrack, nvgRGB(0, 0, 0)); }
+    NVGcolor displayBoxColor() { return partColor(Part::DisplayFill, nvgRGB(0, 0, 0)); }
+
+    NVGcolor artShapeColor(const Item& art, NVGcolor own, hi::ui::Theme pick) {
+        if (art.id != kArtLogo) return artColor(art, pick);
+        const int r = (int)std::lround(own.r * 255.f), g = (int)std::lround(own.g * 255.f), b = (int)std::lround(own.b * 255.f);
+        if (r == 0 && g == 0 && b == 0) return partColor(Part::LogoBackground, own);
+        if (r == 0xEF && g == 0x7F && b == 0x22) return partColor(Part::LogoLetters, own);
+        return own;
+    }
+
+    namespace {
+        // nanosvg's colours are 0xAABBGGRR, as Rack's window/Svg.cpp reads them back into nanovg's
+        unsigned packedColor(NVGcolor c) {
+            return (unsigned)std::lround(c.r * 255.f) | (unsigned)std::lround(c.g * 255.f) << 8 | (unsigned)std::lround(c.b * 255.f) << 16 |
+                   (unsigned)std::lround(c.a * 255.f) << 24;
+        }
+        NVGcolor unpackedColor(unsigned c) { return nvgRGBA(c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF, c >> 24 & 0xFF); }
+        // Each recoloured image's shapes' fill and stroke colours as its file gives them, in its shapes' order, recorded
+        // at its first recolour, before any pick has changed them, since every recolour goes through recolorArt. Rack's
+        // cache keeps each parsed image for the plugin's life.
+        std::map<const NSVGimage*, std::vector<NSVGpaint>> fileColors;
+    }
+
+    void recolorArt(NSVGimage* image, const Item& art, hi::ui::Theme pick) {
+        std::vector<NSVGpaint>& own = fileColors[image];
+        if (own.empty())
+            for (NSVGshape* shape = image->shapes; shape; shape = shape->next) {
+                own.push_back(shape->fill);
+                own.push_back(shape->stroke);
+            }
+        size_t at = 0;
+        for (NSVGshape* shape = image->shapes; shape && at + 1 < own.size(); shape = shape->next, at += 2) {
+            if (shape->fill.type == NSVG_PAINT_COLOR) shape->fill.color = packedColor(artShapeColor(art, unpackedColor(own[at].color), pick));
+            if (shape->stroke.type == NSVG_PAINT_COLOR)
+                shape->stroke.color = packedColor(artShapeColor(art, unpackedColor(own[at + 1].color), pick));
+        }
+    }
+
+    std::string recoloredArtSvg(std::string svg, const Item& art, hi::ui::Theme pick) {
+        for (size_t at = svg.find('#'); at != std::string::npos; at = svg.find('#', at + 1)) {
+            if (at + 7 > svg.size()) break;
+            bool hex = true;
+            for (size_t i = at + 1; i < at + 7; ++i) hex = hex && std::isxdigit((unsigned char)svg[i]);
+            if (!hex) continue;
+            const unsigned rgb = (unsigned)std::strtoul(svg.substr(at + 1, 6).c_str(), nullptr, 16);
+            svg.replace(at, 7, svgColor(artShapeColor(art, nvgRGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF), pick)));
+        }
+        return svg;
+    }
+
+    std::string svgColor(NVGcolor c) {
+        return rack::string::f("#%02X%02X%02X", (int)(c.r * 255.f + 0.5f), (int)(c.g * 255.f + 0.5f), (int)(c.b * 255.f + 0.5f));
     }
 
     std::vector<Item> screwItems(const std::vector<hi::ui::ScrewPlace>& places) {
@@ -107,8 +331,20 @@ namespace hi { namespace ui { namespace layout {
         return screws;
     }
 
+    PanelScrew::PanelScrew() : black(sw->svg), silver(rack::window::Svg::load(rack::asset::system("res/ComponentLibrary/ScrewSilver.svg"))) {}
+    void PanelScrew::step() {
+        const std::shared_ptr<rack::window::Svg>& shown = screwLook == ScrewLook::Silver ? silver : black;
+        if (sw->svg != shown) setSvg(shown);
+        ScrewBlack::step();
+    }
     rack::widget::Widget* createScrew(const Item& screw) {
-        return rack::createWidgetCentered<rack::componentlibrary::ScrewBlack>(rack::mm2px(rack::math::Vec(screw.x, screw.y)));
+        return rack::createWidgetCentered<PanelScrew>(rack::mm2px(rack::math::Vec(screw.x, screw.y)));
+    }
+    void PanelJack::step() {
+        // Skips ThemedSvgPort's step, which shows the jack Rack's dark panels setting gives
+        const std::shared_ptr<rack::window::Svg>& shown = darkJacks() ? darkSvg : lightSvg;
+        if (sw->svg != shown) rack::app::SvgPort::setSvg(shown);
+        rack::app::SvgPort::step();
     }
 
     namespace {
@@ -236,7 +472,7 @@ namespace hi { namespace ui { namespace layout {
         nvgShapeAntiAlias(args.vg, 0);
         nvgBeginPath(args.vg);
         nvgRect(args.vg, from, 0.f, to - from, h);
-        nvgFillColor(args.vg, themeColor(shownTheme(pick())));
+        nvgFillColor(args.vg, panelColor(pick()));
         nvgFill(args.vg);
         nvgShapeAntiAlias(args.vg, 1);
         // Rack's panel border as its PanelBorder draws it, a 1 px line of half-clear grey round the panel's edge
@@ -271,7 +507,7 @@ namespace hi { namespace ui { namespace layout {
     void drawTextBox(NVGcontext* vg, rack::math::Vec size) {
         nvgBeginPath(vg);
         nvgRoundedRect(vg, 0.f, 0.f, size.x, size.y, rack::mm2px(0.5f));
-        nvgFillColor(vg, nvgRGB(0, 0, 0));
+        nvgFillColor(vg, displayBoxColor());
         nvgFill(vg);
     }
 
@@ -282,9 +518,7 @@ namespace hi { namespace ui { namespace layout {
         nvgLineTo(vg, left ? 0.f : size.x, size.y * 0.5f);
         nvgLineTo(vg, left ? size.x : 0.f, size.y);
         nvgClosePath(vg);
-        NVGcolor color = lightText();
-        if (greyed) color.a = kGreyedArrowAlpha;
-        nvgFillColor(vg, color);
+        nvgFillColor(vg, arrowColor(greyed));
         nvgFill(vg);
     }
 
@@ -354,11 +588,11 @@ namespace hi { namespace ui { namespace layout {
     // nanovg's angles run clockwise from the right, a ring's from the top
     static float nvgAngle(float scaled) { return ringAngle(scaled) - 0.5f * (float)M_PI; }
 
-    void KnobRing::draw(const DrawArgs& args) { drawStripBlack(args.vg, strip(), nvgAngle(0.f), nvgAngle(1.f)); }
+    void KnobRing::draw(const DrawArgs& args) { drawStripTrack(args.vg, strip(), nvgAngle(0.f), nvgAngle(1.f), ringTrackColor()); }
 
     void KnobRing::drawLayer(const DrawArgs& args, int layer) {
         if (layer == 1) {
-            const hi::ui::StripLights lit = lights();
+            const hi::ui::StripLights lit = shownLights();
             LitStretch stretches[2];
             stretches[0].from = nvgAngle(lit.setting.from);
             stretches[0].to = nvgAngle(lit.setting.to);
@@ -382,10 +616,10 @@ namespace hi { namespace ui { namespace layout {
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgBeginPath(vg);
             nvgRoundedRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h), rack::mm2px(1.f));
-            nvgFillColor(vg, it.black ? nvgRGB(0, 0, 0) : sectionGrey());
+            nvgFillColor(vg, frameFill(it));
             nvgFill(vg);
-            nvgStrokeColor(vg, nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha));
-            nvgStrokeWidth(vg, rack::mm2px(kOutlineMM));
+            nvgStrokeColor(vg, frameOutline(it));
+            nvgStrokeWidth(vg, rack::mm2px(outlineMM()));
             nvgStroke(vg);
         }
         for (const Item& it : *table) {
@@ -393,10 +627,27 @@ namespace hi { namespace ui { namespace layout {
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgBeginPath(vg);
             nvgRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h));
-            NVGcolor line = lightText();
-            line.a = kDividerAlpha;
-            nvgFillColor(vg, line);
+            nvgFillColor(vg, dividerColor(*table, it));
             nvgFill(vg);
+        }
+        if (!artLoaded) {
+            for (const Item& it : *table)
+                if (it.kind == Kind::Art) art.push_back(rack::window::Svg::load(rack::asset::plugin(pluginInstance, it.text)));
+            artLoaded = true;
+        }
+        size_t next = 0;
+        for (const Item& it : *table) {
+            if (it.kind != Kind::Art) continue;
+            const std::shared_ptr<rack::window::Svg>& svg = art[next++];
+            if (!svg || !svg->handle || svg->handle->width <= 0.f || svg->handle->height <= 0.f) continue;
+            // Recoloured at each draw, on the UI thread, since Rack's cache shares the parsed SVG among the panels
+            recolorArt(svg->handle, it, pick());
+            const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
+            nvgSave(vg);
+            nvgTranslate(vg, at.x, at.y);
+            nvgScale(vg, rack::mm2px(it.w) / svg->handle->width, rack::mm2px(it.h) / svg->handle->height);
+            rack::window::svgDraw(vg, svg->handle);
+            nvgRestore(vg);
         }
         // Loaded at each draw, as Rack's window/Window.hpp asks, since a font isn't kept across frames
         std::shared_ptr<rack::window::Font> font = APP->window->loadFont(rack::asset::system(kLabelFontFile));
@@ -405,7 +656,7 @@ namespace hi { namespace ui { namespace layout {
         nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
         for (const Item& it : *table) {
             if (it.kind != Kind::Label) continue;
-            nvgFillColor(vg, labelColor(it, pick()));
+            nvgFillColor(vg, labelColor(*table, it, pick()));
             nvgFontSize(vg, it.textPx);
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.x, it.y));
             nvgText(vg, at.x, at.y, it.text.c_str(), nullptr);
@@ -420,9 +671,9 @@ namespace hi { namespace ui { namespace layout {
     void MenuBox::draw(const DrawArgs& args) { drawTextBox(args.vg, box.size); }
 
     void MenuBox::drawLayer(const DrawArgs& args, int layer) {
-        if (layer == 1 && value && setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)) {
+        if (layer == 1 && value && setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE)) {
             const std::string text = fittedText(args.vg, drawableText(value()), box.size.x - 2.f * rack::mm2px(padXmm));
-            nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, text.c_str(), nullptr);
+            nvgText(args.vg, box.size.x * 0.5f, capsCentredBaseline(box.size.y * 0.5f, textPx), text.c_str(), nullptr);
         }
         Widget::drawLayer(args, layer);
     }

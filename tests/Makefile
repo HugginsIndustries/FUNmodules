@@ -15,6 +15,7 @@ LDLIBS += -ljansson
 
 SRCS := main.cpp \
 	ScaleTests.cpp \
+	MosScalesTests.cpp \
 	QuantLatchTests.cpp \
 	LatchTrajectoryTests.cpp \
 	LatchComparisonTests.cpp \
@@ -25,6 +26,7 @@ SRCS := main.cpp \
 	VibratoTests.cpp \
 	ChangeGateTests.cpp \
 	TuningTableTests.cpp \
+	ReferencePitchTests.cpp \
 	TuningPresetsTests.cpp \
 	TableDifferentialTests.cpp \
 	ScalaParserTests.cpp \
@@ -39,6 +41,7 @@ SRCS := main.cpp \
 	LitDisplaysTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
+	../src/core/MosScales.cpp \
 	../src/core/ChannelInputs.cpp \
 	../src/core/CentsText.cpp \
 	../src/core/OutputUnits.cpp \
@@ -56,6 +59,7 @@ SRCS := main.cpp \
 	../src/core/TuningModel.cpp \
 	../src/core/ScalaParser.cpp \
 	../src/core/TuningPresets.cpp \
+	../src/core/ReferencePitch.cpp \
 	../src/core/StripSteps.cpp \
 	../src/core/PresetList.cpp \
 	../src/core/PanelTheme.cpp \

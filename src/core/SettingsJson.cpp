@@ -168,6 +168,9 @@ void tuningToJson(json_t* root, const TuningSettings& t) noexcept {
         json_object_set_new(root, "customMaskGeneric", mask);
     }
     setInt(root, "scaleIndex", t.scaleIndex);
+    // The reference pitch as its note and its Hz, never its row, so reordering the menu's rows moves no patch
+    setInt(root, "referenceNote", t.reference.note);
+    setReal(root, "referenceHz", t.reference.hz);
 }
 
 void tuningFromJson(const json_t* root, TuningSettings& t) noexcept {
@@ -193,6 +196,12 @@ void tuningFromJson(const json_t* root, TuningSettings& t) noexcept {
         for (size_t i = 0; i < t.mask.size(); ++i) t.mask[i] = json_integer_value(json_array_get(mask, i)) ? 1 : 0;
     }
     getInt(root, "scaleIndex", t.scaleIndex);
+    // The reference pitch: a note of the 12, and a frequency above 0
+    int note = t.reference.note;
+    getInt(root, "referenceNote", note);
+    if (note >= 0 && note < 12) t.reference.note = note;
+    const json_t* hz = json_object_get(root, "referenceHz");
+    if (hz && json_is_number(hz) && json_number_value(hz) > 0.0) t.reference.hz = json_number_value(hz);
 }
 
 // The words "presetFolder" saves each folder as.

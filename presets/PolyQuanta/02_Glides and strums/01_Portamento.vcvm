@@ -1,7 +1,7 @@
 {
   "plugin": "FUNmodules",
   "model": "PolyQuanta",
-  "version": "2.3.0-dev.11",
+  "version": "2.3.0-dev.14",
   "params": [
     {
       "value": 0.0,
@@ -518,7 +518,7 @@
   ],
   "data": {
     "quantizerPos": 0,
-    "quantRoundMode": 0,
+    "quantRoundMode": 1,
     "stickinessCents": 5.0,
     "strumEnabled": false,
     "strumMode": 0,
@@ -617,6 +617,8 @@
     "nonOctaveSteps": 9,
     "nonOctavePeriodOct": 0.58473742008209229,
     "rootNote": 0,
-    "scaleIndex": 0
+    "scaleIndex": 0,
+    "referenceNote": 9,
+    "referenceHz": 440.0
   }
 }

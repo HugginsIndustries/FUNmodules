@@ -99,6 +99,9 @@ inline std::vector<PatchKey> patchKeys() {
         return a;
     });
     add("scaleIndex", [](M m) { return json_integer(m.tuning.settings().scaleIndex); });
+    // The reference pitch, its note and its Hz, whatever they are (Reference pitch)
+    add("referenceNote", [](M m) { return json_integer(m.tuning.settings().reference.note); });
+    add("referenceHz", [](M m) { return json_real(m.tuning.settings().reference.hz); });
 
     // The preset picked, only while one is, its fingerprint as 16 hexadecimal digits (Presets of its own)
     add("presetFolder", [](M m) -> json_t* {

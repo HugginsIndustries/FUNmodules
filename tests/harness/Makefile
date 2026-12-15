@@ -21,6 +21,8 @@
 #                                 arrows, its presets' recall and save, and the shipped presets in presets/
 #   make -C tests/harness presets  write the shipped presets to build/harness/presets/; copying them into
 #                                 the repo's presets/PolyQuanta/ is a deliberate step (docs/dev-setup.md)
+#   make -C tests/harness preview PREVIEW_DIR=<folder>  draw a new PolyQuanta's whole panel on each theme into
+#                                 PREVIEW_DIR, as SVGs and, through rsvg-convert, PNGs
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -53,9 +55,9 @@ PROGS := bench golden
 # Count calls into the core helpers from PolyQuanta.cpp (bench.cpp with -DCOUNT).
 WRAP := -Wl,--wrap=_ZN2hi3dsp18nearestAllowedNoteEfRKNS0_11TuningTableE
 
-.PHONY: all run golden golden-check module-check presets clean
+.PHONY: all run golden golden-check module-check presets preview clean
 all: $(addprefix $(OUT)/,$(PROGS)) $(OUT)/bench_count $(OUT)/slew_golden $(OUT)/output_golden $(OUT)/patch_golden \
-     $(OUT)/module_check $(OUT)/shipped_presets
+     $(OUT)/module_check $(OUT)/shipped_presets $(OUT)/panel_preview
 
 $(OUT)/obj/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
@@ -85,6 +87,11 @@ $(OUT)/module_check: $(HERE)/module_check.cpp $(OBJS) $(OUT)/obj/harness/rack_co
 $(OUT)/shipped_presets: $(HERE)/shipped_presets.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
 	@mkdir -p $(OUT)
 	$(CXX) $(FLAGS) -DPQ_OUT='"$(OUT)"' -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
+
+# panel_preview loads the plugin from the repo by absolute path, so it reads the panel's art from res/ from any directory.
+$(OUT)/panel_preview: $(HERE)/panel_preview.cpp $(OBJS) $(OUT)/obj/harness/rack_context.o
+	@mkdir -p $(OUT)
+	$(CXX) $(FLAGS) -DPQ_REPO='"$(REPO)"' $< $(OBJS) $(OUT)/obj/harness/rack_context.o -o $@ $(LDLIBS)
 
 $(OUT)/patch_golden: $(HERE)/patch_golden.cpp $(OBJS)
 	@mkdir -p $(OUT)
@@ -122,6 +129,18 @@ module-check: $(OUT)/module_check
 # The shipped presets, written as the module saves a preset, to copy into presets/PolyQuanta/.
 presets: $(OUT)/shipped_presets
 	$(OUT)/shipped_presets
+
+# A new PolyQuanta's whole panel on each theme, as SVGs in PREVIEW_DIR, each turned into a PNG at 8 px per mm. The labels
+# are set in Share Tech Mono, Rack's own copy in assets/fonts/, which a fonts.conf of the harness's own adds to the
+# system's fonts for rsvg-convert alone, so nothing is installed.
+PREVIEW_FONTS_CONF := $(OUT)/preview-fonts.conf
+preview: $(OUT)/panel_preview
+	@test -n "$(PREVIEW_DIR)" || { echo "Name the folder to draw into: make -C tests/harness preview PREVIEW_DIR=<folder>"; exit 1; }
+	@mkdir -p "$(PREVIEW_DIR)"
+	@printf '<?xml version="1.0"?>\n<fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include><dir>%s</dir><cachedir>%s</cachedir></fontconfig>\n' \
+	    '$(HERE)/assets/fonts' '$(OUT)/fontconfig' > $(PREVIEW_FONTS_CONF)
+	files=$$($(OUT)/panel_preview "$(PREVIEW_DIR)") && for f in $$files; do \
+	    FONTCONFIG_FILE=$(PREVIEW_FONTS_CONF) rsvg-convert -d 203.2 -p 203.2 "$$f" -o "$${f%.svg}.png" || exit 1; echo "$${f%.svg}.png"; done
 
 clean:
 	rm -rf $(OUT)

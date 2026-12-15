@@ -42,7 +42,7 @@ struct QuantizerSettings {
     // The signal chain: Quantize → Slew (Pre) or Slew → Quantize (Post)
     enum Position { Pre = 0, Post = 1 };
     int   position = Post;            // "quantizerPos"
-    int   roundMode = 0;              // "quantRoundMode": 0 Directional Snap, 1 Nearest, 2 Up, 3 Down
+    int   roundMode = 1;              // "quantRoundMode": 0 Directional Snap, 1 Nearest, 2 Up, 3 Down (Nearest by default)
     float stickinessCents = 5.f;      // "stickinessCents", clamped at each boundary to the table's limit
 };
 

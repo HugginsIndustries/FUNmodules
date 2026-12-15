@@ -1,8 +1,9 @@
 #pragma once
-// ScaleMask — the scale mask's writers, its degrees and the notes they name, without Rack.
+// ScaleMask — the scale mask's writers, its degrees, and the notes they and the roots name, without Rack.
 // A mask is root-relative: entry i is the step i steps above the root, as the quantizer reads it
 // (see setScale in TuningTable.cpp).
 #include "ScaleDefs.hpp"
+#include "TuningSettings.hpp"
 #include "TuningTable.hpp"
 #include <cstdint>
 #include <string>
@@ -10,37 +11,65 @@
 
 namespace hi { namespace music {
 
-// The 12-EDO note nearest a pitch, counting from C at 0 V.
+// The 12-EDO note nearest a pitch on Rack's notes, from C4 at 0 V. A placed table's cents name its notes as the reference
+// pitch's own 12-EDO names the pitches they play, since the reference's shift moves both alike (Notes named in 12-EDO
+// in docs/design.md).
 struct NearestNote {
     int pitchClass;    // 0 = C, 1 = C#, ... 11 = B
+    int octave;        // its octave number, 4 from C4 to B4
     float offsetSemis; // the pitch's distance from that note in semitones, from -0.5 to 0.5
 };
 
-// A pitch `semis` semitones above C. A pitch halfway between two notes takes the upper one within 1e-9
+// A pitch `semis` semitones above C4. A pitch halfway between two notes takes the upper one within 1e-9
 // semitones, so the plugin's -funsafe-math-optimizations can't flip one: 24-EDO's step 1 is always C#.
 NearestNote nearestNoteOf(double semis);
 
-// Step `step` of an equal tuning with N steps per period of periodOct octaves (1 for an EDO), counting
-// from C at step 0.
-NearestNote nearestNote(int step, int N, float periodOct);
+// Note `number` of the placed table `t` (hi::dsp::noteOfNumber), at its copy in the period that starts at the note on the
+// reference (onReference), the period whose names a non-octave tuning's rows show. The copy is picked by note numbers,
+// so a note's cents can't round it into the next period.
+NearestNote placedNote(int number, const hi::dsp::TuningTable& t);
 
-// The note row `row` of the Degrees menu names in an EDO or non-octave tuning: step (row + root) % N of the
-// first period, counting from C at step 0. Row `row` toggles mask entry `row`. In an octave tuning the note
-// is the one the row toggles in every octave; in a non-octave tuning it is right in the first period only.
-NearestNote degreeNote(int row, int root, int N, float periodOct);
-
-// The note row `row` of the Degrees menu names in an unequal tuning, whose notes are `offsets` cents above
-// its first note: note `row`, with Root moving the tuning's first note to its 12-EDO note rootNote mod 12
-// (Root moves unequal tunings in docs/design.md).
-NearestNote unequalDegreeNote(int row, int rootNote, const std::vector<double>& offsets);
+// Whether `t`'s notes are named with their octave numbers: in a non-octave tuning, whose notes change their names from
+// one period to the next, and never in an octave tuning, whose names hold in every octave.
+bool namesOctaves(const hi::dsp::TuningTable& t);
 
 // The 12-EDO note name of pitch class `pitchClass` mod 12, such as "C#".
 const char* noteName(int pitchClass);
 
-// A Root or Degrees row's label (Notes named in 12-EDO in docs/design.md): its number, then its note's nearest
-// 12-EDO note with the offset in cents to two decimals, such as "4 (E -13.69¢)", or without the offset when it
-// rounds to 0.00, such as "0 (C)".
-std::string noteLabel(int number, const NearestNote& note);
+// A note's 12-EDO name, with its octave number when `octave`, such as "A#4", or "A#" without.
+std::string noteNameText(const NearestNote& note, bool octave);
+
+// A note as the Root rows and the ROOT box name it: noteNameText, then its offset in cents to two decimals, such as
+// "A#4 +46.30¢" or "C +15.64¢", or without the offset when it rounds to 0.00, such as "A".
+std::string noteText(const NearestNote& note, bool octave);
+
+// A Degrees row's label: its number, then its note as noteText names it, such as "4 (E +1.96¢)".
+std::string noteLabel(int number, const NearestNote& note, bool octave);
+
+// Root `root`'s note in the tuning `s` plays from its table `t`: in an EDO or non-octave tuning, whose root picks a
+// step, that step, and in an unequal tuning, whose root moves the tuning, the tuning's first note where the reference
+// places it with that root (Root moves unequal tunings in docs/design.md).
+NearestNote rootNote(int root, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t);
+
+// Root `root` as its Root row, the ROOT box and the Root rows' undo steps name it, its note as noteText names it, such as
+// "A", "C -23.08¢" or "G5 +24.13¢" (Notes named in 12-EDO).
+std::string rootLabel(int root, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t);
+
+// A Root row: the root it picks, its note's name, and its label.
+struct RootRow {
+    int root;
+    std::string name;     // noteNameText, such as "A#", which a large EDO's Root submenus are titled by
+    std::string label;    // rootLabel
+};
+
+// The Root menu's rows (Notes named in 12-EDO): one period in pitch order from the reference note's row, each named
+// where its root lands. In an EDO or non-octave tuning, each step from the one on the reference note, and in an unequal
+// tuning, the 12 roots from the reference note's, each placed with its own tuning, so several can land on one note.
+std::vector<RootRow> rootRows(const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t);
+
+// Degrees row `row`'s label: its number and the note it toggles, mask entry `row`, which is the step `row` above the
+// root in an EDO or non-octave tuning and the tuning's note `row` in an unequal tuning, whose first note is the root's.
+std::string degreeLabel(int row, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t);
 
 // The Scale and EDO menus' mask writers. Each returns a root-relative mask with one entry per step,
 // so the scale follows the root, and with at least one step on, since a scale always keeps a note.
@@ -74,28 +103,28 @@ struct Retuned {
     int root;
     std::vector<uint8_t> mask;
 };
-// A tuning change between EDO and non-octave tunings, from Nsrc to Ndst steps per period (Scales keep their
-// shape across tunings in docs/design.md): the root moves to the step of Ndst nearest its position in the
-// period, then each note of the scale as it plays (current) to the step nearest its own position, so it lands
-// within half a new step of its old pitch, around the period; a scale that plays every note plays every note
-// of the new tuning.
-Retuned retuned(const std::vector<uint8_t>& mask, int root, int Nsrc, int Ndst);
-// A tuning as a tuning change reads it: its notes in one period, in cents above its first note, its period,
-// and whether Root moves the tuning, as in an unequal tuning, whose root is a 12-EDO note, rather than
-// picking one of its steps, as in EDO and non-octave tunings.
+// A tuning as a tuning change reads it: its notes in one period, in cents above its first note, its period, the
+// pitch of its first note above 0 V, placed on the reference (TuningTable's originCents), and whether Root moves the
+// tuning, as in an unequal tuning, whose root is a 12-EDO note, rather than picking one of its steps, as in EDO and
+// non-octave tunings.
 struct TuningShape {
     std::vector<double> offsets;
     double periodCents = 1200.0;
+    double originCents = 0.0;
     bool rootMovesTuning = false;
 };
 // A table's tuning, which Root moves when `rootMovesTuning`.
 TuningShape shapeOf(const hi::dsp::TuningTable& table, bool rootMovesTuning);
-// A tuning change between any two tunings (Scales keep their shape across tunings): between EDO and
-// non-octave tunings, retuned above by their step counts. Into or out of an unequal tuning:
-// - the root goes by its position in the period: a step's pitch over its period, and an unequal tuning's root,
-//   one of the 12 notes r, which Root moves the tuning to, r/12 of its period, both ways, so it keeps its name
-//   between unequal tunings; into an EDO or non-octave tuning it goes to the nearest step, and into an unequal
-//   tuning to the nearest of the 12 notes;
+// A tuning change between any two tunings (Scales keep their shape across tunings in docs/design.md). Between EDO
+// and non-octave tunings, each position is counted by its pitch from 0 V, from the tuning's origin, as a share of the
+// period: the root moves to the new tuning's step nearest its position, then each note of the scale as it plays
+// (current) to the step nearest its own position, so it lands within half a new step of its old pitch, around the
+// period, and between tunings of one period on the new tuning's step nearest its pitch. Into or out of an unequal
+// tuning:
+// - the root goes by its position in the period, counted from 0 V: a step's pitch over its period, and an unequal
+//   tuning's root, one of the 12 notes r, which Root moves the tuning to, r/12 of its period, both ways, so it keeps
+//   its name between unequal tunings; into an EDO or non-octave tuning it goes to the nearest step, and into an
+//   unequal tuning to the nearest of the 12 notes;
 // - each note of the scale as it plays keeps its interval above the root, as a share of the period, landing
 //   on the new tuning's nearest step or note above the new root, around the period, so the root lands on an
 //   unequal tuning's first note.

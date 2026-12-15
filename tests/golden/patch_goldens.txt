@@ -61,8 +61,10 @@ nonOctaveSteps 9
 outputUnits "hertz"
 panelTheme "default"
 polyFadeSec 0.10000000149011612
-quantRoundMode 0
+quantRoundMode 1
 quantizerPos 1
+referenceHz 440.0
+referenceNote 9
 rootNote 0
 scaleIndex 0
 stepsInScale1 false
@@ -139,7 +141,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -147,6 +149,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 false
@@ -223,7 +227,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -231,6 +235,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 true
@@ -307,7 +313,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -315,6 +321,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 false
@@ -399,6 +407,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 false
@@ -475,7 +485,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -483,6 +493,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 true
@@ -559,7 +571,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -567,6 +579,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 true
@@ -643,7 +657,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -651,6 +665,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 true
@@ -735,6 +751,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 5
 scaleIndex 8
 stepsInScale1 true
@@ -811,7 +829,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -819,6 +837,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -895,7 +915,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -903,6 +923,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -979,7 +1001,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -987,6 +1009,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -1071,6 +1095,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -1147,7 +1173,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -1155,6 +1181,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -1231,7 +1259,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -1239,6 +1267,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -1315,7 +1345,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -1323,6 +1353,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -1407,6 +1439,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -1483,7 +1517,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -1491,6 +1525,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -1570,7 +1606,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -1578,6 +1614,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -1657,7 +1695,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -1665,6 +1703,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -1752,6 +1792,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -1831,7 +1873,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -1839,6 +1881,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -1918,7 +1962,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -1926,6 +1970,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -2005,7 +2051,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -2013,6 +2059,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -2100,6 +2148,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -2179,7 +2229,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -2187,6 +2237,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 false
@@ -2266,7 +2318,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -2274,6 +2326,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 true
@@ -2353,7 +2407,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -2361,6 +2415,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 false
@@ -2448,6 +2504,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 false
@@ -2527,7 +2585,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -2535,6 +2593,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 true
@@ -2614,7 +2674,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -2622,6 +2682,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 true
@@ -2701,7 +2763,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -2709,6 +2771,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 true
@@ -2796,6 +2860,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 6
 scaleIndex 8
 stepsInScale1 true
@@ -2875,7 +2941,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -2883,6 +2949,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -2962,7 +3030,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -2970,6 +3038,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -3049,7 +3119,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -3057,6 +3127,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -3144,6 +3216,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 false
@@ -3223,7 +3297,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -3231,6 +3305,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -3310,7 +3386,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -3318,6 +3394,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -3397,7 +3475,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -3405,6 +3483,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -3492,6 +3572,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 10
 scaleIndex 8
 stepsInScale1 true
@@ -3570,7 +3652,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
@@ -3578,6 +3660,8 @@ presetFingerprint "0123456789abcdef"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -3653,7 +3737,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromC4"
 panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
@@ -3661,6 +3745,8 @@ presetFingerprint "0123456789abcdf0"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -3736,7 +3822,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "hertz"
+outputUnits "centsFromReference"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
@@ -3744,6 +3830,8 @@ presetFingerprint "0123456789abcdf1"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -3827,6 +3915,8 @@ presetFingerprint "0123456789abcdf2"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 false
@@ -3902,7 +3992,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
@@ -3910,6 +4000,8 @@ presetFingerprint "0123456789abcdf3"
 presetFolder "factory"
 quantRoundMode 3
 quantizerPos 1
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -3985,7 +4077,7 @@ everyNoteRise8 true
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
@@ -3993,6 +4085,8 @@ presetFingerprint "0123456789abcdf4"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -4068,7 +4162,7 @@ everyNoteRise8 false
 forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
-outputUnits "cents"
+outputUnits "centsFromA4"
 panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
@@ -4076,6 +4170,8 @@ presetFingerprint "0123456789abcdf5"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true
@@ -4159,6 +4255,8 @@ presetFingerprint "0123456789abcdf6"
 presetFolder "user"
 quantRoundMode 3
 quantizerPos 0
+referenceHz 329.625
+referenceNote 4
 rootNote 11
 scaleIndex 8
 stepsInScale1 true

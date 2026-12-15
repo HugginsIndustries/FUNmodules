@@ -4,14 +4,9 @@
 #include <string>
 #include <algorithm>
 #include <cstdint>
-#include <map>
-#include <unordered_set>
-#include <set>
 
-
-// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (clamp and the quantize strength's blend), the MOS
-// helpers the Scale menu uses, and small pure utilities such as isDevVersion, with no Rack dependency, so core_tests
-// checks them.
+// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (clamp and the quantize strength's blend), and small
+// pure utilities such as isDevVersion, with no Rack dependency, so core_tests checks them.
 
 namespace hi { namespace consts {
 // Constants the module and its helpers share
@@ -47,25 +42,6 @@ struct CachedKnob {
     }
 };
 }} // namespace hi::dsp
-
-// -----------------------------------------------------------------------------
-// MOS (Moment of Symmetry) helpers, which the Scale menu's MOS presets and its
-// header's MOS detection use.
-// -----------------------------------------------------------------------------
-namespace hi { namespace music { namespace mos {
-// Curated generator-count suggestions per division N (read-only map)
-extern const std::map<int, std::vector<int>> curated;
-int gcdInt(int a, int b);                              // greatest common divisor, never negative
-std::vector<int> generateCycle(int N, int g, int m);   // up to m steps of N a chain of generator g reaches, sorted
-bool isMOS(const std::vector<int>& pcs, int N);        // whether 2 or more sorted steps of N have one or two step sizes
-int findBestGenerator(int N, int m);                   // the generator of N's most even m-note MOS, nearest 7 or 3 twelfths of N on a tie
-std::string patternLS(const std::vector<int>& pcs, int N); // sorted steps of N as their L and S step pattern
-// Whether a root-relative mask (one entry per step of N) is a mode of a MOS scale: two step sizes,
-// and the chain of its m notes spaced by a generator g coprime with N, rotated so any note of the
-// chain is the root. Rotations are tried from the chain that starts at the root, so the generator
-// found stacks up from the root over most of the scale, the smaller one on a tie. Needs 2 to 24 notes.
-bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut);
-}}} // namespace hi::music::mos
 
 namespace hi { namespace util {
 // Whether a plugin version is a dev build's, one with a "-dev" suffix such as "2.1.0-dev.12", which the module

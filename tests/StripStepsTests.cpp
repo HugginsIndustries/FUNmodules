@@ -1,6 +1,8 @@
 // The global strip's arrows (StripSteps): the tunings TUNING's arrows stop at, in the Tuning menu's order, where each
-// arrow goes from a tuning on the list and from one off it, ROOT's and SCALE's steps, every list wrapping at its ends,
-// when ROOT's and SCALE's arrows are greyed, and Rack's Randomize's picks of a tuning, a root and a scale. module_check checks the arrows' clicks through the module.
+// arrow goes from a tuning on the list and from one off it, ROOT's steps, the scales SCALE's arrows stop at, the named
+// scales and then the MOS modes, and their steps, every list wrapping at its ends, when ROOT's and SCALE's arrows are
+// greyed, and Rack's Randomize's picks of a tuning, a root and a scale. module_check checks the arrows' clicks through
+// the module.
 #include "../src/core/StripSteps.hpp"
 #include <cstdio>
 #include <string>
@@ -127,45 +129,173 @@ void testStepRoot() {
     check(hi::music::rootCount(model) == 12 && hi::music::stepRoot(model, 1) == 0, "in an unequal tuning of 8 notes, the root steps through 12 notes");
 }
 
-// SCALE steps through the tuning's preset scales from the one playing, or from a custom scale from the preset last
-// picked, wrapping; a tuning with only its chromatic scale stays on it, and one with none has nowhere to go.
-void testStepScale() {
+using hi::music::ScaleStop;
+
+// A tuning of `edo` steps on a fresh model.
+void playEdo(hi::dsp::TuningModel& model, int edo) { model.changeTuning(hi::dsp::kTuningEdo, edo, 1.f); }
+
+// SCALE's stops are the tuning's named scales, then the rows of "MOS scales ▸" in the menu's order, by size, then
+// generator, then mode, brightest first, but the modes a named scale matches, which come as those, so each scale comes
+// once and a MOS stop plays as a MOS, never as a named scale. In 12-EDO that leaves out the diatonic modes and two
+// pentatonics, and in 31-EDO Raga Yaman's Lydian; 19-EDO's one named scale, its chromatic, leaves out none.
+void testScaleStops() {
+    struct Case { int edo; bool leavesOut; };
+    for (const Case& c : {Case{12, true}, Case{31, true}, Case{19, false}}) {
+        hi::dsp::TuningModel model;
+        playEdo(model, c.edo);
+        const std::string where = std::to_string(c.edo) + "-EDO";
+        const std::vector<ScaleStop> stops = hi::music::scaleStops(model);
+        const int named = model.presetScales().count;
+        bool namedFirst = (int)stops.size() >= named;
+        for (int i = 0; namedFirst && i < named; ++i) namedFirst = stops[(size_t)i].preset == i;
+        check(namedFirst, "in " + where + ", SCALE's stops start with the named scales, in order");
+        // The menu's MOS rows, each the next stop or a mode that plays as a named scale
+        size_t at = (size_t)named;
+        int leftOut = 0;
+        bool menuOrder = true, onceEach = true;
+        for (const hi::music::mos::MosScale& scale : model.mosScales()) {
+            for (const hi::music::mos::Mode& mode : hi::music::mos::modesOf(scale, c.edo)) {
+                hi::dsp::TuningModel played;
+                playEdo(played, c.edo);
+                played.setScaleMask(hi::music::mask::fromSteps(mode.notes, c.edo));
+                const bool isStop = at < stops.size() && stops[at].preset < 0 && stops[at].scale == scale &&
+                                    stops[at].mode.notes == mode.notes;
+                if (isStop) {
+                    onceEach = onceEach && !played.playingPreset() && played.mos();
+                    ++at;
+                } else {
+                    menuOrder = menuOrder && played.playingPreset();
+                    ++leftOut;
+                }
+            }
+        }
+        check(menuOrder && at == stops.size(), "in " + where + ", SCALE's MOS stops are the menu's MOS rows in order, but those a named scale matches");
+        check(onceEach, "in " + where + ", each MOS stop plays as a MOS, not as a named scale");
+        check(c.leavesOut ? leftOut > 0 : leftOut == 0,
+              "in " + where + ", " + std::to_string(leftOut) + " MOS modes come as named scales");
+    }
+}
+
+// SCALE's ▶ and ◀ step through the stops from the one playing, from the named scales into the MOS modes and back,
+// wrapping; from a scale that is no stop, a MOS the menu doesn't offer included, they step from the named scale last
+// picked; and in a tuning with no stop they have nowhere to go.
+void testStepScaleStop() {
     hi::dsp::TuningModel model;
-    const int count = model.presetScales().count;
+    std::vector<ScaleStop> stops = hi::music::scaleStops(model);
     model.pickPreset(5);
-    check(hi::music::stepScale(model, 1) == 6 && hi::music::stepScale(model, -1) == 4, "in 12-EDO, the preset after and before the 6th are the 7th and 5th");
-    model.pickPreset(count - 1);
-    check(hi::music::stepScale(model, 1) == 0, "▶ from 12-EDO's last preset wraps to its first");
+    check(hi::music::stepScaleStop(model, stops, 1) == 6 && hi::music::stepScaleStop(model, stops, -1) == 4,
+          "in 12-EDO, the stops after and before the 6th named scale are the 7th and 5th");
     model.pickPreset(5);
     model.setScaleMask(maskOf(12, {0, 1, 2}));
-    check(model.playingPreset() == nullptr, "a cluster of three steps is no preset");
-    check(hi::music::stepScale(model, 1) == 6 && hi::music::stepScale(model, -1) == 4, "from a custom scale, the arrows step from the preset last picked");
-    model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
-    check(model.presetScales().count == 1 && hi::music::stepScale(model, 1) == 0, "in 19-EDO, ▶ picks its one preset, its chromatic scale");
+    check(model.playingPreset() == nullptr && hi::music::scaleStopOf(model, stops) == -1, "a cluster of three steps is no stop");
+    check(hi::music::stepScaleStop(model, stops, 1) == 6 && hi::music::stepScaleStop(model, stops, -1) == 4,
+          "from a custom scale, the arrows step from the named scale last picked");
+
+    playEdo(model, 31);
+    stops = hi::music::scaleStops(model);
+    const int named = model.presetScales().count, n = (int)stops.size();
+    check(named > 1 && n > named + 4, "31-EDO has named scales and more MOS stops");
+    if (named <= 1 || n <= named + 4) return;
+    model.pickPreset(named - 1);
+    check(hi::music::stepScaleStop(model, stops, 1) == named && stops[(size_t)named].preset < 0,
+          "▶ from 31-EDO's last named scale goes to its first MOS mode");
+    hi::music::playScaleStop(model, stops[(size_t)named]);
+    check(hi::music::stepScaleStop(model, stops, -1) == named - 1, "◀ from 31-EDO's first MOS mode goes to its last named scale");
+    hi::music::playScaleStop(model, stops.back());
+    check(hi::music::stepScaleStop(model, stops, 1) == 0, "▶ from 31-EDO's last MOS mode wraps to its first named scale");
+    model.pickPreset(0);
+    check(hi::music::stepScaleStop(model, stops, -1) == n - 1, "◀ from 31-EDO's first named scale wraps to its last MOS mode");
+    model.pickPreset(1);
+    hi::music::playScaleStop(model, stops[(size_t)named + 3]);
+    check(model.mos() && !model.playingPreset() && hi::music::scaleStopOf(model, stops) == named + 3,
+          "a MOS mode the menu offers plays as its own stop");
+    check(hi::music::stepScaleStop(model, stops, 1) == named + 4 && hi::music::stepScaleStop(model, stops, -1) == named + 2,
+          "a MOS mode playing steps from its own row, not from the named scale last picked");
+    model.pickPreset(1);
+    model.setScaleMask(maskOf(31, {0, 1, 2, 3}));
+    check(model.mos() && hi::music::scaleStopOf(model, stops) == -1, "a cluster of four steps is a MOS the menu doesn't offer");
+    check(hi::music::stepScaleStop(model, stops, 1) == 2 && hi::music::stepScaleStop(model, stops, -1) == 0,
+          "from a MOS the menu doesn't offer, the arrows step from the named scale last picked");
+
+    playEdo(model, 19);
+    stops = hi::music::scaleStops(model);
+    model.pickPreset(0);
+    check(model.presetScales().count == 1 && hi::music::stepScaleStop(model, stops, 1) == 1 && stops.size() > 1 &&
+          stops[1].preset < 0 && hi::music::stepScaleStop(model, stops, -1) == (int)stops.size() - 1,
+          "in 19-EDO playing its one named scale, ▶ goes to its first MOS mode and ◀ to its last");
     const hi::dsp::UnequalTuning* otonal = hi::music::findUnequalPreset("Otonal 8–16");
     if (!otonal) return;
     model.changeToUnequal(*otonal);
-    check(hi::music::stepScale(model, 1) == -1, "an unequal tuning of 8 notes has no preset scale to step to");
+    stops = hi::music::scaleStops(model);
+    check(stops.empty() && hi::music::stepScaleStop(model, stops, 1) == -1, "an unequal tuning of 8 notes has no scale to step to");
+}
+
+// A step of SCALE's to stop `index` of `stops` plays that stop as its row in the Scale menu does: a named scale's pick,
+// or a MOS mode written from the root, which the SCALE box then shows by its MOS label.
+void testPlayScaleStop() {
+    hi::dsp::TuningModel model;
+    playEdo(model, 31);
+    const std::vector<ScaleStop> stops = hi::music::scaleStops(model);
+    bool every = true;
+    for (size_t i = 0; i < stops.size(); ++i) {
+        hi::music::playScaleStop(model, stops[i]);
+        every = every && hi::music::scaleStopOf(model, stops) == (int)i &&
+                (stops[i].preset >= 0 ? model.settings().scaleIndex == stops[i].preset
+                                      : model.mos() && model.mos()->scale == stops[i].scale && model.mos()->mode.notes == stops[i].mode.notes);
+    }
+    check(every, "playing each of 31-EDO's stops makes it the stop playing");
 }
 
 // An arrow is greyed when its step would leave its box as it is: ROOT's in a tuning of one root, and SCALE's in a tuning
-// with no named scale or whose one named scale plays; from a custom scale SCALE's goes to a named one.
+// with no stop or whose one stop plays, such as 5-EDO, which offers no MOS scale, playing its chromatic. A tuning of one
+// named scale with MOS scales, such as 19-EDO, has somewhere to go, and from a custom scale SCALE's go to a named one.
+// hasOtherScaleStop counts rather than lists, so its answer is checked against the stops in every EDO and non-octave
+// preset, from their first named scale and from a custom scale.
 void testCanStep() {
     hi::dsp::TuningModel model;
     check(hi::music::canStepRoot(model, 1) && hi::music::canStepRoot(model, -1), "in 12-EDO, ROOT's arrows step");
-    check(hi::music::canStepScale(model, 1) && hi::music::canStepScale(model, -1), "in 12-EDO, SCALE's arrows step");
-    model.changeTuning(hi::dsp::kTuningEdo, 1, 1.f);
+    check(hi::music::hasOtherScaleStop(model), "in 12-EDO, SCALE's arrows step");
+    playEdo(model, 1);
     check(!hi::music::canStepRoot(model, 1) && !hi::music::canStepRoot(model, -1), "in 1-EDO, ROOT's arrows are greyed");
-    model.changeTuning(hi::dsp::kTuningEdo, 19, 1.f);
+    playEdo(model, 19);
     model.pickPreset(0);
-    check(!hi::music::canStepScale(model, 1) && !hi::music::canStepScale(model, -1), "in 19-EDO playing its one named scale, SCALE's arrows are greyed");
-    model.setScaleMask(maskOf(19, {0, 1, 2}));
-    check(hi::music::canStepScale(model, 1) && hi::music::canStepScale(model, -1), "in 19-EDO with a custom scale, SCALE's arrows go to its named scale");
+    check(model.presetScales().count == 1 && hi::music::hasOtherScaleStop(model), "in 19-EDO playing its one named scale, SCALE's arrows step");
+    playEdo(model, 5);
+    model.pickPreset(0);
+    check(model.presetScales().count == 1 && model.mosScales().empty() && !hi::music::hasOtherScaleStop(model),
+          "in 5-EDO playing its one named scale, SCALE's arrows are greyed");
+    model.setScaleMask(maskOf(5, {0, 1, 2}));
+    check(hi::music::hasOtherScaleStop(model), "in 5-EDO with a custom scale, SCALE's arrows go to its named scale");
     const hi::dsp::UnequalTuning* otonal = hi::music::findUnequalPreset("Otonal 8–16");
-    if (!otonal) return;
-    model.changeToUnequal(*otonal);
-    check(hi::music::canStepRoot(model, 1), "in an unequal tuning, ROOT's arrows step through 12 notes");
-    check(!hi::music::canStepScale(model, 1) && !hi::music::canStepScale(model, -1), "in an unequal tuning of 8 notes, SCALE's arrows are greyed");
+    if (otonal) {
+        model.changeToUnequal(*otonal);
+        check(hi::music::canStepRoot(model, 1), "in an unequal tuning, ROOT's arrows step through 12 notes");
+        check(!hi::music::hasOtherScaleStop(model), "in an unequal tuning of 8 notes, SCALE's arrows are greyed");
+    }
+    // Whether a step goes to a stop other than the scale playing, by the stops themselves
+    auto stepsElsewhere = [](const hi::dsp::TuningModel& m) {
+        const std::vector<ScaleStop> stops = hi::music::scaleStops(m);
+        const int to = hi::music::stepScaleStop(m, stops, 1), back = hi::music::stepScaleStop(m, stops, -1);
+        const int at = hi::music::scaleStopOf(m, stops);
+        return to >= 0 && to != at && back >= 0 && back != at;
+    };
+    std::vector<std::string> disagree;
+    auto compare = [&](hi::dsp::TuningModel& m, const std::string& where) {
+        m.pickPreset(0);
+        if (hi::music::hasOtherScaleStop(m) != stepsElsewhere(m)) disagree.push_back(where + " on its first named scale");
+        m.setScaleMask(hi::music::mask::rootOnly(m.scaleSteps()));
+        if (hi::music::hasOtherScaleStop(m) != stepsElsewhere(m)) disagree.push_back(where + " on its root alone");
+    };
+    for (int e = 1; e <= 120; ++e) {
+        playEdo(model, e);
+        compare(model, std::to_string(e) + "-EDO");
+    }
+    for (const hi::music::NonOctavePreset& p : hi::music::nonOctavePresets()) {
+        model.changeTuning(hi::dsp::kTuningNonOctave, p.steps, p.periodOct);
+        compare(model, p.name);
+    }
+    check(disagree.empty(), "hasOtherScaleStop agrees with the stops in every EDO and non-octave preset" +
+                            (disagree.empty() ? std::string() : ", but not in " + disagree.front()));
 }
 
 // Draws for randomizeStrip, in order.
@@ -234,7 +364,9 @@ int run_strip_steps_tests() {
     testStepOffTheList();
     testPlayEveryStop();
     testStepRoot();
-    testStepScale();
+    testScaleStops();
+    testStepScaleStop();
+    testPlayScaleStop();
     testCanStep();
     testRandomize();
     if (failures) std::fprintf(stderr, "Strip steps tests FAILED: %d check(s)\n", failures);

@@ -89,7 +89,7 @@ void testNonOctaveStepsArePublished() {
     check(std::fabs(13.0 * step("Bohlen-Pierce") - 1901.955) < 0.0005, "Bohlen-Pierce is 13 steps of the 1901.955-cent tritave");
     // Equal steps of φ, 1.618033988749894 (https://en.wikipedia.org/wiki/Golden_ratio)
     const float phiOct = (float)std::log2(1.618033988749894);
-    for (const char* name : {"Golden Ratio", "Fibonacci (5-tone)", "Fibonacci (8-tone)"})
+    for (const char* name : {"Golden Ratio", "Fibonacci 5-tone", "Fibonacci 8-tone"})
         check(pqtests::nonOctavePreset(name).periodOct == phiOct, std::string(name) + "'s period is φ");
     check(presets.size() == 7, "Non-octave has seven presets");
 }

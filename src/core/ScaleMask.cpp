@@ -14,34 +14,72 @@ static int wrapStep(int step, int N) {
 
 NearestNote nearestNoteOf(double semis) {
     const double nearest = std::floor(semis + 0.5 + 1e-9);
+    const int number = (int)nearest;
     NearestNote out;
-    out.pitchClass = wrapStep((int)nearest, 12);
+    out.pitchClass = wrapStep(number, 12);
+    out.octave = 4 + (number - out.pitchClass) / 12;
     out.offsetSemis = (float)(semis - nearest);
     return out;
 }
 
-NearestNote nearestNote(int step, int N, float periodOct) {
-    return nearestNoteOf((double)step * 12.0 * (double)periodOct / (double)N);
+NearestNote placedNote(int number, const hi::dsp::TuningTable& t) {
+    const int start = hi::dsp::noteNumber(t.onReference, t);
+    const int copy = start + wrapStep(number - start, t.size());
+    return nearestNoteOf(hi::dsp::noteCents(hi::dsp::noteOfNumber(copy, t), t) / 100.0);
 }
 
-NearestNote degreeNote(int row, int root, int N, float periodOct) {
-    return nearestNote(wrapStep(row + root, N), N, periodOct);
-}
-
-NearestNote unequalDegreeNote(int row, int rootNote, const std::vector<double>& offsets) {
-    return nearestNoteOf((100.0 * (double)wrapStep(rootNote, 12) + offsets[(size_t)row]) / 100.0);
-}
+bool namesOctaves(const hi::dsp::TuningTable& t) { return !hi::dsp::periodIsOctave(t.periodCents); }
 
 const char* noteName(int pitchClass) {
     static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     return kNames[wrapStep(pitchClass, 12)];
 }
 
-std::string noteLabel(int number, const NearestNote& note) {
-    const std::string name = noteName(note.pitchClass);
+std::string noteNameText(const NearestNote& note, bool octave) {
+    return std::string(noteName(note.pitchClass)) + (octave ? std::to_string(note.octave) : std::string());
+}
+
+std::string noteText(const NearestNote& note, bool octave) {
+    const std::string name = noteNameText(note, octave);
     const double cents = (double)note.offsetSemis * 100.0;
-    if (hi::ui::roundsToZeroCents(cents)) return std::to_string(number) + " (" + name + ")";
-    return std::to_string(number) + " (" + name + " " + hi::ui::centsText(cents, true) + ")";
+    if (hi::ui::roundsToZeroCents(cents)) return name;
+    return name + " " + hi::ui::centsText(cents, true);
+}
+
+std::string noteLabel(int number, const NearestNote& note, bool octave) {
+    return std::to_string(number) + " (" + noteText(note, octave) + ")";
+}
+
+NearestNote rootNote(int root, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t) {
+    if (s.tuningMode != hi::dsp::kTuningUnequal) return placedNote(root, t);
+    // The table playing is the root playing's, so its own placement names it without another
+    if (wrapStep(root, 12) == wrapStep(s.rootNote, 12)) return placedNote(0, t);
+    hi::dsp::TuningTable own = hi::dsp::unequalTable(s.unequal, root, nullptr, 0);
+    hi::dsp::placeOnReference(own, s.reference);
+    return placedNote(0, own);
+}
+
+std::string rootLabel(int root, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t) {
+    return noteText(rootNote(root, s, t), namesOctaves(t));
+}
+
+std::vector<RootRow> rootRows(const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t) {
+    const bool unequal = s.tuningMode == hi::dsp::kTuningUnequal;
+    const int count = unequal ? 12 : t.size();
+    const int first = unequal ? s.reference.note : t.onReference.entry;
+    const bool octave = namesOctaves(t);
+    std::vector<RootRow> rows;
+    for (int k = 0; k < count; ++k) {
+        const int root = wrapStep(first + k, count);
+        const NearestNote note = rootNote(root, s, t);
+        rows.push_back(RootRow{root, noteNameText(note, octave), noteText(note, octave)});
+    }
+    return rows;
+}
+
+std::string degreeLabel(int row, const hi::dsp::TuningSettings& s, const hi::dsp::TuningTable& t) {
+    const int number = s.tuningMode == hi::dsp::kTuningUnequal ? row : s.rootNote + row;
+    return noteLabel(row, placedNote(number, t), namesOctaves(t));
 }
 
 namespace mask {
@@ -115,8 +153,18 @@ std::vector<uint8_t> toggled(const std::vector<uint8_t>& mask, int N, int row) {
     return out;
 }
 
-Retuned retuned(const std::vector<uint8_t>& mask, int root, int Nsrc, int Ndst) {
-    auto nearestStep = [Nsrc, Ndst](int step) { return (int)std::round((double)step * (double)Ndst / (double)Nsrc); };
+// Ties within this, in steps or cents, count as ties, so a value that is half a step from two notes in exact
+// arithmetic picks the upper one whichever way its last bit rounds, as it may under the plugin's
+// -funsafe-math-optimizations.
+static const double kTie = 1e-9;
+
+// The nearest whole number to `x`, the upper one on a tie.
+static int roundHalfUp(double x) { return (int)std::floor(x + 0.5 + kTie); }
+
+// A tuning change between equal tunings of Nsrc and Ndst steps per period, whose step 0 sits fromOrigin and toOrigin of
+// their own steps above 0 V: each note lands on the step of Ndst nearest its share of the period, counted from 0 V.
+static Retuned retunedEqual(const std::vector<uint8_t>& mask, int root, int Nsrc, double fromOrigin, int Ndst, double toOrigin) {
+    auto nearestStep = [=](int step) { return roundHalfUp(((double)step + fromOrigin) * (double)Ndst / (double)Nsrc - toOrigin); };
     Retuned out;
     const int oldRoot = wrapStep(root, Nsrc);
     out.root = wrapStep(nearestStep(oldRoot), Ndst);
@@ -137,17 +185,13 @@ TuningShape shapeOf(const hi::dsp::TuningTable& table, bool rootMovesTuning) {
     TuningShape s;
     s.offsets = table.offsets;
     s.periodCents = table.periodCents;
+    s.originCents = table.originCents;
     s.rootMovesTuning = rootMovesTuning;
     return s;
 }
 
-// Ties within this, in steps or cents, count as ties, so a value that is half a step from two notes in exact
-// arithmetic picks the upper one whichever way its last bit rounds, as it may under the plugin's
-// -funsafe-math-optimizations.
-static const double kTie = 1e-9;
-
-// The nearest whole number to `x`, the upper one on a tie.
-static int roundHalfUp(double x) { return (int)std::floor(x + 0.5 + kTie); }
+// The origin of `t`, an EDO or non-octave tuning, in its own steps above 0 V.
+static double originSteps(const TuningShape& t) { return t.originCents * (double)t.offsets.size() / t.periodCents; }
 
 // The note of `t` nearest `cents` above its first note, around the period, the upper one on a tie.
 static int nearestEntry(const TuningShape& t, double cents) {
@@ -162,7 +206,7 @@ static int nearestEntry(const TuningShape& t, double cents) {
 
 Retuned retuned(const std::vector<uint8_t>& mask, int root, const TuningShape& from, const TuningShape& to) {
     const int Nsrc = (int)from.offsets.size(), Ndst = (int)to.offsets.size();
-    if (!from.rootMovesTuning && !to.rootMovesTuning) return retuned(mask, root, Nsrc, Ndst);
+    if (!from.rootMovesTuning && !to.rootMovesTuning) return retunedEqual(mask, root, Nsrc, originSteps(from), Ndst, originSteps(to));
     // Each degree's interval above the root, in cents: an unequal tuning's own notes, which Root moves, or the
     // steps from the root
     const int r = wrapStep(root, from.rootMovesTuning ? 12 : Nsrc);
@@ -171,11 +215,13 @@ Retuned retuned(const std::vector<uint8_t>& mask, int root, const TuningShape& f
         const int step = r + degree;
         return (step < Nsrc ? from.offsets[(size_t)step] : from.offsets[(size_t)(step - Nsrc)] + from.periodCents) - from.offsets[(size_t)r];
     };
-    // The root's position in the period: a step's pitch over the period, and an unequal tuning's root, one of
-    // the 12 notes, r/12, both ways, so it keeps its name between unequal tunings whatever their periods
+    // The root's position in the period, counted from 0 V: a step's pitch, from the tuning's origin, over the period,
+    // and an unequal tuning's root, one of the 12 notes, r/12, both ways, so it keeps its name between unequal tunings
+    // whatever their periods
     Retuned out;
-    const double rootPosition = from.rootMovesTuning ? (double)r / 12.0 : from.offsets[(size_t)r] / from.periodCents;
-    out.root = wrapStep(roundHalfUp(rootPosition * (to.rootMovesTuning ? 12.0 : (double)Ndst)), to.rootMovesTuning ? 12 : Ndst);
+    const double rootPosition = from.rootMovesTuning ? (double)r / 12.0 : (from.originCents + from.offsets[(size_t)r]) / from.periodCents;
+    out.root = to.rootMovesTuning ? wrapStep(roundHalfUp(rootPosition * 12.0), 12)
+                                  : wrapStep(roundHalfUp(rootPosition * (double)Ndst - originSteps(to)), Ndst);
     const std::vector<uint8_t> src = current(mask, Nsrc);
     if (std::find(src.begin(), src.end(), 0) == src.end()) {   // every note plays
         out.mask = full(Ndst);

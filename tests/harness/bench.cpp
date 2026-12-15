@@ -3,6 +3,7 @@
 // Build with -DCOUNT and --wrap to count core-helper calls per process() instead of timing.
 #include "harness_common.hpp"
 #include "../TuningLookups.hpp"
+#include "../../src/core/MosScales.hpp"
 #include <random>
 #include <algorithm>
 #include <functional>
@@ -55,8 +56,10 @@ static std::vector<uint8_t> makeMask(int N, int kind) {
     if (kind == 0) return allOn(N);
     if (kind == 2) return {};
     if (N == 12) return maskFrom(12, {0,2,4,5,7,9,11});
-    std::vector<uint8_t> m((size_t)N, 0); int g = hi::music::mos::findBestGenerator(N, 7);
-    for (int p : hi::music::mos::generateCycle(N, g, 7)) m[(size_t)p] = 1; return m;
+    // The first 7 notes of the generator's chain from the root, or all its notes when it has fewer
+    std::vector<uint8_t> m((size_t)N, 0); const int g = hi::music::mos::findBestGenerator(N, 7);
+    for (int k = 0, p = 0; k < 7 && !m[(size_t)p]; ++k, p = (p + g) % N) m[(size_t)p] = 1;
+    return m;
 }
 
 static const int SR = 48000;

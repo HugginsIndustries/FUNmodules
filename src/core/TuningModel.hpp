@@ -1,7 +1,8 @@
 #pragma once
-// TuningModel: a module's tuning, root and scale, and the tables the quantizer plays them from. Its settings are
+// TuningModel: a module's tuning, root, scale and reference pitch, and the tables the quantizer plays them from. Its settings are
 // private, and every writer that changes them rebuilds and publishes the quantizer's table, so no write can leave
 // process() quantizing with an old one. UI thread only, but for acquire(), which process() calls. Jansson-free.
+#include "MosScales.hpp"
 #include "ScaleMask.hpp"
 #include "TablePublisher.hpp"
 #include "TuningSettings.hpp"
@@ -51,6 +52,8 @@ public:
     void setScaleMask(const std::vector<uint8_t>& mask);
     // Preset `index` of presetScales(): its scale, and the index that names it.
     void pickPreset(int index);
+    // The reference pitch every tuning sits on (Reference pitch in docs/design.md).
+    void setReference(const ReferencePitch& reference);
 
     // The tuning's notes per period as the scale menus use it, 12 when unset.
     int scaleSteps() const;
@@ -61,10 +64,14 @@ public:
     // The preset that holds the scale as it plays, which the Scale menu's header and checkmark name, or nullptr
     // when none does. Looked up again only after a write, since the menu reads it every frame.
     const hi::music::Scale* playingPreset() const;
-    // Whether the scale as it plays is a mode of a MOS scale, with its note count `m` and generator `g`; never in
-    // fewer than 2 steps or in an unequal tuning (MOS detection in docs/design.md). Worked out again only after a
-    // write.
-    bool mos(int& m, int& g) const;
+    // The MOS scale and mode the scale as it plays is, or nullptr when it's none, as in fewer than 2 steps or an unequal
+    // tuning (MOS detection in docs/design.md). Worked out again only after a write, since the menu reads it every
+    // frame.
+    const hi::music::mos::MosMode* mos() const;
+    // The MOS scales the Scale menu's "MOS scales ▸" lists for the tuning (hi::music::mos::scalesOf; MOS scales in
+    // docs/design.md), none in an unequal tuning. Worked out again only after a write, since SCALE's arrows read it every
+    // frame.
+    const std::vector<hi::music::mos::MosScale>& mosScales() const;
 
     // The newest table, as the menus and quantities read it.
     const TuningTable& latest() const { return tables.latest(); }
@@ -73,7 +80,8 @@ public:
 
 private:
     // Carries the root and each note of the scale over from the tuning to one of shape `to`, by position in the
-    // period (Scales keep their shape across tunings in docs/design.md).
+    // period, counted by pitch from 0 V, both tunings placed on the module's reference (Scales keep their shape across
+    // tunings in docs/design.md).
     void carryScaleTo(const hi::music::mask::TuningShape& to);
     // After every write: clears the caches and publishes the settings' table.
     void changed();
@@ -91,10 +99,14 @@ private:
     struct MosCache {
         bool valid = false;
         bool found = false;
-        int m = 0;
-        int g = 0;
+        hi::music::mos::MosMode mos;
     };
     mutable MosCache mosCache;
+    struct MosScalesCache {
+        bool valid = false;
+        std::vector<hi::music::mos::MosScale> scales;
+    };
+    mutable MosScalesCache mosScalesCache;
 };
 
 }} // namespace hi::dsp

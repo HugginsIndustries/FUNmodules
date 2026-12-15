@@ -158,8 +158,8 @@ inline std::vector<Scenario> buildScenarios() {
         ramp(s.in, mcToU20(-120000), mcToU20(1320000), 2400);
         ramp(s.in, mcToU20(1320000), mcToU20(-120000), 2400); }
 
-    // 7-note MOS sweeps, -0.1 V -> 1.1 V -> -0.1 V, with gaps of different sizes. Degrees are
-    // generateCycle(53,31,7) and generateCycle(120,71,7).
+    // 7-note MOS sweeps, -0.1 V -> 1.1 V -> -0.1 V, with gaps of different sizes. Degrees are each tuning's chain of
+    // seven fifths from the root, folded into the octave: 31 steps of 53-EDO and 71 of 120-EDO.
     {   Scenario& s = add("mos53_sweep", "slow sweep, uneven gaps: each degree in turn, switching past the midpoints plus the stickiness");
         s.edo = 53; s.mask = degMask(53, {0, 9, 18, 27, 31, 40, 49});
         ramp(s.in, mcToU20(-120000), mcToU20(1320000), 2400);

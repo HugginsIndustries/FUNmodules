@@ -1,59 +1,5 @@
 #include "PolyQuantaCore.hpp"
 #include <cmath>
-#include <limits>
-#include <climits> // INT_MAX, in findBestGenerator
-#include "ScaleDefs.hpp" // centralized scale definitions (single source of truth)
-
-#include <unordered_set>
-#include <set>
-#include <map>
-
-// -----------------------------------------------------------------------------
-// MOS helpers.
-// -----------------------------------------------------------------------------
-namespace hi { namespace music { namespace mos {
-const std::map<int, std::vector<int>> curated = {
-    {5,{1,2,3,4}}, {6,{1,5}}, {7,{1,2,3,4}}, {8,{1,3,5,7}}, {9,{1,2,4,5}}, {10,{1,3,7,9}}, {11,{1,2,3,4}},
-    {12,{1,5,7,11}}, {13,{1,2,3,4}}, {14,{1,3,5,9}}, {15,{1,2,4,7}}, {16,{1,3,5,7}}, {17,{1,2,3,4}}, {18,{1,5,7,11}},
-    {19,{1,2,3,4}}, {20,{1,3,7,9}}, {21,{1,2,4,5}}, {22,{1,3,5,7}}, {23,{1,2,3,4}}, {24,{1,5,7,11}}, {25,{1,2,3,4}},
-    {26,{1,3,5,7}}, {27,{1,2,4,5}}, {28,{1,3,5,9}}, {29,{1,2,3,4}}, {30,{1,7,11,13}}, {31,{1,2,3,4}}, {32,{1,3,5,7}},
-    {33,{1,2,4,5}}, {34,{1,3,5,7}}, {35,{1,2,3,4}}, {36,{1,5,7,11}}, {37,{1,2,3,4}}, {38,{1,3,5,7}}, {39,{1,2,4,5}},
-    {40,{1,3,7,9}}, {41,{1,2,3,4}}, {42,{1,5,11,13}}, {43,{1,2,3,4}}, {44,{1,3,5,7}}, {45,{1,2,4,7}}, {46,{1,3,5,7}},
-    {47,{1,2,3,4}}, {48,{1,5,7,11}}, {49,{1,2,3,4}}, {50,{1,3,7,9}}, {51,{1,2,4,5}}, {52,{1,3,5,7}}, {53,{1,2,3,4}},
-    {54,{1,5,7,11}}, {55,{1,2,3,4}}, {56,{1,3,5,9}}, {57,{1,2,4,5}}, {58,{1,3,5,7}}, {59,{1,2,3,4}}, {60,{1,7,11,13}},
-    {61,{1,2,3,4}}, {62,{1,3,5,7}}, {63,{1,2,4,5}}, {64,{1,3,5,7}}, {65,{1,2,3,4}}, {66,{1,5,7,13}}, {67,{1,2,3,4}},
-    {68,{1,3,5,7}}, {69,{1,2,4,5}}, {70,{1,3,9,11}}, {71,{1,2,3,4}}, {72,{1,5,7,11}}, {73,{1,2,3,4}}, {74,{1,3,5,7}},
-    {75,{1,2,4,7}}, {76,{1,3,5,7}}, {77,{1,2,3,4}}, {78,{1,5,7,11}}, {79,{1,2,3,4}}, {80,{1,3,7,9}}, {81,{1,2,4,5}},
-    {82,{1,3,5,7}}, {83,{1,2,3,4}}, {84,{1,5,11,13}}, {85,{1,2,3,4}}, {86,{1,3,5,7}}, {87,{1,2,4,5}}, {88,{1,3,5,7}},
-    {89,{1,2,3,4}}, {90,{1,7,11,13}}, {91,{1,2,3,4}}, {92,{1,3,5,7}}, {93,{1,2,4,5}}, {94,{1,3,5,7}}, {95,{1,2,3,4}},
-    {96,{1,5,7,11}}, {97,{1,2,3,4}}, {98,{1,3,5,9}}, {99,{1,2,4,5}}, {100,{1,3,7,9}}, {101,{1,2,3,4}}, {102,{1,5,7,11}},
-    {103,{1,2,3,4}}, {104,{1,3,5,7}}, {105,{1,2,4,8}}, {106,{1,3,5,7}}, {107,{1,2,3,4}}, {108,{1,5,7,11}}, {109,{1,2,3,4}},
-    {110,{1,3,7,9}}, {111,{1,2,4,5}}, {112,{1,3,5,9}}, {113,{1,2,3,4}}, {114,{1,5,7,11}}, {115,{1,2,3,4}}, {116,{1,3,5,7}},
-    {117,{1,2,4,5}}, {118,{1,3,5,7}}, {119,{1,2,3,4}}, {120,{1,7,11,13}}
-};
-int gcdInt(int a, int b){ while(b){ int t=a%b; a=b; b=t;} return a<0?-a:a; }
-std::vector<int> generateCycle(int N, int g, int m){ std::vector<int> pcs; pcs.reserve(m); std::unordered_set<int> seen; for(int k=0;k<m;++k){ int v=((long long)k*g)%N; if(seen.insert(v).second) pcs.push_back(v); else break; } std::sort(pcs.begin(),pcs.end()); return pcs; }
-bool isMOS(const std::vector<int>& pcs, int N){ if(pcs.size()<2) return false; std::set<int> steps; for(size_t i=0;i<pcs.size();++i){ int a=pcs[i]; int b=pcs[(i+1)%pcs.size()]; int step=(i+1<pcs.size()? b-a : (N-a+b)); if(step<=0) step+=N; steps.insert(step); if(steps.size()>2) return false; } return true; }
-int findBestGenerator(int N, int m){ if(m<2) return 1; if(m>N) m=N; struct Cand{int g; int diff; float dist;} best{0,INT_MAX,1e9f}; for(int g=1; g<N; ++g){ if(gcdInt(g,N)!=1) continue; auto cyc=generateCycle(N,g,m); if((int)cyc.size()!=m) continue; if(!isMOS(cyc,N)) continue; auto bal = [&](){ std::map<int,int> freq; int M=(int)cyc.size(); for(int i=0;i<M;++i){ int a=cyc[i]; int b=cyc[(i+1)%M]; int step=(i+1<M? b-a : (N-a+b)); if(step<=0) step+=N; freq[step]++; } if(freq.size()==1) return std::pair<int,float>{0,0.f}; if(freq.size()==2){ auto it=freq.begin(); int c1=it->second; ++it; int c2=it->second; return std::pair<int,float>{std::abs(c1-c2),0.f}; } return std::pair<int,float>{1000,0.f}; }(); int diff=bal.first; float gn=(float)g/N; float dist=std::min(std::fabs(gn-7.f/12.f), std::fabs(gn-3.f/12.f)); if(diff<best.diff || (diff==best.diff && dist<best.dist)) best={g,diff,dist}; } if(best.g) return best.g; int cand[2]={ std::max(1,std::min(N-1,(int)std::lround(N*7.0/12.0))), std::max(1,std::min(N-1,(int)std::lround(N*3.0/12.0))) }; for(int g: cand){ if(gcdInt(g,N)!=1) continue; auto cyc=generateCycle(N,g,m); if((int)cyc.size()==m) return g; } return 1; }
-std::string patternLS(const std::vector<int>& pcs, int N){ if(pcs.size()<2) return ""; std::vector<int> steps; for(size_t i=0;i<pcs.size();++i){ int a=pcs[i]; int b=pcs[(i+1)%pcs.size()]; int step=(i+1<pcs.size()? b-a : (N-a+b)); if(step<=0) step+=N; steps.push_back(step);} int mn=*std::min_element(steps.begin(),steps.end()); int mx=*std::max_element(steps.begin(),steps.end()); std::string out; out.reserve(steps.size()); for(int s:steps) out.push_back((mx!=mn && s==mx)?'L':'S'); return out; }
-bool findMOS(const std::vector<uint8_t>& mask, int N, int& mOut, int& gOut) {
-    if (N < 2 || (int)mask.size() != N) return false;
-    std::vector<int> pcs;
-    for (int i = 0; i < N; ++i) if (mask[(size_t)i]) pcs.push_back(i);
-    const int m = (int)pcs.size();
-    if (m < 2 || m > 24 || !isMOS(pcs, N)) return false;
-    std::vector<int> mode((size_t)m);
-    for (int k = 0; k < m; ++k) {          // the root is the chain's k-th note
-        for (int g = 1; g < N; ++g) {
-            if (gcdInt(g, N) != 1) continue;
-            for (int j = 0; j < m; ++j) mode[(size_t)j] = (int)((((long long)(j - k) * g) % N + N) % N);
-            std::sort(mode.begin(), mode.end());
-            if (mode == pcs) { mOut = m; gOut = g; return true; }
-        }
-    }
-    return false;
-}
-}}} // namespace hi::music::mos
 
 namespace hi { namespace util {
 bool isDevVersion(const std::string& version) { return version.find("-dev") != std::string::npos; }
@@ -71,7 +17,7 @@ bool isDevVersion(const std::string& version) { return version.find("-dev") != s
 #include "Strum.hpp" // the strum helpers these tests check
 
 namespace pqtests {
-    // Runs deterministic assertions on the MOS, strum, strength blend and dev version
+    // Runs deterministic assertions on the strum, strength blend and dev version
     // helpers. Returns 0 on success (assert failures abort).
     int run_core_tests();
 }
@@ -93,11 +39,6 @@ static float strumUniform() {
 
 int pqtests::run_core_tests() {
     using namespace hi::dsp;
-    // The MOS helpers
-    {
-        int g = hi::music::mos::gcdInt(53, 12); assert(g==1);
-        auto cyc = hi::music::mos::generateCycle(12,7,7); assert(cyc.size()>=7-1); // MOS cycle length
-    }
     // --- B1..B5: the strum helpers ---
     {
         using hi::dsp::strum::assign; using hi::dsp::strum::tickStartDelays; using hi::dsp::strum::Mode;

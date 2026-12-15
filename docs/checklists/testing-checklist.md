@@ -48,6 +48,8 @@ These need a person, real devices, or a VM.
 - [ ] In VCV Rack, Blanks beside PolyQuanta read as one panel with it, with no line or seam between them at any zoom and the screws placed for the whole set, and two PolyQuantas side by side keep the line between them.
 - [ ] In VCV Rack, with the room dimmed, PolyQuanta's displays and knob rings stay lit, each channel's in its colors.
 - [ ] In VCV Rack, PolyQuanta's new panel shows its title, the global strip's preset, tuning, root and scale boxes, each channel's block with its knobs, rings and labels, its readout in Hertz, and IN 1–8, MOD 1–8, CHANGE 1–8 and OUT 1–8 with their poly jacks.
+- [ ] In VCV Rack, 31-EDO's Scale ▸ MOS scales ▸ MOS 7 offers meantone's 5L 2s with its seven modes.
+- [ ] In VCV Rack, a 12-EDO PolyQuanta at A4 = 415 Hz playing A reads 415.00 Hz.
 
 ## Release Flow
 

@@ -113,8 +113,8 @@ const std::vector<NonOctavePreset>& nonOctavePresets() {
         {"Bohlen-Pierce", 13, tritaveOct(), "Bohlen-Pierce"},
         // Equal steps of the golden ratio
         {"Golden Ratio", 12, goldenRatioOct(), "Golden Ratio Scales"},
-        {"Fibonacci (5-tone)", 5, goldenRatioOct(), "Fibonacci Scales"},
-        {"Fibonacci (8-tone)", 8, goldenRatioOct(), "Fibonacci Scales"},
+        {"Fibonacci 5-tone", 5, goldenRatioOct(), "Fibonacci Scales"},
+        {"Fibonacci 8-tone", 8, goldenRatioOct(), "Fibonacci Scales"},
     };
     return v;
 }
