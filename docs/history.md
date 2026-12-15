@@ -4,6 +4,11 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-14
 
+### Docs: Plan the strip arrows inside their display boxes in M3l, lit with a hover level
+
+- The strip's arrows move inside their display boxes, lit in the display color, dim while greyed, brighter at rest and full on hover, in place of a hover tint picked per theme (the developer's: "or we put the arrows within the display boxes so they use the display color and then make their brightness use different levels for disabled/normal/hover which might be nicer.", then "1 - b"), built in Panel Design rather than on Reference Pitch's testing branch ("2 - a").
+- Panel Design also gives the module template the plugin's own jacks and screws, which a review of Reference Pitch noticed still uses Rack's plain jack.
+
 ### M3k2 - Reference Pitch
 
 - Every tuning sits on a reference pitch from 15 standards, A4 = 440 Hz in a new module, the Root menu lists one period from the reference note, and every note is named on the reference's own 12-EDO; the developer asked for it after Pythagorean's A4 read 438.51 Hz: "so that reference pitch is always that reference pitch."

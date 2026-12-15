@@ -22,6 +22,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - `make -C tests/harness preview` renders each look on a full panel, so each round's looks can be seen before a build is installed.
 - The theme builder goes once the themes are set, and its picks become the themes.
 - The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake.
+- The strip's ◀ and ▶ move inside their display boxes and light in the display color, as the box's value does: dim while greyed, brighter at rest and full under the mouse, so they follow the display color in every theme, stay bright when Rack's Room brightness is down, and need no theme pick of their own (**Global strip**). The developer asked for a hover look and suggested this over a hover tint in a theme color: "or we put the arrows within the display boxes so they use the display color and then make their brightness use different levels for disabled/normal/hover which might be nicer." It's built here rather than on Reference Pitch's testing branch, at the developer's choice.
 
 #### Open questions
 
@@ -34,6 +35,8 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - Knobs, jacks, lights and screws for every FUNmodules module, each offered both ways in the theme builder, then the developer's pick for each.
 - The themes in each module's "Theme ▸" and its "Default to" items, each saved in the patch by a word, as **Panel theme** says, with Blank following them.
 - The theme builder's picks, starting sets and menu removed once the themes are set.
+- The strip's arrows inside their display boxes, lit at three brightnesses, each box widened to hold its arrows, PRESET taking the width left, and the theme builder's "Strip arrows" pick gone (**Global strip**).
+- The module template's jacks and screws are the plugin's own, since `template/TemplateModule.cpp` places Rack's plain `PJ301MPort` today, so a new module starts with the themes.
 - The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta and cropped with `artifacts/scratch/output-units/crop_panel.py`.
 - `docs/design.md`'s **Panel theme**, `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s **Panel theme** bullet name the themes and the components.
 
@@ -45,6 +48,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 - Each theme draws every part in its own colors, and a release build offers no theme builder: `make -C tests/harness module-check`.
 - A patch saves and recalls each theme, and Initialize sets Default again: `module-check`.
+- Each strip arrow draws dim while greyed, brighter at rest and full under the mouse, inside its box: `module-check`.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `check-docs.ps1` pass.
 - Spot check: in VCV Rack, the developer tries each theme beside Bogaudio's modules and approves the README's new image.
 
