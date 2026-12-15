@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-14
 
+### Docs: Name the panel text outliner and src/core/ui's file map in CLAUDE.md's docs list
+
+- CLAUDE.md's docs list names `helpers/outline_text.py`, the panel text outliner, beside the scale converter, and `src/core/ui/README.md`'s map of the folder's files, which moved there from the architecture doc.
+
 ### Docs: Plan the strip arrows inside their display boxes in M3l, lit with a hover level
 
 - The strip's arrows move inside their display boxes, lit in the display color, dim while greyed, brighter at rest and full on hover, in place of a hover tint picked per theme (the developer's: "or we put the arrows within the display boxes so they use the display color and then make their brightness use different levels for disabled/normal/hover which might be nicer.", then "1 - b"), built in Panel Design rather than on Reference Pitch's testing branch ("2 - a").

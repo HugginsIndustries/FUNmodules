@@ -6,7 +6,7 @@ Only what this project needs. The developer's standard rules, in `~/.claude/CLAU
 
 - FUNmodules is a VCV Rack 2 plugin, released on GitHub as `.vcvplugin` packages. `README.md` lists its modules.
 - The developer plays it in VCV Rack Pro 2.6.6 on Linux and builds it against the official Rack SDK of the same version.
-- `template/` is the starting point for new modules, and `helpers/` holds the scale converter tool.
+- `template/` is the starting point for new modules, and `helpers/` holds the scale converter tool and the panel text outliner.
 
 ## Docs
 
@@ -22,9 +22,9 @@ Each doc has one job. Move text found in the wrong doc.
 - `RELEASE-NOTES.md`: the notes published with each GitHub release, newest first, in the release skill's format.
 - `docs/checklists/testing-checklist.md`: the release pass's checks, in the tracker skill's format.
 - `docs/performance.md`: the modules' current CPU use, with the date and machine of each measurement.
-- `src/core/ui/README.md`: how the shared UI code in `src/core/ui/` is used, the menu items and their undo steps included.
+- `src/core/ui/README.md`: the files in `src/core/ui/` and how the shared UI code is used, the menu items and their undo steps included.
 - `tests/README.md`: what the core tests, the golden files and the module harness check, and how.
-- `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter and the module template.
+- `helpers/README.md`, `template/README.md`, and `template/TEMPLATE_OVERVIEW.md`: the scale converter, the panel text outliner and the module template.
 
 Current-state docs to keep in sync in the same change: `README.md`, `docs/architecture.md`, `docs/dev-setup.md`, and `docs/performance.md`.
 
