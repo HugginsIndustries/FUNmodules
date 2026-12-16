@@ -1,7 +1,7 @@
 {
   "plugin": "FUNmodules",
   "model": "PolyQuanta",
-  "version": "2.3.0-dev.14",
+  "version": "2.3.0-dev.33",
   "params": [
     {
       "value": 0.0,
@@ -583,14 +583,14 @@
     "depthInSteps8": false,
     "stepsInScale8": false,
     "channelNames": [
-      "CHANNEL 01",
-      "CHANNEL 02",
-      "CHANNEL 03",
-      "CHANNEL 04",
-      "CHANNEL 05",
-      "CHANNEL 06",
-      "CHANNEL 07",
-      "CHANNEL 08"
+      "CHANNEL 1",
+      "CHANNEL 2",
+      "CHANNEL 3",
+      "CHANNEL 4",
+      "CHANNEL 5",
+      "CHANNEL 6",
+      "CHANNEL 7",
+      "CHANNEL 8"
     ],
     "channelColors": [
       "matchGlobal",

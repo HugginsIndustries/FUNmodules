@@ -17,33 +17,43 @@
  *   one undo step. A patch saves its width.
  *
  * # State & Persistence (JSON)
- * - `width`, in whole HP, and `panelTheme`, the module's pick of its theme (Panel theme), saved and loaded through
- *   src/core/SettingsJson.hpp, which names each key.
+ * - `width`, in whole HP, and `panelTheme`, the module's pick of its theme's color and mode (Panel theme), saved and
+ *   loaded through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns the theme to Default and keeps the width, since that's its size in the rack
  *   rather than a setting (Initialize).
  *
  * # Panel
- * - Its background is drawn straight with nanovg in its theme (hi::ui::layout::ThemedPanel), as Rack 2.6.6's own Blank
+ * - Its background is drawn straight with nanovg in its panel color (hi::ui::layout::ThemedPanel), as Rack 2.6.6's own Blank
  *   draws its panel (https://github.com/VCVRack/Rack/blob/v2.6.6/src/core/Blank.cpp), rather than through an SVG
  *   panel's framebuffer, a texture of the panel's size at the rack's zoom, which a wide panel at a high zoom could take
  *   past the graphics card's largest texture.
  * - Its screws follow its width by the shared rule, joined with those of the main module's set it joins
  *   (hi::ui::layout::ThemedPanel, Panel screws and Joined panels).
+ * - Joined into a main module's set, it shows the main module's theme, and its menu greys its own "Color ▸" and
+ *   "Mode ▸", while its own pick stays saved for when it leaves the set (hi::ui::ThemePick::joinedMain, Joined panels).
+ * - Its widget is the shared one (hi::ui::SharedModuleWidget), so it doesn't fade while it's bypassed (Bypass).
  * - A resize handle on each edge, drawn as nothing, takes the left button's drag, and every other click goes on to the
  *   module, so a right click opens its menu.
+ * - In a dev build, its menu's "Test components" shows a sample of each of the plugin's components down its middle, in
+ *   every state, the knob, jack and screw in its panel's colors and the switches and buttons in the theme builder's
+ *   looks (Switches and buttons in docs/design.md), while it's wide enough for them. Nothing saves it.
  *
  * # Implementation Index (by name)
  * - Module (`struct Blank`), the resize's arithmetic (`resizedBox`, `handleWidthPx`), its move in the rack
  *   (`resizeBlank`), its undo step (`ResizeStep`), and the module menu (`appendBlankMenu`), which the module harness
  *   drives
- * - Widget (`struct BlankWidget`) and its handles (`BlankResizeHandle`)
+ * - Widget (`struct BlankWidget`), its handles (`BlankResizeHandle`) and a dev build's component samples
+ *   (`followSamples`)
  */
 
 #include "plugin.hpp"
 #include "core/SettingsJson.hpp"
 #include "core/ui/MenuHelpers.hpp"
+#include "core/DevVersion.hpp"
+#include "core/ui/PanelComponents.hpp"
 #include "core/ui/PanelLayout.hpp"
 #include "core/ui/PanelMenus.hpp"
+#include "core/ui/SharedModuleWidget.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -57,6 +67,9 @@ struct Blank : Module, hi::ui::ThemePick {
 
     // Its width in whole HP, at least 1, which its widget shows and its handles set. UI thread only.
     int width = kNewWidthHp;
+
+    // Whether it shows the component samples, a dev build's "Test components", which nothing saves. UI thread only.
+    bool testComponents = false;
 
     Blank() { config(0, 0, 0, 0); }
 
@@ -75,7 +88,7 @@ struct Blank : Module, hi::ui::ThemePick {
 
     // Rack's Initialize: the theme back to Default, and the width kept (Initialize in docs/design.md)
     void onReset(const ResetEvent& e) override {
-        panelTheme = hi::ui::Theme::Default;
+        panelTheme = hi::ui::Theme();
         Module::onReset(e);
     }
 };
@@ -171,10 +184,19 @@ private:
     math::Vec startPos;
 };
 
-// Blank's module menu: the shared Panel section with "Theme ▸" (hi::ui::appendPanelSection), so far its only one. A free
-// function, so the module harness builds it without a window.
-static void appendBlankMenu(ui::Menu* menu, Blank* m) {
+// Blank's module menu: the shared Panel section with "Theme ▸" (hi::ui::appendPanelSection), so far its only one, and
+// in a dev build, `devBuild`, "Test components", ticked while the Blank shows the component samples, and greyed, with
+// the width they need as its reason, while it's narrower (Dev-build tools in docs/design.md). Its tick changes nothing
+// a patch saves, so it records no step. Every item belongs to the module (hi::ui::menu::ModuleScope), so once it's gone,
+// as after Undo takes back its add while its menu is open, they read and change nothing. A free function, so the module
+// harness builds it without a window.
+static void appendBlankMenu(ui::Menu* menu, Blank* m, bool devBuild) {
+    hi::ui::menu::ModuleScope owner(m);
     hi::ui::appendPanelSection(menu, m);
+    if (!devBuild) return;
+    const int needed = hi::ui::layout::testComponentsHp();
+    menu->addChild(hi::ui::menu::createBoolPtrItem("Test components", &m->testComponents)
+                       ->enabledWhen([m, needed]{ return m->width >= needed; }, rack::string::f("Needs %d HP", needed)));
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -237,11 +259,15 @@ struct BlankResizeHandle : widget::Widget {
 // the module beside it, so it then moves to the nearest place it fits, as Rack places a duplicated module
 // (RackWidget::setModulePosNearest), rather than overlapping it as Rack's own Blank does (Blank panel in
 // docs/design.md).
-struct BlankWidget : ModuleWidget {
+struct BlankWidget : hi::ui::SharedModuleWidget {
     hi::ui::layout::ThemedPanel* panel;
     BlankResizeHandle* leftHandle;
     BlankResizeHandle* rightHandle;
     int shownHp = 0;                        // the width it last took
+    // The component samples (hi::ui::layout::testComponentSamples), built the first time they show, in a box
+    // testComponentsHp wide, centred on the panel, under the handles, shown while its module's Test components is on
+    // and it's wide enough
+    widget::Widget* samples = nullptr;
 
     BlankWidget(Blank* module) {
         setModule(module);
@@ -267,11 +293,28 @@ struct BlankWidget : ModuleWidget {
         const float handleW = handleWidthPx(hp);
         leftHandle->box = math::Rect(math::Vec(0.f, 0.f), math::Vec(handleW, box.size.y));
         rightHandle->box = math::Rect(math::Vec(box.size.x - handleW, 0.f), math::Vec(handleW, box.size.y));
+        followSamples();
         if (hp == shownHp) return;
         shownHp = hp;
         // A drag's width the rack has already taken, so this moves only a widget a load or a paste widened. A new
         // widget isn't in the rack yet, which places it itself.
         if (auto* rack = getAncestorOfType<app::RackWidget>()) rack->setModulePosNearest(this, box.pos);
+    }
+
+    void followSamples() {
+        const Blank* m = dynamic_cast<const Blank*>(module);
+        const int needed = hi::ui::layout::testComponentsHp();
+        const bool show = m && m->testComponents && m->width >= needed;
+        if (show && !samples) {
+            samples = new widget::Widget;
+            samples->box.size = math::Vec((float)needed * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+            for (const hi::ui::layout::ComponentSample& s : hi::ui::layout::testComponentSamples())
+                samples->addChild(hi::ui::layout::createSampleWidget(s, mm2px(math::Vec(s.x + (float)needed * hi::ui::layout::kHpMM * 0.5f, s.y)), m));
+            addChildBelow(samples, leftHandle);
+        }
+        if (!samples) return;
+        samples->visible = show;
+        samples->box.pos = math::Vec((box.size.x - samples->box.size.x) * 0.5f, 0.f);
     }
 
     void step() override {
@@ -280,7 +323,7 @@ struct BlankWidget : ModuleWidget {
     }
 
     void appendContextMenu(Menu* menu) override {
-        if (Blank* m = dynamic_cast<Blank*>(module)) appendBlankMenu(menu, m);
+        if (Blank* m = dynamic_cast<Blank*>(module)) appendBlankMenu(menu, m, hi::util::isDevVersion(pluginInstance->version));
     }
 };
 

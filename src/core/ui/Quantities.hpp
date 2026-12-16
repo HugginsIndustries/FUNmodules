@@ -134,7 +134,7 @@ namespace hi { namespace ui {
     };
 
     // A channel's OCTAVE knob: its shift in whole periods of the playing tuning, in " oct" in a tuning whose period is
-    // an octave, and " period" or " periods" in others (Period shift in docs/design.md). The module names it after its channel with nameWords(), such as "CHANNEL 01 period shift"
+    // an octave, and " period" or " periods" in others (Period shift in docs/design.md). The module names it after its channel with nameWords(), such as "CHANNEL 1 period shift"
     // (Channel names), and its label, which its tooltip shows, is that name.
     struct PeriodShiftQuantity : rack::engine::ParamQuantity {
         const hi::dsp::TuningModel* tuning = nullptr; // the module's tuning; read on the UI thread

@@ -1,14 +1,15 @@
 #pragma once
 /*
- * PanelLayout.hpp — a module's panel as one table: every screw, control, knob ring, readout, name box, menu box and its
- * arrows, label, piece of art, section and divider, by its centre and size in mm, which the module's widget places its
- * widgets from and draws its sections, dividers, arrows, labels and art from, and which the module harness checks
- * without a window. A free
- * function of the module builds its table. Labels are drawn in code in light Share Tech Mono capitals, since Rack draws
- * no SVG text, on each section's dark fill or the panel's plain background, and each label's box holds its text as
- * Rack draws it at a zoom times pixel ratio from 0.75 to 2. Every module's panel shares the theme it shows, from its
- * module's pick and the plugin's default (src/core/PanelTheme.hpp), its screws by its width (src/core/PanelScrews.hpp),
- * and a plain background in its theme, joined into one panel with the FUNmodules modules of its set
+ * PanelLayout.hpp — a module's panel as one table: every screw, control, knob ring, display, with what it shows, a
+ * channel's name and readout or a strip's menu boxes and their arrows, label, piece of art, section and divider, by its
+ * centre and size in mm, which the module's widget places its widgets from and draws its sections, dividers, arrows,
+ * labels and art from, and which the module harness checks without a window. A free function of the module builds its
+ * table. Labels are drawn in code in light Share Tech Mono capitals, since Rack draws
+ * no SVG text, in the silkscreen paint of its panel's look, and each label's box holds its text as Rack draws it at a
+ * zoom times pixel ratio from 0.75 to 2. Every module's panel shares the theme it shows, from its module's pick and the
+ * plugin's default, and the look it draws in, a panel paint and a silkscreen paint (src/core/PanelTheme.hpp), each a
+ * color or an arch of bands across its set (src/core/PanelArch.hpp), its
+ * screws by its width (src/core/PanelScrews.hpp), and a plain background in its panel paint, joined into one panel with the FUNmodules modules of its set
  * (src/core/PanelSets.hpp, ThemedPanel), with a margin of it down each side (kSideMarginMM). Its displays' text and its
  * knob rings are lit in the shared styles of LitDisplays.hpp.
  */
@@ -17,6 +18,7 @@
 #include "../PanelScrews.hpp"
 #include "../PanelSets.hpp"
 #include "../PanelTheme.hpp"
+#include "../PanelArch.hpp"
 #include "../LightStrip.hpp"
 #include "../LitColors.hpp"
 #include <functional>
@@ -40,37 +42,50 @@ namespace hi { namespace ui { namespace layout {
 
     // Millimetres from Rack's pixels, at its 75 px per inch.
     inline float pxToMM(float px) { return px * 25.4f / 75.f; }
+    // Rack's switches and button, from the same SVGs: CKSS_0.svg's 14 by 20.64 px, CKSSThree_0.svg's 13.457 by
+    // 28.348 px, which CKSSThreeHorizontal_0.svg turns, and VCVButton_0.svg's 18 px, with the 3 mm of the medium light
+    // Rack's lit buttons hold (MediumSimpleLight in the SDK's componentlibrary.hpp).
+    const float kSwitchWidthMM = pxToMM(14.f), kSwitchHeightMM = pxToMM(20.64111f);
+    const float kSwitchThreeWidthMM = pxToMM(13.457f), kSwitchThreeHeightMM = pxToMM(28.34766f);
+    const float kButtonMM = pxToMM(18.f);
+    const float kButtonLightMM = 3.f;
 
     // A rack row's height in mm, RACK_GRID_HEIGHT's 380 px, the height Rack gives every panel and ThemedPanel fills,
     // a little over kPanelHeightMM, since Rack rounds a panel up to whole grid cells.
     const float kRackRowMM = pxToMM(rack::app::RACK_GRID_HEIGHT);
 
-    enum class Kind { Screw, Frame, Divider, Ring, Param, Input, Output, Light, Readout, NameBox, MenuBox, Arrow, Label, Art };
+    enum class Kind { Screw, Frame, Divider, Ring, Param, Input, Output, Light, Display, Name, Readout, MenuBox, Arrow, LitDivider, Label, Art };
 
-    // A frame's kind, which its fill, outline and labels' colours go by: a section, as each channel block and the
-    // global strip are, or a strip of input jacks or of output jacks.
+    // A frame's kind, which its fill, outline and labels' colours go by: a section, as each channel block is, or a strip
+    // of input jacks or of output jacks.
     enum class FrameKind { Section, Inputs, Outputs };
 
-    // One thing on the panel: its centre and size in mm, and the frame it sits in. A Divider is a thin line across a
-    // section, between two of its rows. A Ring is the extent a knob's ring draws in, around its knob (knobRing). A
-    // MenuBox is a black box showing a value, which a click opens a menu from, and an Arrow a triangle beside one,
-    // pointing left or right. Every label is in capitals. An Art is one of the plugin's SVGs, stretched to its box,
-    // which keeps the SVG's own proportions, on the panel's background.
+    // One thing on the panel: its centre and size in mm, and the frame or display it sits in. A Divider is a thin line
+    // across a section, between two of its rows. A Ring is the extent a knob's ring draws in, around its knob
+    // (knobRing). A Display is a section lit from behind (Lit displays in docs/design.md), which comes before what it
+    // shows: a Name, a channel's name typed into the left part of its channel's display, and a Readout, its output on
+    // the right part, or MenuBoxes, each a part of a display showing a value, which a click opens a menu from, with an
+    // Arrow at each end, a triangle pointing left or right, and a LitDivider between each two, a line lit in the
+    // display's color. Every label is in capitals. An Art is one of the plugin's
+    // SVGs, stretched to its box, which keeps the SVG's own proportions, on the panel's background.
     struct Item {
         Kind kind;
         int id = -1;                 // a param's, input's, output's or light's id, the param of a ring's knob, a
-                                     // readout's or name box's channel, a menu box's place in its strip, an arrow's
-                                     // direction (kArrowLeft or kArrowRight), a screw's number, or an art's colours
-                                     // (kArtLogo, kArtTitle or kArtMarks)
+                                     // display's, name's or readout's channel, -1 for a display or lit divider lit in
+                                     // the display color, a menu box's place in its strip, an arrow's direction (kArrowLeft or
+                                     // kArrowRight), a screw's number, or an art's colours (kArtLogo, kArtTitle or
+                                     // kArtMarks)
         float x = 0.f, y = 0.f;      // centre
         float w = 0.f, h = 0.f;      // size
-        std::string text;            // a label's, a name box's first name, a readout's or menu box's widest reading,
-                                     // or an art's SVG, by its path in the plugin's folder
-        float textPx = 0.f;          // a label's, readout's, name box's or menu box's font size, as nanovg takes it
+        std::string text;            // a label's, a name's first name, a readout's or menu box's widest reading, or an
+                                     // art's SVG, by its path in the plugin's folder
+        float textPx = 0.f;          // a label's, name's, readout's or menu box's font size, as nanovg takes it
         FrameKind frameKind = FrameKind::Section;   // a frame's kind
-        int frame = -1;              // the table index of the frame it sits in, or -1 for a screw, a frame or a label on
-                                     // the panel's background
+        int frame = -1;              // the table index of the frame or display it sits in, or -1 for a screw, a frame,
+                                     // a display on the panel's background, such as the global strip, or a label there
         int box = -1;                // an arrow's menu box, by the box's place in its strip, as the box's id gives it
+        int matches = -1;            // the table index of the item whose band of an arch it takes (bandPlace): a
+                                     // knob's or a jack's for its label, the maker's name's for the smiley, -1 for its own
         float left() const { return x - w * 0.5f; }
         float right() const { return x + w * 0.5f; }
         float top() const { return y - h * 0.5f; }
@@ -79,8 +94,7 @@ namespace hi { namespace ui { namespace layout {
     using Table = std::vector<Item>;
     enum { kArrowLeft, kArrowRight };
     // An art's colours (artShapeColor): the maker's logo, in its SVG's own colours, or the title or the maker's marks,
-    // each in one colour by the panel's theme (artColor), so art that is one colour, such as PolyQuanta's title, reads
-    // on every theme
+    // in the silkscreen paint, so art that is one colour, such as PolyQuanta's title, reads on every panel
     enum { kArtLogo, kArtTitle, kArtMarks };
 
     // The labels', readouts' and names' font, which Rack 2.6.6 ships,
@@ -99,6 +113,15 @@ namespace hi { namespace ui { namespace layout {
     // half the capitals' height below it, by the font's cap height. Every box's text draws on it, so its capitals sit
     // centred in the box, where nanovg's middle alignment centres the font's ascent to descent, which sits them high.
     float capsCentredBaseline(float middle, float size);
+    // The height in mm of the capitals of text `px` tall, by the font's cap height.
+    float capHeightMM(float px);
+    // The thickness in mm of the strokes of text `px` tall, as the font's H and I draw their stems.
+    float strokeWidthMM(float px);
+    // The gap in mm at `px` from where UTF-8 `text` starts to its first glyph's ink, and from its last glyph's ink to
+    // where it ends, by the font's side bearings, so text can be placed by its ink rather than its advances: 0 for a
+    // space, which has none, and for a glyph past the ASCII ones but the cent sign and the middle dot.
+    float inkLeftMM(const std::string& text, float px);
+    float inkRightMM(const std::string& text, float px);
     // The widest that UTF-8 `text` at `px` draws in Rack, in mm, at a zoom times pixel ratio from 0.75 to 2, with a
     // pixel ratio of 1, 1.25, 1.5 or 2. Rack applies the pixel ratio twice, through nvgBeginFrame's device pixel ratio
     // and an nvgScale (libRack's Window::step), so fontstash draws a font at its size times the zoom times the pixel
@@ -114,84 +137,126 @@ namespace hi { namespace ui { namespace layout {
     // at a time, or as it is when it fits.
     std::string fittedText(NVGcontext* vg, const std::string& text, float widthPx);
 
-    // The panel's colours: the sections' dark grey, which the Dark theme's background matches, and the light text of
-    // every name, readout and label in a section.
-    NVGcolor sectionGrey();
-    NVGcolor lightText();
-    // The sections' faint outline, its thickness in mm and its black's opacity, the theme builder's thin outline's
-    // thickness, the dividers' opacity, which the layout export draws too, and a greyed arrow's opacity.
-    const float kOutlineMM = 0.3f, kThinOutlineMM = 0.15f, kOutlineAlpha = 110.f / 255.f, kDividerAlpha = 0.45f,
-                kGreyedArrowAlpha = 0.3f;
+    // The outlines' thickness, every frame's and display's, and the thin border round each knob ring and light (Panel
+    // theme in docs/design.md), both in the silkscreen paint at full strength, as everything printed is.
+    const float kOutlineMM = 0.3f, kBorderMM = 0.2f;
+    // A frame's and a display's rounded corners' radius.
+    const float kFrameRadiusMM = 1.f;
+    // A display's margin (Lit displays in docs/design.md): for a display `h` mm tall with text `px` tall centred in it,
+    // the gap from the inside of its border, kOutlineMM centred on its edges, to the capitals' ink, above and below
+    // them, which the text keeps from the display's sides too.
+    float displayMarginMM(float h, float px);
+    // Where text `text` starts, in mm, drawn left-aligned in `part`, a Name or other part of a display that starts at
+    // the display's left edge and is as tall, with the part's font size: its first glyph's ink the display's margin in
+    // from the inside of its border (displayMarginMM, inkLeftMM).
+    float leftAlignedTextMM(const Item& part, const std::string& text);
+    // Where text `text` ends, in mm, drawn right-aligned in `part`, a Readout or other part of a display that ends at the
+    // display's right edge and is as tall: its last glyph's ink the display's margin in from the inside of its border,
+    // so the end of a reading of one unit stays put as its length changes.
+    float rightAlignedTextMM(const Item& part, const std::string& text);
+    // A strip arrow's light, a share of its box's display color's (Global strip in docs/design.md): dim while it's
+    // greyed, brighter at rest and full under the mouse.
+    const float kGreyedArrowLevel = 0.3f, kRestArrowLevel = 0.65f, kHoverArrowLevel = 1.f;
 
-    // A dev build's theme builder, "Theme builder ▸" in PolyQuanta's Panel section, which gives each part every panel
-    // draws a colour, to try combinations to turn into themes. Each part draws as the panel's theme draws it, as in a
-    // release build, until a pick or a set (ThemeSet) gives it a colour. Nothing saves the picks, a pick is no undo
-    // step, since it changes nothing in a module, and every panel draws them, a Blank's background and screws too.
-    // UI thread only.
-    // - The parts: the background; each kind of frame's fill, outline and labels (FrameKind), in its order, the
-    //   dividers following the sections' labels; the title and the maker's marks (artColor); the logo's black background
-    //   and its orange letters (artShapeColor); the knob rings' unlit track; the display boxes' fill; and the strip's
-    //   arrows (arrowColor).
-    enum class Part { Background, SectionFill, InputFill, OutputFill, SectionOutline, InputOutline, OutputOutline,
-                      SectionLabels, InputLabels, OutputLabels, Title, Marks, LogoBackground, LogoLetters, RingTrack,
-                      DisplayFill, StripArrows };
-    const int kPartCount = 17;
-    // The part's item in the builder, such as "Input fill".
-    const char* partName(Part part);
-    // A colour a part can take, in its group, "Today", the panels' own colours, the faint outline among them, or
-    // "Bogaudio", the colours of Bogaudio's Light, Dark and Dark low contrast panels, with a note of what it is.
-    struct Swatch {
-        const char* group;
-        const char* name;            // such as "Orange" or "#DDDDDD"
-        const char* note;            // such as "#EF7F22" or "Light panel"
-        unsigned rgb;                // 0xRRGGBB
-        bool faint;                  // the faint outline, black at kOutlineAlpha, which only an outline takes
-    };
-    extern const Swatch kSwatches[];
-    extern const int kSwatchCount;
-    // Whether part `part` offers the swatch at `swatch` in kSwatches: the faint outline only for an outline.
-    bool partTakes(Part part, int swatch);
-    NVGcolor swatchColor(int swatch);
-    // Each part's pick, by its swatch's place in kSwatches, or kFromTheme, as the panel's theme draws it.
+    // A dev build's theme builder, "Theme builder ▸" in PolyQuanta's Panel section, which tries panel and silkscreen
+    // colors and the components' colors on every panel, to settle the themes (Panel theme in docs/design.md). Every
+    // panel draws as its theme draws it until a pick gives it a color. Nothing saves the picks, a pick is no
+    // undo step, since it changes nothing in a module, and every panel draws them, a Blank's too. UI thread only.
+    // - The panel color and the silkscreen color, each one of the nine (hi::ui::kPanelColors), by its place there, or
+    //   kFromTheme, the theme's look's.
+    // - The knobs' color, all together or each channel's; the jacks', the inputs' and the outputs' together or each
+    //   jack's, by its direction and id; and the screws', all together or each one's by its corner. A component's own
+    //   pick wins over its group's, which wins over the look's rule (hi::ui::roleColor).
+    // - The switches' and the buttons' looks (PanelComponents.hpp), which only a dev build's Blank's samples show:
+    //   Rack's own, or the plugin's SVG in a light or a dark version.
     const int kFromTheme = -1;
-    extern int partPicks[kPartCount];
-    // Part `part`'s colour: its pick's, or `fromTheme`, the colour the panel's theme draws it in.
-    NVGcolor partColor(Part part, NVGcolor fromTheme);
-    // The outlines' thickness, kOutlineMM or kThinOutlineMM (outlineMM); the screws, Rack's black or silver ones
-    // (PanelScrew); and the jacks, Rack's PJ301M following Rack's dark panels setting, as in a release build, or always
-    // its light or dark one (PanelJack). Rack 2.6.6 offers no other variants of the panel's components: its Trimpot
-    // has one look.
-    enum class OutlineWidth { Today, Thin };
-    enum class ScrewLook { Black, Silver };
-    enum class JackLook { FollowRack, Light, Dark };
-    extern OutlineWidth outlineWidth;
-    extern ScrewLook screwLook;
-    extern JackLook jackLook;
-    float outlineMM();
-    // Whether the jacks draw Rack's dark PJ301M: while Rack's dark panels setting is on, if they follow it.
-    bool darkJacks();
-    // A set of picks for every part at once: each panel in its own theme, as a release build draws it, today's Orange,
-    // Dark or Black on every panel, or Bogaudio's Light, Dark or Dark low contrast, mapped part by part.
-    enum class ThemeSet { PanelTheme, Orange, Dark, Black, BogaudioLight, BogaudioDark, BogaudioLowContrast };
-    const ThemeSet kThemeSets[] = {ThemeSet::PanelTheme, ThemeSet::Orange, ThemeSet::Dark, ThemeSet::Black,
-                                   ThemeSet::BogaudioLight, ThemeSet::BogaudioDark, ThemeSet::BogaudioLowContrast};
-    // The set's row in Load set, such as "Bogaudio Dark".
-    const char* themeSetName(ThemeSet set);
-    void loadThemeSet(ThemeSet set);
-    // Whether every pick is the set's.
-    bool showsThemeSet(ThemeSet set);
+    // The most channels whose knobs, and the most inputs and outputs, the builder colors each one of, more than
+    // PolyQuanta's
+    const int kBuilderChannels = 16, kBuilderJacks = 32;
+    // A screw's corner of its panel, by its row and by which side of its own panel's middle it sits on, or None for a
+    // screw of no panel, a dev build's Blank's sample
+    enum class ScrewCorner { TopLeft, TopRight, BottomLeft, BottomRight, None };
+    const int kScrewCornerCount = 4;
+    enum class ComponentLook { Rack, SvgLight, SvgDark };
+    struct ThemeBuilder {
+        int panel = kFromTheme, silkscreen = kFromTheme;
+        int knobs = kFromTheme;
+        int channelKnobs[kBuilderChannels];
+        int inputs = kFromTheme, outputs = kFromTheme;
+        int inputJacks[kBuilderJacks], outputJacks[kBuilderJacks];
+        int screws = kFromTheme;
+        int screwCorners[kScrewCornerCount];
+        ComponentLook switches = ComponentLook::Rack, buttons = ComponentLook::Rack;
+        ThemeBuilder();
+        bool operator==(const ThemeBuilder& o) const;
+        bool operator!=(const ThemeBuilder& o) const { return !(*this == o); }
+    };
+    extern ThemeBuilder themeBuilder;
+    // Clears every pick but the switches' and the buttons' looks, so each panel draws in its own theme ("Clear picks").
+    void clearBuilderPicks();
+    // Whether every pick but the switches' and the buttons' looks is clear, so "Clear picks" has nothing to clear.
+    bool builderPicksClear();
 
-    // A name box, readout or menu box: a box of `size` px with rounded corners, which its text is centred on, in the
-    // display boxes' colour (displayBoxColor).
-    void drawTextBox(NVGcontext* vg, rack::math::Vec size);
-    // An arrow of `size` px pointing left or right (kArrowLeft or kArrowRight), a triangle in arrowColor, its point at
-    // the middle of the side it points to, greyed if `greyed`.
-    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, bool greyed = false);
+    // A panel color as nanovg's.
+    NVGcolor colorOf(hi::ui::PanelColor color);
+    // The look of a panel whose module's pick is `pick`: its theme's look (hi::ui::themeLook), with the builder's panel
+    // and silkscreen picks, each a color in place of the theme's paint.
+    hi::ui::PanelLook panelLook(hi::ui::Theme pick);
+    // The color each component takes on a panel whose module's pick is `pick`, over band `band` of an arch, the band
+    // behind its centre (bandOf): its own builder pick, its group's, or its role's in the panel's look
+    // (hi::ui::roleColor). A knob of no channel, -1, and a jack whose id is past the builder's, take their group's.
+    hi::ui::PanelColor knobColor(hi::ui::Theme pick, int channel, int band);
+    hi::ui::PanelColor jackColor(hi::ui::Theme pick, bool output, int id, int band);
+    hi::ui::PanelColor screwColor(hi::ui::Theme pick, ScrewCorner corner, int band);
+
+    // A panel's place in the set it's joined into (Joined panels in docs/design.md): from the set's left edge to its
+    // own, and the set's width, in HP, which an arch spans (Rainbow theme in docs/design.md). A panel standing alone is
+    // a set of one.
+    struct SetPlace {
+        int offsetHp = 0, setHp = 1;
+        bool operator==(const SetPlace& o) const { return offsetHp == o.offsetHp && setHp == o.setHp; }
+        bool operator!=(const SetPlace& o) const { return !(*this == o); }
+    };
+    // The arch across the set of a panel at `set`, in px from its own panel's top left, as hi::ui::archShape gives it
+    // from the set's.
+    hi::ui::ArchShape archOf(SetPlace set);
+    // Where a part takes its band of an arch from, in mm on its own panel: the point at its centre, while `left` and
+    // `right` are the same, or the nine points along its middle, `y`, from `left` to `right` (hi::ui::archBandOfSpan).
+    struct BandPlace { float left = 0.f, right = 0.f, y = 0.f; };
+    BandPlace pointPlace(float x, float y);
+    BandPlace spanPlace(const Item& it);
+    // Where table item `it` of table `t` takes its band (Rainbow theme): a knob, jack, light or screw its centre; a
+    // knob's ring its knob's; a display, frame, divider, label or art the span of its middle; a display's name,
+    // readout, menu box, arrow or lit divider its display's; and an item that `matches` another, that item's.
+    BandPlace bandPlace(const Table& t, const Item& it);
+    // The band behind `place` on a panel at `set`.
+    int bandOf(const BandPlace& place, SetPlace set);
+    // The place of the panel widget `w` is drawn on, its module widget's ThemedPanel's, or a ThemedPanel it sits on, or
+    // a set of one HP for neither, as for a widget standing on its own in the harness. UI thread only.
+    SetPlace setPlaceOf(const rack::widget::Widget* w);
+    // The band behind `place` on the panel widget `w` is drawn on, now.
+    int bandOf(const BandPlace& place, const rack::widget::Widget* w);
+
+    // A display's background and a knob ring's unlit track: its lit color `color` at a fifth of its brightness
+    // (hi::ui::displayBackground, Lit displays in docs/design.md).
+    NVGcolor displayBackgroundColor(hi::ui::LitColor color);
+    // A display's lit background: a shape of `size` px, its corners rounded as a frame's, filling the display but for
+    // half the outline at each edge, inside its border, which is centred on its edges as a frame's outline is, so the
+    // background, drawn on the light layer after the panel, doesn't cover the outline where the display meets its
+    // section, in its color `color`'s background (displayBackgroundColor), on the light layer, so it keeps its level as
+    // the room dims, as light bleeding from the display. Its edge blends with the black under the display
+    // (drawBorders), not with the section.
+    void drawDisplayBackground(NVGcontext* vg, rack::math::Vec size, hi::ui::LitColor color);
+    // An arrow of `size` px pointing left or right (kArrowLeft or kArrowRight), a triangle in `color`, its point at the
+    // middle of the side it points to.
+    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, NVGcolor color);
 
     // A knob's ring, as MindMeld MixMaster's pan knob shows one (Knob rings in docs/design.md): a light strip along the
-    // knob's travel just outside it, its track black where it's unlit (ringTrackColor), lit in its channel's color from the knob's zero to its
-    // setting and in its channel's CV color on the stretch CV moves it (hi::ui::stripLights). Its sizes are MixMaster's
-    // proportions around a Trimpot, with the strip kept thick enough to see at Rack's 100% zoom, about 1.3 px.
+    // knob's travel just outside it, its unlit track its channel's color's background (displayBackgroundColor), lit in
+    // its channel's color from the knob's zero to its setting and in its channel's CV color on the stretch CV moves it
+    // (hi::ui::stripLights), with a border round it (kBorderMM). Its sizes are MixMaster's proportions around a
+    // Trimpot, with the strip kept thick enough to see at Rack's 100% zoom, about 1.3 px. Its border runs inside the gap
+    // to its knob and outside its table item, which holds the strip alone.
     const float kRingGapMM = 0.4f;             // the knob's edge to the strip's inner edge
     const float kRingLineMM = 0.45f;           // the strip's thickness
     const float kRingTravel = 0.75f * (float)M_PI;   // either side of the top, Rack's Trimpot's minAngle and maxAngle
@@ -204,14 +269,17 @@ namespace hi { namespace ui { namespace layout {
     // The angle of a scaled position along a knob's travel, 0 at the left end to 1 at the right, in radians clockwise
     // from the top.
     float ringAngle(float scaled);
+    // The angle a ring's border runs past each end of its strip, so its ends' border is kBorderMM wide at the strip's
+    // middle line, in radians.
+    float ringBorderOverhang(const Item& ring);
 
-    // A knob's ring, drawn in its table item (knobRing) under the knob, as a Rack light is drawn: its strip's track in
-    // draw, dimming with the panel, and its lit parts on the light layer, which stays bright as the room dims, with
-    // their glow by Rack's Light bloom setting (hi::ui::layout::drawLitStrip). Its setting's arc runs from the knob's
+    // A knob's ring, drawn in its table item (knobRing) under the knob, as a Rack light is drawn, all on the light layer,
+    // which keeps its level as the room dims: its strip's track, in its channel's color's background, as light bleeding
+    // from it, then its lit parts, with their glow by Rack's Light bloom setting (hi::ui::layout::drawLitStrip). Its setting's arc runs from the knob's
     // zero, the middle for a knob whose range is centred on 0 and the left end for the rest, to its setting, and its CV
     // arc from the setting to where CV moves the knob, only while CV moves it, each by scaled position along the
     // knob's travel, 0 to 1; its lit parts follow from them and its channel's two colors. While its knob does nothing,
-    // it goes dark, showing its track alone.
+    // it goes dark, showing its track alone. Match theme lights it over the band of an arch behind its knob's centre.
     struct KnobRing : rack::widget::TransparentWidget {
         using Arc = hi::ui::StripArc;
         rack::engine::ParamQuantity* quantity = nullptr;   // the knob's, none in the module browser
@@ -220,15 +288,17 @@ namespace hi { namespace ui { namespace layout {
         const hi::ui::DisplayColors* colors = nullptr;    // its module's display colors, or a new module's in the
         int channel = 0;                                  // module browser, and its channel, counted from 0, whose
                                                           // color lights its setting's arc and CV color its CV arc;
-                                                          // with none, both Orange
+                                                          // with none, both a new module's display color
         std::function<bool()> idle;                       // whether its knob does nothing now; unset, never
+        BandPlace place;                                  // its knob's centre (bandPlace)
         KnobRing(const Item& ring);
+        int band() const { return bandOf(place, this); }
         // The knob's zero: 0 for a knob whose range doesn't span 0, its 0's place for one that does
         float zero() const;
         Arc settingArc() const;
         Arc cvArc() const;
-        hi::ui::LitColor litColor() const { return colors ? colors->channelColor(channel) : hi::ui::kDefaultColor; }
-        hi::ui::LitColor cvLitColor() const { return colors ? colors->cvColor(channel) : hi::ui::kDefaultColor; }
+        hi::ui::LitColor litColor() const { return colors ? colors->channelColor(channel, band()) : hi::ui::defaultDisplayColor(band()); }
+        hi::ui::LitColor cvLitColor() const { return colors ? colors->cvColor(channel, band()) : hi::ui::defaultDisplayColor(band()); }
         // Its lit parts (hi::ui::stripLights): its setting's light and its CV's, the setting's alone while its channel's
         // two colors are the same
         hi::ui::StripLights lights() const;
@@ -236,77 +306,89 @@ namespace hi { namespace ui { namespace layout {
         bool dark() const { return idle && idle(); }
         // Its lit parts as it draws them: lights(), or none while it's dark
         hi::ui::StripLights shownLights() const { return dark() ? hi::ui::StripLights() : lights(); }
-        void draw(const DrawArgs& args) override;
         void drawLayer(const DrawArgs& args, int layer) override;
     private:
         // Its strip in px, around its box's top middle
         hi::ui::layout::StripShape strip() const;
     };
 
-    // The theme a panel shows for its module's pick `pick` (hi::ui::Theme), Orange, Dark or Black: Default shows the
-    // plugin's default (hi::ui::defaultTheme), and Auto, or a default of Auto, shows Dark while Rack's
-    // settings::preferDarkPanels is on and Orange while it's off. Both are read at each call, so a panel that asks each frame follows a change of
-    // either at once, as Rack's ThemedSvgPanel follows Rack's setting (the SDK's app/SvgPanel.hpp). UI thread only.
+    // The theme a panel shows for its module's pick `pick` (hi::ui::shownTheme): each part on Default shows the plugin's
+    // default's (hi::ui::defaultTheme), and Auto shows Dark while Rack's settings::preferDarkPanels is on and Light while
+    // it's off. Both are read at each call, so a panel that asks each
+    // frame follows a change of either at once, as Rack's ThemedSvgPanel follows Rack's setting (the SDK's
+    // app/SvgPanel.hpp). UI thread only.
     hi::ui::Theme shownTheme(hi::ui::Theme pick);
-    // The plain background's colour of a shown theme, as Panel theme in docs/design.md gives them: Orange, the logo's
-    // #EF7F22, Dark, the sections' dark grey, #303032, or Black, black.
-    NVGcolor themeColor(hi::ui::Theme shown);
-    // The background of a panel whose pick is `pick`: the colour of the theme it shows, or the theme builder's pick.
-    NVGcolor panelColor(hi::ui::Theme pick);
-    // Section `frame`'s fill, the sections' dark grey, or black for an output strip, the inverted background Rack's
-    // panel guide asks for behind output ports (https://vcvrack.com/manual/Panel), and its outline, the faint one, or
-    // each one's theme builder pick for its kind.
-    NVGcolor frameFill(const Item& frame);
-    NVGcolor frameOutline(const Item& frame);
-    // The colour of label `label` of table `t` on a panel whose pick is `pick`: black for one on the panel's background
-    // while it shows Orange, the light text on the Dark or Black background, and the light text in a section, which
-    // stays dark, or the theme builder's pick for its frame's kind.
-    NVGcolor labelColor(const Table& t, const Item& label, hi::ui::Theme pick);
-    // Divider `divider` of table `t`'s colour: its frame's labels' colour at kDividerAlpha.
-    NVGcolor dividerColor(const Table& t, const Item& divider);
-    // A strip arrow's colour, the light text, or the theme builder's pick, at kGreyedArrowAlpha if `greyed`.
-    NVGcolor arrowColor(bool greyed);
-    // The colour of art `art`, drawn in one colour (kArtTitle or kArtMarks), on a panel whose pick is `pick`: black while
-    // it shows Orange, and Orange's #EF7F22, the logo's orange, while it shows Dark or Black (Title between the screws,
-    // Maker's marks in docs/design.md), or the theme builder's pick for the title or for the marks.
-    NVGcolor artColor(const Item& art, hi::ui::Theme pick);
-    // The colour a shape of art `art` draws in on a panel whose pick is `pick`, where its SVG colours it `own`: the
-    // title's or the marks' one colour (artColor), whatever its own, and the logo's own colour, but for its black
-    // background and its orange letters, #000000 and #EF7F22, which take the theme builder's picks for them.
-    NVGcolor artShapeColor(const Item& art, NVGcolor own, hi::ui::Theme pick);
-    // A knob ring's unlit track, black, and a display box's fill, black, or each one's theme builder pick.
-    NVGcolor ringTrackColor();
-    NVGcolor displayBoxColor();
-    // Colours every shape of `image`, art `art`'s SVG, that is filled or stroked in a plain colour as it draws on a panel
-    // whose pick is `pick` (artShapeColor), from the colour its file gives it, which it records at the image's first
-    // recolour: Rack's cache shares one parsed image per file, which each draw recolours, so a pick maps each shape
-    // again after an earlier one. UI thread only.
-    void recolorArt(NSVGimage* image, const Item& art, hi::ui::Theme pick);
+    // A panel whose module's pick is `pick` draws in its look's two paints (panelLook, Panel theme in docs/design.md):
+    // its background, its sections and its input strips in the panel paint, and everything printed on it in the
+    // silkscreen paint, at full strength, since a silkscreen prints no tints. Each is a part's color over band `band` of
+    // an arch (bandOf).
+    NVGcolor panelColor(hi::ui::Theme pick, int band);
+    NVGcolor silkscreenColor(hi::ui::Theme pick, int band);
+    // Section `frame`'s fill on a panel whose pick is `pick`: the panel paint for a section or an input strip, and the
+    // silkscreen paint for an output strip, the inverted background Rack's panel guide asks for behind output ports
+    // (https://vcvrack.com/manual/Panel). Every frame's outline is the silkscreen paint, kOutlineMM thick. A section on an
+    // arch panel draws no fill, so the panel's bands show through it (Rainbow theme in docs/design.md).
+    hi::ui::Paint frameFill(const Item& frame, hi::ui::Theme pick);
+    // The paint of label or divider `item` of table `t` on a panel whose pick is `pick`: the panel paint inside an
+    // output strip, which it's printed on, and the silkscreen paint everywhere else.
+    hi::ui::Paint printPaint(const Table& t, const Item& item, hi::ui::Theme pick);
+    // A strip arrow's light (Global strip in docs/design.md): its box's display color, `color`, at `level`, one of
+    // kGreyedArrowLevel, kRestArrowLevel or kHoverArrowLevel, which arrowLevel gives for its state.
+    NVGcolor arrowColor(hi::ui::LitColor color, float level);
+    float arrowLevel(bool greyed, bool hovered);
+    // The colour a shape of art `art` draws in, where its SVG colours it `own` and the print is `print`, the silkscreen
+    // paint over the art's band: the print for the title and the maker's marks, whatever their own (Title between the
+    // screws and Maker's marks in docs/design.md), and its own for the maker's logo, which keeps its black and orange on
+    // every panel.
+    NVGcolor artShapeColor(const Item& art, NVGcolor own, NVGcolor print);
+    // Colours every shape of `image`, art `art`'s SVG, that is filled or stroked in a plain colour as it draws with the
+    // print `print` (artShapeColor), from the colour its file gives it, which it records at the image's first recolour:
+    // Rack's cache shares one parsed image per file, which each draw recolours, so a pick maps each shape again after an
+    // earlier one. UI thread only.
+    void recolorArt(NSVGimage* image, const Item& art, NVGcolor print);
     // The text of art `art`'s SVG file, `svg`, with each colour it gives as #RRGGBB, in either case, as the art draws
-    // on a panel whose pick is `pick` (artShapeColor), for the layout export and the panel preview.
-    std::string recoloredArtSvg(std::string svg, const Item& art, hi::ui::Theme pick);
+    // with the print `print` (artShapeColor), for the layout export and the panel preview.
+    std::string recoloredArtSvg(std::string svg, const Item& art, NVGcolor print);
     // An SVG colour, such as "#303032", from a nanovg one, without its opacity.
     std::string svgColor(NVGcolor c);
+    // Whether table item `it` has a border round it: a display, kOutlineMM thick, or a knob ring or a light, kBorderMM.
+    bool hasBorder(const Item& it);
+
+    // The passes a table's print draws in (LayoutDrawing). A look whose silkscreen is a color draws it all in one pass,
+    // All. One whose silkscreen is an arch, as Dark Rainbow's is, draws its banded print, the frames' outlines, the
+    // output strips, the dividers and the displays' borders, in a pass of its own, Banded, in one colour, which the
+    // arch's bands then colour (BandedPrint), between the parts of one color under it, Under, and those over it, Over,
+    // each in the band behind it, the knob rings' and lights' borders among them, as their controls are.
+    enum class PrintPass { All, Under, Banded, Over };
+    // Whether the print of a look `look` is drawn in passes, its silkscreen being an arch.
+    inline bool bandedPrint(const hi::ui::PanelLook& look) { return look.silkscreen.isArch(); }
+    // The borders of table `t`'s displays, rings and lights (hasBorder) on a panel at `set` whose pick is `pick`, in
+    // pass `pass`, each in the silkscreen paint over its band, or in `*banded`, if any, in the Banded pass: a display's centred on its edges, as
+    // a frame's outline is, its corners rounded as a frame's, so where it meets its section's edge the two are one line,
+    // over black filling the display to the border's middle, so the edge of its background, drawn on the light layer
+    // over the border's inner half, blends with black rather than the section's color; and a light's and a ring's
+    // outside its shape, so the light or ring drawn over it leaves it whole, a light's round its disc and a ring's a
+    // band along its strip and past its ends (ringBorderOverhang), with black in the strip's own shape over its middle,
+    // which the ring's track covers. So each display and ring is a dark slot while the light layer draws nothing over
+    // it, as while its module is bypassed (Bypass in docs/design.md). The display's black is in Under and its border
+    // in Banded, and a ring's and a light's border, in one paint, its control's band's, and the ring's black in Over.
+    void drawBorders(NVGcontext* vg, const Table& t, hi::ui::Theme pick, SetPlace set, PrintPass pass, const NVGcolor* banded);
+    // The bands inside the outermost of the arch of paint `paint`'s colors across the set of a panel at `set`, over its
+    // outermost band, which the caller fills first: each band a real ellipse over the band outside it, whose edge
+    // nanovg smooths, so the panels of a set meet exactly (Rainbow theme in docs/design.md).
+    void drawArch(NVGcontext* vg, const hi::ui::Paint& paint, SetPlace set);
 
     // The screws at `places`, hi::ui::screwPlaces' or joinedScrewPlaces' (Panel screws and Joined panels in
     // docs/design.md), as table items numbered from 0 in their order, each one HP square, in the top or bottom HP of a
     // rack row, kRackRowMM, so each is centred 7.5 px from the panel's top or bottom edge, on the rows Rack's own panels
     // place theirs on, as VCV's module template does (https://vcvrack.com/manual/PluginDevelopmentTutorial).
     std::vector<Item> screwItems(const std::vector<hi::ui::ScrewPlace>& places);
-    // Rack's black screw, or its silver one while the theme builder's screws are Silver (screwLook).
-    struct PanelScrew : rack::componentlibrary::ScrewBlack {
-        std::shared_ptr<rack::window::Svg> black, silver;
-        PanelScrew();
-        void step() override;
-    };
-    // A PanelScrew centred on table item `screw`, which ThemedPanel places every module's screws with.
-    rack::widget::Widget* createScrew(const Item& screw);
-    // Rack's PJ301M jack, its light or dark one as the theme builder's jacks give it (darkJacks).
-    struct PanelJack : rack::componentlibrary::ThemedPJ301MPort {
-        void step() override;
-    };
+    // The plugin's screw (PanelScrew in PanelComponents.hpp) centred on table item `screw`, at corner `corner` of a
+    // panel whose colors follow `module`'s pick, which ThemedPanel places every module's screws with.
+    rack::widget::Widget* createScrew(const Item& screw, const hi::ui::ThemePick* module, ScrewCorner corner);
 
-    // Every module's panel: a plain background in its module's theme (themeColor), drawn straight with nanovg each frame
+    // Every module's panel: a plain background in its module's panel paint (panelColor), or an arch's bands across its set
+    // (drawArch, Rainbow theme in docs/design.md), drawn straight with nanovg each frame
     // rather than through an SVG panel's framebuffer, as Rack 2.6.6's own Blank draws its panel
     // (https://github.com/VCVRack/Rack/blob/v2.6.6/src/core/Blank.cpp), so no texture grows with a wide panel at a high
     // zoom, with Rack's panel border round it and the module's screws, its children. It's `hp` HP wide and a rack row
@@ -316,8 +398,9 @@ namespace hi { namespace ui { namespace layout {
     // - `module` is null in the module browser, where it shows Default, the plugin's default.
     // - Rack's module browser draws each module's preview once into a framebuffer and draws it again only when the zoom
     //   or Rack's dark panel setting changes (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/Browser.cpp),
-    //   so when the theme shown changes, its step marks the framebuffer around it, if any, to draw again, and a preview
-    //   follows a change of the plugin's default too.
+    //   so when the theme shown or any of the theme builder's picks (themeBuilder) changes, its step marks the
+    //   framebuffer around it, if any, to draw again, and a preview follows a change of the plugin's default or a pick
+    //   too.
     // - Its set is the FUNmodules modules side by side with its module in its row that join it into one panel, by
     //   `join`, its module's part in a set (hi::ui::panelSets, Joined panels in docs/design.md): it leaves out the
     //   border on a side where its set goes on, and shows the set's screws on its own HPs (hi::ui::joinedScrewPlaces).
@@ -330,18 +413,28 @@ namespace hi { namespace ui { namespace layout {
     //   panels share. A panel walks its row along the links again only once that count has moved, and places its screws
     //   again only when its place in its set changes. Any change to a row changes some member's links or width, so every
     //   member follows it within a frame.
+    // - A Blank's or an expander's panel joined into a main module's set shows the main module's theme, as that module
+    //   shows it: each walk of its row sets its module's joinedMain, a lookup of the set's main module by its id in the
+    //   rack, as a link is looked up, at each call, and its joinedName, the main module's name, or clears them while
+    //   it stands alone (hi::ui::ThemePick, Joined panels), so its screws and anything else that shows its module's
+    //   pick (hi::ui::themePickOf) follow too, and a main module removed since is never read, whatever the order of a removal,
+    //   a walk and a draw.
+    // - Its place in its set (setPlace) places an arch's bands, and every part of one color on it picks its band from
+    //   it at each step (setPlaceOf), so they all follow a change of its set within a frame.
     // - Its draw cuts a joined side at the device pixel edge nearest it, where its neighbour's cuts too, so no seam
     //   shows between them at any zoom.
     struct ThemedPanel : rack::widget::Widget {
-        const hi::ui::ThemePick* module;
+        hi::ui::ThemePick* module;
         const hi::ui::PanelJoin join;           // its module's part in a set
         hi::ui::Theme lastShown;                // the theme shown at the last step
-        int ownHp;                              // its width in whole HP
+        ThemeBuilder lastBuilder;               // the theme builder's picks at the last step
+        int ownHp;                             // its width in whole HP
         int offsetHp = 0;                       // from its set's left edge to its own, in HP
         int setHp;                              // its set's width in HP, its own while it stands alone
         std::vector<rack::widget::Widget*> screws;   // its screws, among its children
-        ThemedPanel(int hp, const hi::ui::ThemePick* module, hi::ui::PanelJoin join);
-        hi::ui::Theme pick() const { return hi::ui::pickOf(module); }
+        ThemedPanel(int hp, hi::ui::ThemePick* module, hi::ui::PanelJoin join);
+        hi::ui::Theme pick() const { return hi::ui::themePickOf(module); }
+        SetPlace setPlace() const { SetPlace p; p.offsetHp = offsetHp; p.setHp = setHp; return p; }
         // Whether its set goes on past its left side, or its right, so it leaves out that side's border
         bool joinedLeft() const { return offsetHp > 0; }
         bool joinedRight() const { return offsetHp + ownHp < setHp; }
@@ -356,56 +449,122 @@ namespace hi { namespace ui { namespace layout {
         unsigned walkedAt = 0;                  // the shared count at its last walk of its row
     };
 
-    // Draws a table's sections, dividers, art and labels over the panel's background and under its controls: each frame
-    // in its fill and outline (frameFill, frameOutline) at outlineMM; dividers in their labels' colour (dividerColor);
-    // each art from its SVG, through Rack's own SVG drawing, in its colours (recolorArt); and
-    // labels in their colour (labelColor). Each arrow is an ArrowButton, which draws itself.
+    struct LayoutDrawing;
+    // The banded print of a table whose look's silkscreen is an arch (PrintPass's Banded), as Dark Rainbow's is, drawn
+    // in its own framebuffer, which keeps its alpha: the print in one colour, then the arch's bands with nanovg's ATOP,
+    // which paints each only where the print is, so every line is cut by the bands' edges as the panel would be (Rainbow
+    // theme in docs/design.md). Its drawing (drawing) knows which framebuffer it draws into, so it never paints ATOP
+    // onto an opaque one:
+    // - While Rack renders its own framebuffer (rendering), it draws as above.
+    // - Drawn inside another framebuffer, as Rack's module browser draws a module's preview into one and a framebuffer
+    //   inside it draws straight there, it uses that framebuffer's alpha as the print's mask instead: it clears the
+    //   alpha over the panel, draws the print's coverage into it, darkens what's under the print by it, adds each band's
+    //   own ring in the band's color by it, and sets the alpha back to opaque, as the panel is.
+    // - Drawn straight onto the screen, as when Rack bypasses a framebuffer, whose alpha Rack never promises, it draws
+    //   each part of the print in the band behind its middle.
+    // It keeps its framebuffer within the screen and a margin round it (viewportMargin), so no texture grows with a wide
+    // panel at a high zoom. Its LayoutDrawing shows it only while its look's print is an arch, and marks it to draw again
+    // once the theme shown, the builder's picks or its panel's place in its set changes.
+    struct BandedPrint : rack::widget::FramebufferWidget {
+        bool rendering = false;                 // while Rack renders its framebuffer
+        BandedPrint(LayoutDrawing* drawing);
+        void drawFramebuffer() override;
+    };
+
+    // Draws a table's silkscreen over the panel's background and under its controls, on a panel at its module widget's
+    // place in its set (setPlaceOf), each part over its band (bandPlace): each frame in its fill (frameFill) with its
+    // outline; dividers in their paint (printPaint); the borders (drawBorders); each art from its SVG, through Rack's own
+    // SVG drawing, in its colours (recolorArt); and labels in their paint (printPaint). A look whose silkscreen is an
+    // arch draws these in passes (PrintPass), with the banded print in its child BandedPrint. Each arrow is an
+    // ArrowButton, which draws itself.
     struct LayoutDrawing : rack::widget::TransparentWidget {
         const Table* table = nullptr;
-        const hi::ui::ThemePick* module = nullptr;   // whose pick's theme colours its labels; null in the module browser
+        const hi::ui::ThemePick* module = nullptr;   // whose pick's look colours it; null in the module browser
         // Each art's SVG, in the table's order, loaded through Rack's cache at the first draw, so the harness, which
         // draws nothing, never needs the files
         std::vector<std::shared_ptr<rack::window::Svg>> art;
         bool artLoaded = false;
+        BandedPrint* banded;                         // its child
         LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module);
-        hi::ui::Theme pick() const { return hi::ui::pickOf(module); }
+        hi::ui::Theme pick() const { return hi::ui::themePickOf(module); }
+        // Its print's pass `pass` (PrintPass), each part of the banded print in `*banded`, if any, or in the silkscreen
+        // paint over its band
+        void drawPass(const DrawArgs& args, PrintPass pass, const NVGcolor* banded);
+        void step() override;
         void draw(const DrawArgs& args) override;
+    private:
+        hi::ui::Theme lastShown;
+        ThemeBuilder lastBuilder;
+        SetPlace lastPlace;
     };
 
-    // A menu box: what `value` returns each frame, as the labels' font draws it, centred and lit in its color on a
-    // black box filling its table item (Lit displays in docs/design.md), cut short with "…" when it's wider than the box
-    // less its padding, `padXmm` each side, and a left click on it calls `openMenu`, if set, which opens the box's menu,
-    // as Rack's own displays open theirs. Its other clicks go on to the module, so a right click opens the module's menu.
-    // The box draws in draw, dimming with the panel, and the text on the light layer, which stays lit as the room dims.
+    // A display's lit background (drawDisplayBackground), filling its table item `display`, in the color `color`
+    // returns each frame for the band of an arch behind the display (bandPlace), so a pick shows at once. What the
+    // display shows, such as a channel's name and readout or a strip's menu boxes, are widgets of their own over it,
+    // added after it, so they draw over it on the light layer. It takes no clicks, so they go on to what's under it.
+    struct DisplayBackground : rack::widget::TransparentWidget {
+        std::function<hi::ui::LitColor(int band)> color;
+        BandPlace place;
+        DisplayBackground(const Item& display, std::function<hi::ui::LitColor(int band)> color);
+        void drawLayer(const DrawArgs& args, int layer) override;
+    };
+
+    // A lit divider between two parts of a display, filling its table item, a line lit as the strip's arrows are at rest,
+    // its display's color at kRestArrowLevel (arrowColor), on the light layer, which keeps its level as the room dims,
+    // in the color `color` returns each frame for its display's band, `place` (Global strip in docs/design.md). It
+    // takes no clicks.
+    struct LitDivider : rack::widget::TransparentWidget {
+        std::function<hi::ui::LitColor(int band)> color;
+        BandPlace place;
+        LitDivider(const Item& at, const BandPlace& place, std::function<hi::ui::LitColor(int band)> color);
+        void drawLayer(const DrawArgs& args, int layer) override;
+    };
+
+    // A menu box, a part of a display (Lit displays in docs/design.md): what `value` returns each frame, as the labels'
+    // font draws it, centred and lit in its color, filling its table item, cut short with "…" when it's wider than the
+    // box less its padding, `padXmm` each side, and a left click on it calls `openMenu`, if set, which opens the box's
+    // menu, as Rack's own displays open theirs. Its other clicks go on to the module, so a right click opens the module's
+    // menu. Its text draws on the light layer, which keeps its level as the room dims, over its display's background
+    // (DisplayBackground), which nothing separates it from, lit over its display's band, `place`.
     struct MenuBox : rack::widget::Widget {
         float textPx = 9.f;
         float padXmm = 0.f;
         std::function<std::string()> value;
         std::function<void()> openMenu;
-        const hi::ui::LitColor* color = nullptr;   // its text's; none in the module browser, where it's Orange
-        MenuBox(const Item& at, float padXmm);
-        hi::ui::LitColor litColor() const { return hi::ui::litColorOf(color); }
-        void draw(const DrawArgs& args) override;
+        const hi::ui::DisplayColors* colors = nullptr;   // its module's, whose display color lights it; none in the
+                                                         // module browser, where it's a new module's
+        BandPlace place;                                 // its display's (bandPlace)
+        MenuBox(const Item& at, const BandPlace& place, float padXmm);
+        hi::ui::LitColor litColor() const { return hi::ui::displayColorOf(colors, bandOf(place, this)); }
         void drawLayer(const DrawArgs& args, int layer) override;
         void onButton(const ButtonEvent& e) override;
     };
 
-    // An arrow beside a menu box, filling its table item, whose left click calls `stepBox`, if set, which steps its box's
-    // choice the arrow's way (Strip arrows in docs/design.md). While `enabled` returns false, when its box has nothing
-    // to step to, it's drawn greyed, a click does nothing, and hovering it shows `reason` as its tooltip, as Rack shows a
-    // knob's, so a control that makes no sense at that moment says why. A left click never reaches the module, so it
-    // never drags it, and its other clicks go on to the module, as a menu box's do.
+    // An arrow inside a menu box, at one of its ends, filling its table item, whose left click calls `stepBox`, if set,
+    // which steps its box's choice the arrow's way (Strip arrows in docs/design.md). It's lit in its box's display color,
+    // as the box's value is, on Rack's light layer, which stays bright as the room dims: at kRestArrowLevel, at
+    // kHoverArrowLevel while the mouse is over it, and at kGreyedArrowLevel while `enabled` returns false, when its box
+    // has nothing to step to, when a click does nothing and hovering it shows `reason` as its tooltip, as Rack shows a
+    // knob's, so a control that makes no sense at that moment says why (Global strip). A left click never reaches the
+    // box or the module, so it neither opens the box's menu nor drags the module, and its other clicks go on to the
+    // module, as a menu box's do. It's added after its box, so it takes the clicks over it first.
     struct ArrowButton : rack::widget::Widget {
         int direction = kArrowLeft;
         std::function<bool()> enabled;            // empty: always enabled
         std::function<std::string()> reason;      // why it's greyed, its tooltip while it is
         std::function<void()> stepBox;            // empty: does nothing, as in the module browser
-        explicit ArrowButton(const Item& at);
+        const hi::ui::DisplayColors* colors = nullptr;   // its box's, as MenuBox's
+        BandPlace place;                          // its display's (bandPlace)
+        ArrowButton(const Item& at, const BandPlace& place);
         ~ArrowButton() override;
         bool isEnabled() const { return !enabled || enabled(); }
+        bool isHovered() const { return hovered; }
+        hi::ui::LitColor litColor() const { return hi::ui::displayColorOf(colors, bandOf(place, this)); }
+        // Its light now, by arrowLevel
+        float level() const { return arrowLevel(!isEnabled(), hovered); }
         // The way its click steps its box's choice: 1 for ▶, the next, and -1 for ◀, the previous.
         int stepDirection() const { return direction == kArrowRight ? 1 : -1; }
-        void draw(const DrawArgs& args) override;
+        void drawLayer(const DrawArgs& args, int layer) override;
         void step() override;
         void onButton(const ButtonEvent& e) override;
         void onHover(const HoverEvent& e) override;

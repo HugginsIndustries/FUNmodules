@@ -9,7 +9,7 @@ changeGateSec7 0.20000000298023224
 changeGateSec8 0.20000000298023224
 channelColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
 channelCvColors ["matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal","matchGlobal"]
-channelNames ["CHANNEL 01","CHANNEL 02","CHANNEL 03","CHANNEL 04","CHANNEL 05","CHANNEL 06","CHANNEL 07","CHANNEL 08"]
+channelNames ["CHANNEL 1","CHANNEL 2","CHANNEL 3","CHANNEL 4","CHANNEL 5","CHANNEL 6","CHANNEL 7","CHANNEL 8"]
 channelSpreading false
 constantTimeFall1 true
 constantTimeFall2 true
@@ -36,7 +36,7 @@ depthInSteps6 false
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "orange"
+displayColor "matchTheme"
 displayCvColor "matchChannel"
 edo 12
 everyNoteFall1 false
@@ -59,7 +59,6 @@ forcedChannels 0
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "default"
 polyFadeSec 0.10000000149011612
 quantRoundMode 1
 quantizerPos 1
@@ -79,6 +78,8 @@ stickinessCents 5.0
 strumEnabled false
 strumMode 0
 strumMs 0.0
+themeColor "default"
+themeMode "default"
 tuningMode 0
 # 19-EDO, run 1
 changeGateSec1 0.28125
@@ -142,7 +143,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -165,6 +165,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 0
 # 19-EDO, run 2
 changeGateSec1 0.28125
@@ -228,7 +230,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -251,6 +252,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 0
 # 19-EDO, run 3
 changeGateSec1 0.28125
@@ -314,7 +317,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -337,6 +339,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 19-EDO, run 4
 changeGateSec1 0.28125
@@ -377,7 +381,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 19
 everyNoteFall1 true
@@ -400,7 +404,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -423,6 +426,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 0
 # 19-EDO, run 5
 changeGateSec1 0.28125
@@ -463,7 +468,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 19
 everyNoteFall1 false
@@ -486,7 +491,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -509,6 +513,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 0
 # 19-EDO, run 6
 changeGateSec1 0.28125
@@ -549,7 +555,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 19
 everyNoteFall1 false
@@ -572,7 +578,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -595,6 +600,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 19-EDO, run 7
 changeGateSec1 0.28125
@@ -635,7 +642,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 19
 everyNoteFall1 true
@@ -658,7 +665,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -681,6 +687,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 19-EDO, run 8
 changeGateSec1 0.28125
@@ -744,7 +752,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -767,6 +774,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 0
 # Bohlen-Pierce, run 1
 changeGateSec1 0.28125
@@ -830,7 +839,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -853,6 +861,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 1
 # Bohlen-Pierce, run 2
 changeGateSec1 0.28125
@@ -916,7 +926,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -939,6 +948,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 1
 # Bohlen-Pierce, run 3
 changeGateSec1 0.28125
@@ -1002,7 +1013,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -1025,6 +1035,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 1
 # Bohlen-Pierce, run 4
 changeGateSec1 0.28125
@@ -1065,7 +1077,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
@@ -1088,7 +1100,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -1111,6 +1122,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 1
 # Bohlen-Pierce, run 5
 changeGateSec1 0.28125
@@ -1151,7 +1164,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -1174,7 +1187,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -1197,6 +1209,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 1
 # Bohlen-Pierce, run 6
 changeGateSec1 0.28125
@@ -1237,7 +1251,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -1260,7 +1274,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -1283,6 +1296,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 1
 # Bohlen-Pierce, run 7
 changeGateSec1 0.28125
@@ -1323,7 +1338,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
@@ -1346,7 +1361,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -1369,6 +1383,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 1
 # Bohlen-Pierce, run 8
 changeGateSec1 0.28125
@@ -1432,7 +1448,6 @@ forcedChannels 7
 nonOctavePeriodOct 1.5849624872207642
 nonOctaveSteps 13
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -1455,6 +1470,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 1
 # Vallotti, run 1
 changeGateSec1 0.28125
@@ -1518,7 +1535,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -1541,6 +1557,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -1607,7 +1625,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -1630,6 +1647,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -1696,7 +1715,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -1719,6 +1737,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -1762,7 +1782,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
@@ -1785,7 +1805,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -1808,6 +1827,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -1851,7 +1872,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -1874,7 +1895,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -1897,6 +1917,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -1940,7 +1962,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -1963,7 +1985,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -1986,6 +2007,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -2029,7 +2052,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
@@ -2052,7 +2075,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -2075,6 +2097,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -2141,7 +2165,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -2164,6 +2187,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 2
 unequalName "Vallotti"
 unequalNotes [0.0,94.134997403838497,196.08999826922491,298.04499913461405,392.17999653845027,501.95500086538743,592.17999653845072,698.04499913461257,796.08999826922627,894.13499740383759,1000.0000000000018,1090.2249956730625]
@@ -2230,7 +2255,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -2253,6 +2277,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2319,7 +2345,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -2342,6 +2367,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2408,7 +2435,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -2431,6 +2457,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2474,7 +2502,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
@@ -2497,7 +2525,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -2520,6 +2547,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2563,7 +2592,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -2586,7 +2615,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -2609,6 +2637,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2652,7 +2682,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -2675,7 +2705,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -2698,6 +2727,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2741,7 +2772,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
@@ -2764,7 +2795,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -2787,6 +2817,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2853,7 +2885,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -2876,6 +2907,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 2
 unequalName "Just tritave"
 unequalNotes [0.0,301.84652039515726,435.08409526165002,582.51219260429002,884.35871299944745,1017.5962878659401,1319.4428082610971,1466.8709056037378,1768.7174259988947]
@@ -2942,7 +2975,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -2965,6 +2997,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3031,7 +3065,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -3054,6 +3087,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3120,7 +3155,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -3143,6 +3177,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3186,7 +3222,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
@@ -3209,7 +3245,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -3232,6 +3267,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3275,7 +3312,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -3298,7 +3335,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -3321,6 +3357,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3364,7 +3402,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -3387,7 +3425,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -3410,6 +3447,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3453,7 +3492,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
@@ -3476,7 +3515,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -3499,6 +3537,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3565,7 +3605,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -3588,6 +3627,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 2
 unequalName "Grétry's major third, in Latin-1"
 unequalNotes [0.0,386.31371386483482]
@@ -3653,7 +3694,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "R1 preset.vcvm"
 presetFingerprint "0123456789abcdef"
@@ -3676,6 +3716,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 1
 strumMs 0.125
+themeColor "blue"
+themeMode "light"
 tuningMode 0
 # 12-EDO without a scale, run 2
 changeGateSec1 0.28125
@@ -3738,7 +3780,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromC4"
-panelTheme "orange"
 polyFadeSec 0.1875
 presetFile "02_Group/R2 preset.vcvm"
 presetFingerprint "0123456789abcdf0"
@@ -3761,6 +3802,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 2
 strumMs 0.125
+themeColor "yellow"
+themeMode "light"
 tuningMode 0
 # 12-EDO without a scale, run 3
 changeGateSec1 0.28125
@@ -3823,7 +3866,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromReference"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R3 preset.vcvm"
 presetFingerprint "0123456789abcdf1"
@@ -3846,6 +3888,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 12-EDO without a scale, run 4
 changeGateSec1 0.28125
@@ -3885,7 +3929,7 @@ depthInSteps6 true
 depthInSteps7 false
 depthInSteps8 false
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "indigo"
 edo 12
 everyNoteFall1 true
@@ -3908,7 +3952,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R4 preset.vcvm"
 presetFingerprint "0123456789abcdf2"
@@ -3931,6 +3974,8 @@ stickinessCents 7.5
 strumEnabled true
 strumMode 2
 strumMs 0.125
+themeColor "white"
+themeMode "dark"
 tuningMode 0
 # 12-EDO without a scale, run 5
 changeGateSec1 0.28125
@@ -3970,7 +4015,7 @@ depthInSteps6 false
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "white"
-displayColor "white"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -3993,7 +4038,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "dark"
 polyFadeSec 0.1875
 presetFile "02_Group/R5 preset.vcvm"
 presetFingerprint "0123456789abcdf3"
@@ -4016,6 +4060,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "dark"
 tuningMode 0
 # 12-EDO without a scale, run 6
 changeGateSec1 0.28125
@@ -4055,7 +4101,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "violet"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 false
@@ -4078,7 +4124,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R6 preset.vcvm"
 presetFingerprint "0123456789abcdf4"
@@ -4101,6 +4146,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 12-EDO without a scale, run 7
 changeGateSec1 0.28125
@@ -4140,7 +4187,7 @@ depthInSteps6 true
 depthInSteps7 true
 depthInSteps8 true
 displayChannelsColor "matchGlobal"
-displayColor "red"
+displayColor "matchTheme"
 displayCvColor "reverse"
 edo 12
 everyNoteFall1 true
@@ -4163,7 +4210,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "centsFromA4"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R7 preset.vcvm"
 presetFingerprint "0123456789abcdf5"
@@ -4186,6 +4232,8 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "violet"
+themeMode "auto"
 tuningMode 0
 # 12-EDO without a scale, run 8
 changeGateSec1 0.28125
@@ -4248,7 +4296,6 @@ forcedChannels 7
 nonOctavePeriodOct 0.58473742008209229
 nonOctaveSteps 9
 outputUnits "hertz"
-panelTheme "auto"
 polyFadeSec 0.1875
 presetFile "R8 preset.vcvm"
 presetFingerprint "0123456789abcdf6"
@@ -4271,4 +4318,6 @@ stickinessCents 7.5
 strumEnabled false
 strumMode 1
 strumMs 0.125
+themeColor "white"
+themeMode "auto"
 tuningMode 0

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <utility>
 namespace hi { namespace ui { namespace layout {
     namespace {
         // Share Tech Mono's metrics in its own units, as nanovg reads them: its em, which an SVG's font size spans, its
@@ -15,6 +16,34 @@ namespace hi { namespace ui { namespace layout {
         // a label's width without a window, as the module harness checks it.
         const int kUnitsPerEm = 1000, kAscent = 885, kDescent = -242, kCapHeight = 700;
         const int kAdvance = 540, kWidestAdvance = 1080;
+        // Its stems' thickness, as its H and I draw them, and the side bearings of its glyphs from ! to ~, each one's
+        // gap from its advance's start to its ink and from its ink to its advance's end, and the cent sign's and the
+        // middle dot's, read with fontTools from the same file
+        const int kStem = 87;
+        const short kLeftBearings[94] = {220, 145, 80,  105, 12,  83,  222, 170, 170, 70,  79,  200, 107, 220, 50,  92,  102, 105, 121,
+                                         87,  119, 97,  104, 86,  96,  220, 200, 80,  80,  80,  126, 29,  45,  85,  109, 82,  103, 106,
+                                         94,  80,  136, 125, 81,  115, 53,  79,  70,  90,  70,  70,  100, 67,  77,  56,  51,  51,  44,
+                                         87,  165, 50,  165, 71,  18,  163, 67,  87,  120, 84,  94,  99,  72,  87,  80,  137, 96,  70,
+                                         43,  87,  83,  87,  84,  100, 118, 107, 93,  64,  35,  65,  63,  106, 147, 230, 147, 100};
+        const short kRightBearings[94] = {220, 145, 80,  106, 13,  44,  223, 170, 170, 70,  80,  200, 108, 220, 50,  92,  103, 105, 121,
+                                          87,  120, 92,  111, 86,  93,  220, 200, 80,  80,  80,  131, 29,  45,  85,  109, 82,  103, 100,
+                                          95,  80,  137, 130, 75,  115, 52,  80,  70,  89,  20,  61,  101, 68,  78,  61,  55,  51,  45,
+                                          89,  165, 50,  165, 72,  18,  169, 68,  87,  121, 85,  95,  100, 73,  87,  80,  138, 81,  70,
+                                          43,  87,  84,  87,  85,  104, 118, 107, 93,  64,  35,  66,  64,  106, 148, 230, 148, 100};
+        const short kCentBearings[2] = {120, 121}, kDotBearings[2] = {220, 220};
+
+        // The side bearing, left (0) or right (1), in font units, of the glyph of UTF-8 `text` starting at byte `at`:
+        // 0 for a space or a glyph the tables don't hold.
+        int sideBearing(const std::string& text, size_t at, int side) {
+            const unsigned char c = (unsigned char)text[at];
+            if (c > 32 && c < 127) return side ? kRightBearings[c - 33] : kLeftBearings[c - 33];
+            if (c == 0xC2 && at + 1 < text.size()) {
+                const unsigned char next = (unsigned char)text[at + 1];
+                if (next == 0xA2) return kCentBearings[side];
+                if (next == 0xB7) return kDotBearings[side];
+            }
+            return 0;
+        }
 
         // The advance of each glyph of UTF-8 `text`, in font units, through `each`.
         template <typename F> void forEachAdvance(const std::string& text, F each) {
@@ -37,6 +66,33 @@ namespace hi { namespace ui { namespace layout {
     float textAscent(float size) { return size * (float)kAscent / (float)(kAscent - kDescent); }
 
     float capsCentredBaseline(float middle, float size) { return middle + 0.5f * size * (float)kCapHeight / (float)(kAscent - kDescent); }
+
+    float capHeightMM(float px) { return textHeightMM(px) * (float)kCapHeight / (float)(kAscent - kDescent); }
+
+    float strokeWidthMM(float px) { return textHeightMM(px) * (float)kStem / (float)(kAscent - kDescent); }
+
+    float inkLeftMM(const std::string& text, float px) {
+        if (text.empty()) return 0.f;
+        return textHeightMM(px) * (float)sideBearing(text, 0, 0) / (float)(kAscent - kDescent);
+    }
+
+    float inkRightMM(const std::string& text, float px) {
+        if (text.empty()) return 0.f;
+        // The last character's first byte, past its continuation bytes
+        size_t last = text.size() - 1;
+        while (last > 0 && ((unsigned char)text[last] & 0xC0) == 0x80) --last;
+        return textHeightMM(px) * (float)sideBearing(text, last, 1) / (float)(kAscent - kDescent);
+    }
+
+    float displayMarginMM(float h, float px) { return (h - capHeightMM(px)) * 0.5f - kOutlineMM * 0.5f; }
+
+    float leftAlignedTextMM(const Item& part, const std::string& text) {
+        return part.left() + kOutlineMM * 0.5f + displayMarginMM(part.h, part.textPx) - inkLeftMM(text, part.textPx);
+    }
+
+    float rightAlignedTextMM(const Item& part, const std::string& text) {
+        return part.right() - kOutlineMM * 0.5f - displayMarginMM(part.h, part.textPx) + inkRightMM(text, part.textPx);
+    }
 
     float textWidthMM(const std::string& text, float px) {
         const float line = (float)(kAscent - kDescent);
@@ -85,193 +141,147 @@ namespace hi { namespace ui { namespace layout {
         return "…";
     }
 
-    NVGcolor sectionGrey() { return nvgRGB(0x30, 0x30, 0x32); }
-    NVGcolor lightText() { return nvgRGB(0xF2, 0xF2, 0xF2); }
     hi::ui::Theme shownTheme(hi::ui::Theme pick) {
         return hi::ui::shownTheme(pick, hi::ui::defaultTheme(), rack::settings::preferDarkPanels);
     }
-    NVGcolor themeColor(hi::ui::Theme shown) {
-        switch (shown) {
-            case hi::ui::Theme::Dark: return sectionGrey();
-            case hi::ui::Theme::Black: return nvgRGB(0, 0, 0);
-            default: return nvgRGB(0xEF, 0x7F, 0x22);
-        }
-    }
 
-    // Bogaudio's colours are sampled from screenshots of its PolyCon16 in Rack, in its Light, Dark and Dark low contrast
-    // themes, each named by the theme and the part it's sampled from
-    const Swatch kSwatches[] = {
-        {"Today", "Faint", "black at 43%", 0x000000, true},
-        {"Today", "Orange", "#EF7F22", 0xEF7F22, false},
-        {"Today", "Dark grey", "#303032", 0x303032, false},
-        {"Today", "Black", "#000000", 0x000000, false},
-        {"Today", "Light text", "#F2F2F2", 0xF2F2F2, false},
-        {"Today", "White", "#FFFFFF", 0xFFFFFF, false},
-        {"Bogaudio", "#FAFAFA", "Light input box", 0xFAFAFA, false},
-        {"Bogaudio", "#F0F0F0", "Light jack ring", 0xF0F0F0, false},
-        {"Bogaudio", "#EEEEEE", "Light knob, Dark text", 0xEEEEEE, false},
-        {"Bogaudio", "#DDDDDD", "Light panel, Dark output text", 0xDDDDDD, false},
-        {"Bogaudio", "#CCCCCC", "Low contrast output text", 0xCCCCCC, false},
-        {"Bogaudio", "#C0C0C0", "Dark jack ring", 0xC0C0C0, false},
-        {"Bogaudio", "#BBBBBB", "Light output box, Low contrast knob and jack ring", 0xBBBBBB, false},
-        {"Bogaudio", "#B3B3B3", "Low contrast text and input box", 0xB3B3B3, false},
-        {"Bogaudio", "#AAAAAA", "Dark input box", 0xAAAAAA, false},
-        {"Bogaudio", "#888888", "Dark knob, Low contrast output box", 0x888888, false},
-        {"Bogaudio", "#666666", "Dark output box, Low contrast input text", 0x666666, false},
-        {"Bogaudio", "#444444", "Dark knob's edge", 0x444444, false},
-        {"Bogaudio", "#333333", "Light text and knob's edge, Low contrast panel", 0x333333, false},
-        {"Bogaudio", "#222222", "Dark input text, every jack's hole", 0x222222, false},
-        {"Bogaudio", "#111111", "Dark panel", 0x111111, false}};
-    const int kSwatchCount = (int)(sizeof(kSwatches) / sizeof(kSwatches[0]));
-    int partPicks[kPartCount] = {kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme,
-                                 kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme,
-                                 kFromTheme, kFromTheme, kFromTheme, kFromTheme, kFromTheme};
-    OutlineWidth outlineWidth = OutlineWidth::Today;
-    ScrewLook screwLook = ScrewLook::Black;
-    JackLook jackLook = JackLook::FollowRack;
-
-    const char* partName(Part part) {
-        static const char* const names[kPartCount] = {"Background", "Section fill", "Input fill", "Output fill",
-                                                      "Section outline", "Input outline", "Output outline", "Section labels",
-                                                      "Input labels", "Output labels", "Title", "Marks", "Logo background",
-                                                      "Logo letters", "Ring track", "Display boxes", "Strip arrows"};
-        return names[(int)part];
+    ThemeBuilder::ThemeBuilder() {
+        std::fill(channelKnobs, channelKnobs + kBuilderChannels, kFromTheme);
+        std::fill(inputJacks, inputJacks + kBuilderJacks, kFromTheme);
+        std::fill(outputJacks, outputJacks + kBuilderJacks, kFromTheme);
+        std::fill(screwCorners, screwCorners + kScrewCornerCount, kFromTheme);
     }
-    bool partTakes(Part part, int swatch) {
-        return !kSwatches[swatch].faint || part == Part::SectionOutline || part == Part::InputOutline || part == Part::OutputOutline;
+    bool ThemeBuilder::operator==(const ThemeBuilder& o) const {
+        return panel == o.panel && silkscreen == o.silkscreen && knobs == o.knobs &&
+               std::equal(channelKnobs, channelKnobs + kBuilderChannels, o.channelKnobs) && inputs == o.inputs &&
+               outputs == o.outputs && std::equal(inputJacks, inputJacks + kBuilderJacks, o.inputJacks) &&
+               std::equal(outputJacks, outputJacks + kBuilderJacks, o.outputJacks) && screws == o.screws &&
+               std::equal(screwCorners, screwCorners + kScrewCornerCount, o.screwCorners) && switches == o.switches &&
+               buttons == o.buttons;
     }
-    NVGcolor swatchColor(int swatch) {
-        const Swatch& s = kSwatches[swatch];
-        return s.faint ? nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha) : nvgRGB(s.rgb >> 16 & 0xFF, s.rgb >> 8 & 0xFF, s.rgb & 0xFF);
-    }
-    NVGcolor partColor(Part part, NVGcolor fromTheme) {
-        const int pick = partPicks[(int)part];
-        return pick == kFromTheme ? fromTheme : swatchColor(pick);
-    }
-    float outlineMM() { return outlineWidth == OutlineWidth::Thin ? kThinOutlineMM : kOutlineMM; }
-    bool darkJacks() { return jackLook == JackLook::FollowRack ? rack::settings::preferDarkPanels : jackLook == JackLook::Dark; }
+    ThemeBuilder themeBuilder;
 
     namespace {
-        // A set's picks: each part's colour in Part's order, as 0xRRGGBB, kFaint for the faint outline or kTheme for the
-        // panel's theme's, and its outlines, screws and jacks
-        const unsigned kFaint = 0x1000000u, kTheme = 0x2000000u;
-        struct SetPicks {
-            unsigned colors[kPartCount];
-            OutlineWidth width;
-            ScrewLook screws;
-            JackLook jacks;
-        };
-        // Today's sets draw every panel as its theme draws it, but for its background and its title and marks. Bogaudio's
-        // put the sections on its panel's colour, since its knobs sit on the panel, marked by a thin line in its output
-        // box's grey, the input strips in its input box and the output strips in its output box, unlined, as its boxes
-        // are, each with its labels in that box's text, and the title, the marks and the strip's arrows in its text. The
-        // rings' track takes the light panel's text, the colour of its knobs' scale arcs, and black on the dark panels,
-        // whose light arcs would wash the lit strip out. The display boxes stay black, the screws are its own and the
-        // jacks its light ones. Every set draws the logo in its own colours, its background black and its letters orange.
-        SetPicks setPicks(ThemeSet set) {
-            const unsigned F = kFaint, T = kTheme, K = 0x000000, G = 0x303032, L = 0xF2F2F2, O = 0xEF7F22;
-            switch (set) {
-                case ThemeSet::Orange:
-                    return {{0xEF7F22, G, G, K, F, F, F, L, L, L, K, K, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
-                            JackLook::FollowRack};
-                case ThemeSet::Dark:
-                    return {{G, G, G, K, F, F, F, L, L, L, O, O, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
-                            JackLook::FollowRack};
-                case ThemeSet::Black:
-                    return {{K, G, G, K, F, F, F, L, L, L, O, O, K, O, K, K, L}, OutlineWidth::Today, ScrewLook::Black,
-                            JackLook::FollowRack};
-                case ThemeSet::BogaudioLight:
-                    return {{0xDDDDDD, 0xDDDDDD, 0xFAFAFA, 0xBBBBBB, 0xBBBBBB, 0xFAFAFA, 0xBBBBBB, 0x333333, 0x333333, 0x333333,
-                             0x333333, 0x333333, K, O, 0x333333, K, 0x333333},
-                            OutlineWidth::Thin, ScrewLook::Silver, JackLook::Light};
-                case ThemeSet::BogaudioDark:
-                    return {{0x111111, 0x111111, 0xAAAAAA, 0x666666, 0x666666, 0xAAAAAA, 0x666666, 0xEEEEEE, 0x222222, 0xDDDDDD,
-                             0xEEEEEE, 0xEEEEEE, K, O, K, K, 0xEEEEEE},
-                            OutlineWidth::Thin, ScrewLook::Black, JackLook::Light};
-                case ThemeSet::BogaudioLowContrast:
-                    return {{0x333333, 0x333333, 0xB3B3B3, 0x888888, 0x888888, 0xB3B3B3, 0x888888, 0xB3B3B3, 0x666666, 0xCCCCCC,
-                             0xB3B3B3, 0xB3B3B3, K, O, K, K, 0xB3B3B3},
-                            OutlineWidth::Thin, ScrewLook::Black, JackLook::Light};
-                default:
-                    return {{T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T}, OutlineWidth::Today, ScrewLook::Black,
-                            JackLook::FollowRack};
+        // A pick's color, or `fromTheme` for kFromTheme
+        hi::ui::PanelColor pickedColor(int pick, hi::ui::PanelColor fromTheme) {
+            return pick >= 0 && pick < hi::ui::kPanelColorCount ? hi::ui::kPanelColors[pick] : fromTheme;
+        }
+        hi::ui::Paint pickedPaint(int pick, const hi::ui::Paint& fromTheme) {
+            return pick >= 0 && pick < hi::ui::kPanelColorCount ? hi::ui::Paint(hi::ui::kPanelColors[pick]) : fromTheme;
+        }
+        // The picks with every color cleared and the switches' and the buttons' looks of `from`
+        ThemeBuilder clearedPicks(const ThemeBuilder& from) {
+            ThemeBuilder picks;
+            picks.switches = from.switches;
+            picks.buttons = from.buttons;
+            return picks;
+        }
+    }
+    void clearBuilderPicks() { themeBuilder = clearedPicks(themeBuilder); }
+    bool builderPicksClear() { return themeBuilder == clearedPicks(themeBuilder); }
+
+    NVGcolor colorOf(hi::ui::PanelColor color) {
+        const unsigned rgb = hi::ui::panelColorRgb(color);
+        return nvgRGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF);
+    }
+    hi::ui::PanelLook panelLook(hi::ui::Theme pick) {
+        hi::ui::PanelLook look = hi::ui::themeLook(shownTheme(pick));
+        look.panel = pickedPaint(themeBuilder.panel, look.panel);
+        look.silkscreen = pickedPaint(themeBuilder.silkscreen, look.silkscreen);
+        return look;
+    }
+    hi::ui::PanelColor knobColor(hi::ui::Theme pick, int channel, int band) {
+        const hi::ui::PanelColor rule = hi::ui::roleColor(panelLook(pick), hi::ui::ComponentRole::Knob).at(band);
+        const hi::ui::PanelColor group = pickedColor(themeBuilder.knobs, rule);
+        return channel >= 0 && channel < kBuilderChannels ? pickedColor(themeBuilder.channelKnobs[channel], group) : group;
+    }
+    hi::ui::PanelColor jackColor(hi::ui::Theme pick, bool output, int id, int band) {
+        const hi::ui::PanelColor rule =
+            hi::ui::roleColor(panelLook(pick), output ? hi::ui::ComponentRole::OutputJack : hi::ui::ComponentRole::InputJack).at(band);
+        const hi::ui::PanelColor group = pickedColor(output ? themeBuilder.outputs : themeBuilder.inputs, rule);
+        const int* own = output ? themeBuilder.outputJacks : themeBuilder.inputJacks;
+        return id >= 0 && id < kBuilderJacks ? pickedColor(own[id], group) : group;
+    }
+    hi::ui::PanelColor screwColor(hi::ui::Theme pick, ScrewCorner corner, int band) {
+        const hi::ui::PanelColor group =
+            pickedColor(themeBuilder.screws, hi::ui::roleColor(panelLook(pick), hi::ui::ComponentRole::Screw).at(band));
+        return corner == ScrewCorner::None ? group : pickedColor(themeBuilder.screwCorners[(int)corner], group);
+    }
+
+    hi::ui::ArchShape archOf(SetPlace set) {
+        hi::ui::ArchShape arch = hi::ui::archShape((float)set.setHp * rack::app::RACK_GRID_WIDTH);
+        arch.centreX -= (float)set.offsetHp * rack::app::RACK_GRID_WIDTH;
+        return arch;
+    }
+    BandPlace pointPlace(float x, float y) {
+        BandPlace p;
+        p.left = p.right = x;
+        p.y = y;
+        return p;
+    }
+    BandPlace spanPlace(const Item& it) {
+        BandPlace p;
+        p.left = it.left();
+        p.right = it.right();
+        p.y = it.y;
+        return p;
+    }
+    BandPlace bandPlace(const Table& t, const Item& it) {
+        if (it.matches >= 0 && it.matches < (int)t.size()) return bandPlace(t, t[(size_t)it.matches]);
+        switch (it.kind) {
+            case Kind::Ring: {
+                const rack::math::Vec c = ringCentre(it);
+                return pointPlace(c.x, c.y);
+            }
+            case Kind::Param: case Kind::Input: case Kind::Output: case Kind::Light: case Kind::Screw:
+                return pointPlace(it.x, it.y);
+            case Kind::Name: case Kind::Readout: case Kind::MenuBox: case Kind::Arrow: case Kind::LitDivider:
+                if (it.frame >= 0 && it.frame < (int)t.size()) return spanPlace(t[(size_t)it.frame]);
+                return spanPlace(it);
+            default: return spanPlace(it);
+        }
+    }
+    int bandOf(const BandPlace& place, SetPlace set) {
+        const hi::ui::ArchShape arch = archOf(set);
+        const float y = rack::mm2px(place.y);
+        if (place.left == place.right) return hi::ui::archBandAt(arch, rack::mm2px(place.left), y);
+        return hi::ui::archBandOfSpan(arch, rack::mm2px(place.left), rack::mm2px(place.right), y);
+    }
+    SetPlace setPlaceOf(const rack::widget::Widget* w) {
+        for (const rack::widget::Widget* at = w; at; at = at->parent) {
+            if (const ThemedPanel* panel = dynamic_cast<const ThemedPanel*>(at)) return panel->setPlace();
+            if (const rack::app::ModuleWidget* mw = dynamic_cast<const rack::app::ModuleWidget*>(at)) {
+                const ThemedPanel* panel = dynamic_cast<const ThemedPanel*>(const_cast<rack::app::ModuleWidget*>(mw)->getPanel());
+                return panel ? panel->setPlace() : SetPlace();
             }
         }
-        // The swatch of a set's colour, by its place in kSwatches
-        int swatchOf(unsigned color) {
-            if (color == kTheme) return kFromTheme;
-            for (int s = 0; s < kSwatchCount; ++s)
-                if (color == kFaint ? kSwatches[s].faint : (!kSwatches[s].faint && kSwatches[s].rgb == color)) return s;
-            return kFromTheme;
-        }
-        // The pick of part `first`'s kind, in FrameKind's order from `first`, for a frame of kind `kind`
-        Part kindPart(Part first, FrameKind kind) { return (Part)((int)first + (int)kind); }
-        // The labels' colour in frame `frame` of table `t`
-        NVGcolor frameLabels(const Table& t, int frame) {
-            return partColor(kindPart(Part::SectionLabels, t[(size_t)frame].frameKind), lightText());
-        }
+        return SetPlace();
     }
+    int bandOf(const BandPlace& place, const rack::widget::Widget* w) { return bandOf(place, setPlaceOf(w)); }
 
-    const char* themeSetName(ThemeSet set) {
-        switch (set) {
-            case ThemeSet::Orange: return "Today's Orange";
-            case ThemeSet::Dark: return "Today's Dark";
-            case ThemeSet::Black: return "Today's Black";
-            case ThemeSet::BogaudioLight: return "Bogaudio Light";
-            case ThemeSet::BogaudioDark: return "Bogaudio Dark";
-            case ThemeSet::BogaudioLowContrast: return "Bogaudio Dark low contrast";
-            default: return "Panel theme";
-        }
+    NVGcolor panelColor(hi::ui::Theme pick, int band) { return colorOf(panelLook(pick).panel.at(band)); }
+    NVGcolor silkscreenColor(hi::ui::Theme pick, int band) { return colorOf(panelLook(pick).silkscreen.at(band)); }
+    hi::ui::Paint frameFill(const Item& frame, hi::ui::Theme pick) {
+        const hi::ui::PanelLook look = panelLook(pick);
+        return frame.frameKind == FrameKind::Outputs ? look.silkscreen : look.panel;
     }
-    void loadThemeSet(ThemeSet set) {
-        const SetPicks picks = setPicks(set);
-        for (int p = 0; p < kPartCount; ++p) partPicks[p] = swatchOf(picks.colors[p]);
-        outlineWidth = picks.width;
-        screwLook = picks.screws;
-        jackLook = picks.jacks;
+    hi::ui::Paint printPaint(const Table& t, const Item& item, hi::ui::Theme pick) {
+        const hi::ui::PanelLook look = panelLook(pick);
+        const bool onOutputs = item.frame >= 0 && t[(size_t)item.frame].frameKind == FrameKind::Outputs;
+        return onOutputs ? look.panel : look.silkscreen;
     }
-    bool showsThemeSet(ThemeSet set) {
-        const SetPicks picks = setPicks(set);
-        for (int p = 0; p < kPartCount; ++p)
-            if (partPicks[p] != swatchOf(picks.colors[p])) return false;
-        return outlineWidth == picks.width && screwLook == picks.screws && jackLook == picks.jacks;
+    NVGcolor arrowColor(hi::ui::LitColor color, float level) {
+        NVGcolor lit = litColor(color);
+        lit.a *= level;
+        return lit;
     }
-
-    NVGcolor panelColor(hi::ui::Theme pick) { return partColor(Part::Background, themeColor(shownTheme(pick))); }
-    NVGcolor frameFill(const Item& frame) {
-        return partColor(kindPart(Part::SectionFill, frame.frameKind), frame.frameKind == FrameKind::Outputs ? nvgRGB(0, 0, 0) : sectionGrey());
+    float arrowLevel(bool greyed, bool hovered) { return greyed ? kGreyedArrowLevel : hovered ? kHoverArrowLevel : kRestArrowLevel; }
+    NVGcolor artShapeColor(const Item& art, NVGcolor own, NVGcolor print) { return art.id == kArtLogo ? own : print; }
+    NVGcolor displayBackgroundColor(hi::ui::LitColor color) {
+        const hi::ui::Rgb rgb = hi::ui::displayBackground(color);
+        return nvgRGB(rgb.r, rgb.g, rgb.b);
     }
-    NVGcolor frameOutline(const Item& frame) {
-        return partColor(kindPart(Part::SectionOutline, frame.frameKind), nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha));
-    }
-    NVGcolor labelColor(const Table& t, const Item& label, hi::ui::Theme pick) {
-        if (label.frame >= 0) return frameLabels(t, label.frame);
-        return shownTheme(pick) == hi::ui::Theme::Orange ? nvgRGB(0, 0, 0) : lightText();
-    }
-    NVGcolor dividerColor(const Table& t, const Item& divider) {
-        NVGcolor color = divider.frame >= 0 ? frameLabels(t, divider.frame) : lightText();
-        color.a = kDividerAlpha;
-        return color;
-    }
-    NVGcolor arrowColor(bool greyed) {
-        NVGcolor color = partColor(Part::StripArrows, lightText());
-        if (greyed) color.a = kGreyedArrowAlpha;
-        return color;
-    }
-    NVGcolor artColor(const Item& art, hi::ui::Theme pick) {
-        return partColor(art.id == kArtTitle ? Part::Title : Part::Marks,
-                         shownTheme(pick) == hi::ui::Theme::Orange ? nvgRGB(0, 0, 0) : themeColor(hi::ui::Theme::Orange));
-    }
-    NVGcolor ringTrackColor() { return partColor(Part::RingTrack, nvgRGB(0, 0, 0)); }
-    NVGcolor displayBoxColor() { return partColor(Part::DisplayFill, nvgRGB(0, 0, 0)); }
-
-    NVGcolor artShapeColor(const Item& art, NVGcolor own, hi::ui::Theme pick) {
-        if (art.id != kArtLogo) return artColor(art, pick);
-        const int r = (int)std::lround(own.r * 255.f), g = (int)std::lround(own.g * 255.f), b = (int)std::lround(own.b * 255.f);
-        if (r == 0 && g == 0 && b == 0) return partColor(Part::LogoBackground, own);
-        if (r == 0xEF && g == 0x7F && b == 0x22) return partColor(Part::LogoLetters, own);
-        return own;
-    }
+    bool hasBorder(const Item& it) { return it.kind == Kind::Display || it.kind == Kind::Ring || it.kind == Kind::Light; }
 
     namespace {
         // nanosvg's colours are 0xAABBGGRR, as Rack's window/Svg.cpp reads them back into nanovg's
@@ -286,7 +296,7 @@ namespace hi { namespace ui { namespace layout {
         std::map<const NSVGimage*, std::vector<NSVGpaint>> fileColors;
     }
 
-    void recolorArt(NSVGimage* image, const Item& art, hi::ui::Theme pick) {
+    void recolorArt(NSVGimage* image, const Item& art, NVGcolor print) {
         std::vector<NSVGpaint>& own = fileColors[image];
         if (own.empty())
             for (NSVGshape* shape = image->shapes; shape; shape = shape->next) {
@@ -295,20 +305,20 @@ namespace hi { namespace ui { namespace layout {
             }
         size_t at = 0;
         for (NSVGshape* shape = image->shapes; shape && at + 1 < own.size(); shape = shape->next, at += 2) {
-            if (shape->fill.type == NSVG_PAINT_COLOR) shape->fill.color = packedColor(artShapeColor(art, unpackedColor(own[at].color), pick));
+            if (shape->fill.type == NSVG_PAINT_COLOR) shape->fill.color = packedColor(artShapeColor(art, unpackedColor(own[at].color), print));
             if (shape->stroke.type == NSVG_PAINT_COLOR)
-                shape->stroke.color = packedColor(artShapeColor(art, unpackedColor(own[at + 1].color), pick));
+                shape->stroke.color = packedColor(artShapeColor(art, unpackedColor(own[at + 1].color), print));
         }
     }
 
-    std::string recoloredArtSvg(std::string svg, const Item& art, hi::ui::Theme pick) {
+    std::string recoloredArtSvg(std::string svg, const Item& art, NVGcolor print) {
         for (size_t at = svg.find('#'); at != std::string::npos; at = svg.find('#', at + 1)) {
             if (at + 7 > svg.size()) break;
             bool hex = true;
             for (size_t i = at + 1; i < at + 7; ++i) hex = hex && std::isxdigit((unsigned char)svg[i]);
             if (!hex) continue;
             const unsigned rgb = (unsigned)std::strtoul(svg.substr(at + 1, 6).c_str(), nullptr, 16);
-            svg.replace(at, 7, svgColor(artShapeColor(art, nvgRGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF), pick)));
+            svg.replace(at, 7, svgColor(artShapeColor(art, nvgRGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF), print)));
         }
         return svg;
     }
@@ -331,21 +341,6 @@ namespace hi { namespace ui { namespace layout {
         return screws;
     }
 
-    PanelScrew::PanelScrew() : black(sw->svg), silver(rack::window::Svg::load(rack::asset::system("res/ComponentLibrary/ScrewSilver.svg"))) {}
-    void PanelScrew::step() {
-        const std::shared_ptr<rack::window::Svg>& shown = screwLook == ScrewLook::Silver ? silver : black;
-        if (sw->svg != shown) setSvg(shown);
-        ScrewBlack::step();
-    }
-    rack::widget::Widget* createScrew(const Item& screw) {
-        return rack::createWidgetCentered<PanelScrew>(rack::mm2px(rack::math::Vec(screw.x, screw.y)));
-    }
-    void PanelJack::step() {
-        // Skips ThemedSvgPort's step, which shows the jack Rack's dark panels setting gives
-        const std::shared_ptr<rack::window::Svg>& shown = darkJacks() ? darkSvg : lightSvg;
-        if (sw->svg != shown) rack::app::SvgPort::setSvg(shown);
-        rack::app::SvgPort::step();
-    }
 
     namespace {
         // How many times any ThemedPanel has seen its module's links to its neighbours, or its width, change, which
@@ -371,10 +366,18 @@ namespace hi { namespace ui { namespace layout {
             const bool touches = right ? other.getTopLeft().equals(own.getTopRight()) : other.getTopRight().equals(own.getTopLeft());
             return touches ? neighbour : nullptr;
         }
+
+        // The pick of the module with id `id` in `rack`, looked up as touchingNeighbour looks up a link, or null once
+        // it's gone from the rack or if its panel isn't a ThemedPanel
+        const hi::ui::ThemePick* pickInRack(rack::app::RackWidget* rack, int64_t id) {
+            rack::app::ModuleWidget* mw = rack->getModule(id);
+            const ThemedPanel* panel = mw ? dynamic_cast<const ThemedPanel*>(mw->getPanel()) : nullptr;
+            return panel ? panel->module : nullptr;
+        }
     } // namespace
 
-    ThemedPanel::ThemedPanel(int hp, const hi::ui::ThemePick* module, hi::ui::PanelJoin join)
-        : module(module), join(join), lastShown(shownTheme(pick())), ownHp(hp), setHp(hp) {
+    ThemedPanel::ThemedPanel(int hp, hi::ui::ThemePick* module, hi::ui::PanelJoin join)
+        : module(module), join(join), lastShown(shownTheme(pick())), lastBuilder(themeBuilder), ownHp(hp), setHp(hp) {
         box.size = rack::math::Vec((float)hp * rack::app::RACK_GRID_WIDTH, rack::app::RACK_GRID_HEIGHT);
         placeScrews();
     }
@@ -394,6 +397,8 @@ namespace hi { namespace ui { namespace layout {
         if (walkedAt == rowChanges) return;
         walkedAt = rowChanges;
         int offset = 0, set = hp;
+        int64_t mainId = -1;                    // its set's main module's id, if it isn't that module itself
+        std::string mainName;
         if (rack) {
             // Its row, from the left: its own module and the FUNmodules modules side by side with it, each touching the
             // next, whose sets panelSets finds
@@ -411,7 +416,16 @@ namespace hi { namespace ui { namespace layout {
                 if (i == own || sets[i] != sets[own]) continue;
                 if (i < own) offset += widthHp(row[i]);
                 set += widthHp(row[i]);
+                if (joins[i].role == hi::ui::PanelRole::Main) {
+                    mainId = row[i]->module->id;
+                    mainName = row[i]->model->name;
+                }
             }
+        }
+        if (module) {
+            if (mainId < 0) module->joinedMain = nullptr;
+            else module->joinedMain = [rack, mainId]{ return pickInRack(rack, mainId); };
+            module->joinedName = mainName;
         }
         if (offset == offsetHp && set == setHp && hp == ownHp) return;
         offsetHp = offset;
@@ -426,8 +440,13 @@ namespace hi { namespace ui { namespace layout {
             delete screw;
         }
         screws.clear();
+        // A screw's corner by its row and by which side of its own panel's middle it's on
+        const float middle = (float)ownHp * kHpMM * 0.5f;
         for (const Item& it : screwItems(hi::ui::joinedScrewPlaces(setHp, offsetHp, ownHp))) {
-            rack::widget::Widget* screw = createScrew(it);
+            const bool top = it.y < kRackRowMM * 0.5f, left = it.x < middle;
+            const ScrewCorner corner = top ? (left ? ScrewCorner::TopLeft : ScrewCorner::TopRight)
+                                           : (left ? ScrewCorner::BottomLeft : ScrewCorner::BottomRight);
+            rack::widget::Widget* screw = createScrew(it, module, corner);
             addChild(screw);
             screws.push_back(screw);
         }
@@ -436,8 +455,9 @@ namespace hi { namespace ui { namespace layout {
     void ThemedPanel::step() {
         followSet();
         const hi::ui::Theme shown = shownTheme(pick());
-        if (shown != lastShown) {
+        if (shown != lastShown || themeBuilder != lastBuilder) {
             lastShown = shown;
+            lastBuilder = themeBuilder;
             if (auto* preview = getAncestorOfType<rack::widget::FramebufferWidget>()) preview->setDirty();
         }
         Widget::step();
@@ -469,12 +489,15 @@ namespace hi { namespace ui { namespace layout {
             nvgScissor(args.vg, left, clip.pos.y, right - left, clip.size.y);
         }
         // The background without anti-aliasing, so its edge at a joined side's cut is as hard as the cut
+        const hi::ui::PanelLook look = panelLook(pick());
         nvgShapeAntiAlias(args.vg, 0);
         nvgBeginPath(args.vg);
         nvgRect(args.vg, from, 0.f, to - from, h);
-        nvgFillColor(args.vg, panelColor(pick()));
+        nvgFillColor(args.vg, colorOf(look.panel.at(0)));
         nvgFill(args.vg);
         nvgShapeAntiAlias(args.vg, 1);
+        // An arch's bands inside its outermost, which the background is
+        if (look.panel.isArch()) drawArch(args.vg, look.panel, setPlace());
         // Rack's panel border as its PanelBorder draws it, a 1 px line of half-clear grey round the panel's edge
         // (https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/SvgPanel.cpp), without a joined side's, where the top
         // and bottom lines run past the cut to meet the neighbour's
@@ -504,21 +527,22 @@ namespace hi { namespace ui { namespace layout {
         Widget::draw(args);
     }
 
-    void drawTextBox(NVGcontext* vg, rack::math::Vec size) {
+    void drawDisplayBackground(NVGcontext* vg, rack::math::Vec size, hi::ui::LitColor color) {
+        const float inset = kOutlineMM * 0.5f, in = rack::mm2px(inset);
         nvgBeginPath(vg);
-        nvgRoundedRect(vg, 0.f, 0.f, size.x, size.y, rack::mm2px(0.5f));
-        nvgFillColor(vg, displayBoxColor());
+        nvgRoundedRect(vg, in, in, size.x - 2.f * in, size.y - 2.f * in, rack::mm2px(kFrameRadiusMM - inset));
+        nvgFillColor(vg, displayBackgroundColor(color));
         nvgFill(vg);
     }
 
-    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, bool greyed) {
+    void drawArrow(NVGcontext* vg, rack::math::Vec size, int direction, NVGcolor color) {
         const bool left = direction == kArrowLeft;
         nvgBeginPath(vg);
         nvgMoveTo(vg, left ? size.x : 0.f, 0.f);
         nvgLineTo(vg, left ? 0.f : size.x, size.y * 0.5f);
         nvgLineTo(vg, left ? size.x : 0.f, size.y);
         nvgClosePath(vg);
-        nvgFillColor(vg, arrowColor(greyed));
+        nvgFillColor(vg, color);
         nvgFill(vg);
     }
 
@@ -542,8 +566,11 @@ namespace hi { namespace ui { namespace layout {
     rack::math::Vec ringCentre(const Item& ring) { return rack::math::Vec(ring.x, ring.top() + ring.w * 0.5f); }
     float ringRadiusMM(const Item& ring) { return ring.w * 0.5f - kRingLineMM * 0.5f; }
     float ringAngle(float scaled) { return -kRingTravel + 2.f * kRingTravel * scaled; }
+    float ringBorderOverhang(const Item& ring) { return kBorderMM / ringRadiusMM(ring); }
 
     KnobRing::KnobRing(const Item& ring) {
+        const rack::math::Vec c = ringCentre(ring);
+        place = pointPlace(c.x, c.y);
         box.pos = rack::mm2px(rack::math::Vec(ring.left(), ring.top()));
         box.size = rack::mm2px(rack::math::Vec(ring.w, ring.h));
     }
@@ -588,10 +615,9 @@ namespace hi { namespace ui { namespace layout {
     // nanovg's angles run clockwise from the right, a ring's from the top
     static float nvgAngle(float scaled) { return ringAngle(scaled) - 0.5f * (float)M_PI; }
 
-    void KnobRing::draw(const DrawArgs& args) { drawStripTrack(args.vg, strip(), nvgAngle(0.f), nvgAngle(1.f), ringTrackColor()); }
-
     void KnobRing::drawLayer(const DrawArgs& args, int layer) {
         if (layer == 1) {
+            drawStripTrack(args.vg, strip(), nvgAngle(0.f), nvgAngle(1.f), displayBackgroundColor(litColor()));
             const hi::ui::StripLights lit = shownLights();
             LitStretch stretches[2];
             stretches[0].from = nvgAngle(lit.setting.from);
@@ -605,43 +631,239 @@ namespace hi { namespace ui { namespace layout {
         Widget::drawLayer(args, layer);
     }
 
-    LayoutDrawing::LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module) : table(table), module(module) {
+    namespace {
+        // Whether pass `pass` draws a part that a look drawn in one pass draws in All, and one drawn in passes draws in
+        // `own`
+        bool inPass(PrintPass pass, PrintPass own) { return pass == PrintPass::All || pass == own; }
+    }
+
+    void drawBorders(NVGcontext* vg, const Table& t, hi::ui::Theme pick, SetPlace set, PrintPass pass, const NVGcolor* banded) {
+        const float border = rack::mm2px(kBorderMM);
+        for (const Item& it : t) {
+            if (!hasBorder(it)) continue;
+            const NVGcolor print = pass == PrintPass::Banded && banded ? *banded : silkscreenColor(pick, bandOf(bandPlace(t, it), set));
+            // A ring's and a light's border in one paint, its control's band's, over the banded print; a display's in it
+            const PrintPass strokePass = it.kind == Kind::Ring || it.kind == Kind::Light ? PrintPass::Over : PrintPass::Banded;
+            nvgBeginPath(vg);
+            if (it.kind == Kind::Ring) {
+                // A band as wide as the strip and its two borders, past its ends by the overhang, butt-ended as the
+                // strip is, whose middle the black below covers
+                const rack::math::Vec c = rack::mm2px(ringCentre(it));
+                const float over = ringBorderOverhang(it);
+                nvgArc(vg, c.x, c.y, rack::mm2px(ringRadiusMM(it)), nvgAngle(0.f) - over, nvgAngle(1.f) + over, NVG_CW);
+                nvgLineCap(vg, NVG_BUTT);
+                nvgStrokeWidth(vg, rack::mm2px(kRingLineMM) + 2.f * border);
+            } else if (it.kind == Kind::Light) {
+                const rack::math::Vec c = rack::mm2px(rack::math::Vec(it.x, it.y));
+                nvgCircle(vg, c.x, c.y, rack::mm2px(std::min(it.w, it.h) * 0.5f) + border * 0.5f);
+                nvgStrokeWidth(vg, border);
+            } else {
+                // A display's, centred on its edges, as a frame's outline is, over black filling it to its middle
+                const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
+                nvgRoundedRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h), rack::mm2px(kFrameRadiusMM));
+                if (inPass(pass, PrintPass::Under)) {
+                    nvgFillColor(vg, nvgRGB(0, 0, 0));
+                    nvgFill(vg);
+                }
+                nvgStrokeWidth(vg, rack::mm2px(kOutlineMM));
+            }
+            if (inPass(pass, strokePass)) {
+                nvgStrokeColor(vg, print);
+                nvgStroke(vg);
+            }
+            if (it.kind == Kind::Ring && inPass(pass, PrintPass::Over)) {
+                // Black in the strip's own shape, the track's (KnobRing), so the ring is a dark slot while its light
+                // layer draws nothing, as while its module is bypassed (Bypass in docs/design.md)
+                const rack::math::Vec c = rack::mm2px(ringCentre(it));
+                nvgBeginPath(vg);
+                nvgArc(vg, c.x, c.y, rack::mm2px(ringRadiusMM(it)), nvgAngle(0.f), nvgAngle(1.f), NVG_CW);
+                nvgStrokeColor(vg, nvgRGB(0, 0, 0));
+                nvgStrokeWidth(vg, rack::mm2px(kRingLineMM));
+                nvgStroke(vg);
+            }
+        }
+    }
+
+    namespace {
+        // Band `band` of arch `arch`'s alone, without the bands inside it: the outermost's from `area`'s edges
+        void archBandPath(NVGcontext* vg, const hi::ui::ArchShape& arch, int band, rack::math::Rect area) {
+            nvgBeginPath(vg);
+            if (band == 0) nvgRect(vg, area.pos.x, area.pos.y, area.size.x, area.size.y);
+            else nvgEllipse(vg, arch.centreX, arch.centreY, arch.radii[band - 1] * arch.stretch, arch.radii[band - 1]);
+            if (band + 1 < hi::ui::kArchBands) {
+                nvgEllipse(vg, arch.centreX, arch.centreY, arch.radii[band] * arch.stretch, arch.radii[band]);
+                nvgPathWinding(vg, NVG_HOLE);
+            }
+        }
+    }
+
+    void drawArch(NVGcontext* vg, const hi::ui::Paint& paint, SetPlace set) {
+        const hi::ui::ArchShape arch = archOf(set);
+        for (int band = 1; band < hi::ui::kArchBands; ++band) {
+            nvgBeginPath(vg);
+            nvgEllipse(vg, arch.centreX, arch.centreY, arch.radii[band - 1] * arch.stretch, arch.radii[band - 1]);
+            nvgFillColor(vg, colorOf(paint.at(band)));
+            nvgFill(vg);
+        }
+    }
+
+    namespace {
+        // A rectangle `area` in `color`, with no edge smoothing, so none of it falls past its edges
+        void fillArea(NVGcontext* vg, rack::math::Rect area, NVGcolor color) {
+            nvgShapeAntiAlias(vg, 0);
+            nvgBeginPath(vg);
+            nvgRect(vg, area.pos.x, area.pos.y, area.size.x, area.size.y);
+            nvgFillColor(vg, color);
+            nvgFill(vg);
+            nvgShapeAntiAlias(vg, 1);
+        }
+
+        // BandedPrint's drawing, its one child, which draws its LayoutDrawing's banded print by the framebuffer it draws
+        // into (BandedPrint)
+        struct BandedPrintDrawing : rack::widget::Widget {
+            LayoutDrawing* drawing;
+            BandedPrint* print;
+            BandedPrintDrawing(LayoutDrawing* drawing, BandedPrint* print) : drawing(drawing), print(print) {}
+            void draw(const DrawArgs& args) override {
+                const hi::ui::PanelLook look = panelLook(drawing->pick());
+                if (!bandedPrint(look)) return;
+                NVGcontext* vg = args.vg;
+                const rack::math::Rect area(rack::math::Vec(), box.size);
+                const NVGcolor white = nvgRGB(0xFF, 0xFF, 0xFF);
+                if (print->rendering) {
+                    // Its own framebuffer, clear before it: the print, then the bands over it alone
+                    drawing->drawPass(args, PrintPass::Banded, &white);
+                    nvgGlobalCompositeOperation(vg, NVG_ATOP);
+                    fillArea(vg, area, colorOf(look.silkscreen.at(0)));
+                    drawArch(vg, look.silkscreen, setPlaceOf(drawing));
+                    nvgGlobalCompositeOperation(vg, NVG_SOURCE_OVER);
+                } else if (args.fb) {
+                    // Another framebuffer, opaque over the panel: its alpha as the print's mask, then opaque again
+                    const hi::ui::ArchShape arch = archOf(setPlaceOf(drawing));
+                    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_ZERO, NVG_ONE, NVG_ZERO, NVG_ZERO);
+                    fillArea(vg, area, white);
+                    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_ZERO, NVG_ONE, NVG_ONE, NVG_ONE);
+                    drawing->drawPass(args, PrintPass::Banded, &white);
+                    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_ZERO, NVG_ONE_MINUS_DST_ALPHA, NVG_ZERO, NVG_ONE);
+                    fillArea(vg, area, white);
+                    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_DST_ALPHA, NVG_ONE, NVG_ZERO, NVG_ONE);
+                    for (int band = 0; band < hi::ui::kArchBands; ++band) {
+                        archBandPath(vg, arch, band, area);
+                        nvgFillColor(vg, colorOf(look.silkscreen.at(band)));
+                        nvgFill(vg);
+                    }
+                    nvgGlobalCompositeBlendFuncSeparate(vg, NVG_ZERO, NVG_ONE, NVG_ONE, NVG_ZERO);
+                    fillArea(vg, area, white);
+                    nvgGlobalCompositeOperation(vg, NVG_SOURCE_OVER);
+                } else {
+                    // The screen itself: each part in the band behind its middle
+                    drawing->drawPass(args, PrintPass::Banded, nullptr);
+                }
+            }
+        };
+    }
+
+    BandedPrint::BandedPrint(LayoutDrawing* drawing) {
+        box.size = drawing->box.size;
+        viewportMargin = rack::math::Vec(rack::app::RACK_GRID_WIDTH * 4.f, rack::app::RACK_GRID_WIDTH * 4.f);
+        BandedPrintDrawing* child = new BandedPrintDrawing(drawing, this);
+        child->box.size = box.size;
+        addChild(child);
+    }
+
+    void BandedPrint::drawFramebuffer() {
+        rendering = true;
+        FramebufferWidget::drawFramebuffer();
+        rendering = false;
+    }
+
+    LayoutDrawing::LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module)
+        : table(table), module(module), lastShown(shownTheme(pick())), lastBuilder(themeBuilder) {
         box.size = panelSize;
+        banded = new BandedPrint(this);
+        banded->visible = bandedPrint(panelLook(pick()));
+        addChild(banded);
+    }
+
+    void LayoutDrawing::step() {
+        const hi::ui::Theme shown = shownTheme(pick());
+        const SetPlace place = setPlaceOf(this);
+        if (shown != lastShown || themeBuilder != lastBuilder || place != lastPlace) {
+            lastShown = shown;
+            lastBuilder = themeBuilder;
+            lastPlace = place;
+            banded->setDirty();
+        }
+        banded->visible = bandedPrint(panelLook(pick()));
+        Widget::step();
     }
 
     void LayoutDrawing::draw(const DrawArgs& args) {
+        if (!bandedPrint(panelLook(pick()))) {
+            drawPass(args, PrintPass::All, nullptr);
+            return;
+        }
+        drawPass(args, PrintPass::Under, nullptr);
+        Widget::draw(args);
+        drawPass(args, PrintPass::Over, nullptr);
+    }
+
+    void LayoutDrawing::drawPass(const DrawArgs& args, PrintPass pass, const NVGcolor* banded) {
         NVGcontext* vg = args.vg;
-        for (const Item& it : *table) {
+        const hi::ui::Theme pick = this->pick();
+        const hi::ui::PanelLook look = panelLook(pick);
+        const SetPlace set = setPlaceOf(this);
+        const Table& t = *table;
+        // A part's color: in the Banded pass `banded`, if any, and otherwise its paint over its band
+        const auto color = [&](const hi::ui::Paint& paint, const Item& it) {
+            return pass == PrintPass::Banded && banded ? *banded : colorOf(paint.at(bandOf(bandPlace(t, it), set)));
+        };
+        // Which pass a part in paint `paint` draws in: the banded print's, while it's the silkscreen's arch, or `solid`'s
+        const auto passOf = [&](const hi::ui::Paint& paint, PrintPass solid) {
+            return paint.isArch() && paint == look.silkscreen ? PrintPass::Banded : solid;
+        };
+        for (const Item& it : t) {
             if (it.kind != Kind::Frame) continue;
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgBeginPath(vg);
-            nvgRoundedRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h), rack::mm2px(1.f));
-            nvgFillColor(vg, frameFill(it));
-            nvgFill(vg);
-            nvgStrokeColor(vg, frameOutline(it));
-            nvgStrokeWidth(vg, rack::mm2px(outlineMM()));
-            nvgStroke(vg);
+            nvgRoundedRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h), rack::mm2px(kFrameRadiusMM));
+            // A fill in the panel's own arch is the panel's bands, which show through it
+            const hi::ui::Paint fill = frameFill(it, pick);
+            if (!(fill.isArch() && fill == look.panel) && inPass(pass, passOf(fill, PrintPass::Under))) {
+                nvgFillColor(vg, color(fill, it));
+                nvgFill(vg);
+            }
+            if (inPass(pass, passOf(look.silkscreen, PrintPass::Under))) {
+                nvgStrokeColor(vg, color(look.silkscreen, it));
+                nvgStrokeWidth(vg, rack::mm2px(kOutlineMM));
+                nvgStroke(vg);
+            }
         }
-        for (const Item& it : *table) {
+        // A divider in one color goes over the banded print, which an output strip it's on may be
+        for (const Item& it : t) {
             if (it.kind != Kind::Divider) continue;
+            const hi::ui::Paint paint = printPaint(t, it, pick);
+            if (!inPass(pass, passOf(paint, PrintPass::Over))) continue;
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgBeginPath(vg);
             nvgRect(vg, at.x, at.y, rack::mm2px(it.w), rack::mm2px(it.h));
-            nvgFillColor(vg, dividerColor(*table, it));
+            nvgFillColor(vg, color(paint, it));
             nvgFill(vg);
         }
+        drawBorders(vg, t, pick, set, pass, banded);
+        if (!inPass(pass, PrintPass::Over)) return;
         if (!artLoaded) {
-            for (const Item& it : *table)
+            for (const Item& it : t)
                 if (it.kind == Kind::Art) art.push_back(rack::window::Svg::load(rack::asset::plugin(pluginInstance, it.text)));
             artLoaded = true;
         }
         size_t next = 0;
-        for (const Item& it : *table) {
+        for (const Item& it : t) {
             if (it.kind != Kind::Art) continue;
             const std::shared_ptr<rack::window::Svg>& svg = art[next++];
             if (!svg || !svg->handle || svg->handle->width <= 0.f || svg->handle->height <= 0.f) continue;
             // Recoloured at each draw, on the UI thread, since Rack's cache shares the parsed SVG among the panels
-            recolorArt(svg->handle, it, pick());
+            recolorArt(svg->handle, it, color(look.silkscreen, it));
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.left(), it.top()));
             nvgSave(vg);
             nvgTranslate(vg, at.x, at.y);
@@ -654,21 +876,46 @@ namespace hi { namespace ui { namespace layout {
         if (!font) return;
         nvgFontFaceId(vg, font->handle);
         nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        for (const Item& it : *table) {
+        for (const Item& it : t) {
             if (it.kind != Kind::Label) continue;
-            nvgFillColor(vg, labelColor(*table, it, pick()));
+            nvgFillColor(vg, color(printPaint(t, it, pick), it));
             nvgFontSize(vg, it.textPx);
             const rack::math::Vec at = rack::mm2px(rack::math::Vec(it.x, it.y));
             nvgText(vg, at.x, at.y, it.text.c_str(), nullptr);
         }
     }
 
-    MenuBox::MenuBox(const Item& at, float padXmm) : textPx(at.textPx), padXmm(padXmm) {
+    DisplayBackground::DisplayBackground(const Item& display, std::function<hi::ui::LitColor(int band)> color)
+        : color(std::move(color)), place(spanPlace(display)) {
+        box.size = rack::mm2px(rack::math::Vec(display.w, display.h));
+        box.pos = rack::mm2px(rack::math::Vec(display.left(), display.top()));
+    }
+
+    void DisplayBackground::drawLayer(const DrawArgs& args, int layer) {
+        if (layer == 1 && color) drawDisplayBackground(args.vg, box.size, color(bandOf(place, this)));
+        Widget::drawLayer(args, layer);
+    }
+
+    LitDivider::LitDivider(const Item& at, const BandPlace& place, std::function<hi::ui::LitColor(int band)> color)
+        : color(std::move(color)), place(place) {
         box.size = rack::mm2px(rack::math::Vec(at.w, at.h));
         box.pos = rack::mm2px(rack::math::Vec(at.left(), at.top()));
     }
 
-    void MenuBox::draw(const DrawArgs& args) { drawTextBox(args.vg, box.size); }
+    void LitDivider::drawLayer(const DrawArgs& args, int layer) {
+        if (layer == 1 && color) {
+            nvgBeginPath(args.vg);
+            nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
+            nvgFillColor(args.vg, arrowColor(color(bandOf(place, this)), kRestArrowLevel));
+            nvgFill(args.vg);
+        }
+        Widget::drawLayer(args, layer);
+    }
+
+    MenuBox::MenuBox(const Item& at, const BandPlace& place, float padXmm) : textPx(at.textPx), padXmm(padXmm), place(place) {
+        box.size = rack::mm2px(rack::math::Vec(at.w, at.h));
+        box.pos = rack::mm2px(rack::math::Vec(at.left(), at.top()));
+    }
 
     void MenuBox::drawLayer(const DrawArgs& args, int layer) {
         if (layer == 1 && value && setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE)) {
@@ -687,14 +934,18 @@ namespace hi { namespace ui { namespace layout {
         Widget::onButton(e);
     }
 
-    ArrowButton::ArrowButton(const Item& at) : direction(at.id) {
+    ArrowButton::ArrowButton(const Item& at, const BandPlace& place) : direction(at.id), place(place) {
         box.size = rack::mm2px(rack::math::Vec(at.w, at.h));
         box.pos = rack::mm2px(rack::math::Vec(at.left(), at.top()));
     }
 
     ArrowButton::~ArrowButton() { removeTooltip(); }
 
-    void ArrowButton::draw(const DrawArgs& args) { drawArrow(args.vg, box.size, direction, !isEnabled()); }
+    // Lit on the light layer, as its box's text is, so it stays bright as the room dims
+    void ArrowButton::drawLayer(const DrawArgs& args, int layer) {
+        if (layer == 1) drawArrow(args.vg, box.size, direction, arrowColor(litColor(), level()));
+        Widget::drawLayer(args, layer);
+    }
 
     // Shows the reason while hovered and greyed, as Rack's ParamWidget shows a knob's tooltip, following Rack's
     // tooltip setting (the SDK's app/ParamWidget.hpp and settings.hpp)

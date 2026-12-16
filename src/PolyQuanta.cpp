@@ -51,9 +51,6 @@
  *   channel c at 16c + k (blockParam): STEP, OCTAVE, STRENGTH and DETUNE, the slew's rise and fall TIME and CURVE,
  *   and the vibrato's RATE, DEPTH, OFFSET, DELAY, SWELL, WAVE, WIDTH and DRIFT.
  *
- * **Lights**
- * - 8 × bipolar channel indicators (activity/polarity).
- *
  * # DSP Core
  * The per-sample chain runs in core, in `hi::dsp::QuantaEngine` (src/core/QuantaEngine.hpp), which another module
  * can share.
@@ -95,7 +92,7 @@
  * **Audio thread**
  * - process() reads the ports and knobs and routes each channel's input; the engine computes targets, applies strum
  *   delays, performs slew, quantization, the vibrato, and output limiting, and manages the fade ramps for poly width
- *   changes; process() writes the outputs and lights.
+ *   changes; process() writes the outputs.
  *
  * **UI/Menu thread**
  * - The module menu's sections (appendModuleMenu), each knob's own menu items and the global strip's boxes' menus
@@ -130,15 +127,17 @@
  *   box's arrows by its own filler, which polyQuantaArrow picks.
  * - **Per-knob menus**: each knob that plays has its own "Apply to ▸", and each TIME knob its direction's slew
  *   options, Every note and Constant time, with theirs. Built in core (src/core/ui/ChannelMenus.hpp).
- * - **Panel**: the shared "Theme ▸", the module's pick of its panel's theme, which a patch saves, and the plugin's
- *   default, "Display color ▸", the global display colors, "Output units ▸", the readouts' units, and in a dev build
- *   "Theme builder ▸", which recolours each part of the drawn panel to try themes, and the panel layout export
+ * - **Panel**: the shared "Theme ▸", the module's pick of its panel's color and mode, which a patch saves, and the
+ *   plugin's default's, "Display color ▸", the global display colors, "Output units ▸", the readouts' units, and in a dev build
+ *   "Theme builder ▸", which picks the panel and silkscreen colors and the components' colors to try themes, and the
+ *   panel layout export
  *   (appendPanelMenu).
- * - **Name boxes**: each block's channel name, typed in, which names the channel's IN, OUT, MOD and CHANGE jacks
- *   and its knobs (nameChannelControls), a rename one undo step, and a right click's menu of
- *   Rack's text items, "Color ▸", the channel's color, the channel's Change gate length with its "Apply to ▸", and
- *   "Copy settings to ▸", which copies the channel to others, and "Initialize", which gives the channel alone what the
- *   module's Initialize gives it (NameBox, appendNameBoxMenu, initializeChannel).
+ * - **Channel displays**: the top of each block, its channel's name, typed into its left part, which names the
+ *   channel's IN, OUT, MOD and CHANGE jacks and its knobs (nameChannelControls), a rename one undo step, and its
+ *   readout on its right part, and a right click anywhere on it opens the channel's menu of Rack's text items, "Color
+ *   ▸", the channel's color, the channel's Change gate length with its "Apply to ▸", "Copy settings to ▸", which copies
+ *   the channel to others, and "Initialize", which gives the channel alone what the module's Initialize gives it
+ *   (NameField, Readout, appendChannelDisplayMenu, initializeChannel).
  *
  * # Panel
  * - 50 HP: a plain background in the theme the module's pick shows, drawn in code (hi::ui::layout::ThemedPanel), with
@@ -146,8 +145,9 @@
  *   the title and the maker's marks, from SVGs in res/, and dark sections, the global strip's arrows, the knobs' rings
  *   and labels drawn in code (src/core/ui/PanelLayout.hpp), with every position from one table in mm (polyQuantaLayout),
  *   inside a margin of the background 1 HP wide down each side (Side margins in docs/design.md).
- * - The name boxes, readouts and strip boxes draw their text lit, on Rack's light layer, in each channel's color or the
- *   strip's (Lit displays in docs/design.md, src/core/ui/LitDisplays.hpp).
+ * - The channels' displays and the global strip's draw their backgrounds and their text lit, and the strip's arrows
+ *   themselves, on Rack's light layer, in each channel's color or the strip's (Lit displays in docs/design.md,
+ *   src/core/ui/LitDisplays.hpp).
  * - Each readout shows its channel's output in the units picked, Hertz or cents (Output units in docs/design.md).
  * - Each knob's ring is a light strip, lit in its channel's color to its setting and in its CV color where CV through
  *   the MOD inputs moves it (polyQuantaRing, Knob rings in docs/design.md).
@@ -172,12 +172,12 @@
  * - onReset(const ResetEvent&) and onRandomize(const RandomizeEvent&)
  * - dataToJson() / dataFromJson()
  * - The Scala import (`importScalaFromDialog`), the preset's Save as (`savePresetFromDialog`), each knob's menu items
- *   (`appendKnobMenu`), the name box's menu (`appendNameBoxMenu`), the global strip's items (`globalStripItem`), boxes
- *   (`polyQuantaStripBox`) and arrows (`polyQuantaArrow`), which the module harness drives
+ *   (`appendKnobMenu`), a channel display's menu (`appendChannelDisplayMenu`), the global strip's items
+ *   (`globalStripItem`), boxes (`polyQuantaStripBox`) and arrows (`polyQuantaArrow`), which the module harness drives
  * - The panel's layout table (`polyQuantaLayout`), the Panel section (`appendPanelMenu`) and the module menu
  *   (`appendModuleMenu`), which the module harness checks
- * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the name boxes (`NameBox`), which
- *   the module harness drives
+ * - Widget (`struct PolyQuantaWidget`), which places its widgets from the table, and the channel displays' names
+ *   (`NameField`) and readouts (`Readout`), which the module harness drives
  * - Widget::appendContextMenu(), which adds the module menu
  */
 
@@ -207,25 +207,6 @@
 // Inline helpers
 // -----------------------------------------------------------------------------
 
-// LED control utilities for bipolar (green/red) channel activity indicators
-namespace hi { namespace ui { namespace led {
-// Set brightness of bipolar LED pair based on positive/negative voltage
-// Positive voltages light the green LED, negative voltages light the red LED
-// g: reference to green LED light object
-// r: reference to red LED light object  
-// val: input voltage value (positive = green, negative = red)
-// dt: delta time for smooth brightness transitions
-static inline void setBipolar(rack::engine::Light& g, rack::engine::Light& r, float val, float dt) {
-    // Scale positive voltage to green LED brightness (0.0 to 1.0)
-    float gs = rack::clamp( val / hi::consts::LED_SCALE_V, 0.f, 1.f);
-    // Scale negative voltage to red LED brightness (0.0 to 1.0)
-    float rs = rack::clamp(-val / hi::consts::LED_SCALE_V, 0.f, 1.f);
-    // Apply smooth brightness changes to avoid LED flickering
-    g.setBrightnessSmooth(gs, dt); 
-    r.setBrightnessSmooth(rs, dt);
-}
-}}} // namespace hi::ui::led
-
 // Import VCV Rack namespaces for convenience
 using namespace rack;                    // Core VCV Rack types and functions
 using namespace rack::componentlibrary;  // Standard UI components (knobs, ports, etc.)
@@ -244,7 +225,6 @@ for all DSP processing, user interface, and persistence operations.
 ┌─ VCV RACK INTERFACE DECLARATIONS ───────────────────────────────────────────┐
 │ • Parameter enumeration: each channel's 16 knobs, channel by channel        │
 │ • Input/Output ports: each strip's jacks in the panel's order               │
-│ • LED indicators: 16 lights (8 channels × 2 colors) for voltage display     │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 ┌─ DSP STATE VARIABLES ───────────────────────────────────────────────────────┐
@@ -270,7 +250,7 @@ for all DSP processing, user interface, and persistence operations.
 │ • Constructor: Comprehensive parameter setup, custom quantities and I/O      │
 │   ports                                                                      │
 │ • process(): reads the ports and knobs, calls the engine, and writes the     │
-│   output and lights                                                          │
+│   outputs                                                                    │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 The PolyQuanta class represents a sophisticated balance between powerful features
@@ -321,9 +301,8 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         OUTPUTS_LEN
     };
 
-    // The lights: a green and a red for each channel, positive and negative voltage
+    // No lights: each channel's display shows its output (Channels grouped on the panel in docs/design.md)
     enum LightId {
-        ENUMS(CH_LIGHT, 2 * kChannels),
         LIGHTS_LEN
     };
 
@@ -390,10 +369,6 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // Each channel's CHANGE gate, held for its gate length (src/core/Gate.hpp)
     hi::dsp::Gate changeGates[kChannels];
 
-    // The channel lights update every kLightDivision samples
-    static constexpr int kLightDivision = 16;
-    dsp::ClockDivider lightDivider;
-
     // ═══════════════════════════════════════════════════════════════════════════
     // SETTINGS - Every setting a patch saves, in core (src/core/QuantaSettings.hpp and TuningModel.hpp)
     // ═══════════════════════════════════════════════════════════════════════════
@@ -404,26 +379,26 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // The tuning, root and scale: every writer publishes the quantizer's table, which process() acquires once per
     // call, and the menus read the newest.
     hi::dsp::TuningModel tuning;
-    // Each channel's name, which its name box shows and writes and its jacks and knobs are named after (Channel names
-    // in docs/design.md). UI thread only: process() never reads them.
+    // Each channel's name, which its display shows and its name field writes, and its jacks and knobs are named after
+    // (Channel names in docs/design.md). UI thread only: process() never reads them.
     hi::dsp::ChannelNames names;
     // The preset picked, which the PRESET box shows, with the fingerprint of what the module held of it just after its
     // recall or save, which marks it changed once the module differs (Presets of its own in docs/design.md). UI thread
     // only.
     hi::dsp::PresetPick preset;
-    // The global display colors, the display color, which lights the global strip's four boxes, and "Channels ▸" and
-    // "CV ▸", and each channel's picks of its color, which lights its name box, its readout and its knobs' setting arcs,
-    // and its CV color, which lights its knobs' CV arcs (Lit displays in docs/design.md). UI thread only: process()
-    // never reads them.
-    hi::ui::DisplayColors displayColors{kChannels};
+    // The global display colors, the display color, which lights the global strip's display, and "Channels ▸" and
+    // "CV ▸", and each channel's picks of its color, which lights its display, its name and readout, and its knobs'
+    // setting arcs, and its CV color, which lights its knobs' CV arcs (Lit displays in docs/design.md), whose Match
+    // theme follows the module's own panel theme. UI thread only: process() never reads them.
+    hi::ui::DisplayColors displayColors{kChannels, this};
     // The units each channel's readout shows its output in, "Output units ▸"'s pick, Hertz in a new module (Output units
     // in docs/design.md). UI thread only: process() never reads it.
     hi::ui::OutputUnits outputUnits = hi::ui::OutputUnits::Hertz;
 
     // Names each channel's knobs and jacks after the channel (Channel names in docs/design.md): every knob of its block
-    // its name and then the knob's words, such as "CHANNEL 01 step" and "CHANNEL 01 period shift" in a tuning whose
-    // period isn't an octave (knobWords), and its IN and OUT "CHANNEL 01 V/oct", MOD "CHANNEL 01 mod" and CHANGE
-    // "CHANNEL 01 change", to which Rack adds " input" or " output" (PortInfo::getFullName). Rack's MIDI-Map shows a
+    // its name and then the knob's words, such as "CHANNEL 1 step" and "CHANNEL 1 period shift" in a tuning whose
+    // period isn't an octave (knobWords), and its IN and OUT "CHANNEL 1 V/oct", MOD "CHANNEL 1 mod" and CHANGE
+    // "CHANNEL 1 change", to which Rack adds " input" or " output" (PortInfo::getFullName). Rack's MIDI-Map shows a
     // mapped knob's ParamQuantity::name, not its label (MIDIMapChoice::getParamName in
     // https://raw.githubusercontent.com/VCVRack/Rack/v2.6.6/src/core/MIDIMap.cpp), so every name is written here, at a
     // rename, a load, which an undo is, Initialize and a change of the tuning's period. UI thread only.
@@ -444,7 +419,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         nameChannelControls();
     }
 
-    // Initialize for channel c alone, counted from 0, from its name box's menu (Initialize in docs/design.md): its
+    // Initialize for channel c alone, counted from 0, from its display's menu (Initialize in docs/design.md): its
     // settings and its two color picks as a new module has them, every knob in its block to its default, and its name
     // back to its default. Its settings come before its knobs, as onReset's do, since a DEPTH knob's default follows
     // its channel's Depth in steps.
@@ -507,11 +482,10 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // └─────────────────────────────────────────────────────────────────────────────────────────────────┘
     //
     
-    // Constructor - Initialize module with all parameters, inputs, outputs, and lights
+    // Constructor - Initialize module with all parameters, inputs and outputs
     PolyQuanta() {
         // Configure VCV Rack module with total counts of each component type
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-        lightDivider.setDivision(kLightDivision);
         // A tuning change that moves the period renames the OCTAVE knobs, whose names follow the period's word
         // (nameChannelControls). The STEP knobs, in periods, keep their shares of it as they are (Offsets in steps in
         // docs/design.md).
@@ -558,7 +532,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         // ═══════════════════════════════════════════════════════════════════════════
         
         // Configure polyphonic input and output ports with descriptive hover text
-        // POLY IN and POLY OUT are named "POLY V/oct", as the channels' IN and OUT are "CHANNEL 01 V/oct", since Rack adds
+        // POLY IN and POLY OUT are named "POLY V/oct", as the channels' IN and OUT are "CHANNEL 1 V/oct", since Rack adds
         // " input" or " output" (PortInfo::getFullName), which "POLY IN" would repeat (Channel names in docs/design.md),
         // and each is explained in its description
         configInput(POLY_INPUT, "POLY V/oct")->description = "Every channel without its own IN, from a poly cable, or a mono cable on every channel";
@@ -579,7 +553,8 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
             configBypass(CH_INPUT + c, CH_OUTPUT + c);
             configInput(MOD_INPUT + c)->description =
                 string::f("Adds to channel %d's knobs, 10 V a knob's full travel, one poly channel each: %s", c + 1, order.c_str());
-            configOutput(CHANGE_OUTPUT + c)->description = string::f("A gate each time channel %d's note changes, as long as its name box menu's Change gate Length", c + 1);
+            configOutput(CHANGE_OUTPUT + c)->description =
+                string::f("A gate each time channel %d's note changes, as long as its display menu's Change gate Length", c + 1);
         }
         // Every channel's knobs and jacks named after it
         nameChannelControls();
@@ -622,7 +597,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
         loadedColors.global = displayColors.global;
         hi::dsp::channelColorsFromJson(rootJ, loadedColors, kChannels);
         hi::dsp::displayColorsFromJson(rootJ, loadedColors.global);
-        displayColors = loadedColors;
+        displayColors.takePicks(loadedColors);
         hi::dsp::PresetPick loadedPick;
         hi::dsp::presetFromJson(rootJ, loadedPick);
         preset = loadedPick;
@@ -640,24 +615,20 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     // Rack's Initialize returns the module to a new module's state (Initialize in docs/design.md): every setting the
     // patch holds, the names, the global display colors and the channels' picks, no preset picked, the panel's theme on
     // Default, the readouts' units on Hertz and the tuning, root and scale as a new module has them, then every knob,
-    // which Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, the CHANGE gates and
-    // the lights. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in
+    // which Module::onReset resets, then the outputs, the latches, strum's delays and the vibrato, and the CHANGE
+    // gates. The settings come before the knobs, since a DEPTH knob's default follows its channel's Depth in
     // steps.
     void onReset(const ResetEvent& e) override {
         settings = hi::dsp::QuantaSettings();
         names = hi::dsp::ChannelNames();
-        displayColors = hi::ui::DisplayColors(kChannels);
+        displayColors.takePicks(hi::ui::DisplayColors(kChannels));
         preset = hi::dsp::PresetPick();
-        panelTheme = hi::ui::Theme::Default;
+        panelTheme = hi::ui::Theme();
         outputUnits = hi::ui::OutputUnits::Hertz;
         tuning.load(hi::dsp::TuningSettings());                         // publishes a new module's table if it differs
         Module::onReset(e);                                             // every knob to its default
         engine.initialize();                                            // Outputs, strum, the latches and the vibrato
         for (hi::dsp::Gate& gate : changeGates) gate.reset();           // A gate in progress ends
-        for (int i = 0; i < kChannels; ++i) {
-            lights[CH_LIGHT + 2*i + 0].setBrightness(0.f);             // Turn off positive LED
-            lights[CH_LIGHT + 2*i + 1].setBrightness(0.f);             // Turn off negative LED
-        }
         nameChannelControls();                                          // after the tuning, whose period OCTAVE's name follows
     }
 
@@ -685,7 +656,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     }
 
     // Reads the ports and knobs, runs the per-sample chain in core (hi::dsp::QuantaEngine, which
-    // src/core/QuantaEngine.hpp describes), and writes the outputs and the channel lights. It allocates nothing and
+    // src/core/QuantaEngine.hpp describes), and writes the outputs. It allocates nothing and
     // takes no locks.
     void process(const ProcessArgs& args) override {
         // The newest tuning tables, the only tuning state the engine reads; they stay valid until the next call
@@ -711,7 +682,8 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
             for (int k = 0; k < kBlockKnobs; ++k) in.knob[c][k] = params[(size_t)blockParam(c, k)].getValue();
         // Each channel's CV, its own MOD's added to MOD ALL's, poly channel k to knob k, a knob past the cable's
         // channels unmoved, so a mono cable moves only STEP, rather than every knob as Rack's getPolyVoltage would give
-        // it (MOD inputs), read only while one of them is patched, as the engine adds it only then
+        // it (MOD inputs), read only while one of them is patched, as the engine adds it only then. Adding MOD ALL's
+        // here leaves the engine with no MOD ALL of its own, so another module can run it as it is
         bool modPatched = inputs[MOD_ALL_INPUT].isConnected();
         for (int c = 0; c < kChannels; ++c) modPatched = modPatched || inputs[MOD_INPUT + c].isConnected();
         in.knobCvPatched = modPatched;
@@ -748,18 +720,6 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
             const float v = gate.process(args.sampleTime, settings.channels[c].changeGateSec) ? hi::dsp::kGateVolts : 0.f;
             outputs[CHANGE_OUTPUT + c].setVoltage(v);
             changes.setVoltage(v, c);
-        }
-
-        // The channel lights, every kLightDivision samples, smoothing over that time: each processed channel's output,
-        // and the other channels dark
-        if (lightDivider.process()) {
-            const float lightDt = args.sampleTime * (float)kLightDivision;
-            for (int c = 0; c < out.width; ++c)
-                hi::ui::led::setBipolar(lights[CH_LIGHT + 2*c + 0], lights[CH_LIGHT + 2*c + 1], engine.lastOut(c), lightDt);
-            for (int c = out.width; c < kChannels; ++c) {
-                lights[CH_LIGHT + 2*c + 0].setBrightness(0.f);
-                lights[CH_LIGHT + 2*c + 1].setBrightness(0.f);
-            }
         }
     }
 };
@@ -813,7 +773,7 @@ static void savePresetFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& 
 // Each knob's own menu items, after Rack's (Channel menu sections in docs/design.md): its "Apply to ▸", which gives its
 // value alone to the channels picked, DEPTH's with its mode, in a TIME knob's menu its direction's slew options, and in
 // DEPTH's its Depth in steps and Steps stay in scale (Vibrato). Each change is one undo
-// step (Menu changes undo in docs/design.md). Copying a channel is its name box's (appendNameBoxMenu).
+// step (Menu changes undo in docs/design.md). Copying a channel is its display's (appendChannelDisplayMenu).
 // A free function, so the module harness can build any knob's menu and drive its items without a window.
 static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     typedef hi::dsp::ChannelKnob K;
@@ -837,7 +797,8 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
     if (k == K::FallTime) hi::ui::appendSlewOptionItems(menu, s.channels, count, c, hi::dsp::kFall, s.quantizer);
 }
 
-// Channel `c`'s name box's menu, which a right click on `field`, the box, opens (Copy a channel in docs/design.md):
+// Channel `c`'s display's menu, which a right click anywhere on the display opens, `field` being its name's text field
+// (Copy a channel in docs/design.md):
 // Rack's own text items, Cut, Copy, Paste and Select all, as Rack's text fields offer them, then, given module `m`,
 // "Color ▸", the channel's color, which lights its name, readout and knobs' setting arcs, and "CV color ▸", which
 // lights its knobs' CV arcs, each Match global or a color, and the CV color also Match channel (Lit displays), the
@@ -845,10 +806,10 @@ static void appendKnobMenu(rack::ui::Menu* menu, PolyQuanta* m, int paramId) {
 // gives the channel's every setting, both its color picks and every knob in its block, but not its name, to the
 // channels picked, as one undo step, and last "Initialize", which gives the channel what the module's Initialize gives
 // it, its name included, as one undo step (PolyQuanta::initializeChannel).
-// Each text item selects the box first, as Rack's do after acting, so a Cut or a Paste changes the name within the
-// box's own rename step, as typing does (NameBox), and once the module is gone, with its box, it does nothing. A free
-// function, so the module harness builds it without a window.
-static void appendNameBoxMenu(rack::ui::Menu* menu, PolyQuanta* m, int c, rack::ui::TextField* field) {
+// Each text item selects the name's field first, as Rack's do after acting, so a Cut or a Paste changes the name within
+// the field's own rename step, as typing does (NameField), and once the module is gone, with its field, it does
+// nothing. A free function, so the module harness builds it without a window.
+static void appendChannelDisplayMenu(rack::ui::Menu* menu, PolyQuanta* m, int c, rack::ui::TextField* field) {
     const hi::ui::menu::MenuModule owner(m);
     auto textItem = [menu, field, owner](const char* text, const char* key, std::function<void(rack::ui::TextField*)> act) {
         menu->addChild(rack::createMenuItem(text, std::string(RACK_MOD_CTRL_NAME "+") + key, [field, owner, act]{
@@ -900,12 +861,13 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
 // ═════════════════════════════════════════════════════════════════════════════════════════
 // The Panel's Layout - One Table of Positions and Sizes
 // ═════════════════════════════════════════════════════════════════════════════════════════
-// The panel is a plain background in its theme, orange, dark grey or black (hi::ui::layout::ThemedPanel), under dark
-// sections and labels drawn in code (Layout modules instead of sketches in CLAUDE.md): the title between the top screws
+// The panel is a plain background in its theme, its color in Light or black in Dark (hi::ui::layout::ThemedPanel),
+// under dark sections and labels drawn in code (Layout modules instead of sketches in CLAUDE.md): the title between the top screws
 // and the maker's marks along the foot, from SVGs in res/; IN 1-8 and POLY IN down the left edge with MOD 1-8 and MOD
-// ALL beside them, and OUT 1-8 and POLY OUT down the right with CHANGE 1-8 and CHANGES beside them, on black, so their
-// cables hang clear of the knobs; the global strip along the top, its preset, tuning, root and scale boxes each between
-// arrows; and PolyQuanta's 8 channel blocks in 4 columns of 2 rows, each knob in its ring (The panel's sections, Title
+// ALL beside them, and OUT 1-8 and POLY OUT down the right with CHANGE 1-8 and CHANGES beside them, on the silkscreen
+// color, so their cables hang clear of the knobs; the global strip's display along the top, its preset, tuning, root and
+// scale boxes each between arrows; and PolyQuanta's 8 channel blocks in 4 columns of 2 rows, each topped by its
+// channel's display and each knob in its ring (The panel's sections, Title
 // between the screws, Global strip, Channels grouped on the panel, Knob rings, Eight channels and Maker's marks in
 // docs/design.md), inside a margin of the background down each side (Side margins). Every position is one of the mm
 // constants below.
@@ -916,15 +878,24 @@ namespace pqlayout {
     // The panel's side edges to the outer frames: the shared side margin, 1 HP, then kMargin, so each frame sits 1 HP and
     // 1 mm in (Side margins)
     const float kEdge = hi::ui::layout::kSideMarginMM + kMargin;
-    const float kPad = 0.8f;                                      // a frame's edge to what it holds
+    // A frame's edge to what it holds, and a channel display's top and foot to its text's box
+    const float kPad = 0.8f;
     const float kBandInset = hi::ui::layout::kScrewMM + 0.5f;     // the sections clear the screws above and below them
     const float kLabelPx = 7.f;                                   // a control's label
-    const float kHeaderPx = 9.f;                                  // a block's name and readout
+    const float kDisplayTextPx = 9.f;                                  // a channel display's name and readout
     const float kLabelGap = 0.4f;                                 // a control's edge to its label
     // A block's least gaps between its rows, which each block widens by the same amount to fill its height
-    const float kHeaderGap = 0.8f;                                // a block's header to its first knobs' rings
+    const float kDisplayGap = 0.8f;                                // a channel's display to its first knobs' rings
     const float kRowGap = 0.8f;                                   // the vibrato's first row's labels to its second's rings
-    const float kBoxPadX = 0.6f, kBoxPadY = 0.4f;                 // a name, readout or strip box around its widest text
+    const float kBoxPadX = 0.6f, kBoxPadY = 0.4f;                 // a strip box's text from its arrows, and a text's box
+                                                                  // above and below it
+    // A channel display's height, from its block's top: kPad, then its text's box, a 9 px text's height and kBoxPadY
+    // above and below it
+    const float kDisplayH = kPad + hi::ui::layout::textHeightMM(kDisplayTextPx) + 2.f * kBoxPadY;
+    // The panel's display margin, a channel display's (hi::ui::layout::displayMarginMM): the gap from the inside of its
+    // border to its text's capitals, which its name and readout keep from its sides and the global strip's outer
+    // arrows from the strip's ends (Lit displays in docs/design.md)
+    const float kDisplayMargin = hi::ui::layout::displayMarginMM(kDisplayH, kDisplayTextPx);
     const float kDividerGap = 0.6f;                               // a block's divider row to the knob rows around it, and
                                                                   // a divider's line to its labels, the labels' clearance
     const float kDividerLineMM = 0.3f;                            // a divider's thickness
@@ -934,35 +905,66 @@ namespace pqlayout {
     // proportions its box keeps, filling the strip above or below the sections, kBandInset, but for kArtGap above and
     // below, the labels' clearance from the sections, and the marks are kMarkGap apart. The title and the wordmark are
     // Righteous's outlines, made by helpers/outline_text.py at one height, so they draw at one font size. All but the
-    // logo, which keeps its own colours, draw in one colour by the theme, black on Orange and the logo's orange on Dark.
+    // logo, which keeps its own colours, print in the silkscreen paint over their band (Panel theme, Rainbow theme).
     struct PanelArt { const char* file; float widthMM, heightMM; int colors; };
     const PanelArt kTitleArt = {"res/PolyQuantaTitle.svg", 94.92326f, 4.38f, hi::ui::layout::kArtTitle};
+    const char* const kWordmarkFile = "res/wordmark.svg";
+    const char* const kSmileyFile = "res/smiley.svg";
     const PanelArt kMarks[] = {{"res/logo.svg", 19.715321f, 22.687681f, hi::ui::layout::kArtLogo},
-                               {"res/wordmark.svg", 38.57409f, 4.38f, hi::ui::layout::kArtMarks},
-                               {"res/smiley.svg", 6.60985f, 5.255f, hi::ui::layout::kArtMarks}};
+                               {kWordmarkFile, 38.57409f, 4.38f, hi::ui::layout::kArtMarks},
+                               {kSmileyFile, 6.60985f, 5.255f, hi::ui::layout::kArtMarks}};
     const float kArtGap = kDividerGap;
     const float kMarkGap = 1.3f;
-    // The global strip's boxes, at 8 px (Global strip in docs/design.md): TUNING, ROOT and SCALE each as wide as the
-    // widest value it can show, as Share Tech Mono draws it, and PRESET as wide as the strip leaves, its groups a small
-    // gap apart. A longer value, such as a long preset's name or an imported tuning's description, is cut short with "…"
-    // (hi::ui::layout::MenuBox).
+    // The global strip's boxes, at 8 px, parts of one display (Global strip in docs/design.md), each with its ◀ and ▶
+    // inside it at its ends: TUNING, ROOT and SCALE each as wide as the widest value it can show, as Share Tech Mono
+    // draws it, with its arrows, and PRESET as wide as the display leaves, the boxes a small gap apart. A longer value,
+    // such as a long preset's name or an imported tuning's description, is cut short with "…" (hi::ui::layout::MenuBox).
     const float kStripPx = 8.f;
     const char* const kPresetPrompt = "SELECT PRESET";               // the preset box's text until a preset is picked
     const char* const kTuningWidest = "Fibonacci 5-tone (166.62¢)";  // the widest tuning's value, a non-octave preset's
     const char* const kRootWidest = "A#4 +46.30¢";                   // a non-octave tuning's root, with its octave
     // A 5L 2s mode's MOS label in a three-digit EDO, with Mixolydian, wider than any named scale (MOS detection)
     const char* const kScaleWidest = "MOS 7 · gen 59\\100 · 5L 2s · 4|2 Mixolydian";
-    const float kArrowW = 1.8f, kArrowH = 2.4f;                   // the ◀ and ▶ beside each box
-    const float kArrowGap = 0.6f;                                 // an arrow to its box
-    const float kGroupGap = 2.f * kArrowGap;                      // one box's ▶ to the next box's ◀
+    const float kArrowW = 1.8f, kArrowH = 2.4f;                   // the ◀ and ▶ in each box
+    const float kStripBoxH = hi::ui::layout::textHeightMM(kStripPx) + 2.f * kBoxPadY;
+    const float kArrowInset = (kStripBoxH - kArrowH) * 0.5f;      // a box's end to its arrow
+    const float kStripPadX = kArrowInset + kArrowW + kBoxPadX;    // a box's end to its text: its arrow, then the padding
+    const float kStripBoxGap = 1.2f;                              // one box to the next
+    const float kStripDividerGap = hi::ui::layout::pxToMM(2.f);   // a lit divider's ends to the inside of the border
+    // The display's ends to its first and last boxes' ends, so the arrows at its ends sit kDisplayMargin in from the
+    // inside of its border
+    const float kStripEndInset = hi::ui::layout::kOutlineMM * 0.5f + kDisplayMargin - kArrowInset;
     // The widest readout, -10 V, the readout's limit, in cents from C4 at A4 = 440 Hz, as wide as the widest cents on any
     // reference, "-12999.39¢" from A4 at 466 Hz, and as 10 V's "267.90 kHz" in Hertz, since Share Tech Mono draws every
     // glyph they show at one width (Output units in docs/design.md)
     const char* const kReadoutWidest = "-12000.00¢";
+    // The widest name, hi::dsp::kChannelNameLength characters, which Share Tech Mono draws at one width
+    const std::string kNameWidest(hi::dsp::kChannelNameLength, 'W');
+    // The four strips of jacks, from the left, IN, MOD, CHANGE and OUT: each one's kind, its channels' first jack and
+    // its poly jack, and their labels, a channel's jack's the strip's word and its number, such as "IN 3", and the poly
+    // jack's its own (The panel's sections)
+    struct JackStrip { hi::ui::layout::Kind kind; int first, poly; const char* name; const char* polyName; };
+    const JackStrip kJackStrips[] = {
+        {hi::ui::layout::Kind::Input, PolyQuanta::CH_INPUT, PolyQuanta::POLY_INPUT, "IN ", "POLY IN"},
+        {hi::ui::layout::Kind::Input, PolyQuanta::MOD_INPUT, PolyQuanta::MOD_ALL_INPUT, "MOD ", "MOD ALL"},
+        {hi::ui::layout::Kind::Output, PolyQuanta::CHANGE_OUTPUT, PolyQuanta::CHANGES_OUTPUT, "CHANGE ", "CHANGES"},
+        {hi::ui::layout::Kind::Output, PolyQuanta::CH_OUTPUT, PolyQuanta::POLY_OUTPUT, "OUT ", "POLY OUT"}};
+    const int kJackStripCount = 4;
+    static_assert(sizeof(kJackStrips) / sizeof(kJackStrips[0]) == kJackStripCount, "the panel has four strips of jacks");
+    // The label input or output `id`, by `kind`, shows on the panel, such as "IN 3" or "POLY OUT", or "" for none
+    static std::string jackLabel(hi::ui::layout::Kind kind, int id) {
+        for (const JackStrip& strip : kJackStrips) {
+            if (strip.kind != kind) continue;
+            if (id == strip.poly) return strip.polyName;
+            if (id >= strip.first && id < strip.first + PolyQuanta::kChannels) return strip.name + std::to_string(id - strip.first + 1);
+        }
+        return std::string();
+    }
 }
 
 // PolyQuanta's panel layout (hi::ui::layout): the screws, the title and the maker's marks, every control, knob ring,
-// light, readout, name box, strip box and arrow the panel shows, and each label, divider and section. Every gap between
+// display, with its name and readout or its strip boxes and arrows, the panel shows, and each label, divider and
+// section. Every gap between
 // two sections is kMargin, as the blocks have side by side, so the two block rows fill the height the strip leaves,
 // each block's extra height spread evenly over the gaps between its rows, and the outer sections sit kEdge in from the
 // side edges (The panel's sections and Side margins in docs/design.md). A free function, so the module harness checks
@@ -981,12 +983,14 @@ static hi::ui::layout::Table polyQuantaLayout() {
     auto frame = [&add](float left, float top, float right, float bottom) {
         return add(Kind::Frame, -1, (left + right) * 0.5f, (top + bottom) * 0.5f, right - left, bottom - top, -1);
     };
-    // A label in capitals at `px`, centred on x, its top at `top`, in frame `fr`, or on the panel's background at -1
-    auto label = [&t, &add](const std::string& text, float px, float x, float top, int fr) {
+    // A label in capitals at `px`, centred on x, its top at `top`, in frame `fr`, or on the panel's background at -1,
+    // taking the band of the control it names, `control`, if any (bandPlace)
+    auto label = [&t, &add](const std::string& text, float px, float x, float top, int fr, int control = -1) {
         const float w = textWidthMM(text, px), h = textHeightMM(px);
         const int i = add(Kind::Label, -1, x, top + h * 0.5f, w, h, fr);
         t[(size_t)i].text = text;
         t[(size_t)i].textPx = px;
+        t[(size_t)i].matches = control;
     };
     // Knob `k` of channel c's block (PolyQuanta::blockKnob) and its ring, `slot` mm apart from the frame's left, the
     // first `first` places in, its ring's top at `ringTop`, labelled below the knob
@@ -1001,7 +1005,7 @@ static hi::ui::layout::Table polyQuantaLayout() {
             knob.y = ringTop + ringOver;
             t.push_back(knobRing(knob));
             t.push_back(knob);
-            label(k.label, kLabelPx, knob.x, knob.y + kTrimpotMM * 0.5f + kLabelGap, fr);
+            label(k.label, kLabelPx, knob.x, knob.y + kTrimpotMM * 0.5f + kLabelGap, fr, (int)t.size() - 1);
         }
     };
 
@@ -1018,6 +1022,7 @@ static hi::ui::layout::Table polyQuantaLayout() {
         const float w = artWidth(art);
         const int i = add(Kind::Art, art.colors, left + w * 0.5f, stripTop + kBandInset * 0.5f, w, kBandInset - 2.f * kArtGap, -1);
         t[(size_t)i].text = art.file;
+        return i;
     };
     // The title, centred on the panel's width, between the top screws, in the strip above the sections
     addArt(kTitleArt, (W - artWidth(kTitleArt)) * 0.5f, 0.f);
@@ -1025,98 +1030,107 @@ static hi::ui::layout::Table polyQuantaLayout() {
     float rowW = -kMarkGap;
     for (const PanelArt& art : kMarks) rowW += artWidth(art) + kMarkGap;
     float markLeft = (W - rowW) * 0.5f;
+    // The smiley takes the maker's name's band, as one mark with it (Rainbow theme in docs/design.md)
+    int name = -1;
     for (const PanelArt& art : kMarks) {
-        addArt(art, markLeft, H - kBandInset);
+        const int i = addArt(art, markLeft, H - kBandInset);
+        if (art.file == kSmileyFile) t[(size_t)i].matches = name;
+        if (art.file == kWordmarkFile) name = i;
         markLeft += artWidth(art) + kMarkGap;
     }
 
     // The heights: every section between the screws' rows, the two block rows filling what the strip leaves, kMargin
     // under it and apart
-    const float labelH = textHeightMM(kLabelPx), headerH = textHeightMM(kHeaderPx);
-    const float boxW = textWidthMM(kReadoutWidest, kHeaderPx) + 2.f * kBoxPadX;
+    const float labelH = textHeightMM(kLabelPx);
     const float top = kBandInset, bottom = H - kBandInset;
-    const float boxH = headerH + 2.f * kBoxPadY;
     const float knobRowH = ringOver + kTrimpotMM * 0.5f + kLabelGap + labelH;   // a ring's top to its knob's label's foot
     const float dividerRowH = 2.f * kDividerGap + labelH;                         // a divider row with its gaps
-    const float stripBoxH = textHeightMM(kStripPx) + 2.f * kBoxPadY;
-    const float topBottom = top + 2.f * kPad + stripBoxH;       // the global strip's foot
+    const float topBottom = top + 2.f * kPad + kStripBoxH;      // the global strip's foot
     const float blockH = (bottom - topBottom - 2.f * kMargin) / 2.f;
-    // A block's height over its least, its header, four knob rows and two divider rows at their least gaps, added to
-    // each of its six gaps between its header and rows alike
-    const float leastBlockH = 2.f * kPad + boxH + kHeaderGap + 4.f * knobRowH + 2.f * dividerRowH + kRowGap;
+    // A block's height over its least, its display, four knob rows and two divider rows at their least gaps, added to
+    // each of its six gaps between its display and rows alike
+    const float leastBlockH = kDisplayH + kPad + kDisplayGap + 4.f * knobRowH + 2.f * dividerRowH + kRowGap;
     const float spread = (blockH - leastBlockH) / 6.f;
 
-    // Four strips of jacks, each jack over its label, centred in a ninth of the height, the strips as wide as their
-    // widest label needs: IN 1-8 then POLY IN down the left edge with MOD 1-8 then MOD ALL beside them, and OUT 1-8
-    // then POLY OUT down the right edge with CHANGE 1-8 then CHANGES beside them, the outputs on black, the outer ones
-    // kEdge in from the side edges
+    // The four strips of jacks (kJackStrips), each jack over its label, centred in a ninth of the height, the strips as
+    // wide as their widest label needs: IN 1-8 then POLY IN down the left edge with MOD 1-8 then MOD ALL beside them,
+    // and OUT 1-8 then POLY OUT down the right edge with CHANGE 1-8 then CHANGES beside them, the outputs on the
+    // silkscreen color, the outer ones kEdge in from the side edges
     const float columnW = std::max(2.f * kPad + kJackMM, 2.f * kPad + textWidthMM("POLY OUT", kLabelPx));
     const float columnSlot = (bottom - top - 2.f * kPad) / (float)(P::kChannels + 1);
-    const struct { float left; Kind kind; int first, poly; const char* name; const char* polyName; } strips[] = {
-        {kEdge, Kind::Input, P::CH_INPUT, P::POLY_INPUT, "IN ", "POLY IN"},
-        {kEdge + columnW + kMargin, Kind::Input, P::MOD_INPUT, P::MOD_ALL_INPUT, "MOD ", "MOD ALL"},
-        {W - kEdge - 2.f * columnW - kMargin, Kind::Output, P::CHANGE_OUTPUT, P::CHANGES_OUTPUT, "CHANGE ", "CHANGES"},
-        {W - kEdge - columnW, Kind::Output, P::CH_OUTPUT, P::POLY_OUTPUT, "OUT ", "POLY OUT"}};
-    for (const auto& strip : strips) {
-        const int fr = frame(strip.left, top, strip.left + columnW, bottom);
+    const float stripLefts[kJackStripCount] = {kEdge, kEdge + columnW + kMargin, W - kEdge - 2.f * columnW - kMargin, W - kEdge - columnW};
+    for (int s = 0; s < kJackStripCount; ++s) {
+        const JackStrip& strip = kJackStrips[s];
+        const float left = stripLefts[s];
+        const int fr = frame(left, top, left + columnW, bottom);
         t[(size_t)fr].frameKind = strip.kind == Kind::Output ? hi::ui::layout::FrameKind::Outputs : hi::ui::layout::FrameKind::Inputs;
-        const float x = strip.left + columnW * 0.5f;
+        const float x = left + columnW * 0.5f;
         for (int n = 1; n <= P::kChannels + 1; ++n) {
-            const bool poly = n > P::kChannels;
+            const int id = n > P::kChannels ? strip.poly : strip.first + n - 1;
             const float y = top + kPad + columnSlot * (float)(n - 1) + (columnSlot - (kJackMM + kLabelGap + labelH)) * 0.5f + kJackMM * 0.5f;
-            add(strip.kind, poly ? strip.poly : strip.first + n - 1, x, y, kJackMM, kJackMM, fr);
-            label(poly ? std::string(strip.polyName) : strip.name + std::to_string(n), kLabelPx, x, y + kJackMM * 0.5f + kLabelGap, fr);
+            const int jack = add(strip.kind, id, x, y, kJackMM, kJackMM, fr);
+            label(jackLabel(strip.kind, id), kLabelPx, x, y + kJackMM * 0.5f + kLabelGap, fr, jack);
         }
     }
     const float innerLeft = kEdge + 2.f * (columnW + kMargin), innerRight = W - innerLeft;
     const float inner = innerRight - innerLeft;                  // the width the strip and the blocks fill
 
-    // The global strip: the preset, tuning, root and scale boxes, each between a left and a right arrow, the groups
-    // kGroupGap apart, TUNING, ROOT and SCALE as wide as their widest values and PRESET as wide as the strip leaves. Each
-    // box's text is what the panel layout export shows in it.
+    // The global strip: one display in a section's place, lit in the display color, holding the preset, tuning, root
+    // and scale boxes, kStripBoxGap apart, a lit divider centred in each gap and on the display's height, its ends
+    // kStripDividerGap from the inside of its border, and as thick as the boxes' text's strokes, each box the display's height with a left and a right arrow inside it, kArrowInset from
+    // its ends, the first and last kStripEndInset in from the display's ends, so the arrows at its ends keep the
+    // display's margin, TUNING, ROOT and SCALE as wide as their widest values with their arrows and PRESET as wide as
+    // the display leaves. The display comes first, so its background draws under the boxes, and each box before its
+    // arrows, so the widget adds the arrows after it, over it, and they take the clicks on them first. Each box's text
+    // is what the panel layout export shows in it.
     const std::string shown[kGlobalStripBoxes] = {kPresetPrompt, kTuningWidest, kRootWidest, kScaleWidest};
-    const float arrowsW = 2.f * (kArrowW + kArrowGap);
     float stripBoxW[kGlobalStripBoxes], othersW = 0.f;
     for (int b = 0; b < kGlobalStripBoxes; ++b) {
         if (b == kPresetBox) continue;
-        stripBoxW[b] = textWidthMM(shown[b], kStripPx) + 2.f * kBoxPadX;
+        stripBoxW[b] = textWidthMM(shown[b], kStripPx) + 2.f * kStripPadX;
         othersW += stripBoxW[b];
     }
-    stripBoxW[kPresetBox] = inner - 2.f * kPad - othersW - (float)kGlobalStripBoxes * arrowsW - (float)(kGlobalStripBoxes - 1) * kGroupGap;
-    const int strip = frame(innerLeft, top, innerRight, topBottom);
-    const float stripY = top + kPad + stripBoxH * 0.5f;
-    float x = innerLeft + kPad;
+    stripBoxW[kPresetBox] = inner - 2.f * kStripEndInset - othersW - (float)(kGlobalStripBoxes - 1) * kStripBoxGap;
+    const float stripY = (top + topBottom) * 0.5f, stripH = topBottom - top;
+    const int strip = add(Kind::Display, -1, (innerLeft + innerRight) * 0.5f, stripY, inner, stripH, -1);
+    float x = innerLeft + kStripEndInset;
     for (int b = 0; b < kGlobalStripBoxes; ++b) {
-        t[(size_t)add(Kind::Arrow, kArrowLeft, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
-        x += kArrowW + kArrowGap;
-        const int box = add(Kind::MenuBox, b, x + stripBoxW[b] * 0.5f, stripY, stripBoxW[b], stripBoxH, strip);
+        const int box = add(Kind::MenuBox, b, x + stripBoxW[b] * 0.5f, stripY, stripBoxW[b], stripH, strip);
         t[(size_t)box].text = shown[b];
         t[(size_t)box].textPx = kStripPx;
-        x += stripBoxW[b] + kArrowGap;
-        t[(size_t)add(Kind::Arrow, kArrowRight, x + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
-        x += kArrowW + kGroupGap;
+        t[(size_t)add(Kind::Arrow, kArrowLeft, x + kArrowInset + kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
+        t[(size_t)add(Kind::Arrow, kArrowRight, x + stripBoxW[b] - kArrowInset - kArrowW * 0.5f, stripY, kArrowW, kArrowH, strip)].box = b;
+        x += stripBoxW[b] + kStripBoxGap;
+        if (b + 1 < kGlobalStripBoxes)
+            add(Kind::LitDivider, -1, x - kStripBoxGap * 0.5f, stripY, hi::ui::layout::strokeWidthMM(kStripPx),
+                stripH - hi::ui::layout::kOutlineMM - 2.f * kStripDividerGap, strip);
     }
 
-    // The channel blocks, channels 1-4 over 5-8: a header of the name box at the left, the readout at the right and the
-    // light centred between them, the Step, Octave, Strength and Detune knobs, then a divider broken by the RISE, SLEW
-    // and FALL labels over the rise's and fall's times and curves, and one broken by the VIBRATO label over the
-    // vibrato's two rows, Rate, Depth, Offset and Delay over Swell, Wave, Width and Drift, every row on the top row's
-    // places (PolyQuanta::blockKnob)
+    // The channel blocks, channels 1-4 over 5-8: the channel's display at the top, flush with the block's top and sides,
+    // its foot kPad below its text's box, with its name on its left part and its readout on its right, both sitting in
+    // it and meeting halfway between the widest name, left-aligned, and the widest readout, right-aligned, the Step, Octave, Strength and Detune knobs, then a divider broken by the RISE, SLEW and FALL labels over the
+    // rise's and fall's times and curves, and one broken by the VIBRATO label over the vibrato's two rows, Rate, Depth,
+    // Offset and Delay over Swell, Wave, Width and Drift, every row on the top row's places (PolyQuanta::blockKnob)
     const float blockW = (inner - 3.f * kMargin) / 4.f;
     const float slot = (blockW - 2.f * kPad) / 4.f;
     for (int c = 0; c < P::kChannels; ++c) {
         const float left = innerLeft + (float)(c % 4) * (blockW + kMargin), right = left + blockW;
         const float blockTop = topBottom + kMargin + (float)(c / 4) * (blockH + kMargin);
         const int fr = frame(left, blockTop, right, blockTop + blockH);
-        const float headerY = blockTop + kPad + boxH * 0.5f;
-        const int name = add(Kind::NameBox, c, left + kPad + boxW * 0.5f, headerY, boxW, boxH, fr);
-        t[(size_t)name].textPx = kHeaderPx;
+        // Where the widest name ends and the widest readout starts, each placed by its ink (leftAlignedTextMM and
+        // rightAlignedTextMM)
+        const float displayY = blockTop + kDisplayH * 0.5f, inset = hi::ui::layout::kOutlineMM * 0.5f + kDisplayMargin;
+        const float nameEnd = left + inset - hi::ui::layout::inkLeftMM(kNameWidest, kDisplayTextPx) + textWidthMM(kNameWidest, kDisplayTextPx);
+        const float readoutStart = right - inset + hi::ui::layout::inkRightMM(kReadoutWidest, kDisplayTextPx) - textWidthMM(kReadoutWidest, kDisplayTextPx);
+        const float split = (nameEnd + readoutStart) * 0.5f;
+        const int display = add(Kind::Display, c, (left + right) * 0.5f, displayY, blockW, kDisplayH, fr);
+        const int name = add(Kind::Name, c, (left + split) * 0.5f, displayY, split - left, kDisplayH, display);
+        t[(size_t)name].textPx = kDisplayTextPx;
         t[(size_t)name].text = hi::dsp::defaultChannelName(c);
-        const int readout = add(Kind::Readout, c, right - kPad - boxW * 0.5f, headerY, boxW, boxH, fr);
-        t[(size_t)readout].textPx = kHeaderPx;
+        const int readout = add(Kind::Readout, c, (split + right) * 0.5f, displayY, right - split, kDisplayH, display);
+        t[(size_t)readout].textPx = kDisplayTextPx;
         t[(size_t)readout].text = kReadoutWidest;
-        add(Kind::Light, P::CH_LIGHT + 2 * c, (left + right) * 0.5f, headerY, kSmallLightMM, kSmallLightMM, fr);
-        const float row0 = blockTop + kPad + boxH + kHeaderGap + spread;   // each knob row by its rings' top
+        const float row0 = blockTop + kDisplayH + kDisplayGap + spread;   // each knob row by its rings' top
         knobRow(fr, c, left, slot, 0.5f, row0, 0, 4);
         // A divider broken by its labels, each centred on its x, under the knob row whose rings' top is `above`: a line
         // from the block's padding to its first label, between each two, and from its last to the padding, each
@@ -1161,15 +1175,15 @@ static const hi::ui::DisplayColors& polyQuantaColors(const PolyQuanta* m) {
     return m ? m->displayColors : fresh;
 }
 
-// Whether module `m` plays its knobs' CV as its rings show it: while the engine adds MOD CV and the module isn't
-// bypassed, when process() doesn't run.
-static bool ringsShowCv(PolyQuanta* m) { return !m->isBypassed() && m->engine.modulated(); }
+// Whether module `m` plays its knobs' CV as its rings show it: while the engine adds MOD CV. A bypassed module's rings,
+// on the light layer, don't show (Bypass in docs/design.md).
+static bool ringsShowCv(PolyQuanta* m) { return m->engine.modulated(); }
 
 // The ring of table item `ring`, around its knob of module `m`, if any, lit in its channel's color on its setting's arc
 // and in its CV color on its CV arc while a MOD input is patched, from the knob's setting to where its CV moves it,
 // stopping at its ends and on the place it plays for a knob that snaps or lands, as WAVE and OCTAVE, STEP, and DEPTH
 // in steps play (Knob rings and MOD inputs in docs/design.md). The arc adds the CV to the setting the knob shows, not to the value the engine last played, which
-// lags a knob Rack smooths while it's dragged, and it hides while the module is bypassed. It goes dark, its lit parts off, while the
+// lags a knob Rack smooths while it's dragged. It goes dark, its lit parts off, while the
 // knob that switches it off, its channel's RATE for the vibrato's other knobs and its direction's TIME for a curve,
 // plays 0, its setting plus its CV as the CV arc adds them (ChannelKnob::switchedOffBy). A free function, so the module
 // harness builds it without a window.
@@ -1215,11 +1229,11 @@ static std::shared_ptr<hi::ui::PresetView> polyQuantaPresetView(PolyQuanta* m) {
 // each change is one undo step. In the module browser, which has no module, a box shows a new module's tuning, which
 // `browserTuning` holds from the first box that needs it, or the prompt, and a click opens nothing. A free function, so
 // the module harness builds each box from the table.
-static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& it, PolyQuanta* m,
+static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& it, const hi::ui::layout::BandPlace& place, PolyQuanta* m,
                                                    std::unique_ptr<hi::dsp::TuningModel>& browserTuning,
                                                    const std::shared_ptr<hi::ui::PresetView>& presets) {
-    hi::ui::layout::MenuBox* box = new hi::ui::layout::MenuBox(it, pqlayout::kBoxPadX);
-    if (m) box->color = &m->displayColors.global.display;
+    hi::ui::layout::MenuBox* box = new hi::ui::layout::MenuBox(it, place, pqlayout::kStripPadX);
+    if (m) box->colors = &m->displayColors;
     const int which = it.id;
     if (which == kPresetBox) {
         box->value = [presets]{
@@ -1243,15 +1257,16 @@ static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& i
     return box;
 }
 
-// Global strip arrow `it` of module `m`, if any (Strip arrows in docs/design.md): its box's own filler, by it.box, makes
-// its click step the box to its menu's next or previous row as one undo step, and greys it while there's no other row,
-// with its reason as its tooltip. PRESET's share `presets` with its box, and a failed recall shows in a warning dialog
+// Global strip arrow `it` of module `m`, if any (Strip arrows in docs/design.md), lit in the display color, as its box
+// is: its box's own filler, by it.box, makes its click step the box to its menu's next or previous row as one undo
+// step, and greys it while there's no other row, with its reason as its tooltip. PRESET's share `presets` with its box, and a failed recall shows in a warning dialog
 // (showPresetFailure, read at the click). In the module browser, which has no module, a click does nothing. A free
 // function, so the module harness builds each arrow from the table and clicks it.
-static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& it, PolyQuanta* m,
+static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& it, const hi::ui::layout::BandPlace& place, PolyQuanta* m,
                                                     const std::shared_ptr<hi::ui::PresetView>& presets) {
-    hi::ui::layout::ArrowButton* arrow = new hi::ui::layout::ArrowButton(it);
+    hi::ui::layout::ArrowButton* arrow = new hi::ui::layout::ArrowButton(it, place);
     if (!m) return arrow;
+    arrow->colors = &m->displayColors;
     hi::ui::menu::ModuleScope owner(m);
     switch (it.box) {
         case kPresetBox:
@@ -1265,108 +1280,130 @@ static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& 
     return arrow;
 }
 
-// The theme builder's item for colour part `part` (hi::ui::layout::Part): a submenu of Panel theme, then the swatches it
-// takes under their groups, Today and Bogaudio, each row its name and note, the picked one ticked, its value the pick's
-// name, such as "#DDDDDD".
-static hi::ui::menu::StayOpenItem* createPartItem(hi::ui::layout::Part part) {
-    using namespace hi::ui::layout;
-    int* pick = &partPicks[(int)part];
-    return hi::ui::menu::createSubmenuItem(partName(part), [part, pick](rack::ui::Menu* sub) {
-        sub->addChild(hi::ui::menu::createCheckItem("Panel theme", "", [pick]{ return *pick == kFromTheme; }, [pick]{ *pick = kFromTheme; }));
-        std::string group;
-        for (int s = 0; s < kSwatchCount; ++s) {
-            if (!partTakes(part, s)) continue;
-            if (group != kSwatches[s].group) hi::ui::menu::addSection(sub, (group = kSwatches[s].group).c_str());
-            sub->addChild(hi::ui::menu::createCheckItem(std::string(kSwatches[s].name) + " — " + kSwatches[s].note, "",
-                [pick, s]{ return *pick == s; }, [pick, s]{ *pick = s; }));
+// The theme builder's item titled `title` for color pick `pick` (hi::ui::layout::ThemeBuilder): a submenu of
+// `unpicked`, its row for kFromTheme, then the nine colors (hi::ui::kPanelColors), the picked one ticked, its value the
+// pick's row. A row `greyed` returns true for is greyed, with `reason` as its right-hand text.
+static hi::ui::menu::StayOpenItem* createColorItem(const std::string& title, int* pick, const std::string& unpicked,
+                                                   std::function<bool(hi::ui::PanelColor)> greyed = nullptr,
+                                                   const std::string& reason = "") {
+    using hi::ui::layout::kFromTheme;
+    return hi::ui::menu::createSubmenuItem(title, [pick, unpicked, greyed, reason](rack::ui::Menu* sub) {
+        sub->addChild(hi::ui::menu::createCheckItem(unpicked, "", [pick]{ return *pick == kFromTheme; }, [pick]{ *pick = kFromTheme; }));
+        for (int c = 0; c < hi::ui::kPanelColorCount; ++c) {
+            const hi::ui::PanelColor color = hi::ui::kPanelColors[c];
+            hi::ui::menu::StayOpenItem* row = hi::ui::menu::createCheckItem(hi::ui::panelColorName(color), "",
+                [pick, c]{ return *pick == c; }, [pick, c]{ *pick = c; });
+            if (greyed) row->enabledWhen([greyed, color]{ return !greyed(color); }, reason);
+            sub->addChild(row);
         }
-    })->withValue([pick]{ return std::string(*pick == kFromTheme ? "Panel theme" : kSwatches[*pick].name); });
+    })->withValue([pick, unpicked]{
+        return *pick == kFromTheme ? unpicked : std::string(hi::ui::panelColorName(hi::ui::kPanelColors[*pick]));
+    });
 }
 
-// The theme builder's item titled `title` for a choice `choice` points to among `rows`, each a choice and its row: a
-// submenu of the rows, the picked one ticked, its value the pick's row.
-template <typename Choice>
-static hi::ui::menu::StayOpenItem* createChoiceItem(const std::string& title, Choice* choice,
-                                                    const std::vector<std::pair<Choice, std::string>>& rows) {
-    return hi::ui::menu::createSubmenuItem(title, [choice, rows](rack::ui::Menu* sub) {
+// The theme builder's item titled `title` for the switches' or the buttons' look `look`: a submenu of Rack's, SVG light
+// and SVG dark, the picked one ticked, its value the pick's row.
+static hi::ui::menu::StayOpenItem* createLookItem(const std::string& title, hi::ui::layout::ComponentLook* look) {
+    using hi::ui::layout::ComponentLook;
+    static const std::pair<ComponentLook, const char*> rows[] = {
+        {ComponentLook::Rack, "Rack's"}, {ComponentLook::SvgLight, "SVG light"}, {ComponentLook::SvgDark, "SVG dark"}};
+    return hi::ui::menu::createSubmenuItem(title, [look](rack::ui::Menu* sub) {
         for (const auto& row : rows) {
-            const Choice each = row.first;
-            sub->addChild(hi::ui::menu::createCheckItem(row.second, "", [choice, each]{ return *choice == each; }, [choice, each]{ *choice = each; }));
+            const ComponentLook each = row.first;
+            sub->addChild(hi::ui::menu::createCheckItem(row.second, "", [look, each]{ return *look == each; }, [look, each]{ *look = each; }));
         }
-    })->withValue([choice, rows]{
+    })->withValue([look]{
         for (const auto& row : rows)
-            if (row.first == *choice) return row.second;
+            if (row.first == *look) return std::string(row.second);
         return std::string();
     });
 }
 
-// The theme builder, "Theme builder ▸" (hi::ui::layout::Part): Load set, which sets every pick at once to a set
-// (hi::ui::layout::ThemeSet), its value the set the picks are, if any; then the picks, for the panel, each kind of
-// section and the controls, each a stay-open item, so combinations can be tried without reopening the menu.
-static hi::ui::menu::StayOpenItem* createThemeBuilderItem() {
+// The theme builder, "Theme builder ▸" (hi::ui::layout::ThemeBuilder), from module `m`'s menu: "Clear picks", which
+// clears every color picked (hi::ui::layout::clearBuilderPicks), greyed while none is, so each panel shows its own
+// theme, which "Theme ▸"'s defaults set for every module on Default at once; then the panel color and the silkscreen
+// color, each greyed on the color the other draws `m`'s panel in, since the print would
+// vanish, and greying none once `m` is gone (hi::ui::menu::MenuModule), since the builder belongs to no module and its
+// rows keep reading; then the knobs, all and each channel's, the jacks, the inputs and the outputs and each one, by its panel
+// label (pqlayout::jackLabel), and the screws, all and each corner's; then the switches' and the buttons' looks, which a dev build's
+// Blank's samples show. Each is a stay-open item, so combinations can be tried without reopening the menu.
+static hi::ui::menu::StayOpenItem* createThemeBuilderItem(PolyQuanta* m) {
     using namespace hi::ui::layout;
-    return hi::ui::menu::createSubmenuItem("Theme builder", [](rack::ui::Menu* sub) {
-        sub->addChild(hi::ui::menu::createSubmenuItem("Load set", [](rack::ui::Menu* sets) {
-            for (ThemeSet set : kThemeSets)
-                sets->addChild(hi::ui::menu::createCheckItem(themeSetName(set), "", [set]{ return showsThemeSet(set); }, [set]{ loadThemeSet(set); }));
-        })->withValue([]{
-            for (ThemeSet set : kThemeSets)
-                if (showsThemeSet(set)) return std::string(themeSetName(set));
-            return std::string();
-        }));
+    static_assert(PolyQuanta::kChannels <= kBuilderChannels && PolyQuanta::INPUTS_LEN <= kBuilderJacks &&
+                      PolyQuanta::OUTPUTS_LEN <= kBuilderJacks, "the theme builder colors each of PolyQuanta's knobs and jacks");
+    const hi::ui::menu::MenuModule owner(m);
+    return hi::ui::menu::createSubmenuItem("Theme builder", [m, owner](rack::ui::Menu* sub) {
+        ThemeBuilder& b = themeBuilder;
+        sub->addChild(hi::ui::menu::createItem("Clear picks", "", clearBuilderPicks)
+                          ->enabledWhen([]{ return !builderPicksClear(); }, "Nothing picked"));
         hi::ui::menu::addSection(sub, "Panel");
-        sub->addChild(createPartItem(Part::Background));
-        sub->addChild(createPartItem(Part::Title));
-        sub->addChild(createPartItem(Part::Marks));
-        sub->addChild(createPartItem(Part::LogoBackground));
-        sub->addChild(createPartItem(Part::LogoLetters));
-        sub->addChild(createChoiceItem<ScrewLook>("Screws", &screwLook, {{ScrewLook::Black, "Black"}, {ScrewLook::Silver, "Silver"}}));
-        sub->addChild(createChoiceItem<OutlineWidth>("Outline width", &outlineWidth,
-                                                     {{OutlineWidth::Today, "Today, 0.3 mm"}, {OutlineWidth::Thin, "Thin, 0.15 mm"}}));
-        const struct { const char* title; Part fill, outline, labels; } kinds[] = {
-            {"Sections", Part::SectionFill, Part::SectionOutline, Part::SectionLabels},
-            {"Input strips", Part::InputFill, Part::InputOutline, Part::InputLabels},
-            {"Output strips", Part::OutputFill, Part::OutputOutline, Part::OutputLabels}};
-        for (const auto& kind : kinds) {
-            hi::ui::menu::addSection(sub, kind.title);
-            sub->addChild(createPartItem(kind.fill));
-            sub->addChild(createPartItem(kind.outline));
-            sub->addChild(createPartItem(kind.labels));
-        }
-        hi::ui::menu::addSection(sub, "Controls");
-        sub->addChild(createPartItem(Part::RingTrack));
-        sub->addChild(createPartItem(Part::DisplayFill));
-        sub->addChild(createPartItem(Part::StripArrows));
-        sub->addChild(createChoiceItem<JackLook>("Jacks", &jackLook,
-                                                 {{JackLook::FollowRack, "Follow Rack"}, {JackLook::Light, "Light"}, {JackLook::Dark, "Dark"}}));
+        const hi::ui::ThemePick* pick = m;
+        sub->addChild(createColorItem("Panel color", &b.panel, "Theme's",
+                                      [pick, owner](hi::ui::PanelColor c) { return !owner.gone() && panelLook(hi::ui::themePickOf(pick)).silkscreen == c; }, "the print's"));
+        sub->addChild(createColorItem("Silkscreen color", &b.silkscreen, "Theme's",
+                                      [pick, owner](hi::ui::PanelColor c) { return !owner.gone() && panelLook(hi::ui::themePickOf(pick)).panel == c; }, "the panel's"));
+        hi::ui::menu::addSection(sub, "Components");
+        sub->addChild(hi::ui::menu::createSubmenuItem("Knobs", [](rack::ui::Menu* knobs) {
+            knobs->addChild(createColorItem("All", &themeBuilder.knobs, "Theme's"));
+            for (int c = 0; c < PolyQuanta::kChannels; ++c)
+                knobs->addChild(createColorItem("Channel " + std::to_string(c + 1), &themeBuilder.channelKnobs[c], "All's"));
+        }));
+        sub->addChild(hi::ui::menu::createSubmenuItem("Jacks", [](rack::ui::Menu* jacks) {
+            jacks->addChild(createColorItem("Inputs", &themeBuilder.inputs, "Theme's"));
+            jacks->addChild(createColorItem("Outputs", &themeBuilder.outputs, "Theme's"));
+            hi::ui::menu::addSection(jacks, "Inputs");
+            for (int i = 0; i < PolyQuanta::INPUTS_LEN; ++i)
+                jacks->addChild(createColorItem(pqlayout::jackLabel(Kind::Input, i), &themeBuilder.inputJacks[i], "Inputs'"));
+            hi::ui::menu::addSection(jacks, "Outputs");
+            for (int i = 0; i < PolyQuanta::OUTPUTS_LEN; ++i)
+                jacks->addChild(createColorItem(pqlayout::jackLabel(Kind::Output, i), &themeBuilder.outputJacks[i], "Outputs'"));
+        }));
+        sub->addChild(hi::ui::menu::createSubmenuItem("Screws", [](rack::ui::Menu* screws) {
+            screws->addChild(createColorItem("All", &themeBuilder.screws, "Theme's"));
+            const char* corners[] = {"Top left", "Top right", "Bottom left", "Bottom right"};
+            for (int c = 0; c < kScrewCornerCount; ++c) screws->addChild(createColorItem(corners[c], &themeBuilder.screwCorners[c], "All's"));
+        }));
+        sub->addChild(createLookItem("Switches", &b.switches));
+        sub->addChild(createLookItem("Buttons", &b.buttons));
     });
 }
 
 // The module menu's Panel section, for module `m`: the shared section with "Theme ▸" (hi::ui::appendPanelSection), the
 // module's pick and the plugin's default; "Display color ▸", the global display colors (Lit displays in
-// docs/design.md); "Output units ▸", the readouts' units (Output units), each pick of either one undo step; and, given
-// `exportLayout`, "Theme builder ▸", then "Export layout SVG (user folder)", which runs it.
-// The export writes the panel's layout for drawing its art, so only a dev build gives it (Dev-build tools in
-// docs/design.md). It changes nothing in the module, so it's Rack's own item, which closes the menu, and records no undo
-// step (Menu changes undo). The theme builder (createThemeBuilderItem) picks the colours every panel draws its parts in,
-// to try combinations to turn into themes: stay-open items, whose picks change nothing in the module, so they record no
-// step. A free function, so the module harness builds it without a window.
-static void appendPanelMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<void()> exportLayout) {
+// docs/design.md); "Output units ▸", the readouts' units (Output units), each pick of either one undo step; and in a
+// dev build, `devBuild`, "Theme builder ▸", then "Export layout SVG (user folder)", which runs `exportLayout`, if
+// given, as the widget gives it and the module harness gives one that writes no files, and which does nothing once `m`
+// is gone.
+// The developer's tools show only in a dev build (Dev-build tools in docs/design.md). The export writes the panel's
+// layout for drawing its art. It changes nothing in the module, so it's Rack's own item, which closes the menu, and
+// records no undo step (Menu changes undo). The theme builder (createThemeBuilderItem) picks the colors every panel
+// and its components draw in, to try combinations to turn into themes: stay-open items, whose picks change nothing in a module,
+// so they're built in a scope of no module, and a pick reads no module's JSON and records no step. A free function, so
+// the module harness builds it without a window.
+static void appendPanelMenu(rack::ui::Menu* menu, PolyQuanta* m, bool devBuild, std::function<void()> exportLayout) {
     hi::ui::appendPanelSection(menu, m);
     {
         hi::ui::menu::ModuleScope owner(m);
         menu->addChild(hi::ui::createDisplayColorItem("Display color", &m->displayColors.global));
         menu->addChild(hi::ui::createOutputUnitsItem("Output units", &m->outputUnits));
-        if (exportLayout) menu->addChild(createThemeBuilderItem());
     }
-    if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", exportLayout));
+    if (!devBuild) return;
+    {
+        hi::ui::menu::ModuleScope none(nullptr);
+        menu->addChild(createThemeBuilderItem(m));
+    }
+    const hi::ui::menu::MenuModule owner(m);
+    if (exportLayout) menu->addChild(rack::createMenuItem("Export layout SVG (user folder)", "", [owner, exportLayout]{
+        if (!owner.gone()) exportLayout();
+    }));
 }
 
 // The module menu, its sections in the order Module menu order in docs/design.md gives: Quantization, the core's menus
 // in src/core/ui/QuantizerMenus.hpp but the tuning, root and scale, which the global strip's boxes open
-// (globalStripItem); Output, the channel count with its fade time; and Panel (appendPanelMenu), with `exportLayout`. Each change is one undo step
-// (Menu changes undo in docs/design.md). A free function, so the module harness builds it without a window.
-static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<void()> exportLayout) {
+// (globalStripItem); Output, the channel count with its fade time; and Panel (appendPanelMenu), with a dev build's
+// tools, `devBuild`, and `exportLayout`. Each change is one undo step (Menu changes undo in docs/design.md). A free
+// function, so the module harness builds it without a window.
+static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, bool devBuild, std::function<void()> exportLayout) {
     hi::ui::menu::ModuleScope owner(m);
 
     hi::ui::menu::addSection(menu, "Quantization");
@@ -1411,7 +1448,7 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<
         return (m->settings.output.forcedChannels >= 1 && m->settings.output.forcedChannels <= PolyQuanta::kChannels) ? rack::string::f("%d", m->settings.output.forcedChannels) : std::string();
     }));
 
-    appendPanelMenu(menu, m, exportLayout);
+    appendPanelMenu(menu, m, devBuild, exportLayout);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════
@@ -1420,126 +1457,148 @@ static void appendModuleMenu(rack::ui::Menu* menu, PolyQuanta* m, std::function<
 // The widget draws a plain background in the theme the module's pick shows, which follows a change of the pick, the
 // plugin's default or Rack's dark panel setting at once, with Rack's panel border and its screws, both joined with
 // those of its set (hi::ui::layout::ThemedPanel), draws the table's sections, dividers, art and labels over it
-// (hi::ui::layout::LayoutDrawing), and places every knob ring, control, light, readout, name box, strip box and arrow
-// from the layout table.
+// (hi::ui::layout::LayoutDrawing), and places every knob ring, control, display, name, readout, strip box, arrow and lit
+// divider from the layout table.
 //
 // CUSTOM WIDGET CLASSES:
-// - KnobMenuTrimpot: a Trimpot whose menu adds each knob's own items (appendKnobMenu), and whose drag and scroll land
+// - MenuKnob: the plugin's knob (hi::ui::layout::PanelKnob), whose menu adds each knob's own items (appendKnobMenu), and
+//   whose drag and scroll land
 //   STEP and DEPTH on the places they play
-// - Readout: each channel's output in Hertz or in cents, the units picked
-// - NameBox: each channel's name, typed in, which the module keeps and its jacks are named after
+// - hi::ui::layout::DisplayBackground: each display's lit background, a channel's or the global strip's
+// - NameField: the left part of each channel's display, its name, typed in, which the module keeps and its jacks are
+//   named after
+// - Readout: the right part of each channel's display, its output in Hertz or in cents, the units picked
+// - hi::ui::layout::LitDivider: the lit lines between the global strip's boxes
 // - hi::ui::layout::MenuBox: the global strip's boxes, each opening its menu (globalStripItem), the PRESET box showing
 //   the preset picked (polyQuantaStripBox)
 // - hi::ui::layout::ArrowButton: each box's ◀ and ▶, which step it (polyQuantaArrow)
 // - hi::ui::layout::KnobRing: each knob's ring, its setting's arc and its CV's (polyQuantaRing)
 //
 // CONTEXT MENU INTEGRATION:
-// - Each knob's own items (appendKnobMenu), each name box's menu (appendNameBoxMenu), and the module menu
+// - Each knob's own items (appendKnobMenu), each channel display's menu (appendChannelDisplayMenu), and the module menu
 //   (appendModuleMenu)
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
  * @brief Main UI widget class for PolyQuanta module
- * @note Creates and positions all visual components including knobs, LEDs, jacks, and buttons
+ * @note Creates and positions all visual components including knobs, displays and jacks. It's the shared module widget
+ *       (hi::ui::SharedModuleWidget), so while bypassed it looks switched off: nothing fades, and its lit
+ *       displays and rings go dark (Bypass in docs/design.md).
  */
-struct PolyQuantaWidget : ModuleWidget {
-    // A Trimpot whose menu adds the knob's own items after Rack's (appendKnobMenu)
+struct PolyQuantaWidget : hi::ui::SharedModuleWidget {
+    // The plugin's knob (hi::ui::layout::PanelKnob), whose menu adds the knob's own items after Rack's (appendKnobMenu)
     // STEP's and DEPTH's drag and scroll land on the places they play (hi::ui::LandingQuantity), through `landingMove`.
-    struct KnobMenuTrimpot : Trimpot {
+    struct MenuKnob : hi::ui::layout::PanelKnob {
         hi::ui::KnobMove landingMove;
         void onDragStart(const DragStartEvent& e) override {
             landingMove.stop();
-            Trimpot::onDragStart(e);
+            PanelKnob::onDragStart(e);
         }
         void onDragMove(const DragMoveEvent& e) override {
-            landingMove.move(getParamQuantity(), [&] { Trimpot::onDragMove(e); });
+            landingMove.move(getParamQuantity(), [&] { PanelKnob::onDragMove(e); });
         }
         void onDragEnd(const DragEndEvent& e) override {
             landingMove.stop();
-            Trimpot::onDragEnd(e);
+            PanelKnob::onDragEnd(e);
         }
         void onHoverScroll(const HoverScrollEvent& e) override {
-            landingMove.move(getParamQuantity(), [&] { Trimpot::onHoverScroll(e); });
+            landingMove.move(getParamQuantity(), [&] { PanelKnob::onHoverScroll(e); });
         }
         void onLeave(const LeaveEvent& e) override {
             landingMove.stop();
-            Trimpot::onLeave(e);
+            PanelKnob::onLeave(e);
         }
         void appendContextMenu(Menu* menu) override {
-            Trimpot::appendContextMenu(menu);                               // Rack's own knob items first
+            PanelKnob::appendContextMenu(menu);                               // Rack's own knob items first
             auto* pq = getParamQuantity();
             auto* m = pq ? dynamic_cast<PolyQuanta*>(pq->module) : nullptr;
             if (m) appendKnobMenu(menu, m, pq->paramId);                    // None in the module browser
         }
     };
 
-    // A channel's readout: its output in the module's units, in Hertz, or in cents on the reference pitch (hi::ui::readoutText),
-    // centred in a black box filling its layout box, or "—" while the channel isn't playing, lit in its channel's color
-    // (Output units and Lit displays in docs/design.md). The text draws on the light layer, so it stays lit as the room
-    // dims, while the box is the panel's, dimming with it. The text is formatted here, on the UI thread, from the
-    // engine's last output, so process() does nothing for it.
-    struct Readout : TransparentWidget {
+    // A channel's readout, the right part of its display: its output in the module's units, in Hertz, or in cents on
+    // the reference pitch (hi::ui::readoutText), right-aligned at the display's margin (rightAlignedTextMM), so its unit
+    // and decimal point stay put as its length changes, or nothing while the channel isn't playing, lit in its
+    // channel's color (Output units and Lit displays in docs/design.md), on the light layer, over its display's
+    // background, so it keeps its level as the room dims. The text is formatted here, on the UI thread, from the
+    // engine's last output, so process() does nothing for it. A right click on it opens its channel's menu, as one on
+    // the name does, with Rack's text items acting on the name, `name`, so the menu works across the whole display
+    // (Copy a channel), and a left click goes on to the module, so it renames nothing.
+    struct Readout : Widget {
         PolyQuanta* mod = nullptr;
         int ch = 0;
-        float textPx = 9.f;
+        hi::ui::layout::Item part;                       // its table item
         const hi::ui::DisplayColors* colors = nullptr;   // its module's, or a new module's in the module browser
-        Readout(const hi::ui::layout::Item& at, PolyQuanta* m) {
+        rack::ui::TextField* name = nullptr;             // its channel's name, on the display's other part
+        hi::ui::layout::BandPlace place;                 // its display's
+        Readout(const hi::ui::layout::Item& at, const hi::ui::layout::BandPlace& place, PolyQuanta* m) : part(at), place(place) {
             box.size = mm2px(Vec(at.w, at.h));
             box.pos = mm2px(Vec(at.left(), at.top()));
             mod = m;
             ch = at.id;
-            textPx = at.textPx;
             colors = &polyQuantaColors(m);
         }
-        hi::ui::LitColor litColor() const { return colors->channelColor(ch); }
-        // The text it shows: "—" while its channel isn't playing, as in the module browser, which has no module, and
-        // otherwise the channel's output, clamped to ±10 V, kReadoutWidest's width, in the module's units
+        hi::ui::LitColor litColor() const { return colors->channelColor(ch, hi::ui::layout::bandOf(place, this)); }
+        // The text it shows: nothing while its channel isn't playing, as in the module browser, which has no module,
+        // and otherwise the channel's output, clamped to ±10 V, kReadoutWidest's width, in the module's units
         std::string text() const {
-            if (!mod || ch >= std::max(0, mod->engine.processedChannels())) return "—";
+            if (!mod || ch >= std::max(0, mod->engine.processedChannels())) return std::string();
             return hi::ui::readoutText(rack::clamp(mod->engine.lastOut(ch), -10.f, 10.f), mod->outputUnits, mod->tuning.settings().reference);
         }
-        void draw(const DrawArgs& args) override { hi::ui::layout::drawTextBox(args.vg, box.size); }
+        // Its text, on the light layer
         void drawLayer(const DrawArgs& args, int layer) override {
-            if (layer != 1 || !hi::ui::layout::setUpLitText(args.vg, textPx, litColor(), NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE)) return;
+            if (layer != 1) return;
             const std::string txt = text();
-            nvgText(args.vg, box.size.x * 0.5f, hi::ui::layout::capsCentredBaseline(box.size.y * 0.5f, textPx), txt.c_str(), nullptr);
+            if (txt.empty() || !hi::ui::layout::setUpLitText(args.vg, part.textPx, litColor(), NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE)) return;
+            nvgText(args.vg, mm2px(hi::ui::layout::rightAlignedTextMM(part, txt) - part.left()),
+                    hi::ui::layout::capsCentredBaseline(box.size.y * 0.5f, part.textPx), txt.c_str(), nullptr);
+        }
+        // A right click opens the channel's menu
+        void onButton(const ButtonEvent& e) override {
+            if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT && name) {
+                appendChannelDisplayMenu(rack::createMenu(), mod, ch, name);
+                e.consume(this);
+                return;
+            }
+            Widget::onButton(e);
         }
     };
 
-    // A channel's name box (Channel names in docs/design.md): its channel's name centred on a black box, as its readout
-    // beside it, which a click lets the user type into, up to hi::dsp::kChannelNameLength characters, and Enter or a
-    // click elsewhere leaves.
-    // - Its name, and its cursor and selection while it's typed in, are lit in its channel's color on the light layer,
-    //   so they stay lit as the room dims, while the box, drawn in draw, dims with the panel (Lit displays).
+    // A channel's name, the left part of its display (Channel names in docs/design.md): its channel's name, left-aligned
+    // at the display's margin (leftAlignedTextMM), as its readout is right-aligned on the other part, which a click lets
+    // the user type into, up to hi::dsp::kChannelNameLength characters, and Enter or a click elsewhere leaves.
+    // - Its name, cursor and selection while it's typed in, are lit in its channel's color on the light layer, over its
+    //   display's background, so they keep their level as the room dims (Lit displays).
     // - While it isn't being typed in, it shows the module's name for its channel, so a load, an undo or Initialize
     //   shows at once, or the default name in the module browser, which has no module.
     // - Each change, whether typed, pasted with Ctrl+V or from its menu, drops line breaks and tabs, and one that
     //   would pass the length is taken back, with the cursor and selection as they were, since every one of them goes
     //   through TextField::insertText, which isn't virtual, and then onChange. The channel's name is then what the box
     //   holds, without spaces at either end, or the default when that's nothing (keptChannelName).
-    // - A rename is one undo step, from selecting the box to leaving it, which then shows the name kept. A Ctrl+Z or
+    // - A rename is one undo step, from selecting the field to leaving it, which then shows the name kept. A Ctrl+Z or
     //   Ctrl+Shift+Z typed into it leaves it first, so the rename is a step before Rack's undo or redo takes the key,
     //   which the text field leaves to Rack.
-    // - A right click opens its own menu (appendNameBoxMenu), since TextField's createContextMenu isn't virtual.
-    struct NameBox : ui::TextField {
+    // - A right click opens its channel's menu (appendChannelDisplayMenu), since TextField's createContextMenu isn't
+    //   virtual.
+    struct NameField : ui::TextField {
         PolyQuanta* module = nullptr;           // none in the module browser
         int channel = 0;
-        float textPx = 9.f;
+        hi::ui::layout::Item part;              // its table item
         const hi::ui::DisplayColors* colors = nullptr;   // its module's, or a new module's in the module browser
         // The name, cursor and selection as they last fitted, kept at each change and each frame
         std::string kept;
         int keptCursor = 0, keptSelection = 0;
-        hi::ui::menu::ChangeRecord rename;      // from selecting the box to leaving it
-        NameBox(const hi::ui::layout::Item& at, PolyQuanta* m) {
+        hi::ui::menu::ChangeRecord rename;      // from selecting the field to leaving it
+        hi::ui::layout::BandPlace place;        // its display's
+        NameField(const hi::ui::layout::Item& at, const hi::ui::layout::BandPlace& place, PolyQuanta* m) : part(at), place(place) {
             box.size = mm2px(Vec(at.w, at.h));
             box.pos = mm2px(Vec(at.left(), at.top()));
-            textPx = at.textPx;
             module = m;
             channel = at.id;
             colors = &polyQuantaColors(m);
             text = kept = shownName();
         }
-        hi::ui::LitColor litColor() const { return colors->channelColor(channel); }
+        hi::ui::LitColor litColor() const { return colors->channelColor(channel, hi::ui::layout::bandOf(place, this)); }
         // The name the box shows while it isn't being typed in.
         std::string shownName() const { return module ? module->names.names[channel] : hi::dsp::defaultChannelName(channel); }
         bool typedIn() const { return APP->event->getSelectedWidget() == this; }
@@ -1559,12 +1618,11 @@ struct PolyQuantaWidget : ModuleWidget {
             if (hi::dsp::channelNameFits(text)) keep();
             TextField::step();
         }
-        // Sets `vg` to draw the name lit and centred, on its baseline (hi::ui::layout::setUpLitText), returning its left
-        // edge in px, or a negative value without the font.
+        // Sets `vg` to draw the name lit, on its baseline (hi::ui::layout::setUpLitText), returning its left edge in px,
+        // at the display's margin, or a negative value without the font.
         float setUpText(NVGcontext* vg) {
-            if (!hi::ui::layout::setUpLitText(vg, textPx, litColor(), NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE)) return -1.f;
-            const float width = nvgTextBounds(vg, 0.f, 0.f, text.c_str(), nullptr, nullptr);
-            return (box.size.x - width) * 0.5f;
+            if (!hi::ui::layout::setUpLitText(vg, part.textPx, litColor(), NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE)) return -1.f;
+            return mm2px(hi::ui::layout::leftAlignedTextMM(part, text) - part.left());
         }
         // The x of each place between characters, from before the first to after the last, by byte index, for the
         // name drawn from `left`.
@@ -1580,8 +1638,8 @@ struct PolyQuantaWidget : ModuleWidget {
             for (const auto& p : at) if (p.first >= index) return p.second;
             return at.back().second;
         }
-        // The black box, which dims with the panel, in place of TextField's own drawing
-        void draw(const DrawArgs& args) override { hi::ui::layout::drawTextBox(args.vg, box.size); }
+        // Nothing on the panel, in place of TextField's own drawing: its name draws on the light layer
+        void draw(const DrawArgs& args) override {}
         // The name, and while it's typed in its cursor or selection, lit in its channel's color
         void drawLayer(const DrawArgs& args, int layer) override {
             if (layer == 1) drawLit(args.vg);
@@ -1593,14 +1651,14 @@ struct PolyQuantaWidget : ModuleWidget {
             const NVGcolor lit = hi::ui::layout::litColor(litColor());
             // Its capitals centred in the box (capsCentredBaseline), and the cursor and selection over its line, from the
             // line's top, its ascent above the baseline, down the font size
-            const float baseline = hi::ui::layout::capsCentredBaseline(box.size.y * 0.5f, textPx);
-            const float lineTop = baseline - hi::ui::layout::textAscent(textPx);
+            const float baseline = hi::ui::layout::capsCentredBaseline(box.size.y * 0.5f, part.textPx);
+            const float lineTop = baseline - hi::ui::layout::textAscent(part.textPx);
             if (APP->event->getSelectedWidget() == this) {
                 const std::vector<std::pair<int, float>> at = places(vg, left);
                 const float a = placeX(at, std::min(cursor, selection)), b = placeX(at, std::max(cursor, selection));
                 nvgBeginPath(vg);
-                if (cursor == selection) nvgRect(vg, a - 0.5f, lineTop, 1.f, textPx);
-                else nvgRect(vg, a, lineTop, b - a, textPx);
+                if (cursor == selection) nvgRect(vg, a - 0.5f, lineTop, 1.f, part.textPx);
+                else nvgRect(vg, a, lineTop, b - a, part.textPx);
                 NVGcolor mark = lit;
                 if (cursor != selection) mark.a = 0.35f;
                 nvgFillColor(vg, mark);
@@ -1651,15 +1709,15 @@ struct PolyQuantaWidget : ModuleWidget {
             TextField::onChange(e);
         }
         void onSelect(const SelectEvent& e) override { rename.start(hi::ui::menu::MenuModule(module)); }
-        // Leaving the box shows the name kept, and ends the rename as one step, if the name changed
+        // Leaving the field shows the name kept, and ends the rename as one step, if the name changed
         void onDeselect(const DeselectEvent& e) override {
             text = shownName();
             cursor = selection = (int)text.size();
             rename.finish(rack::string::f("Rename channel %d", channel + 1));
         }
-        // Enter leaves the box, as a click elsewhere does
+        // Enter leaves the field, as a click elsewhere does
         void onAction(const ActionEvent& e) override { APP->event->setSelectedWidget(nullptr); }
-        // Undo and redo leave the box first, then go on to Rack, which handles them
+        // Undo and redo leave the field first, then go on to Rack, which handles them
         void onSelectKey(const SelectKeyEvent& e) override {
             if (e.action != GLFW_RELEASE && (e.isKeyCommand(GLFW_KEY_Z, RACK_MOD_CTRL) || e.isKeyCommand(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT))) {
                 APP->event->setSelectedWidget(nullptr);
@@ -1667,10 +1725,10 @@ struct PolyQuantaWidget : ModuleWidget {
             }
             TextField::onSelectKey(e);
         }
-        // A right click opens the box's own menu
+        // A right click opens its channel's menu
         void onButton(const ButtonEvent& e) override {
             if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT) {
-                appendNameBoxMenu(rack::createMenu(), module, channel, this);
+                appendChannelDisplayMenu(rack::createMenu(), module, channel, this);
                 e.consume(this);
                 return;
             }
@@ -1691,30 +1749,54 @@ struct PolyQuantaWidget : ModuleWidget {
         table = polyQuantaLayout();
         presetView = polyQuantaPresetView(module);
         addChild(new hi::ui::layout::LayoutDrawing(&table, box.size, module));
+        // Each channel's name field, which its readout's menu acts on, the name coming before its readout in the table
+        NameField* names[PolyQuanta::kChannels] = {};
+        const hi::ui::DisplayColors& colors = polyQuantaColors(module);
         for (const hi::ui::layout::Item& it : table) {
             const Vec at = mm2px(Vec(it.x, it.y));
             switch (it.kind) {
                 case Kind::Ring: addChild(polyQuantaRing(it, module)); break;   // before its knob, under it
-                case Kind::Param: addParam(createParamCentered<KnobMenuTrimpot>(at, module, it.id)); break;
+                case Kind::Param: {
+                    MenuKnob* knob = createParamCentered<MenuKnob>(at, module, it.id);
+                    knob->channel = PolyQuanta::blockChannel(it.id);
+                    addParam(knob);
+                    break;
+                }
                 case Kind::Input: addInput(createInputCentered<hi::ui::layout::PanelJack>(at, module, it.id)); break;
                 case Kind::Output: addOutput(createOutputCentered<hi::ui::layout::PanelJack>(at, module, it.id)); break;
-                case Kind::Light: addChild(createLightCentered<SmallLight<GreenRedLight>>(at, module, it.id)); break;
-                case Kind::Readout: addChild(new Readout(it, module)); break;
-                case Kind::NameBox: addChild(new NameBox(it, module)); break;
-                case Kind::MenuBox: addChild(polyQuantaStripBox(it, module, browserTuning, presetView)); break;
-                case Kind::Arrow: addChild(polyQuantaArrow(it, module, presetView)); break;
+                case Kind::Light: break;   // none: each channel's display shows its output
+                case Kind::Display: {
+                    // A channel's display in its channel's color, the global strip's in the display color
+                    const int c = it.id;
+                    addChild(new hi::ui::layout::DisplayBackground(it, [&colors, c](int band) {
+                        return c >= 0 ? colors.channelColor(c, band) : colors.displayColor(band);
+                    }));
+                    break;
+                }
+                case Kind::LitDivider:
+                    addChild(new hi::ui::layout::LitDivider(it, bandPlace(table, it), [&colors](int band) { return colors.displayColor(band); }));
+                    break;
+                case Kind::Name: addChild(names[it.id] = new NameField(it, bandPlace(table, it), module)); break;
+                case Kind::Readout: {
+                    Readout* readout = new Readout(it, bandPlace(table, it), module);
+                    readout->name = names[it.id];
+                    addChild(readout);
+                    break;
+                }
+                case Kind::MenuBox: addChild(polyQuantaStripBox(it, bandPlace(table, it), module, browserTuning, presetView)); break;
+                case Kind::Arrow: addChild(polyQuantaArrow(it, bandPlace(table, it), module, presetView)); break;
                 case Kind::Frame: case Kind::Divider: case Kind::Label: case Kind::Art: break;   // LayoutDrawing draws them
                 case Kind::Screw: break;                                         // the panel places them
             }
         }
     }
 
-    // The module menu (appendModuleMenu), with the panel layout SVG export in a dev build
+    // The module menu (appendModuleMenu), with the theme builder and the panel layout SVG export in a dev build
     void appendContextMenu(Menu* menu) override {
+        const bool devBuild = hi::util::isDevVersion(pluginInstance->version);
         std::function<void()> exportLayout;
-        if (hi::util::isDevVersion(pluginInstance->version))
-            exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta"); };
-        appendModuleMenu(menu, dynamic_cast<PolyQuanta*>(module), exportLayout);
+        if (devBuild) exportLayout = [this]{ PanelExport::exportPanelSnapshot(this, "PolyQuanta"); };
+        appendModuleMenu(menu, dynamic_cast<PolyQuanta*>(module), devBuild, exportLayout);
     }
 };
 

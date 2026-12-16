@@ -5,13 +5,12 @@
 #include <algorithm>
 #include <cstdint>
 
-// PolyQuantaCore: PolyQuanta's shared constants, its DSP helpers (clamp and the quantize strength's blend), and small
-// pure utilities such as isDevVersion, with no Rack dependency, so core_tests checks them.
+// PolyQuantaCore: PolyQuanta's shared constants and its DSP helpers (clamp and the quantize strength's blend), with no
+// Rack dependency, so core_tests checks them.
 
 namespace hi { namespace consts {
 // Constants the module and its helpers share
 static constexpr float MAX_VOLT_CLAMP = 10.f;   // the output limit, ±10 V (Output limit in docs/design.md)
-static constexpr float LED_SCALE_V    = 10.f;   // LED normalization divisor
 static constexpr float MIN_SEC        = 1e-4f;  // shortest TIME knob time above 0, 0.1 ms an octave; a slew time at or below it is no glide
 static constexpr float MAX_SEC        = 10.f;   // 10 s max
 static constexpr float EPS_ERR        = 1e-4f;  // tiny error epsilon for early-out and guards
@@ -42,12 +41,6 @@ struct CachedKnob {
     }
 };
 }} // namespace hi::dsp
-
-namespace hi { namespace util {
-// Whether a plugin version is a dev build's, one with a "-dev" suffix such as "2.1.0-dev.12", which the module
-// menus' developer tools, such as the layout export, show only in.
-bool isDevVersion(const std::string& version);
-}} // namespace hi::util
 
 // -----------------------------------------------------------------------------
 // Test runner forward declaration (only visible when UNIT_TESTS).

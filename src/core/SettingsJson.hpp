@@ -64,18 +64,19 @@ void tuningFromJson(const json_t* root, TuningSettings& t) noexcept;
 void presetToJson(json_t* root, const PresetPick& pick) noexcept;
 void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
 
-// The module's own pick of its panel's theme (Panel theme in docs/design.md), under "panelTheme" as its word, "default",
-// "orange", "dark", "black" or "auto" (hi::ui::themeWord), saved whatever the pick. A load takes only one of those words, and
-// otherwise keeps the pick as it was, rather than loading a new module's, so a preset the PRESET box saved, which leaves
-// it out (dropNonPresetKeys), keeps the module's own pick when it's recalled, as the module keeps its bypass (Presets of
-// its own), while a patch without it, loaded into a new module, keeps the new module's Default.
+// The module's own pick of its panel's theme (Panel theme in docs/design.md), its color under "themeColor" as its word,
+// "default" or a color's, such as "orange" (hi::ui::themeColorWord), and its mode under "themeMode", "default", "light",
+// "dark" or "auto" (hi::ui::themeModeWord), each saved whatever the pick. A load takes only one of each one's words, and
+// otherwise keeps that part as it was, rather than loading a new module's, so a preset the PRESET box saved, which
+// leaves them out (dropNonPresetKeys), keeps the module's own pick when it's recalled, as the module keeps its bypass
+// (Presets of its own), while a patch without them, loaded into a new module, keeps the new module's Default.
 void panelThemeToJson(json_t* root, hi::ui::Theme pick) noexcept;
 void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept;
 
 // The global display colors, "Display color ▸"'s (Lit displays in docs/design.md), each as its word, saved whatever it
 // is: the display color under "displayColor", "Channels ▸" under "displayChannelsColor" and "CV ▸" under
-// "displayCvColor". A load takes only a word its setting offers (hi::ui::litColorWord, hi::ui::kGlobalChannelPicks,
-// hi::ui::kGlobalCvPicks), and otherwise keeps the setting as it was, so a preset the PRESET box saved, which leaves
+// "displayCvColor". A load takes only a word its setting offers (hi::ui::kGlobalDisplayPicks, whose Match theme is
+// "matchTheme", hi::ui::kGlobalChannelPicks, hi::ui::kGlobalCvPicks), and otherwise keeps the setting as it was, so a preset the PRESET box saved, which leaves
 // them out (dropNonPresetKeys), keeps the module's own when it's recalled, as the panel's theme does.
 void displayColorsToJson(json_t* root, const hi::ui::GlobalColors& colors) noexcept;
 void displayColorsFromJson(const json_t* root, hi::ui::GlobalColors& colors) noexcept;
@@ -95,8 +96,9 @@ void panelWidthFromJson(const json_t* root, int& hp) noexcept;
 
 // The plugin's default theme (Panel theme in docs/design.md) in the plugin's own settings, which Rack keeps in
 // settings["pluginSettings"]["FUNmodules"] through the plugin's settingsToJson and settingsFromJson callbacks (the SDK's
-// include/plugin/callbacks.hpp), under "defaultTheme" as its word, such as {"defaultTheme": "orange"}. A load takes only
-// "orange", "dark", "black" or "auto", and otherwise keeps the default as it was, so it stays Orange until a user's settings
+// include/plugin/callbacks.hpp), its color under "defaultThemeColor" and its mode under "defaultThemeMode", as their
+// words, such as {"defaultThemeColor": "orange", "defaultThemeMode": "auto"}. A load takes only a color's word and
+// "light", "dark" or "auto", and otherwise keeps that part as it was, so it stays Orange in Auto until a user's settings
 // hold one, since Rack calls settingsFromJson only once they hold the plugin's settings.
 void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept;
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;

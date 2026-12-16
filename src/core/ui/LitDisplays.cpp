@@ -11,6 +11,7 @@ namespace hi { namespace ui {
         }
 
         bool setUpLitText(NVGcontext* vg, float px, hi::ui::LitColor color, int align) {
+            if (!APP->window) return false;
             std::shared_ptr<rack::window::Font> font = APP->window->loadFont(rack::asset::system(kLabelFontFile));
             if (!font) return false;
             nvgFontFaceId(vg, font->handle);
@@ -32,8 +33,8 @@ namespace hi { namespace ui {
         void drawLitStrip(const rack::widget::Widget::DrawArgs& args, const StripShape& strip, const LitStretch* stretches, int count) {
             NVGcontext* vg = args.vg;
             const float cx = strip.centre.x, cy = strip.centre.y, r = strip.radius;
-            // Rack's light blend: lightColor * (1 - dest) + dest
-            nvgGlobalCompositeBlendFunc(vg, NVG_ONE_MINUS_DST_COLOR, NVG_ONE);
+            // The stretches painted over the track with the normal blend, so each keeps its own colour over any track
+            nvgGlobalCompositeOperation(vg, NVG_SOURCE_OVER);
             // The lit run's two ends, and each one's light, for its glow's caps
             float first = 0.f, last = 0.f;
             NVGcolor firstColor = nvgRGBA(0, 0, 0, 0), lastColor = firstColor;
@@ -56,6 +57,8 @@ namespace hi { namespace ui {
             // Light bloom is off
             const float halo = rack::settings::haloBrightness;
             if (!lit || args.fb || halo == 0.f) return;
+            // The glow with Rack's light blend, lightColor * (1 - dest) + dest, so it adds to what's under it
+            nvgGlobalCompositeBlendFunc(vg, NVG_ONE_MINUS_DST_COLOR, NVG_ONE);
             const float half = strip.width * 0.5f;
             const NVGcolor clear = nvgRGBA(0, 0, 0, 0);
             // An annulus's part from radius r0 to r1 between angles a0 and a1, filled with `paint`

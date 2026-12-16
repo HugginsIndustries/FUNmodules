@@ -29,59 +29,158 @@ static std::string escaped(const std::string& text) {
     return out;
 }
 
-std::string svgText(float x, float y, float px, NVGcolor color, const std::string& text) {
+std::string svgText(float x, float y, float px, NVGcolor color, const std::string& text, const char* anchor) {
     return rack::string::f("<text x=\"%.4f\" y=\"%.4f\" font-family=\"Share Tech Mono, monospace\" font-size=\"%.4f\" %s "
-                           "text-anchor=\"middle\">%s</text>\n",
-                           x, y, hi::ui::layout::svgFontSizeMM(px), svgPaint("fill", color).c_str(), escaped(text).c_str());
+                           "text-anchor=\"%s\">%s</text>\n",
+                           x, y, hi::ui::layout::svgFontSizeMM(px), svgPaint("fill", color).c_str(), anchor, escaped(text).c_str());
+}
+
+// The arc of ring `ring`'s strip from angle `a0` to `a1`, clockwise from the top, `width` mm thick in `color`, as an
+// SVG path in mm
+static std::string ringArcPath(const hi::ui::layout::Item& ring, float a0, float a1, float width, NVGcolor color) {
+    using namespace hi::ui::layout;
+    const rack::math::Vec c = ringCentre(ring);
+    const float r = ringRadiusMM(ring);
+    return rack::string::f("<path d=\"M %.4f %.4f A %.4f %.4f 0 %d 1 %.4f %.4f\" fill=\"none\" %s stroke-width=\"%.4f\"/>\n",
+                           c.x + r * std::sin(a0), c.y - r * std::cos(a0), r, r, a1 - a0 > (float)M_PI ? 1 : 0,
+                           c.x + r * std::sin(a1), c.y - r * std::cos(a1), svgPaint("stroke", color).c_str(), width);
 }
 
 std::string svgRingArc(const hi::ui::layout::Item& ring, float from, float to, NVGcolor color) {
     using namespace hi::ui::layout;
     if (from == to) return std::string();
-    const rack::math::Vec c = ringCentre(ring);
-    const float r = ringRadiusMM(ring), a0 = ringAngle(std::min(from, to)), a1 = ringAngle(std::max(from, to));
-    return rack::string::f("<path d=\"M %.4f %.4f A %.4f %.4f 0 %d 1 %.4f %.4f\" fill=\"none\" %s stroke-width=\"%.4f\"/>\n",
-                           c.x + r * std::sin(a0), c.y - r * std::cos(a0), r, r, a1 - a0 > (float)M_PI ? 1 : 0,
-                           c.x + r * std::sin(a1), c.y - r * std::cos(a1), svgPaint("stroke", color).c_str(), kRingLineMM);
+    return ringArcPath(ring, ringAngle(std::min(from, to)), ringAngle(std::max(from, to)), kRingLineMM, color);
 }
 
-std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, float widthMM, bool layoutBoxes) {
+std::string displayBackgroundSvg(const hi::ui::layout::Item& display, hi::ui::LitColor color) {
     using namespace hi::ui::layout;
-    std::string out = rack::string::f("<rect width=\"%.4f\" height=\"%.4f\" %s/>\n", widthMM, kRackRowMM, svgPaint("fill", panelColor(pick)).c_str());
+    const float in = kOutlineMM * 0.5f;
+    return rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" rx=\"%.4f\" %s/>\n", display.left() + in,
+                           display.top() + in, display.w - 2.f * in, display.h - 2.f * in, kFrameRadiusMM - in,
+                           svgPaint("fill", displayBackgroundColor(color)).c_str());
+}
+
+std::string litDividerSvg(const hi::ui::layout::Item& divider, hi::ui::LitColor color) {
+    using namespace hi::ui::layout;
+    return rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" %s/>\n", divider.left(), divider.top(), divider.w,
+                           divider.h, svgPaint("fill", arrowColor(color, kRestArrowLevel)).c_str());
+}
+
+std::string displayTextSvg(const hi::ui::layout::Item& part, const std::string& text, NVGcolor color) {
+    using namespace hi::ui::layout;
+    const float baseline = capsCentredBaseline(part.y, textHeightMM(part.textPx));
+    if (part.kind == Kind::Name) return svgText(leftAlignedTextMM(part, text), baseline, part.textPx, color, text, "start");
+    if (part.kind == Kind::Readout) return svgText(rightAlignedTextMM(part, text), baseline, part.textPx, color, text, "end");
+    return svgText(part.x, baseline, part.textPx, color, text);
+}
+
+std::string archSvg(const hi::ui::Paint& paint, hi::ui::layout::SetPlace set, float widthMM) {
+    using hi::ui::layout::pxToMM;
+    std::string out = rack::string::f("<rect width=\"%.4f\" height=\"%.4f\" %s/>\n", widthMM, hi::ui::layout::kRackRowMM,
+                                      svgPaint("fill", hi::ui::layout::colorOf(paint.at(0))).c_str());
+    if (!paint.isArch()) return out;
+    const hi::ui::ArchShape arch = hi::ui::layout::archOf(set);
+    for (int band = 1; band < hi::ui::kArchBands; ++band)
+        out += rack::string::f("<ellipse cx=\"%.4f\" cy=\"%.4f\" rx=\"%.4f\" ry=\"%.4f\" %s/>\n", pxToMM(arch.centreX), pxToMM(arch.centreY),
+                               pxToMM(arch.radii[band - 1] * arch.stretch), pxToMM(arch.radii[band - 1]),
+                               svgPaint("fill", hi::ui::layout::colorOf(paint.at(band))).c_str());
+    return out;
+}
+
+std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, hi::ui::layout::SetPlace set, float widthMM, bool layoutBoxes,
+                      const std::function<hi::ui::LitColor(const hi::ui::layout::Item&)>& ringColor) {
+    using namespace hi::ui::layout;
+    const hi::ui::PanelLook look = panelLook(pick);
+    std::string out = archSvg(look.panel, set, widthMM);
     // An item's box, as the layout sizes it, outlined with layoutBoxes
     auto layoutBox = [&](const Item& it) {
         if (layoutBoxes)
             out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" fill=\"none\" stroke=\"#4DD0E1\" stroke-width=\"0.1\"/>\n",
                                    it.left(), it.top(), it.w, it.h);
     };
-    // In LayoutDrawing's order: sections, dividers, art, labels, then the rings' tracks, which their knobs draw
-    for (const Item& it : t)
-        if (it.kind == Kind::Frame)
-            out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" rx=\"1\" %s %s stroke-width=\"%.4f\"/>\n",
-                                   it.left(), it.top(), it.w, it.h, svgPaint("fill", frameFill(it)).c_str(),
-                                   svgPaint("stroke", frameOutline(it)).c_str(), outlineMM());
-    for (const Item& it : t)
-        if (it.kind == Kind::Divider)
-            out += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" %s/>\n", it.left(), it.top(), it.w, it.h,
-                                   svgPaint("fill", dividerColor(t, it)).c_str());
-    for (const Item& it : t)
-        if (it.kind == Kind::Art) {
-            // Its SVG inlined as an image filling its box, in its colours as the panel draws them
-            const std::vector<uint8_t> file = rack::system::readFile(rack::asset::plugin(pluginInstance, it.text));
-            const std::string svg = recoloredArtSvg(std::string(file.begin(), file.end()), it, pick);
-            out += rack::string::f("<image x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" preserveAspectRatio=\"none\" "
-                                   "href=\"data:image/svg+xml;base64,%s\"/>\n",
-                                   it.left(), it.top(), it.w, it.h, rack::string::toBase64((const uint8_t*)svg.data(), svg.size()).c_str());
-            layoutBox(it);
+    const NVGcolor white = nvgRGB(0xFF, 0xFF, 0xFF), black = nvgRGB(0, 0, 0);
+    // As LayoutDrawing draws its passes (PrintPass): each part in its paint over its band, or in white in the banded
+    // print, which an SVG mask of it then shows the silkscreen's arch through
+    const auto pass = [&](PrintPass p) {
+        std::string svg;
+        const auto color = [&](const hi::ui::Paint& paint, const Item& it) {
+            return p == PrintPass::Banded ? white : colorOf(paint.at(bandOf(bandPlace(t, it), set)));
+        };
+        const auto drawn = [&](const hi::ui::Paint& paint, PrintPass solid) {
+            const PrintPass own = paint.isArch() && paint == look.silkscreen ? PrintPass::Banded : solid;
+            return p == PrintPass::All || p == own;
+        };
+        const auto in = [&](PrintPass own) { return p == PrintPass::All || p == own; };
+        for (const Item& it : t) {
+            if (it.kind != Kind::Frame) continue;
+            const hi::ui::Paint fill = frameFill(it, pick);
+            const bool filled = !(fill.isArch() && fill == look.panel) && drawn(fill, PrintPass::Under);
+            const bool outlined = drawn(look.silkscreen, PrintPass::Under);
+            if (!filled && !outlined) continue;
+            svg += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" rx=\"%.4f\" %s %s stroke-width=\"%.4f\"/>\n",
+                                   it.left(), it.top(), it.w, it.h, kFrameRadiusMM, filled ? svgPaint("fill", color(fill, it)).c_str() : "fill=\"none\"",
+                                   outlined ? svgPaint("stroke", color(look.silkscreen, it)).c_str() : "stroke=\"none\"", kOutlineMM);
         }
-    for (const Item& it : t)
-        if (it.kind == Kind::Label) {
-            out += svgText(it.x, it.top() + textAscent(textHeightMM(it.textPx)), it.textPx, labelColor(t, it, pick), it.text);
-            layoutBox(it);
+        for (const Item& it : t) {
+            if (it.kind != Kind::Divider) continue;
+            const hi::ui::Paint paint = printPaint(t, it, pick);
+            if (drawn(paint, PrintPass::Over))
+                svg += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" %s/>\n", it.left(), it.top(), it.w, it.h,
+                                       svgPaint("fill", color(paint, it)).c_str());
         }
+        for (const Item& it : t) {
+            if (!hasBorder(it)) continue;
+            const NVGcolor print = color(look.silkscreen, it);
+            if (it.kind == Kind::Ring) {
+                const float over = ringBorderOverhang(it);
+                // In one paint, as drawBorders draws a ring's and a light's border, then black in the strip's own shape,
+                // which the track covers
+                if (in(PrintPass::Over)) {
+                    svg += ringArcPath(it, ringAngle(0.f) - over, ringAngle(1.f) + over, kRingLineMM + 2.f * kBorderMM, print);
+                    svg += svgRingArc(it, 0.f, 1.f, black);
+                }
+            } else if (it.kind == Kind::Light) {
+                if (in(PrintPass::Over))
+                    svg += rack::string::f("<circle cx=\"%.4f\" cy=\"%.4f\" r=\"%.4f\" fill=\"none\" %s stroke-width=\"%.4f\"/>\n", it.x, it.y,
+                                           std::min(it.w, it.h) * 0.5f + kBorderMM * 0.5f, svgPaint("stroke", print).c_str(), kBorderMM);
+            } else if (in(PrintPass::Under) || in(PrintPass::Banded)) {
+                // A display's, centred on its edges, as a frame's outline is, over black filling it to its middle
+                svg += rack::string::f("<rect x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" rx=\"%.4f\" %s %s stroke-width=\"%.4f\"/>\n",
+                                       it.left(), it.top(), it.w, it.h, kFrameRadiusMM, in(PrintPass::Under) ? "fill=\"#000000\"" : "fill=\"none\"",
+                                       in(PrintPass::Banded) ? svgPaint("stroke", print).c_str() : "stroke=\"none\"", kOutlineMM);
+            }
+        }
+        if (!in(PrintPass::Over)) return svg;
+        for (const Item& it : t)
+            if (it.kind == Kind::Art) {
+                // Its SVG inlined as an image filling its box, in its colours as the panel draws them
+                const std::vector<uint8_t> file = rack::system::readFile(rack::asset::plugin(pluginInstance, it.text));
+                const std::string art = recoloredArtSvg(std::string(file.begin(), file.end()), it, color(look.silkscreen, it));
+                svg += rack::string::f("<image x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" preserveAspectRatio=\"none\" "
+                                       "href=\"data:image/svg+xml;base64,%s\"/>\n",
+                                       it.left(), it.top(), it.w, it.h, rack::string::toBase64((const uint8_t*)art.data(), art.size()).c_str());
+            }
+        for (const Item& it : t)
+            if (it.kind == Kind::Label) svg += svgText(it.x, it.top() + textAscent(textHeightMM(it.textPx)), it.textPx, color(printPaint(t, it, pick), it), it.text);
+        return svg;
+    };
+    if (!bandedPrint(look)) {
+        out += pass(PrintPass::All);
+    } else {
+        // The banded print as a mask over the silkscreen's arch, each SVG's mask its own
+        static int masks = 0;
+        const std::string id = rack::string::f("banded%d", ++masks);
+        out += pass(PrintPass::Under);
+        out += "<mask id=\"" + id + "\" maskUnits=\"userSpaceOnUse\">\n" + pass(PrintPass::Banded) + "</mask>\n";
+        out += "<g mask=\"url(#" + id + ")\">\n" + archSvg(look.silkscreen, set, widthMM) + "</g>\n";
+        out += pass(PrintPass::Over);
+    }
+    for (const Item& it : t)
+        if (it.kind == Kind::Art || it.kind == Kind::Label) layoutBox(it);
     for (const Item& it : t)
         if (it.kind == Kind::Ring) {
-            out += svgRingArc(it, 0.f, 1.f, ringTrackColor());
+            const int band = bandOf(bandPlace(t, it), set);
+            out += svgRingArc(it, 0.f, 1.f, displayBackgroundColor(ringColor ? ringColor(it) : hi::ui::defaultDisplayColor(band)));
             layoutBox(it);
         }
     return out;
@@ -123,28 +222,39 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
         "    ]]></style>\n"
         "  </defs>\n";
     // The panel's background, its sections, dividers, art, labels and rings' tracks, with their boxes
-    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n" << layoutSvg(*drawing->table, drawing->pick(), wMM, true) << "  </g>\n";
+    // Each ring's color, its KnobRing's, the widget whose box is the ring's
+    const auto ringColor = [mw](const hi::ui::layout::Item& ring) {
+        const math::Vec at = mm2px(math::Vec(ring.left(), ring.top()));
+        for (widget::Widget* w : mw->children)
+            if (auto* r = dynamic_cast<hi::ui::layout::KnobRing*>(w))
+                if (r->box.pos.minus(at).norm() < 0.01f) return r->litColor();
+        return hi::ui::defaultDisplayColor(0);
+    };
+    const hi::ui::layout::SetPlace set = hi::ui::layout::setPlaceOf(drawing);
+    out << "  <g class=\"panel-group\" id=\"panelArtwork\">\n" << layoutSvg(*drawing->table, drawing->pick(), set, wMM, true, ringColor) << "  </g>\n";
     out << "  <g id=\"components\">\n";
 
-    // Each control, light and jack the widget shows, as a simple shape at its centre, and the layout's name, readout
-    // and menu boxes and its arrows, over the panel's background
+    // Each control, light and jack the widget shows, as a simple shape at its centre, and the layout's displays, with
+    // their names, readouts and menu boxes and its arrows, over the panel's background
     for (widget::Widget* w : mw->children) {
         if (!w || !w->isVisible()) continue;
         if (w == drawing) {
             using namespace hi::ui::layout;
             for (const Item& it : *drawing->table) {
-                const std::string box = rack::string::f("x=\"%.3f\" y=\"%.3f\" width=\"%.3f\" height=\"%.3f\"", it.left(), it.top(), it.w, it.h);
+                // In a new module's lit color, Match theme's on the plugin's default theme over its display's band (Lit
+                // displays in docs/design.md), the display's background, then what it shows
+                const hi::ui::LitColor lit = hi::ui::defaultDisplayColor(bandOf(bandPlace(*drawing->table, it), set));
+                if (it.kind == Kind::Display) out << "    " << displayBackgroundSvg(it, lit);
+                if (it.kind == Kind::Name || it.kind == Kind::Readout || it.kind == Kind::MenuBox)
+                    out << "    " << displayTextSvg(it, it.text, litColor(lit));
+                if (it.kind == Kind::LitDivider) out << "    " << litDividerSvg(it, lit);
+                // An arrow comes after its box, inside it, lit as its box's text is, at rest (Global strip)
                 if (it.kind == Kind::Arrow) {
                     const bool left = it.id == kArrowLeft;
-                    out << rack::string::f("    <polygon points=\"%.3f,%.3f %.3f,%.3f %.3f,%.3f\" fill=\"%s\"/>\n",
+                    out << rack::string::f("    <polygon points=\"%.3f,%.3f %.3f,%.3f %.3f,%.3f\" %s/>\n",
                                            left ? it.right() : it.left(), it.top(), left ? it.left() : it.right(), it.y,
-                                           left ? it.right() : it.left(), it.bottom(), svgColor(arrowColor(false)).c_str());
-                }
-                if (it.kind == Kind::NameBox || it.kind == Kind::Readout || it.kind == Kind::MenuBox) {
-                    out << "    <rect " << box << " rx=\"0.5\" ry=\"0.5\" fill=\"" << svgColor(displayBoxColor()) << "\"/>\n";
-                    // In a new module's lit color, Orange (Lit displays in docs/design.md), its capitals centred in the box
-                    out << "    " << svgText(it.x, capsCentredBaseline(it.y, textHeightMM(it.textPx)), it.textPx,
-                                                 litColor(hi::ui::LitColor::Orange), it.text);
+                                           left ? it.right() : it.left(), it.bottom(),
+                                           svgPaint("fill", arrowColor(lit, kRestArrowLevel)).c_str());
                 }
             }
             continue;

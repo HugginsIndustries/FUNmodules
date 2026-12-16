@@ -5,7 +5,7 @@ namespace hi { namespace dsp {
 
 std::string defaultChannelName(int c) {
     char text[24];                      // room for any int, so the compiler sees no truncation
-    std::snprintf(text, sizeof text, "CHANNEL %02d", c + 1);
+    std::snprintf(text, sizeof text, "CHANNEL %d", c + 1);
     return text;
 }
 

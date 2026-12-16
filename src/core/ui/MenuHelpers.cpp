@@ -162,8 +162,9 @@ namespace hi { namespace ui { namespace menu {
         e.unconsume();
     }
 
+    // A greyed item's submenu doesn't open, as a greyed menu item's doesn't elsewhere
     Menu* StayOpenItem::createChildMenu() {
-        if (!buildSubmenu || owner.gone()) return nullptr;
+        if (!buildSubmenu || owner.gone() || (isEnabled && !isEnabled())) return nullptr;
         Menu* sub = new Menu;
         buildRows(sub);
         return sub;

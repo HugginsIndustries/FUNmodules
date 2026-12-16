@@ -2808,22 +2808,22 @@ S everyNoteConstantTime/Post 600 Every note and Constant time both ways: C4 to E
 543 1
 E
 Q rise
-T "5 ms" 0.5 "CHANNEL 01 slew rise time: 31.623 ms"
-T "250ms" 0.5 "CHANNEL 01 slew rise time: 31.623 ms"
-T "0.5" 0.139794 "CHANNEL 01 slew rise time: 0.5 ms"
-T "5" 0.339794 "CHANNEL 01 slew rise time: 5 ms"
-T "0" 0 "CHANNEL 01 slew rise time: 0 ms"
-K 0 "CHANNEL 01 slew rise time: 0 ms"
-K 0.001 "CHANNEL 01 slew rise time: 0.10116 ms"
-K 0.06 "CHANNEL 01 slew rise time: 0.19953 ms"
+T "5 ms" 0.5 "CHANNEL 1 slew rise time: 31.623 ms"
+T "250ms" 0.5 "CHANNEL 1 slew rise time: 31.623 ms"
+T "0.5" 0.139794 "CHANNEL 1 slew rise time: 0.5 ms"
+T "5" 0.339794 "CHANNEL 1 slew rise time: 5 ms"
+T "0" 0 "CHANNEL 1 slew rise time: 0 ms"
+K 0 "CHANNEL 1 slew rise time: 0 ms"
+K 0.001 "CHANNEL 1 slew rise time: 0.10116 ms"
+K 0.06 "CHANNEL 1 slew rise time: 0.19953 ms"
 E
 Q fall
-T "5 ms" 0.5 "CHANNEL 01 slew fall time: 31.623 ms"
-T "250ms" 0.5 "CHANNEL 01 slew fall time: 31.623 ms"
-T "0.5" 0.139794 "CHANNEL 01 slew fall time: 0.5 ms"
-T "5" 0.339794 "CHANNEL 01 slew fall time: 5 ms"
-T "0" 0 "CHANNEL 01 slew fall time: 0 ms"
-K 0 "CHANNEL 01 slew fall time: 0 ms"
-K 0.001 "CHANNEL 01 slew fall time: 0.10116 ms"
-K 0.06 "CHANNEL 01 slew fall time: 0.19953 ms"
+T "5 ms" 0.5 "CHANNEL 1 slew fall time: 31.623 ms"
+T "250ms" 0.5 "CHANNEL 1 slew fall time: 31.623 ms"
+T "0.5" 0.139794 "CHANNEL 1 slew fall time: 0.5 ms"
+T "5" 0.339794 "CHANNEL 1 slew fall time: 5 ms"
+T "0" 0 "CHANNEL 1 slew fall time: 0 ms"
+K 0 "CHANNEL 1 slew fall time: 0 ms"
+K 0.001 "CHANNEL 1 slew fall time: 0.10116 ms"
+K 0.06 "CHANNEL 1 slew fall time: 0.19953 ms"
 E

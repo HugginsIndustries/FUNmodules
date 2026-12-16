@@ -4,13 +4,14 @@ Tools run by hand while making the plugin. Nothing here ships.
 
 - `outline_text.py` writes a line of text as an SVG of a font's glyph outlines, for a panel's title or the maker's wordmark: see [Panel text outliner](#panel-text-outliner).
 - The scale converter maps 12-EDO scale masks to any N-EDO: see [12-EDO to N-EDO Scale Converter](#12-edo-to-n-edo-scale-converter).
+- `components/make_parts.py` writes the plugin's own knob, jack and screw SVGs in every colour into `res/components/`: see [its README](components/README.md), which gives the method a later part follows to get the same look.
 
 ## Panel text outliner
 
 - Rack draws a panel's SVGs with nanosvg, which draws no text, so a panel's title and the wordmark are SVGs of the font's outlines, and the font itself doesn't ship.
 - It sets the text as the font does, with each glyph's advance and the font's kern table, and refuses a font with GSUB or GPOS tables, whose ligatures and kerning it doesn't apply.
 - It gives every text one band, from the font's lowest to its highest point over its letters and digits, whatever letters the text holds, so texts drawn at one height are at one font size, their baselines level. It refuses a text reaching outside the band, such as one with brackets or accents.
-- The outlines are filled black, which the panel recolours by its theme, black on Orange and the logo's orange on Dark and Black.
+- The outlines are filled black, which the panel recolours in its look's silkscreen colour, over its band on Rainbow.
 - It needs Python 3 and fontTools (`pip install fonttools`), and reads the font where it's installed. The panels use Righteous, Astigmatic's font under the SIL Open Font License, from https://fonts.google.com/specimen/Righteous.
 - PolyQuanta's title and the wordmark, at the panels' strips' 4.38 mm, its default height:
 

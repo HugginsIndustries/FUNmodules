@@ -54,7 +54,8 @@ struct TuningTable {
     // plays, in cents, and in volts, as the engine adds it: 0 at A4 = 440 Hz, which changes no bit.
     double shiftCents = 0.0;
     float shiftVolts = 0.f;
-    // The note on the reference note (placeOnReference), from which the menus name one period of notes.
+    // The note on the reference note (placeOnReference), from which the menus name one period of notes: in an EDO or
+    // non-octave tuning the one within half a step of 0, and in an unequal tuning the one at Root's 12-EDO pitch.
     TableNote onReference;
     // The tuning's notes in one period, in cents above note 0: ascending, offsets[0] == 0, every one below
     // periodCents, and no two within kMinNoteGapCents, the last and the next period's first included.
@@ -211,6 +212,7 @@ inline bool onMidpoint(float volts, double midCents) { return (float)(midCents /
 // side of their midpoint. On the midpoint (onMidpoint) the upper note wins, except below 0 V between
 // notes an odd number of notes apart, where the lower one does, as the step quantizer's rounding of half
 // steps away from 0 chose.
+// It searches the notes in O(log n).
 TableNote nearestAllowedNote(float volts, const TuningTable& t);
 
 }} // namespace hi::dsp

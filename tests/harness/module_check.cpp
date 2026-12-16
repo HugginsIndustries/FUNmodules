@@ -1,6 +1,6 @@
 // Checks the real module where the core tests can't reach it: tuning switches through changeTuning and changeToUnequal,
 // importing Scala files through importScala, the Quantization section's menus driven through their own items, each
-// knob's Apply to and each TIME knob's slew options, each changing exactly its channels, the name box's menu, its Copy
+// knob's Apply to and each TIME knob's slew options, each changing exactly its channels, the display's menu, its Copy
 // settings to copying a channel's settings, colors and knobs, with a copy playing the same through process(), each name
 // box's rename as one undo step, and the jacks' names following the channels' names, the Scale menu's presets in each
 // kind of tuning and its MOS scales, the STEP knobs' steps in each tuning and across a tuning change, Rack's Randomize,
@@ -14,12 +14,16 @@
 // every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
 // module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
 // load, with the Root and Scale submenus following the tuning an undo puts back, a menu's items doing nothing once the
-// engine no longer has their module, each module's panel theme picked from its Theme menu and the plugin's default kept
-// through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
+// engine no longer has their module, each module's panel theme's color and mode picked from its Theme menu and the
+// plugin's default kept through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
 // rack, as one undo step, with its screws and handles following its width.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
 #include "harness_common.hpp"
+#include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <new>
 #include <map>
 #include <set>
@@ -51,6 +55,20 @@ std::vector<int> stepsOf(const std::vector<uint8_t>& mask) {
 using pqtests::builtIn;
 using pqtests::nonOctavePreset;
 using pqtests::sameTable;
+
+using hi::ui::ThemeColor;
+using hi::ui::ThemeMode;
+
+// A theme's name, such as "Orange Dark", for a check's message
+std::string themeName(hi::ui::Theme t) { return std::string(hi::ui::themeColorName(t.color)) + " " + hi::ui::themeModeName(t.mode); }
+
+// The sixteen themes a panel shows, each color in Light and in Dark
+std::vector<hi::ui::Theme> shownThemes() {
+    std::vector<hi::ui::Theme> out;
+    for (ThemeColor c : hi::ui::kThemeColors)
+        for (ThemeMode mode : {ThemeMode::Light, ThemeMode::Dark}) out.push_back(hi::ui::Theme(c, mode));
+    return out;
+}
 
 // A channel block's knobs, by name (hi::dsp::ChannelKnob)
 typedef hi::dsp::ChannelKnob K;
@@ -290,6 +308,16 @@ hi::ui::menu::StayOpenItem* itemStarting(rack::ui::Menu* menu, const std::string
         if (item->getText().compare(0, text.size(), text) == 0) return item;
     return nullptr;
 }
+// The texts of a menu's stay-open items and its separators, in order, each separator as "—".
+std::vector<std::string> layoutOf(rack::ui::Menu* menu) {
+    std::vector<std::string> out;
+    for (rack::widget::Widget* w : menu->children) {
+        if (dynamic_cast<rack::ui::MenuSeparator*>(w)) out.push_back("—");
+        else if (auto* item = dynamic_cast<hi::ui::menu::StayOpenItem*>(w)) out.push_back(item->getText());
+    }
+    return out;
+}
+
 // The menu's stay-open item whose text is exactly `text`.
 hi::ui::menu::StayOpenItem* itemNamed(rack::ui::Menu* menu, const std::string& text) {
     for (hi::ui::menu::StayOpenItem* item : itemsOf(menu))
@@ -671,7 +699,7 @@ void checkStickinessMenu() {
 
 // Each channel's OCTAVE knob moves it by whole periods of the playing tuning (Period shift): at +1 an input on the
 // tuning's first note plays an octave higher in 12-EDO and 5-limit just and a tritave higher in Bohlen-Pierce, in both
-// signal chains, and its label and unit read "CHANNEL 01 octave shift" and " oct" in the first two and "CHANNEL 01
+// signal chains, and its label and unit read "CHANNEL 1 octave shift" and " oct" in the first two and "CHANNEL 1
 // period shift" and " period" in Bohlen-Pierce.
 void checkPeriodShift() {
     struct Case { const char* name; void (*set)(PolyQuanta&); bool octave; };
@@ -697,7 +725,7 @@ void checkPeriodShift() {
                   where + chainName(pos) + "OCTAVE at +1 plays a period higher, " + (c.octave ? "an octave" : "a tritave"));
             rack::engine::ParamQuantity* q = h.m->paramQuantities[(size_t)knobId(0, K::Octave)];
             const std::string label = q->getLabel(), unit = q->getUnit();
-            check(label == (c.octave ? "CHANNEL 01 octave shift" : "CHANNEL 01 period shift") && unit == (c.octave ? " oct" : " period"),
+            check(label == (c.octave ? "CHANNEL 1 octave shift" : "CHANNEL 1 period shift") && unit == (c.octave ? " oct" : " period"),
                   where + "OCTAVE at +1 reads \"" + label + "\" in \"" + unit + "\", the tuning's period");
         }
     }
@@ -1185,11 +1213,11 @@ void setChannelOffDefaults(PolyQuanta* m, int c) {
     }
 }
 
-// The name box's menu of channel `c`, counted from 0, as a right click on `box` builds it (appendNameBoxMenu), for a
+// The display's menu of channel `c`, counted from 0, as a right click on `box` builds it (appendChannelDisplayMenu), for a
 // module in the engine, as every module whose menu Rack shows is.
-rack::ui::Menu* nameBoxMenu(PolyQuanta* m, int c, rack::ui::TextField* box = nullptr) {
+rack::ui::Menu* displayMenu(PolyQuanta* m, int c, rack::ui::TextField* box = nullptr) {
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendNameBoxMenu(menu, m, c, box);
+    appendChannelDisplayMenu(menu, m, c, box);
     return menu;
 }
 
@@ -1248,7 +1276,7 @@ PolyQuanta* copyModule(int from) {
     return m;
 }
 
-// "Copy settings to ▸" in channel 4's name box menu offers All, Odd, Even and each other channel, and each row gives
+// "Copy settings to ▸" in channel 4's display menu offers All, Odd, Even and each other channel, and each row gives
 // channel 4's every setting, both directions' slew options, its color and CV color and every knob of its block to
 // exactly that row's channels, leaving every other channel, every other knob and every channel's name as they were
 // (Copy a channel). A rule copies as the rule, so a channel copied Match global lights in its own color.
@@ -1266,7 +1294,7 @@ void checkCopyChannel() {
             if (inSet(row, c))
                 for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k)
                     knobsExpected[(size_t)knobId(c, k)] = knobsBefore[(size_t)knobId(from, k)];
-        rack::ui::Menu* menu = nameBoxMenu(m, from);
+        rack::ui::Menu* menu = displayMenu(m, from);
         hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
         rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
         check(sub && sortedTextsOf(sub) == sortedNames(applyToRows(from)),
@@ -1295,7 +1323,7 @@ void checkCopyChannel() {
     m->displayColors.global.channels = hi::ui::ColorPick::Rainbow;
     m->displayColors.colors[from] = hi::ui::ColorPick::MatchGlobal;
     m->displayColors.cvColors[from] = hi::ui::ColorPick::MatchChannel;
-    rack::ui::Menu* menu = nameBoxMenu(m, from);
+    rack::ui::Menu* menu = displayMenu(m, from);
     hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
     rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* ch2 = sub ? itemNamed(sub, "Ch. 2") : nullptr;
@@ -1309,7 +1337,7 @@ void checkCopyChannel() {
 }
 
 // A copy plays the same (Copy a channel), in both signal chains: channel 1, with every setting off its default and
-// every knob of its block moved but DRIFT, copied to channel 2, whose knobs stay a new module's, through its name box's
+// every knob of its block moved but DRIFT, copied to channel 2, whose knobs stay a new module's, through its display's
 // "Copy settings to ▸", then both fed the same notes in 12-EDO C major, plays the same output as channel 2 on every
 // sample, through each note's glide and vibrato. DRIFT stays at 0, since it draws each channel's cycles at random, so
 // copies with it drift apart (Vibrato), and checkCopyChannel checks its value is copied.
@@ -1325,7 +1353,7 @@ void checkCopyPlaysTheSame() {
         setChannelOffDefaults(h.m, 0);
         for (int k = 0; k < PolyQuanta::kBlockKnobs; ++k) h.knob(0, k, moved[k]);
         APP->engine->addModule(h.m);
-        rack::ui::Menu* menu = nameBoxMenu(h.m, 0);
+        rack::ui::Menu* menu = displayMenu(h.m, 0);
         hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
         rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
         hi::ui::menu::StayOpenItem* two = sub ? itemNamed(sub, "Ch. 2") : nullptr;
@@ -1371,49 +1399,49 @@ void checkKnobDisplays() {
     using hi::dsp::glide::secToKnob;
     struct Shown { const char* where; int paramId; std::function<void(PolyQuanta&)> mode; float value; const char* label; const char* number; const char* unit; };
     const Shown shown[] = {
-        {"a STEP knob between steps 3 and 4", knobId(0, K::Step), none, 3.3f / 12.f, "CHANNEL 01 step", "3", " st"},
-        {"a STEP knob at its top", knobId(0, K::Step), none, 1.f, "CHANNEL 01 step", "12", " st"},
-        {"a STEP knob at its bottom", knobId(0, K::Step), none, -1.f, "CHANNEL 01 step", "-12", " st"},
-        {"a STEP knob at its top in Bohlen-Pierce", knobId(0, K::Step), bohlenPierce, 1.f, "CHANNEL 01 step", "13", " st"},
-        {"a STEP knob at its bottom in Bohlen-Pierce", knobId(0, K::Step), bohlenPierce, -1.f, "CHANNEL 01 step", "-13", " st"},
-        {"a STEP knob a little below 0", knobId(0, K::Step), none, -0.01f, "CHANNEL 01 step", "0", " st"},
-        {"a new module's RISE TIME at 0", knobId(0, K::RiseTime), none, 0.f, "CHANNEL 01 slew rise time", "0", " ms"},
-        {"a new module's RISE TIME below 1 s", knobId(0, K::RiseTime), none, secToKnob(0.005f), "CHANNEL 01 slew rise time", "5", " ms"},
-        {"a new module's RISE TIME from 1 s", knobId(0, K::RiseTime), none, secToKnob(2.5f), "CHANNEL 01 slew rise time", "2.5", " s"},
-        {"RISE TIME at 0 with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, 0.f, "CHANNEL 01 slew rise time", "0", " ms/oct"},
-        {"RISE TIME below 1 s with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 01 slew rise time", "5", " ms/oct"},
-        {"RISE TIME from 1 s with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, secToKnob(2.5f), "CHANNEL 01 slew rise time", "2.5", " s/oct"},
-        {"FALL TIME with the rise's Constant time off", knobId(0, K::FallTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 01 slew fall time", "5", " ms"},
-        {"FALL TIME with the fall's Constant time off", knobId(0, K::FallTime), fallConstantOff, secToKnob(0.005f), "CHANNEL 01 slew fall time", "5", " ms/oct"},
-        {"FALL TIME from 1 s with the fall's Constant time off", knobId(0, K::FallTime), fallConstantOff, secToKnob(2.5f), "CHANNEL 01 slew fall time", "2.5", " s/oct"},
-        {"RISE TIME with the fall's Constant time off", knobId(0, K::RiseTime), fallConstantOff, secToKnob(0.005f), "CHANNEL 01 slew rise time", "5", " ms"},
-        {"another channel's RISE TIME with channel 1's rise's Constant time off", knobId(1, K::RiseTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 02 slew rise time", "5", " ms"},
-        {"a rise CURVE", knobId(0, K::RiseCurve), none, 0.5f, "CHANNEL 01 slew rise curve", "0.5", ""},
-        {"a fall CURVE", knobId(7, K::FallCurve), none, -0.25f, "CHANNEL 08 slew fall curve", "-0.25", ""},
-        {"a STRENGTH knob", knobId(0, K::Strength), none, 0.5f, "CHANNEL 01 quantize strength", "50", "%"},
-        {"a DETUNE knob", knobId(1, K::Detune), none, -25.f, "CHANNEL 02 detune", "-25", "¢"},
-        {"a RATE knob at 0", knobId(0, K::Rate), none, 0.f, "CHANNEL 01 vibrato rate", "Off", ""},
-        {"a RATE knob", knobId(0, K::Rate), none, hi::dsp::rateHzTurn(5.5f), "CHANNEL 01 vibrato rate", "5.5", " Hz"},
-        {"a RATE knob a quarter turned, on its taper", knobId(0, K::Rate), none, 0.25f, "CHANNEL 01 vibrato rate", "1", " Hz"},
-        {"a RATE knob at its end", knobId(0, K::Rate), none, 1.f, "CHANNEL 01 vibrato rate", "1000", " Hz"},
-        {"a RATE knob just above 0", knobId(0, K::Rate), none, 1e-6f, "CHANNEL 01 vibrato rate", "0.1", " Hz"},
-        {"a DEPTH knob at 20 cents", knobId(0, K::Depth), none, hi::dsp::depthCentsTurn(20.f), "CHANNEL 01 vibrato depth", "20", "¢"},
-        {"a DEPTH knob at its top", knobId(0, K::Depth), none, 1.f, "CHANNEL 01 vibrato depth", "300", "¢"},
-        {"a DEPTH knob halfway, on its taper", knobId(0, K::Depth), none, 0.5f, "CHANNEL 01 vibrato depth", "75", "¢"},
-        {"a DEPTH knob in steps", knobId(0, K::Depth), depthInSteps, hi::dsp::depthStepsTurn(1.5f), "CHANNEL 01 vibrato depth", "1.5", " st"},
-        {"a DEPTH knob in steps between eighths", knobId(0, K::Depth), depthInSteps, 0.05f, "CHANNEL 01 vibrato depth", "0.125", " st"},
-        {"a DEPTH knob in steps at its top", knobId(0, K::Depth), depthInSteps, 1.f, "CHANNEL 01 vibrato depth", "3", " st"},
-        {"another channel's DEPTH with channel 1's in steps", knobId(1, K::Depth), depthInSteps, 0.5f, "CHANNEL 02 vibrato depth", "75", "¢"},
-        {"a DELAY knob below 1 s", knobId(0, K::Delay), none, 0.25f, "CHANNEL 01 vibrato delay", "250", " ms"},
-        {"a DELAY knob from 1 s", knobId(0, K::Delay), none, 1.5f, "CHANNEL 01 vibrato delay", "1.5", " s"},
-        {"an OFFSET knob", knobId(0, K::Offset), none, -0.5f, "CHANNEL 01 vibrato offset", "-0.5", ""},
-        {"a SWELL knob below 1 s", knobId(0, K::Swell), none, 0.25f, "CHANNEL 01 vibrato swell", "250", " ms"},
-        {"a SWELL knob from 1 s", knobId(0, K::Swell), none, 1.5f, "CHANNEL 01 vibrato swell", "1.5", " s"},
-        {"a WIDTH knob", knobId(0, K::Width), none, 0.25f, "CHANNEL 01 vibrato width", "25", "%"},
-        {"a DRIFT knob", knobId(3, K::Drift), none, 0.1f, "CHANNEL 04 vibrato drift", "10", "%"},
-        {"an OCTAVE knob at +2", knobId(0, K::Octave), none, 2.f, "CHANNEL 01 octave shift", "2", " oct"},
-        {"an OCTAVE knob at +1 in Bohlen-Pierce", knobId(2, K::Octave), bohlenPierce, 1.f, "CHANNEL 03 period shift", "1", " period"},
-        {"an OCTAVE knob at -2 in Bohlen-Pierce", knobId(2, K::Octave), bohlenPierce, -2.f, "CHANNEL 03 period shift", "-2", " periods"},
+        {"a STEP knob between steps 3 and 4", knobId(0, K::Step), none, 3.3f / 12.f, "CHANNEL 1 step", "3", " st"},
+        {"a STEP knob at its top", knobId(0, K::Step), none, 1.f, "CHANNEL 1 step", "12", " st"},
+        {"a STEP knob at its bottom", knobId(0, K::Step), none, -1.f, "CHANNEL 1 step", "-12", " st"},
+        {"a STEP knob at its top in Bohlen-Pierce", knobId(0, K::Step), bohlenPierce, 1.f, "CHANNEL 1 step", "13", " st"},
+        {"a STEP knob at its bottom in Bohlen-Pierce", knobId(0, K::Step), bohlenPierce, -1.f, "CHANNEL 1 step", "-13", " st"},
+        {"a STEP knob a little below 0", knobId(0, K::Step), none, -0.01f, "CHANNEL 1 step", "0", " st"},
+        {"a new module's RISE TIME at 0", knobId(0, K::RiseTime), none, 0.f, "CHANNEL 1 slew rise time", "0", " ms"},
+        {"a new module's RISE TIME below 1 s", knobId(0, K::RiseTime), none, secToKnob(0.005f), "CHANNEL 1 slew rise time", "5", " ms"},
+        {"a new module's RISE TIME from 1 s", knobId(0, K::RiseTime), none, secToKnob(2.5f), "CHANNEL 1 slew rise time", "2.5", " s"},
+        {"RISE TIME at 0 with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, 0.f, "CHANNEL 1 slew rise time", "0", " ms/oct"},
+        {"RISE TIME below 1 s with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 1 slew rise time", "5", " ms/oct"},
+        {"RISE TIME from 1 s with the rise's Constant time off", knobId(0, K::RiseTime), riseConstantOff, secToKnob(2.5f), "CHANNEL 1 slew rise time", "2.5", " s/oct"},
+        {"FALL TIME with the rise's Constant time off", knobId(0, K::FallTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 1 slew fall time", "5", " ms"},
+        {"FALL TIME with the fall's Constant time off", knobId(0, K::FallTime), fallConstantOff, secToKnob(0.005f), "CHANNEL 1 slew fall time", "5", " ms/oct"},
+        {"FALL TIME from 1 s with the fall's Constant time off", knobId(0, K::FallTime), fallConstantOff, secToKnob(2.5f), "CHANNEL 1 slew fall time", "2.5", " s/oct"},
+        {"RISE TIME with the fall's Constant time off", knobId(0, K::RiseTime), fallConstantOff, secToKnob(0.005f), "CHANNEL 1 slew rise time", "5", " ms"},
+        {"another channel's RISE TIME with channel 1's rise's Constant time off", knobId(1, K::RiseTime), riseConstantOff, secToKnob(0.005f), "CHANNEL 2 slew rise time", "5", " ms"},
+        {"a rise CURVE", knobId(0, K::RiseCurve), none, 0.5f, "CHANNEL 1 slew rise curve", "0.5", ""},
+        {"a fall CURVE", knobId(7, K::FallCurve), none, -0.25f, "CHANNEL 8 slew fall curve", "-0.25", ""},
+        {"a STRENGTH knob", knobId(0, K::Strength), none, 0.5f, "CHANNEL 1 quantize strength", "50", "%"},
+        {"a DETUNE knob", knobId(1, K::Detune), none, -25.f, "CHANNEL 2 detune", "-25", "¢"},
+        {"a RATE knob at 0", knobId(0, K::Rate), none, 0.f, "CHANNEL 1 vibrato rate", "Off", ""},
+        {"a RATE knob", knobId(0, K::Rate), none, hi::dsp::rateHzTurn(5.5f), "CHANNEL 1 vibrato rate", "5.5", " Hz"},
+        {"a RATE knob a quarter turned, on its taper", knobId(0, K::Rate), none, 0.25f, "CHANNEL 1 vibrato rate", "1", " Hz"},
+        {"a RATE knob at its end", knobId(0, K::Rate), none, 1.f, "CHANNEL 1 vibrato rate", "1000", " Hz"},
+        {"a RATE knob just above 0", knobId(0, K::Rate), none, 1e-6f, "CHANNEL 1 vibrato rate", "0.1", " Hz"},
+        {"a DEPTH knob at 20 cents", knobId(0, K::Depth), none, hi::dsp::depthCentsTurn(20.f), "CHANNEL 1 vibrato depth", "20", "¢"},
+        {"a DEPTH knob at its top", knobId(0, K::Depth), none, 1.f, "CHANNEL 1 vibrato depth", "300", "¢"},
+        {"a DEPTH knob halfway, on its taper", knobId(0, K::Depth), none, 0.5f, "CHANNEL 1 vibrato depth", "75", "¢"},
+        {"a DEPTH knob in steps", knobId(0, K::Depth), depthInSteps, hi::dsp::depthStepsTurn(1.5f), "CHANNEL 1 vibrato depth", "1.5", " st"},
+        {"a DEPTH knob in steps between eighths", knobId(0, K::Depth), depthInSteps, 0.05f, "CHANNEL 1 vibrato depth", "0.125", " st"},
+        {"a DEPTH knob in steps at its top", knobId(0, K::Depth), depthInSteps, 1.f, "CHANNEL 1 vibrato depth", "3", " st"},
+        {"another channel's DEPTH with channel 1's in steps", knobId(1, K::Depth), depthInSteps, 0.5f, "CHANNEL 2 vibrato depth", "75", "¢"},
+        {"a DELAY knob below 1 s", knobId(0, K::Delay), none, 0.25f, "CHANNEL 1 vibrato delay", "250", " ms"},
+        {"a DELAY knob from 1 s", knobId(0, K::Delay), none, 1.5f, "CHANNEL 1 vibrato delay", "1.5", " s"},
+        {"an OFFSET knob", knobId(0, K::Offset), none, -0.5f, "CHANNEL 1 vibrato offset", "-0.5", ""},
+        {"a SWELL knob below 1 s", knobId(0, K::Swell), none, 0.25f, "CHANNEL 1 vibrato swell", "250", " ms"},
+        {"a SWELL knob from 1 s", knobId(0, K::Swell), none, 1.5f, "CHANNEL 1 vibrato swell", "1.5", " s"},
+        {"a WIDTH knob", knobId(0, K::Width), none, 0.25f, "CHANNEL 1 vibrato width", "25", "%"},
+        {"a DRIFT knob", knobId(3, K::Drift), none, 0.1f, "CHANNEL 4 vibrato drift", "10", "%"},
+        {"an OCTAVE knob at +2", knobId(0, K::Octave), none, 2.f, "CHANNEL 1 octave shift", "2", " oct"},
+        {"an OCTAVE knob at +1 in Bohlen-Pierce", knobId(2, K::Octave), bohlenPierce, 1.f, "CHANNEL 3 period shift", "1", " period"},
+        {"an OCTAVE knob at -2 in Bohlen-Pierce", knobId(2, K::Octave), bohlenPierce, -2.f, "CHANNEL 3 period shift", "-2", " periods"},
     };
     for (const Shown& s : shown) {
         H h(1);
@@ -1664,6 +1692,9 @@ void checkSaveAndLoad() {
             PolyQuanta* existing = patchsaves::savedModule(other, otherRun);
             existing->dataFromJson(patch);
             checkLoadedAsSaved(saved, existing, keys, where + "in " + other.name + " run " + std::to_string(otherRun + 1) + "'s module, ");
+            check(fresh->displayColors.themePick == static_cast<const hi::ui::ThemePick*>(fresh) &&
+                      existing->displayColors.themePick == static_cast<const hi::ui::ThemePick*>(existing),
+                  where + "a load leaves each module's displays following its own theme");
             json_decref(patch);
             delete saved;
             delete fresh;
@@ -1784,10 +1815,10 @@ void checkNoStep(const std::function<void()>& change, const std::string& what) {
     check(stepsDone() == done, what + " records no step");
 }
 
-// "Initialize" in channel 4's name box menu, its last item, gives channel 4 what Rack's Initialize gives it, as one undo
+// "Initialize" in channel 4's display menu, its last item, gives channel 4 what Rack's Initialize gives it, as one undo
 // step named "Initialize channel" (Initialize): its every setting and its two color picks as a new module's, every knob
 // of its block at a new module's value, DEPTH at its cents default though Depth in steps was on, and its name, which its
-// knobs and jacks follow, back to "CHANNEL 04", leaving every other channel's settings, colors, knobs and name.
+// knobs and jacks follow, back to "CHANNEL 4", leaving every other channel's settings, colors, knobs and name.
 void checkInitializeChannel() {
     const int c = 3;
     PolyQuanta* m = copyModule(c);
@@ -1797,10 +1828,10 @@ void checkInitializeChannel() {
     const std::vector<float> knobsBefore = knobValues(m);
     const hi::dsp::ChannelNames namesBefore = m->names;
     const hi::ui::DisplayColors colorsBefore = m->displayColors;
-    rack::ui::Menu* menu = nameBoxMenu(m, c);
+    rack::ui::Menu* menu = displayMenu(m, c);
     const std::vector<hi::ui::menu::StayOpenItem*> items = itemsOf(menu);
     hi::ui::menu::StayOpenItem* init = items.empty() ? nullptr : items.back();
-    check(init && init->getText() == "Initialize", "the name box menu's last item is Initialize");
+    check(init && init->getText() == "Initialize", "the display menu's last item is Initialize");
     if (init) checkOneStep(m, "Initialize channel", [init]{ click(init); }, "channel 4's Initialize");
     const std::vector<float> knobsAfter = knobValues(m), knobsFresh = knobValues(fresh);
     for (int o = 0; o < PolyQuanta::kChannels; ++o) {
@@ -1854,6 +1885,7 @@ void checkInitialize() {
             APP->history->push(h);
             json_t* after = APP->engine->moduleToJson(m);
             checkSamePatch(patchsaves::savedPatch(*m), json_incref(newPatch), where + "after Initialize, the patch's ");
+            check(m->displayColors.themePick == static_cast<const hi::ui::ThemePick*>(m), where + "after Initialize, the displays follow the module's own theme");
             const std::vector<float> knobs = knobValues(m);
             for (int id = 0; id < PolyQuanta::PARAMS_LEN; ++id)
                 check(knobs[(size_t)id] == newKnobs[(size_t)id], where + "Initialize gives param " + std::to_string(id) + " (" +
@@ -2036,7 +2068,7 @@ void checkApplyTo() {
     }
 }
 
-// "Copy settings to ▸ Ch. 2" in channel 4's name box menu is one step named after its item and its row, and Undo puts
+// "Copy settings to ▸ Ch. 2" in channel 4's display menu is one step named after its item and its row, and Undo puts
 // back channel 2's settings, its color and CV color and every knob of its block, each channel's two colors a pair of
 // its own (distinctColors).
 void checkUndoCopyChannel() {
@@ -2048,7 +2080,7 @@ void checkUndoCopyChannel() {
     auto colorsAre = [m](const hi::ui::DisplayColors& colors, int c) {
         return m->displayColors.colors[1] == colors.colors[c] && m->displayColors.cvColors[1] == colors.cvColors[c];
     };
-    rack::ui::Menu* menu = nameBoxMenu(m, 3);
+    rack::ui::Menu* menu = displayMenu(m, 3);
     hi::ui::menu::StayOpenItem* copy = itemNamed(menu, "Copy settings to");
     rack::ui::Menu* sub = copy ? copy->createChildMenu() : nullptr;
     hi::ui::menu::StayOpenItem* ch2 = sub ? itemNamed(sub, "Ch. 2") : nullptr;
@@ -2064,7 +2096,7 @@ void checkUndoCopyChannel() {
         check(sameChannel(m->settings.channels[1], m->settings.channels[3]) && knobsCopied && colorsAre(colorsBefore, 3),
               "Redo copies channel 4's settings, colors and knobs to channel 2 again");
     }
-    check(ch2, "channel 4's name box menu has Copy settings to ▸ Ch. 2");
+    check(ch2, "channel 4's display menu has Copy settings to ▸ Ch. 2");
     delete sub; delete menu; removeModule(m);
 }
 
@@ -2543,12 +2575,12 @@ void checkSliderOwnsItsQuantity() {
     check(countedQuantityDeletes == 1, "addSlider's slider deletes its quantity once, with the menu");
 }
 
-// Channel 3's Change gate Length slider, in its name box menu, driven through Rack's drag events: a drag, however many
+// Channel 3's Change gate Length slider, in its display menu, driven through Rack's drag events: a drag, however many
 // moves it makes and whatever its mouse button, is one step named "Change gate length"; a click without a move records
 // none; and a double-click's reset to 200 ms, exactly, is one.
 void checkUndoSliderDrag() {
     PolyQuanta* m = addedModule();
-    rack::ui::Menu* menu = nameBoxMenu(m, 2);
+    rack::ui::Menu* menu = displayMenu(m, 2);
     hi::ui::menu::MenuSlider* length = sliderLabelled(menu, "Length");
     if (length) {
         const std::string name = "Change gate length";
@@ -2564,18 +2596,18 @@ void checkUndoSliderDrag() {
         checkOneStep(m, name, [length]{ doubleClickSlider(length); }, "a double-click on the gate Length slider");
         check(sec == 0.2f, "a double-click on the gate Length slider resets it to exactly 200 ms");
     }
-    check(length, "channel 3's name box menu has the gate Length slider");
+    check(length, "channel 3's display menu has the gate Length slider");
     delete menu; removeModule(m);
 }
 
-// Channel 4's name box menu holds its Change gate section after Rack's text items and before "Copy settings to ▸",
+// Channel 4's display menu holds its Change gate section after Rack's text items and before "Copy settings to ▸",
 // which comes just before the menu's last item, the channel's Initialize (Change gates, Copy a channel): the section's label, its Length slider and its "Apply to ▸". The slider is a log
 // taper from 1 ms at its left end to 2 s at its right, each tenfold of time a third of 3.3 tenfolds, so 10 ms and
 // 100 ms sit at 30% and 61% of its way, and a new channel's 200 ms at 70%, reading "200" in " ms". Its "Apply to ▸ Odd"
 // gives channel 4's length to channels 1, 3, 5 and 7 alone, as one step named "Apply change gate length to Odd".
 void checkChangeGateMenu() {
     PolyQuanta* m = addedModule();
-    rack::ui::Menu* menu = nameBoxMenu(m, 3);
+    rack::ui::Menu* menu = displayMenu(m, 3);
     int at = 0, selectAll = -1, label = -1, slider = -1, applyTo = -1, copy = -1;
     for (rack::widget::Widget* w : menu->children) {
         if (auto* l = dynamic_cast<rack::ui::MenuLabel*>(w)) { if (l->text == "Change gate") label = at; }
@@ -2612,7 +2644,7 @@ void checkChangeGateMenu() {
         sec = 1.5f;
         check(q->getDisplayValueString() == "1.5" && q->getUnit() == " s", "1.5 s reads 1.5 in s");
     }
-    check(length, "channel 4's name box menu has the gate Length slider");
+    check(length, "channel 4's display menu has the gate Length slider");
 
     sec = 0.05f;
     hi::ui::menu::StayOpenItem* apply = itemInSection(menu, "Change gate", "Apply to");
@@ -2636,7 +2668,7 @@ void checkChangeGateMenu() {
 void checkGoneModuleMenus() {
     PolyQuanta* m = addedModule();
     rack::ui::Menu* menu = knobMenu(m, knobId(2, K::RiseTime));
-    rack::ui::Menu* boxMenu = nameBoxMenu(m, 2);
+    rack::ui::Menu* boxMenu = displayMenu(m, 2);
     hi::ui::menu::MenuSlider* length = sliderLabelled(boxMenu, "Length");
     hi::ui::menu::StayOpenItem* constant = itemInSection(menu, "Slew options", "Constant time");
     hi::ui::menu::StayOpenItem* applyTo = knobApplyTo(menu);
@@ -2675,7 +2707,7 @@ void checkGoneModuleMenus() {
               "once its module is gone, a click, a slider's drag and the Scala import change nothing and record no step");
         json_decref(before); json_decref(after);
     } else {
-        check(false, "channel 3's RISE TIME menu has its Apply to and its slew options' Constant time and Apply to, its name box menu the gate Length slider, and the Tuning menu the Scala import");
+        check(false, "channel 3's RISE TIME menu has its Apply to and its slew options' Constant time and Apply to, its display menu the gate Length slider, and the Tuning menu the Scala import");
         APP->engine->removeModule(m);
     }
     delete tuningSub; delete tuningMenu; delete boxMenu; delete menu;
@@ -2697,8 +2729,8 @@ bool pickBohlenPierce(PolyQuanta* m) {
 }
 
 // A channel's OCTAVE knob reads the playing tuning's period as it's shown, so once an undo puts back a tuning of
-// another period, its label and unit follow (Period shift): channel 3's OCTAVE at +1 reads "CHANNEL 03 period shift" in
-// " period" in Bohlen-Pierce, picked from the Tuning menu, "CHANNEL 03 octave shift" in " oct" after Undo puts 12-EDO
+// another period, its label and unit follow (Period shift): channel 3's OCTAVE at +1 reads "CHANNEL 3 period shift" in
+// " period" in Bohlen-Pierce, picked from the Tuning menu, "CHANNEL 3 octave shift" in " oct" after Undo puts 12-EDO
 // back, and the period's again after Redo.
 void checkShiftWordsFollowUndo() {
     PolyQuanta* m = addedModule();
@@ -2710,11 +2742,11 @@ void checkShiftWordsFollowUndo() {
               when + ", channel 3's OCTAVE at +1 reads \"" + q->getLabel() + "\" in \"" + q->getUnit() + "\", not \"" + label + "\" in \"" + unit + "\"");
     };
     check(bohlenPierce, "Bohlen-Pierce plays from the Tuning menu");
-    reads("CHANNEL 03 period shift", " period", "in Bohlen-Pierce");
+    reads("CHANNEL 3 period shift", " period", "in Bohlen-Pierce");
     APP->history->undo();
-    reads("CHANNEL 03 octave shift", " oct", "after Undo puts 12-EDO back");
+    reads("CHANNEL 3 octave shift", " oct", "after Undo puts 12-EDO back");
     APP->history->redo();
-    reads("CHANNEL 03 period shift", " period", "after Redo plays Bohlen-Pierce again");
+    reads("CHANNEL 3 period shift", " period", "after Redo plays Bohlen-Pierce again");
     removeModule(m);
 }
 
@@ -2944,13 +2976,14 @@ void checkUndoTuningChange() {
     delete nonOctaveSub; delete tuningSub; delete tuningMenu; removeModule(m);
 }
 
-// The panel's layout table (hi::ui::layout): no two controls, lights, readouts, name boxes, strip boxes, arrows,
-// dividers, labels, pieces of art or screws overlap, labels sit at least 0.6 mm from each other and from the dividers,
-// no two frames overlap and none covers a screw, the frames sit exactly 1 mm apart across and down and exactly 1 HP and
-// 1 mm in from the side edges (The panel's sections, Side margins), no two knob rings' glows overlap (Knob rings),
-// everything has a size and sits within the panel, and each control, light, readout, box, arrow and label within its
-// frame, but the art, the title and the maker's marks, on the panel's background, which keeps the labels' 0.6 mm from
-// every section (Title between the screws, Maker's marks), and no label sits on the background. Every screw the panel
+// The panel's layout table (hi::ui::layout): no two controls, lights, displays, names, readouts, strip boxes, arrows,
+// dividers, labels, pieces of art or screws overlap, but a display and what sits in it, labels sit at least 0.6 mm from
+// each other and from the dividers, no two sections, the frames and the global strip's display, overlap and none covers
+// a screw, the sections sit exactly 1 mm apart across and down and exactly 1 HP and 1 mm in from the side edges (The
+// panel's sections, Side margins), no two knob rings' glows overlap (Knob rings), everything has a size and sits
+// within the panel, and each control, light, display, name, readout, box, arrow and label within the frame or display
+// it sits in, but the art, the title and the maker's marks, on the panel's background, which keeps the labels' 0.6 mm
+// from every section (Title between the screws, Maker's marks), and no label sits on the background. Every screw the panel
 // can show joined with its neighbours (Joined panels), within 1 HP of a side edge, misses every other item, the art
 // included.
 // Each label's box is its text's widest as Rack draws it (textWidthMM), since the harness measures no font, and every
@@ -2966,8 +2999,9 @@ std::string layoutItemName(const hi::ui::layout::Item& it) {
         case Kind::Input: return "input " + std::to_string(it.id);
         case Kind::Output: return "output " + std::to_string(it.id);
         case Kind::Light: return "light " + std::to_string(it.id);
+        case Kind::Display: return it.id < 0 ? std::string("the global strip's display") : "channel " + std::to_string(it.id + 1) + "'s display";
         case Kind::Readout: return "channel " + std::to_string(it.id + 1) + "'s readout";
-        case Kind::NameBox: return "channel " + std::to_string(it.id + 1) + "'s name box";
+        case Kind::Name: return "channel " + std::to_string(it.id + 1) + "'s name";
         case Kind::MenuBox: return "the global strip's box " + std::to_string(it.id);
         case Kind::Arrow: return rack::string::f("the %s arrow at %.2f, %.2f mm", it.id == hi::ui::layout::kArrowLeft ? "left" : "right", it.x, it.y);
         case Kind::Label: return rack::string::f("the label \"%s\" at %.2f, %.2f mm", it.text.c_str(), it.x, it.y);
@@ -2983,10 +3017,15 @@ void checkPanelLayout() {
     auto closer = [](const Item& a, const Item& b, float gap) {
         return a.left() < b.right() + gap && b.left() < a.right() + gap && a.top() < b.bottom() + gap && b.top() < a.bottom() + gap;
     };
+    // Whether a sits within outer, within a micrometre for the floats' rounding, since a display sits flush with its
+    // block and its parts with it
     auto inside = [](const Item& a, const Item& outer) {
-        return a.left() >= outer.left() && a.right() <= outer.right() && a.top() >= outer.top() && a.bottom() <= outer.bottom();
+        const float e = 1e-3f;
+        return a.left() >= outer.left() - e && a.right() <= outer.right() + e && a.top() >= outer.top() - e && a.bottom() <= outer.bottom() + e;
     };
     auto text = [](const Item& it) { return it.kind == Kind::Label; };
+    // A section: a frame, or a display on the panel's background, the global strip's
+    auto section = [](const Item& it) { return it.kind == Kind::Frame || (it.kind == Kind::Display && it.frame < 0); };
     const Table t = polyQuantaLayout();
     int unframed = 0;
     for (const Item& it : t) if (it.kind == Kind::Label && it.frame < 0) ++unframed;
@@ -2995,36 +3034,47 @@ void checkPanelLayout() {
         const Item& a = t[i];
         check(a.left() >= 0.f && a.right() <= panelW && a.top() >= 0.f && a.bottom() <= panelH, layoutItemName(a) + " sits within the panel");
         check(a.w > 0.f && a.h > 0.f, layoutItemName(a) + rack::string::f(" has a size, not %.2f x %.2f mm", a.w, a.h));
-        const bool frameless = a.kind == Kind::Frame || a.kind == Kind::Screw || a.kind == Kind::Art;
+        const bool frameless = a.kind == Kind::Frame || a.kind == Kind::Screw || a.kind == Kind::Art || (a.kind == Kind::Display && a.id < 0);
         if (frameless || a.kind != Kind::Label)
             check(frameless == (a.frame < 0), layoutItemName(a) + (frameless ? " has no frame" : " has a frame"));
+        // The art is built exactly the clearance from the sections, so it's checked within a micrometre for the floats'
+        // rounding, as the labels are below
         if ((a.kind == Kind::Label || a.kind == Kind::Art) && a.frame < 0)
             for (const Item& f : t)
-                if (f.kind == Kind::Frame) check(!closer(a, f, labelClearance), layoutItemName(a) + " keeps 0.6 mm from every section");
-        if (a.frame >= 0 && a.frame < (int)t.size())
-            check(t[(size_t)a.frame].kind == Kind::Frame && inside(a, t[(size_t)a.frame]), layoutItemName(a) + " sits within its frame");
+                if (section(f)) check(!closer(a, f, labelClearance - 1e-3f), layoutItemName(a) + " keeps 0.6 mm from every section");
+        if (a.frame >= 0 && a.frame < (int)t.size()) {
+            const Item& in = t[(size_t)a.frame];
+            check((in.kind == Kind::Frame || in.kind == Kind::Display) && inside(a, in), layoutItemName(a) + " sits within its frame or display");
+        }
         if (text(a))
             check(std::fabs(a.w - textWidthMM(a.text, a.textPx)) < 1e-4f, layoutItemName(a) + "'s box is its text's widest");
         if (a.kind == Kind::Label)
             check(std::none_of(a.text.begin(), a.text.end(), [](char c) { return c >= 'a' && c <= 'z'; }), layoutItemName(a) + " is in capitals");
         for (size_t j = i + 1; j < t.size(); ++j) {
             const Item& b = t[j];
-            // A frame holds what sits in it, so a frame is compared only with the other frames and the screws
-            const bool aFrame = a.kind == Kind::Frame, bFrame = b.kind == Kind::Frame;
-            if (aFrame != bFrame && a.kind != Kind::Screw && b.kind != Kind::Screw) continue;
+            // A section holds what sits in it, so a section is compared only with the other sections and the screws, and
+            // a display holds its parts
+            if (section(a) != section(b) && a.kind != Kind::Screw && b.kind != Kind::Screw) continue;
+            if (b.frame == (int)i || a.frame == (int)j) continue;
             // A ring is drawn around its own knob
             if ((a.kind == Kind::Ring && b.kind == Kind::Param && a.id == b.id) || (b.kind == Kind::Ring && a.kind == Kind::Param && a.id == b.id)) continue;
+            // A strip box's arrows sit inside it, as the layout check of the strip checks
+            if ((a.kind == Kind::MenuBox && b.kind == Kind::Arrow && b.box == a.id) || (b.kind == Kind::MenuBox && a.kind == Kind::Arrow && a.box == b.id)) continue;
             // Labels, and a divider and a label, keep the labels' clearance, which the dividers are built at exactly, so
             // it's checked within a micrometre for the floats' rounding
             const bool clear = (text(a) || a.kind == Kind::Divider) && (text(b) || b.kind == Kind::Divider) && (text(a) || text(b));
-            check(!closer(a, b, clear ? labelClearance - 1e-3f : 0.f),
+            // A channel display's name and readout meet, as the display check checks, so they're checked within a
+            // micrometre for the floats' rounding
+            const bool parts = a.frame == b.frame && a.frame >= 0 && t[(size_t)a.frame].kind == Kind::Display && t[(size_t)a.frame].id >= 0;
+            check(!closer(a, b, clear ? labelClearance - 1e-3f : parts ? -1e-3f : 0.f),
                   layoutItemName(a) + " and " + layoutItemName(b) + (clear ? " are at least 0.6 mm apart" : " don't overlap"));
         }
     }
-    // Each frame's nearest neighbour across, among the frames level with it, and down, among those under it, is exactly
-    // 1 mm away, every gap the same, and a frame with none on a side sits exactly 1 HP and 1 mm in from that side edge
+    // Each section's nearest neighbour across, among the sections level with it, and down, among those under it, is
+    // exactly 1 mm away, every gap the same, and a section with none on a side sits exactly 1 HP and 1 mm in from that
+    // side edge
     std::vector<Item> frames;
-    for (const Item& it : t) if (it.kind == Kind::Frame) frames.push_back(it);
+    for (const Item& it : t) if (section(it)) frames.push_back(it);
     const float gap = 1.f, edge = kSideMarginMM + gap;
     for (const Item& a : frames) {
         float right = INFINITY, left = INFINITY, below = INFINITY;
@@ -3097,7 +3147,11 @@ std::vector<unsigned> fileFills(const std::string& path) {
 // A box's text draws on the baseline that centres its capitals in the box (capsCentredBaseline), half the capitals'
 // height below its middle, and a label below its line's top by the font's ascent (textAscent), by the metrics of
 // Share Tech Mono's own file, the harness's copy of Rack's: its hhea ascent and descent, which nanovg's font size spans,
-// and its OS/2 cap height (https://learn.microsoft.com/en-us/typography/opentype/spec/os2).
+// and its OS/2 cap height (https://learn.microsoft.com/en-us/typography/opentype/spec/os2). The capitals' height
+// (capHeightMM) is its cap height's, the strokes' thickness (strokeWidthMM) its H's stems', and each glyph's ink from
+// its advance's ends (inkLeftMM and inkRightMM), from ! to ~ and the cent sign and middle dot, its glyph's xMin and its
+// advance less its xMax, by its cmap, hmtx, loca and glyf tables
+// (https://learn.microsoft.com/en-us/typography/opentype/spec/cmap, .../glyf).
 void checkTextMetrics() {
     using namespace hi::ui::layout;
     const std::vector<uint8_t> font = rack::system::readFile(std::string(PQ_REPO) + "/tests/harness/assets/fonts/ShareTechMono-Regular.ttf");
@@ -3122,6 +3176,90 @@ void checkTextMetrics() {
                           baseline - middle, capsCentredBaseline(middle, size) - middle));
     check(std::fabs(textAscent(size) - ascent * size / (ascent - descent)) < 1e-4f,
           rack::string::f("a line at 9 px has its baseline %.3f px below its top, not %.3f px", ascent * size / (ascent - descent), textAscent(size)));
+    const float unitMM = textHeightMM(size) / (ascent - descent);   // one font unit at 9 px
+    check(std::fabs(capHeightMM(size) - capHeight * unitMM) < 1e-5f, "the capitals at 9 px are the font's cap height tall");
+
+    // The glyph tables
+    size_t cmap = 0, hmtx = 0, loca = 0, glyf = 0, head = 0;
+    for (int i = 0, n = u16(4); i < n; ++i) {
+        const size_t entry = 12 + 16 * (size_t)i;
+        if (entry + 16 > font.size()) break;
+        const std::string tag(font.begin() + (long)entry, font.begin() + (long)entry + 4);
+        if (tag == "cmap") cmap = u32(entry + 8);
+        if (tag == "hmtx") hmtx = u32(entry + 8);
+        if (tag == "loca") loca = u32(entry + 8);
+        if (tag == "glyf") glyf = u32(entry + 8);
+        if (tag == "head") head = u32(entry + 8);
+    }
+    // The Windows Unicode BMP subtable, format 4
+    size_t unicode = 0;
+    for (int i = 0, n = cmap ? u16(cmap + 2) : 0; i < n; ++i) {
+        const size_t record = cmap + 4 + 8 * (size_t)i;
+        if (u16(record) == 3 && u16(record + 2) == 1 && u16(cmap + u32(record + 4)) == 4) unicode = cmap + u32(record + 4);
+    }
+    check(hmtx && loca && glyf && head && unicode, "the labels' font has its cmap, hmtx, loca, glyf and head tables");
+    if (!hmtx || !loca || !glyf || !head || !unicode) return;
+    const int metrics = u16(hhea + 34);
+    const bool longOffsets = s16(head + 50) == 1;
+    auto glyphOf = [&](int cp) {
+        const int segments = u16(unicode + 6) / 2;
+        const size_t ends = unicode + 14, starts = ends + 2 * (size_t)segments + 2, deltas = starts + 2 * (size_t)segments,
+                     ranges = deltas + 2 * (size_t)segments;
+        for (int k = 0; k < segments; ++k) {
+            if (cp > u16(ends + 2 * (size_t)k)) continue;
+            if (cp < u16(starts + 2 * (size_t)k)) return 0;
+            const int range = u16(ranges + 2 * (size_t)k);
+            if (range == 0) return (cp + s16(deltas + 2 * (size_t)k)) & 0xFFFF;
+            const int g = u16(ranges + 2 * (size_t)k + (size_t)range + 2 * (size_t)(cp - u16(starts + 2 * (size_t)k)));
+            return g ? (g + s16(deltas + 2 * (size_t)k)) & 0xFFFF : 0;
+        }
+        return 0;
+    };
+    auto glyphAt = [&](int g) { return glyf + (longOffsets ? u32(loca + 4 * (size_t)g) : 2 * (size_t)u16(loca + 2 * (size_t)g)); };
+    auto advanceOf = [&](int g) { return u16(hmtx + 4 * (size_t)std::min(g, metrics - 1)); };
+    std::string wrong;
+    std::vector<int> codepoints;
+    for (int cp = 33; cp <= 126; ++cp) codepoints.push_back(cp);
+    codepoints.push_back(0xA2);
+    codepoints.push_back(0xB7);
+    for (int cp : codepoints) {
+        const int g = glyphOf(cp);
+        const size_t at = glyphAt(g);
+        const std::string text = cp < 0x80 ? std::string(1, (char)cp) : std::string{(char)0xC2, (char)cp};
+        const float left = (float)s16(at + 2) * unitMM, right = (float)(advanceOf(g) - s16(at + 6)) * unitMM;
+        if (wrong.empty() && (!g || std::fabs(inkLeftMM(text, size) - left) > 1e-5f || std::fabs(inkRightMM(text, size) - right) > 1e-5f))
+            wrong = rack::string::f(": %s's are %.4f and %.4f mm, not %.4f and %.4f", text.c_str(), inkLeftMM(text, size), inkRightMM(text, size), left, right);
+    }
+    check(wrong.empty(), "each glyph's ink from its advance's ends at 9 px is the font's side bearings" + wrong);
+    check(inkLeftMM("CHANNEL 1", size) == inkLeftMM("C", size) && inkRightMM("261.63 Hz", size) == inkRightMM("z", size) &&
+              inkRightMM("-1200.00¢", size) == inkRightMM("¢", size),
+          "a text's ink starts at its first glyph's and ends at its last's");
+    // H's stems, from its outline's x coordinates: its least two and its greatest two
+    const size_t h = glyphAt(glyphOf('H'));
+    const int contours = s16(h);
+    std::vector<int> xs;
+    if (contours > 0) {
+        const int points = u16(h + 10 + 2 * (size_t)(contours - 1)) + 1;
+        size_t at = h + 10 + 2 * (size_t)contours;
+        at += 2 + (size_t)u16(at);                            // past the instructions
+        std::vector<int> flags;
+        while ((int)flags.size() < points) {
+            const int flag = font[at++];
+            flags.push_back(flag);
+            if (flag & 8)
+                for (int r = font[at++]; r > 0; --r) flags.push_back(flag);
+        }
+        int x = 0;
+        for (int flag : flags) {
+            if (flag & 2) x += (flag & 16) ? font[at++] : -font[at++];
+            else if (!(flag & 16)) { x += s16(at); at += 2; }
+            xs.push_back(x);
+        }
+        std::sort(xs.begin(), xs.end());
+        xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
+    }
+    check(xs.size() == 4 && xs[1] - xs[0] == xs[3] - xs[2] && std::fabs(strokeWidthMM(size) - (float)(xs[1] - xs[0]) * unitMM) < 1e-5f,
+          "a stroke at 9 px is as thick as the font's H's stems");
 }
 
 // The art on the panel's background (Title between the screws, Maker's marks): the title, centred on the panel's width
@@ -3129,15 +3267,18 @@ void checkTextMetrics() {
 // panel's width in the strip below them, each one of the repo's res/ SVGs, which Rack's own nanosvg parses into shapes,
 // in a box with the file's proportions, filling its strip, between the sections and the panel's edge as the layout fits
 // it, but for an equal small margin above and below, the marks 1.3 mm apart. The title and the wordmark, outlines at
-// one height, are drawn at one height, so at one font size. All but the logo are drawn in one colour by the theme,
-// every shape of each, black on Orange and the logo's orange, #EF7F22, on Dark and Black.
+// one height, are drawn at one height, so at one font size. All but the logo are drawn in the silkscreen color, every
+// shape of each, over the art's band on Rainbow, on every theme shown, and the logo in its own colors on all of them.
 void checkPanelArt() {
     using namespace hi::ui::layout;
     const Table t = polyQuantaLayout();
     const float panelW = pqlayout::kWidth;
     float sectionsTop = kPanelHeightMM, sectionsFoot = 0.f;
     for (const Item& it : t)
-        if (it.kind == Kind::Frame) { sectionsTop = std::min(sectionsTop, it.top()); sectionsFoot = std::max(sectionsFoot, it.bottom()); }
+        if (it.kind == Kind::Frame || (it.kind == Kind::Display && it.frame < 0)) {
+            sectionsTop = std::min(sectionsTop, it.top());
+            sectionsFoot = std::max(sectionsFoot, it.bottom());
+        }
     std::vector<Item> above, below;
     for (const Item& it : t)
         if (it.kind == Kind::Art) (it.y < sectionsTop ? above : below).push_back(it);
@@ -3187,21 +3328,23 @@ void checkPanelArt() {
             std::sort(colors.begin(), colors.end());
             colors.erase(std::unique(colors.begin(), colors.end()), colors.end());
             check(colors == std::vector<unsigned>({0x000000, 0xEF7F22}),
-                  name + "'s file fills its shapes in #000000, its background, and #EF7F22, its letters, which the theme builder maps");
+                  name + "'s file fills its shapes in #000000, its background, and #EF7F22, its letters, which it keeps on every panel");
         }
-        for (hi::ui::Theme theme : {hi::ui::Theme::Orange, hi::ui::Theme::Dark, hi::ui::Theme::Black}) {
-            recolorArt(svg->handle, a, theme);
+        for (const hi::ui::Theme theme : shownThemes()) {
+            // Its print on a panel standing alone, the silkscreen paint over the art's band
+            hi::ui::layout::SetPlace alone;
+            alone.setHp = pqlayout::kWidthHp;
+            const hi::ui::PanelColor print = hi::ui::themeLook(theme).silkscreen.at(bandOf(bandPlace(t, a), alone));
+            recolorArt(svg->handle, a, colorOf(print));
             if (a.id == kArtLogo) {
-                check(shapeFills(svg->handle) == own, name + " draws in its own colours on " + hi::ui::themeName(theme));
+                check(shapeFills(svg->handle) == own, name + " draws in its own colours on " + themeName(theme));
                 continue;
             }
-            const bool orange = theme == hi::ui::Theme::Orange;
-            const NVGcolor expected = orange ? nvgRGB(0, 0, 0) : nvgRGB(0xEF, 0x7F, 0x22);
-            const unsigned packed = (unsigned)std::lround(expected.r * 255.f) | (unsigned)std::lround(expected.g * 255.f) << 8 |
-                                    (unsigned)std::lround(expected.b * 255.f) << 16 | 0xFFu << 24;
+            const unsigned rgb = hi::ui::panelColorRgb(print);
+            const unsigned packed = (rgb >> 16 & 0xFFu) | (rgb & 0xFF00u) | (rgb & 0xFFu) << 16 | 0xFFu << 24;
             bool all = true;
             for (NSVGshape* s = svg->handle->shapes; s; s = s->next) all = all && s->fill.type == NSVG_PAINT_COLOR && s->fill.color == packed;
-            check(all, name + " draws every shape " + (orange ? "black on " : "in the logo's orange on ") + hi::ui::themeName(theme));
+            check(all, name + " draws every shape in its print's color, " + hi::ui::panelColorName(print) + ", on " + themeName(theme));
         }
     }
 }
@@ -3221,8 +3364,8 @@ void checkLabelWidths() {
 }
 
 // The panel shows every output and every input once, IN 1-8, POLY IN, MOD 1-8, MOD ALL, CHANGE 1-8, CHANGES, OUT 1-8
-// and POLY OUT, each channel block's light, name box and readout for channels 1-8, the global strip's four boxes once
-// each, each between a left and a right arrow, and each param once, in its ring. Each block's 16 knobs, its channel's,
+// and POLY OUT, each channel block's display, with its name and readout, for channels 1-8, the global strip's display
+// and its four boxes once each, each between a left and a right arrow, and each param once, in its ring. Each block's 16 knobs, its channel's,
 // read row by row from the left in the order a MOD input's poly channels follow, STEP first, so a mono cable moves the
 // steps, then OCTAVE, STRENGTH, DETUNE, the slew row and the vibrato's two rows (MOD inputs in docs/design.md), each
 // labelled below as PolyQuanta::blockKnob names it.
@@ -3249,7 +3392,7 @@ void checkPanelControls() {
         }
         for (int c = 0; c < P::kChannels; ++c) {
             int block = -1;
-            for (const Item& it : t) if (it.kind == Kind::NameBox && it.id == c) block = it.frame;
+            for (const Item& it : t) if (it.kind == Kind::Display && it.id == c) block = it.frame;
             std::vector<const Item*> knobs;
             for (const Item& it : t) if (it.kind == Kind::Param && it.frame == block) knobs.push_back(&it);
             std::sort(knobs.begin(), knobs.end(), [](const Item* a, const Item* b) {
@@ -3273,41 +3416,94 @@ void checkPanelControls() {
         }
         for (int id = 0; id < P::INPUTS_LEN; ++id) check(count(t, Kind::Input, id) == 1, "the panel shows input " + std::to_string(id) + " once");
         for (int id = 0; id < P::OUTPUTS_LEN; ++id) check(count(t, Kind::Output, id) == 1, "the panel shows output " + std::to_string(id) + " once");
-        for (int id = 0; id < P::LIGHTS_LEN; id += 2) check(count(t, Kind::Light, id) == 1, "the panel shows light " + std::to_string(id) + " once");
         for (int b = 0; b < kGlobalStripBoxes; ++b) check(count(t, Kind::MenuBox, b) == 1, "the global strip shows box " + std::to_string(b) + " once");
-        for (const Item& box : t) {
+        // Each strip box holds its own ◀ at its left end and ▶ at its right, inside it, each kArrowInset from the box's
+        // end and centred on its middle, and clear of the box's text by the padding, after the box in the table, so the
+        // widget adds it over the box (Global strip)
+        for (size_t b = 0; b < t.size(); ++b) {
+            const Item& box = t[b];
             if (box.kind != Kind::MenuBox) continue;
             int left = 0, right = 0;
-            for (const Item& a : t)
-                if (a.kind == Kind::Arrow && a.frame == box.frame && std::fabs(a.y - box.y) < 1e-3f) {
-                    const float gap = a.x < box.x ? box.left() - a.right() : a.left() - box.right();
-                    if (gap >= 0.f && gap <= pqlayout::kArrowGap + 1e-3f)
-                        (a.x < box.x ? left : right) += a.id == (a.x < box.x ? kArrowLeft : kArrowRight) && a.box == box.id;
-                }
-            check(left == 1 && right == 1, layoutItemName(box) + " sits between a left arrow and a right arrow, both its own");
+            for (size_t i = 0; i < t.size(); ++i) {
+                const Item& a = t[i];
+                if (a.kind != Kind::Arrow || a.box != box.id) continue;
+                const bool isLeft = a.id == kArrowLeft;
+                const float end = isLeft ? a.left() - box.left() : box.right() - a.right();
+                const float textClear = isLeft ? box.left() + pqlayout::kStripPadX - a.right() : a.left() - (box.right() - pqlayout::kStripPadX);
+                const bool inside = a.frame == box.frame && i > b && a.top() >= box.top() - 1e-3f && a.bottom() <= box.bottom() + 1e-3f &&
+                                    std::fabs(end - pqlayout::kArrowInset) < 1e-3f && std::fabs(a.y - box.y) < 1e-3f &&
+                                    textClear >= pqlayout::kBoxPadX - 1e-3f;
+                (isLeft ? left : right) += inside;
+            }
+            check(left == 1 && right == 1, layoutItemName(box) + " holds its own left arrow at its left end and right arrow at its right, "
+                                           "inside it, after it in the table");
         }
         check(count(t, Kind::Arrow, kArrowLeft) == kGlobalStripBoxes && count(t, Kind::Arrow, kArrowRight) == kGlobalStripBoxes,
               "the global strip has one left and one right arrow for each box");
+        check(count(t, Kind::Display, -1) == 1, "the global strip's display shows once");
         for (int c = 0; c < P::kChannels; ++c) {
+            check(count(t, Kind::Display, c) == 1, "channel " + std::to_string(c + 1) + "'s display shows once");
             check(count(t, Kind::Readout, c) == 1, "channel " + std::to_string(c + 1) + "'s readout shows once");
-            check(count(t, Kind::NameBox, c) == 1, "channel " + std::to_string(c + 1) + "'s name box shows once");
+            check(count(t, Kind::Name, c) == 1, "channel " + std::to_string(c + 1) + "'s name shows once");
         }
     }
 }
 
-// Each channel's name box is its readout's size, beside it, and holds its default name, "CHANNEL 01" to "CHANNEL 08".
-void checkNameBoxes() {
+// Each channel's display (Channels grouped on the panel in docs/design.md) is flush with its block's top and sides, its
+// foot where the name and readout boxes' feet were, a 9 px text's height and kBoxPadY above and below it under the
+// block's top plus kPad, so nothing under it moved, and its name and its readout sit in it, the name from its left edge
+// and the readout to its right edge, meeting between them, the name starting as its default, "CHANNEL 1" to
+// "CHANNEL 8" (Channel names). The name is left-aligned and the readout right-aligned, each with its ink the display's
+// margin from the inside of its border, the gap from there to its capitals above and below them (Lit displays): the
+// widest name, 16 characters, and the widest readout leave a gap between them, each within its part, and the parts
+// meet halfway along it, and a readout's end stays put for every reading of one unit as its length changes.
+void checkChannelDisplays() {
     using namespace hi::ui::layout;
     const Table t = polyQuantaLayout();
-    for (const Item& name : t) {
-        if (name.kind != Kind::NameBox) continue;
-        for (const Item& readout : t)
-            if (readout.kind == Kind::Readout && readout.id == name.id)
-                check(std::fabs(name.w - readout.w) < 1e-4f && std::fabs(name.h - readout.h) < 1e-4f && std::fabs(name.y - readout.y) < 1e-4f,
-                      "channel " + std::to_string(name.id + 1) + "'s name box is its readout's size, beside it");
-        check(name.text == hi::dsp::defaultChannelName(name.id), "channel " + std::to_string(name.id + 1) + "'s name box starts with its default name");
-        check(name.w >= textWidthMM(name.text, name.textPx), "channel " + std::to_string(name.id + 1) + "'s name box holds its name");
+    const float textBoxH = textHeightMM(pqlayout::kDisplayTextPx) + 2.f * pqlayout::kBoxPadY;
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+    int displays = 0;
+    for (size_t d = 0; d < t.size(); ++d) {
+        const Item& display = t[d];
+        if (display.kind != Kind::Display || display.id < 0) continue;
+        ++displays;
+        const std::string ch = "channel " + std::to_string(display.id + 1);
+        const Item* block = display.frame >= 0 ? &t[(size_t)display.frame] : nullptr;
+        check(block && block->kind == Kind::Frame && near(display.left(), block->left()) && near(display.right(), block->right()) &&
+                  near(display.top(), block->top()) && near(display.bottom(), block->top() + pqlayout::kPad + textBoxH),
+              ch + "'s display is flush with its block's top and sides, its foot where its name and readout boxes' feet were");
+        const Item* name = nullptr;
+        const Item* readout = nullptr;
+        for (const Item& it : t) {
+            if (it.kind == Kind::Name && it.id == display.id) name = &it;
+            if (it.kind == Kind::Readout && it.id == display.id) readout = &it;
+        }
+        check(name && readout && name->frame == (int)d && readout->frame == (int)d, ch + "'s name and readout sit in its display");
+        if (!name || !readout) continue;
+        check(near(name->left(), display.left()) && near(name->right(), readout->left()) && near(readout->right(), display.right()) &&
+                  near(name->top(), display.top()) && near(name->bottom(), display.bottom()) && near(readout->top(), display.top()) &&
+                  near(readout->bottom(), display.bottom()),
+              ch + "'s name fills its display from its left edge and its readout to its right edge, meeting between them");
+        check(name->text == hi::dsp::defaultChannelName(name->id), ch + "'s name starts with its default name");
+        // The display's margin: the gap from the inside of its border to its capitals' ink, above and below them
+        const float inside = kOutlineMM * 0.5f, margin = (display.h - capHeightMM(name->textPx)) * 0.5f - inside;
+        const std::string widestName(hi::dsp::kChannelNameLength, 'W');
+        const float nameInk = leftAlignedTextMM(*name, name->text) + inkLeftMM(name->text, name->textPx);
+        const float readoutInk = rightAlignedTextMM(*readout, readout->text) - inkRightMM(readout->text, readout->textPx);
+        check(near(nameInk, display.left() + inside + margin) && near(readoutInk, display.right() - inside - margin),
+              rack::string::f("%s's name starts and its readout ends at the display's margin, %.3f mm from the inside of its border, "
+                              "as its capitals are from its top and foot", ch.c_str(), margin));
+        const float nameEnd = leftAlignedTextMM(*name, widestName) + textWidthMM(widestName, name->textPx);
+        const float readoutStart = rightAlignedTextMM(*readout, readout->text) - textWidthMM(readout->text, readout->textPx);
+        check(nameEnd < readoutStart && nameEnd <= name->right() && readoutStart >= readout->left() &&
+                  near(name->right(), (nameEnd + readoutStart) * 0.5f),
+              rack::string::f("%s's widest name, %d characters, and widest readout leave a gap of %.3f mm between them, each within its part, "
+                              "the parts meeting halfway along it", ch.c_str(), hi::dsp::kChannelNameLength, readoutStart - nameEnd));
+        check(near(rightAlignedTextMM(*readout, "261.63 Hz"), rightAlignedTextMM(*readout, "1046.50 Hz")) &&
+                  near(rightAlignedTextMM(*readout, "+0.00¢"), rightAlignedTextMM(*readout, "-1200.00¢")),
+              ch + "'s readout keeps its unit in place as a reading's length changes");
     }
+    check(displays == PolyQuanta::kChannels, "each channel has a display");
 }
 
 // The label below each jack names that jack, so a jack placed over another's label fails: POLY IN on the input today's
@@ -3351,8 +3547,8 @@ void checkJackLabels() {
     }
 }
 
-// Each channel's jacks take its name (Channel names), its default included: IN 3 and OUT 3 are named "CHANNEL 03 V/oct",
-// MOD 3 "CHANNEL 03 mod" and CHANGE 3 "CHANNEL 03 change", to which Rack's tooltip adds "input" or "output" through its
+// Each channel's jacks take its name (Channel names), its default included: IN 3 and OUT 3 are named "CHANNEL 3 V/oct",
+// MOD 3 "CHANNEL 3 mod" and CHANGE 3 "CHANNEL 3 change", to which Rack's tooltip adds "input" or "output" through its
 // translations, which the harness doesn't load, and they follow a rename and a patch's load at once. Each keeps the
 // description it was given, which names its channel.
 void checkJackNames() {
@@ -3365,7 +3561,7 @@ void checkJackNames() {
         check(got == want, when + ", channel " + std::to_string(c + 1) + "'s jacks read \"" + got[0] + "\", \"" + got[1] + "\", \"" + got[2] +
                                "\" and \"" + got[3] + "\", not \"" + want[0] + "\" and so on");
     };
-    for (int c = 0; c < P::kChannels; ++c) checkNames(c, rack::string::f("CHANNEL %02d", c + 1), "in a new module");
+    for (int c = 0; c < P::kChannels; ++c) checkNames(c, hi::dsp::defaultChannelName(c), "in a new module");
     for (int c = 0; c < P::kChannels; ++c) {
         rack::engine::PortInfo* const infos[] = {m->inputInfos[(size_t)(P::CH_INPUT + c)], m->outputInfos[(size_t)(P::CH_OUTPUT + c)],
                                                  m->inputInfos[(size_t)(P::MOD_INPUT + c)], m->outputInfos[(size_t)(P::CHANGE_OUTPUT + c)]};
@@ -3373,28 +3569,52 @@ void checkJackNames() {
             check(info->description.find("hannel " + std::to_string(c + 1) + "'s") != std::string::npos,
                   "\"" + info->getName() + "\" keeps the description naming channel " + std::to_string(c + 1) + ", not \"" + info->description + "\"");
     }
-    m->renameChannel(2, "BASS");                                    // as the name box renames it
+    m->renameChannel(2, "BASS");                                    // as the name field renames it
     checkNames(2, "BASS", "renamed BASS");
-    checkNames(3, "CHANNEL 04", "beside a rename");
+    checkNames(3, "CHANNEL 4", "beside a rename");
     PolyQuanta* saved = new PolyQuanta();
     saved->names.names[7] = "LEAD";
     json_t* patch = saved->dataToJson();
     m->dataFromJson(patch);
     checkNames(7, "LEAD", "loaded as LEAD");
-    checkNames(2, "CHANNEL 03", "after a load of a patch naming it so");
+    checkNames(2, "CHANNEL 3", "after a load of a patch naming it so");
     json_decref(patch);
     delete saved;
     delete m;
 }
 
+// The label under the jack of kind `kind` and id `id` on the panel laid out by `t`: the nearest label below it, in its
+// strip, on its centre line, or "" if it has none
+std::string labelUnderJack(const hi::ui::layout::Table& t, hi::ui::layout::Kind kind, int id) {
+    using namespace hi::ui::layout;
+    const Item* jack = nullptr;
+    for (const Item& it : t)
+        if (it.kind == kind && it.id == id) jack = &it;
+    if (!jack) return std::string();
+    const Item* under = nullptr;
+    for (const Item& it : t)
+        if (it.kind == Kind::Label && it.frame == jack->frame && std::fabs(it.x - jack->x) < 1e-3f && it.top() >= jack->bottom() &&
+            (!under || it.top() < under->top()))
+            under = &it;
+    return under ? under->text : std::string();
+}
+
+// A theme builder pick of color `c`, its place among the nine (hi::ui::kPanelColors)
+int builderPick(hi::ui::PanelColor c) {
+    for (int i = 0; i < hi::ui::kPanelColorCount; ++i)
+        if (hi::ui::kPanelColors[i] == c) return i;
+    return hi::ui::layout::kFromTheme;
+}
+
 // The Panel section's theme builder in `menu`, PolyQuanta `m`'s menu given the export, and what a panel of layout `t`
-// draws by its picks, as checkPanelMenu describes them.
+// and its components draw by its picks, as checkPanelMenu describes them.
 void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout::Table& t) {
     using namespace hi::ui::layout;
+    using hi::ui::PanelColor;
+    using hi::ui::ComponentRole;
+    typedef PolyQuanta P;
     auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
-    auto rgb = [](unsigned c) { return nvgRGB(c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF); };
-    const NVGcolor faint = nvgRGBAf(0.f, 0.f, 0.f, kOutlineAlpha);
-    // A frame of each kind, in FrameKind's order, a label in each, and a divider, and each kind's parts
+    // A frame of each kind, in FrameKind's order, a label in each, a divider, the title, the marks and the logo
     const Item* frames[3] = {};
     const Item* labels[3] = {};
     const Item* divider = nullptr;
@@ -3413,60 +3633,52 @@ void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout
     check(frames[0] && frames[1] && frames[2] && labels[0] && labels[1] && labels[2] && divider && title && marks && logo,
           "the layout has sections, input strips and output strips, each with labels, dividers, a title, marks and a logo");
     if (!frames[0] || !frames[1] || !frames[2] || !labels[0] || !labels[1] || !labels[2] || !divider || !title || !marks || !logo) return;
-    const struct { Part fill, outline, labels; } kinds[3] = {{Part::SectionFill, Part::SectionOutline, Part::SectionLabels},
-                                                             {Part::InputFill, Part::InputOutline, Part::InputLabels},
-                                                             {Part::OutputFill, Part::OutputOutline, Part::OutputLabels}};
-    // What the panel draws each part in now
-    auto drawn = [&](Part part) -> NVGcolor {
-        for (int k = 0; k < 3; ++k) {
-            if (part == kinds[k].fill) return frameFill(*frames[k]);
-            if (part == kinds[k].outline) return frameOutline(*frames[k]);
-            if (part == kinds[k].labels) return labelColor(t, *labels[k], m->panelTheme);
-        }
-        switch (part) {
-            case Part::Background: return panelColor(m->panelTheme);
-            case Part::Title: return artColor(*title, m->panelTheme);
-            case Part::Marks: return artColor(*marks, m->panelTheme);
-            case Part::LogoBackground: return artShapeColor(*logo, nvgRGB(0, 0, 0), m->panelTheme);
-            case Part::LogoLetters: return artShapeColor(*logo, nvgRGB(0xEF, 0x7F, 0x22), m->panelTheme);
-            case Part::RingTrack: return ringTrackColor();
-            case Part::StripArrows: return arrowColor(false);
-            default: return displayBoxColor();
-        }
+    check(divider->frame >= 0 && t[(size_t)divider->frame].frameKind == FrameKind::Section, "the first divider is in a section");
+    const hi::ui::Theme pick = m->panelTheme;
+    // Whether the panel draws in `panel` and prints in `print`: its background, sections and input strips in the
+    // panel color, its output strips in the print color, every label, divider, title and mark in the print color at
+    // full strength, but the output strips' labels in the panel color, and the logo in its own colors
+    auto draws = [&](PanelColor panel, PanelColor print) {
+        const NVGcolor p = colorOf(panel), s = colorOf(print), any = nvgRGB(0x12, 0x34, 0x56);
+        return same(panelColor(pick, 0), p) && same(silkscreenColor(pick, 0), s) && frameFill(*frames[0], pick) == panel &&
+               frameFill(*frames[1], pick) == panel && frameFill(*frames[2], pick) == print && printPaint(t, *labels[0], pick) == print &&
+               printPaint(t, *labels[1], pick) == print && printPaint(t, *labels[2], pick) == panel && printPaint(t, *divider, pick) == print &&
+               same(artShapeColor(*title, any, s), s) && same(artShapeColor(*marks, any, s), s) &&
+               same(artShapeColor(*logo, nvgRGB(0, 0, 0), s), nvgRGB(0, 0, 0)) &&
+               same(artShapeColor(*logo, nvgRGB(0xEF, 0x7F, 0x22), s), nvgRGB(0xEF, 0x7F, 0x22));
     };
-    std::vector<NVGcolor> fromTheme;
-    for (int p = 0; p < kPartCount; ++p) fromTheme.push_back(drawn((Part)p));
-    auto allFromTheme = [&]() {
-        for (int p = 0; p < kPartCount; ++p)
-            if (!same(drawn((Part)p), fromTheme[(size_t)p])) return false;
-        return true;
+    // Whether every knob, jack and screw, of any channel, id or corner, takes its color by the look's rule
+    auto componentsByRule = [&]() {
+        const hi::ui::PanelLook look = panelLook(pick);
+        bool ok = true;
+        for (int c = -1; c < kBuilderChannels; ++c) ok = ok && hi::ui::roleColor(look, ComponentRole::Knob) == knobColor(pick, c, 0);
+        for (int id = -1; id <= kBuilderJacks; ++id)
+            ok = ok && hi::ui::roleColor(look, ComponentRole::InputJack) == jackColor(pick, false, id, 0) &&
+                 hi::ui::roleColor(look, ComponentRole::OutputJack) == jackColor(pick, true, id, 0);
+        for (int c = 0; c <= kScrewCornerCount; ++c)
+            ok = ok && hi::ui::roleColor(look, ComponentRole::Screw) == screwColor(pick, (ScrewCorner)c, 0);
+        return ok;
     };
-    const NVGcolor themeBackground = themeColor(shownTheme(m->panelTheme));
-    check(same(fromTheme[(int)Part::Background], themeBackground) && same(frameFill(*frames[0]), sectionGrey()) &&
-              same(frameFill(*frames[1]), sectionGrey()) && same(frameFill(*frames[2]), nvgRGB(0, 0, 0)) &&
-              same(frameOutline(*frames[0]), faint) && same(frameOutline(*frames[1]), faint) && same(frameOutline(*frames[2]), faint) &&
-              same(labelColor(t, *labels[0], m->panelTheme), lightText()) && same(labelColor(t, *labels[1], m->panelTheme), lightText()) &&
-              same(labelColor(t, *labels[2], m->panelTheme), lightText()) && same(ringTrackColor(), nvgRGB(0, 0, 0)) &&
-              same(displayBoxColor(), nvgRGB(0, 0, 0)) && same(fromTheme[(int)Part::LogoBackground], nvgRGB(0, 0, 0)) &&
-              same(fromTheme[(int)Part::LogoLetters], nvgRGB(0xEF, 0x7F, 0x22)) && outlineMM() == kOutlineMM &&
-              screwLook == ScrewLook::Black && jackLook == JackLook::FollowRack,
-          "at first, every panel draws as its theme does: the sections and input strips dark grey, the output strips black, "
-          "each outlined faintly, 0.3 mm wide, every label in them light, the rings' track and the boxes black, the logo in "
-          "its own black and orange, and the screws black, with the jacks following Rack's dark panels");
+    // The module's theme's look, one of the colors, its paints' colors
+    const hi::ui::PanelLook startLook = hi::ui::themeLook(shownTheme(pick));
+    const struct { PanelColor panel, silkscreen; } start = {startLook.panel.at(0), startLook.silkscreen.at(0)};
+    check(themeBuilder == ThemeBuilder() && draws(start.panel, start.silkscreen) && componentsByRule() &&
+              themeBuilder.switches == ComponentLook::Rack && themeBuilder.buttons == ComponentLook::Rack,
+          "at first, every panel draws in its theme's look, its knobs, jacks and screws by the look's rule, and the switches "
+          "and buttons are Rack's");
 
     hi::ui::menu::StayOpenItem* builder = itemInSection(menu, "Panel", "Theme builder");
     rack::ui::Menu* rows = builder ? builder->createChildMenu() : nullptr;
     check(rows != nullptr, "the Panel section has Theme builder ▸");
     if (!rows) return;
-    std::vector<std::string> wantRows = {"Load set", "Outline width", "Screws", "Jacks"};
-    for (int p = 0; p < kPartCount; ++p) wantRows.push_back(partName((Part)p));
-    std::sort(wantRows.begin(), wantRows.end());
-    check(sortedTextsOf(rows) == wantRows, "Theme builder offers Load set, a pick for each part, the outline width, the screws and the jacks");
+    check(sortedTextsOf(rows) == std::vector<std::string>({"Buttons", "Clear picks", "Jacks", "Knobs", "Panel color", "Screws",
+                                                           "Silkscreen color", "Switches"}),
+          "Theme builder offers Clear picks, the panel and silkscreen colors, the knobs, jacks and screws, and the switches' "
+          "and buttons' looks");
     // A click on row `row` of `sub`, `item`'s submenu, which ticks it and shows `value` as the item's, changes nothing
     // in the module and records no step
-    auto pick = [&](hi::ui::menu::StayOpenItem* item, rack::ui::Menu* sub, const std::string& row, const std::string& value) {
+    auto pickRowOf = [&](hi::ui::menu::StayOpenItem* item, rack::ui::Menu* sub, const std::string& row, const std::string& value) {
         hi::ui::menu::StayOpenItem* r = itemNamed(sub, row);
-        if (!r) r = itemStarting(sub, row + " — ");
         check(r != nullptr, item->getText() + " has " + row);
         if (!r) return;
         json_t* before = APP->engine->moduleToJson(m);
@@ -3477,177 +3689,216 @@ void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout
         json_decref(after);
         check(r->isChecked() && item->getRightText() == value, item->getText() + " " + row + " is ticked and shown as " + value);
     };
+    // The nine colors' rows, and `unpicked` first
+    auto colorRows = [](const std::string& unpicked) {
+        std::vector<std::string> want = {unpicked};
+        for (PanelColor c : hi::ui::kPanelColors) want.push_back(hi::ui::panelColorName(c));
+        std::sort(want.begin(), want.end());
+        return want;
+    };
+    // A color item named `name` in `holder`, opened, which offers `unpicked` and the nine colors and shows `unpicked`
+    struct Opened {
+        hi::ui::menu::StayOpenItem* item = nullptr;
+        rack::ui::Menu* sub = nullptr;
+        ~Opened() { delete sub; }
+    };
+    auto openColor = [&](rack::ui::Menu* holder, const std::string& name, const std::string& unpicked, Opened& o) {
+        o.item = holder ? itemNamed(holder, name) : nullptr;
+        o.sub = o.item ? o.item->createChildMenu() : nullptr;
+        check(o.sub && sortedTextsOf(o.sub) == colorRows(unpicked) && o.item->getRightText() == unpicked,
+              name + " offers " + unpicked + " and the nine colors, " + unpicked + " shown at first");
+        return o.sub != nullptr;
+    };
+    auto name = [](PanelColor c) { return std::string(hi::ui::panelColorName(c)); };
+    // Whether row `row` of `sub` is greyed with `reason` as its right-hand text
+    auto greyed = [](rack::ui::Menu* sub, const std::string& row, const std::string& reason) {
+        hi::ui::menu::StayOpenItem* r = itemNamed(sub, row);
+        if (!r) return false;
+        r->refresh();
+        return r->disabled && r->rightText == reason;
+    };
+    // Whether no row of `sub` but `row` is greyed
+    auto onlyGreyed = [&](rack::ui::Menu* sub, const std::string& row) {
+        for (PanelColor c : hi::ui::kPanelColors) {
+            hi::ui::menu::StayOpenItem* r = itemNamed(sub, name(c));
+            if (!r) return false;
+            r->refresh();
+            if (r->disabled != (name(c) == row)) return false;
+        }
+        return true;
+    };
 
-    // Each colour part offers Panel theme, today's colours, with the faint outline for an outline only, and Bogaudio's,
-    // and its pick, one no part draws as its theme does, draws that part alone, the dividers following the sections'
-    // labels and a greyed arrow clearer than the rest, until Panel theme puts it back
-    const NVGcolor grey88 = rgb(0x888888);
-    for (int p = 0; p < kPartCount; ++p) {
-        const Part part = (Part)p;
-        const std::string name = partName(part);
-        hi::ui::menu::StayOpenItem* item = itemNamed(rows, name);
-        rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
-        check(sub != nullptr, "Theme builder has " + name + " ▸");
-        if (!sub) continue;
-        const bool outline = part == Part::SectionOutline || part == Part::InputOutline || part == Part::OutputOutline;
-        check(textsOf(sub).size() == (outline ? 22u : 21u) && itemNamed(sub, "Panel theme") && itemStarting(sub, "Orange — ") &&
-                  itemStarting(sub, "#111111 — ") && (itemStarting(sub, "Faint — ") != nullptr) == outline,
-              name + " offers Panel theme, today's five colours" + (outline ? " and the faint outline" : "") + " and Bogaudio's fifteen");
-        check(item->getRightText() == "Panel theme", name + " shows Panel theme at first");
-        pick(item, sub, "#888888", "#888888");
-        bool others = true;
-        for (int q = 0; q < kPartCount; ++q)
-            if (q != p && !same(drawn((Part)q), fromTheme[(size_t)q])) others = false;
-        check(same(drawn(part), grey88) && others, name + " #888888 draws " + name + " in #888888, and only it");
-        if (part == Part::SectionLabels) {
-            NVGcolor line = grey88;
-            line.a = kDividerAlpha;
-            check(same(dividerColor(t, *divider), line), "the dividers follow the sections' labels, clearer");
+    // The panel and silkscreen colors, each greyed on the other's, since the print would vanish
+    {
+        Opened panel, print;
+        if (openColor(rows, "Panel color", "Theme's", panel) && openColor(rows, "Silkscreen color", "Theme's", print)) {
+            check(greyed(panel.sub, name(start.silkscreen), "the print's") && onlyGreyed(panel.sub, name(start.silkscreen)),
+                  "Panel color greys only the print's color, " + name(start.silkscreen) + ", saying so");
+            check(greyed(print.sub, name(start.panel), "the panel's") && onlyGreyed(print.sub, name(start.panel)),
+                  "Silkscreen color greys only the panel's color, " + name(start.panel) + ", saying so");
+            pickRowOf(panel.item, panel.sub, "Red", "Red");
+            check(draws(PanelColor::Red, start.silkscreen) && componentsByRule() && screwColor(pick, ScrewCorner::None, 0) == PanelColor::Red,
+                  "Panel color Red draws the panel red with its print kept, its screws and output jacks red by the rule");
+            check(greyed(print.sub, "Red", "the panel's") && onlyGreyed(print.sub, "Red"), "Silkscreen color then greys Red alone");
+            pickRowOf(print.item, print.sub, "White", "White");
+            check(draws(PanelColor::Red, PanelColor::White) && componentsByRule() && knobColor(pick, 0, 0) == PanelColor::White,
+                  "Silkscreen color White prints white on the red panel, its knobs and input jacks white by the rule");
+            pickRowOf(panel.item, panel.sub, "Theme's", "Theme's");
+            pickRowOf(print.item, print.sub, "Theme's", "Theme's");
+            check(draws(start.panel, start.silkscreen) && componentsByRule(), "Theme's for both draws the theme's look again");
         }
-        if (part == Part::StripArrows) {
-            NVGcolor greyed = grey88;
-            greyed.a = kGreyedArrowAlpha;
-            check(same(arrowColor(true), greyed), "a greyed strip arrow keeps its pick's colour, clearer");
+    }
+
+    // The knobs, all of them and each channel's
+    {
+        hi::ui::menu::StayOpenItem* knobs = itemNamed(rows, "Knobs");
+        rack::ui::Menu* sub = knobs ? knobs->createChildMenu() : nullptr;
+        std::vector<std::string> want = {"All"};
+        for (int c = 1; c <= P::kChannels; ++c) want.push_back("Channel " + std::to_string(c));
+        std::sort(want.begin(), want.end());
+        check(sub && sortedTextsOf(sub) == want, "Knobs offers All and each channel");
+        Opened all, third;
+        if (sub && openColor(sub, "All", "Theme's", all) && openColor(sub, "Channel 3", "All's", third)) {
+            pickRowOf(all.item, all.sub, "Violet", "Violet");
+            bool violet = true;
+            for (int c = -1; c < P::kChannels; ++c) violet = violet && knobColor(pick, c, 0) == PanelColor::Violet;
+            check(violet, "Knobs All Violet colors every knob violet");
+            pickRowOf(third.item, third.sub, "White", "White");
+            check(knobColor(pick, 2, 0) == PanelColor::White && knobColor(pick, 1, 0) == PanelColor::Violet && knobColor(pick, 3, 0) == PanelColor::Violet &&
+                      knobColor(pick, -1, 0) == PanelColor::Violet,
+                  "Knobs Channel 3 White colors channel 3's knobs white alone, the others keeping All's");
+            pickRowOf(third.item, third.sub, "All's", "All's");
+            pickRowOf(all.item, all.sub, "Theme's", "Theme's");
+            check(componentsByRule(), "Theme's and All's put the knobs back on the rule");
         }
-        pick(item, sub, "Panel theme", "Panel theme");
-        check(allFromTheme(), name + " Panel theme draws every part as the theme does again");
         delete sub;
     }
 
-    // The logo's picks map its shapes by the colours its file gives them, though Rack's cache shares the image they
-    // recolour, so a pick maps each shape again after an earlier one: its background in its letters' orange, then its
-    // letters in #888888, keeps the background orange, and Panel theme gives both their own colours back
+    // The jacks, the inputs and the outputs together, and each one by the label under it on the panel, in its section
     {
-        const std::string path = std::string(PQ_REPO) + "/" + logo->text;
-        std::shared_ptr<rack::window::Svg> svg = rack::window::Svg::load(path);
-        const std::vector<unsigned> own = fileFills(path);
-        hi::ui::menu::StayOpenItem* background = itemNamed(rows, "Logo background");
-        hi::ui::menu::StayOpenItem* letters = itemNamed(rows, "Logo letters");
-        rack::ui::Menu* backgrounds = background ? background->createChildMenu() : nullptr;
-        rack::ui::Menu* letterRows = letters ? letters->createChildMenu() : nullptr;
-        check(svg && svg->handle && !own.empty() && backgrounds && letterRows, "the logo parses, and Theme builder has its two picks");
-        if (svg && svg->handle && !own.empty() && backgrounds && letterRows) {
-            // Whether the logo draws its background in `back` and its letters in `front`, recoloured as a draw does
-            auto logoDraws = [&](unsigned back, unsigned front) {
-                recolorArt(svg->handle, *logo, m->panelTheme);
-                std::vector<unsigned> want;
-                for (unsigned c : own) want.push_back(c == 0x000000 ? back : c == 0xEF7F22 ? front : c);
-                return shapeFills(svg->handle) == want;
-            };
-            pick(background, backgrounds, "Orange", "Orange");
-            check(logoDraws(0xEF7F22, 0xEF7F22), "Logo background Orange draws the logo's background orange, its letters as they are");
-            pick(letters, letterRows, "#888888", "#888888");
-            check(logoDraws(0xEF7F22, 0x888888), "Logo letters #888888 then draws its letters #888888, its background still orange");
-            pick(background, backgrounds, "Panel theme", "Panel theme");
-            pick(letters, letterRows, "Panel theme", "Panel theme");
-            check(logoDraws(0x000000, 0xEF7F22), "Panel theme for both draws the logo in its own colours again");
+        hi::ui::menu::StayOpenItem* jacks = itemNamed(rows, "Jacks");
+        rack::ui::Menu* sub = jacks ? jacks->createChildMenu() : nullptr;
+        std::vector<std::string> want = {"Inputs", "Outputs"};
+        bool inSections = sub != nullptr;
+        for (int i = 0; i < P::INPUTS_LEN; ++i) {
+            want.push_back(labelUnderJack(t, Kind::Input, i));
+            inSections = inSections && !want.back().empty() && itemInSection(sub, "Inputs", want.back());
         }
-        delete backgrounds;
-        delete letterRows;
+        for (int i = 0; i < P::OUTPUTS_LEN; ++i) {
+            want.push_back(labelUnderJack(t, Kind::Output, i));
+            inSections = inSections && !want.back().empty() && itemInSection(sub, "Outputs", want.back());
+        }
+        std::sort(want.begin(), want.end());
+        check(sub && sortedTextsOf(sub) == want && std::adjacent_find(want.begin(), want.end()) == want.end() && inSections,
+              "Jacks offers Inputs, Outputs and each jack by its own panel label, the inputs under Inputs and the outputs under Outputs");
+        Opened inputs, outputs, mod, change;
+        const std::string modName = labelUnderJack(t, Kind::Input, P::MOD_INPUT), changeName = labelUnderJack(t, Kind::Output, P::CHANGE_OUTPUT);
+        if (sub && openColor(sub, "Inputs", "Theme's", inputs) && openColor(sub, "Outputs", "Theme's", outputs) &&
+            openColor(sub, modName, "Inputs'", mod) && openColor(sub, changeName, "Outputs'", change)) {
+            const PanelColor outputRule = hi::ui::roleColor(panelLook(pick), ComponentRole::OutputJack).at(0);
+            pickRowOf(inputs.item, inputs.sub, "Green", "Green");
+            check(jackColor(pick, false, P::CH_INPUT, 0) == PanelColor::Green && jackColor(pick, false, P::MOD_INPUT, 0) == PanelColor::Green &&
+                      jackColor(pick, true, P::CH_OUTPUT, 0) == outputRule,
+                  "Jacks Inputs Green colors every input green, the outputs kept");
+            pickRowOf(outputs.item, outputs.sub, "Blue", "Blue");
+            check(jackColor(pick, true, P::CH_OUTPUT, 0) == PanelColor::Blue && jackColor(pick, false, P::CH_INPUT, 0) == PanelColor::Green,
+                  "Jacks Outputs Blue colors every output blue");
+            pickRowOf(mod.item, mod.sub, "Red", "Red");
+            pickRowOf(change.item, change.sub, "Yellow", "Yellow");
+            check(jackColor(pick, false, P::MOD_INPUT, 0) == PanelColor::Red && jackColor(pick, false, P::MOD_INPUT + 1, 0) == PanelColor::Green &&
+                      jackColor(pick, true, P::CHANGE_OUTPUT, 0) == PanelColor::Yellow && jackColor(pick, true, P::CHANGE_OUTPUT + 1, 0) == PanelColor::Blue,
+                  "a jack's own pick colors that jack alone, the others keeping their group's");
+            pickRowOf(mod.item, mod.sub, "Inputs'", "Inputs'");
+            pickRowOf(change.item, change.sub, "Outputs'", "Outputs'");
+            pickRowOf(inputs.item, inputs.sub, "Theme's", "Theme's");
+            pickRowOf(outputs.item, outputs.sub, "Theme's", "Theme's");
+            check(componentsByRule(), "Theme's and the groups' rows put the jacks back on the rule");
+        }
+        delete sub;
     }
 
-    // The outline width, the screws and the jacks, each back to its first pick
-    const bool preferDark = rack::settings::preferDarkPanels;
-    auto jacksDark = [](bool rackDark) {
-        rack::settings::preferDarkPanels = rackDark;
-        return darkJacks();
-    };
-    hi::ui::menu::StayOpenItem* width = itemNamed(rows, "Outline width");
-    rack::ui::Menu* widths = width ? width->createChildMenu() : nullptr;
-    check(widths && sortedTextsOf(widths) == std::vector<std::string>({"Thin, 0.15 mm", "Today, 0.3 mm"}) &&
-              width->getRightText() == "Today, 0.3 mm",
-          "Outline width offers today's 0.3 mm, shown at first, and a thin 0.15 mm");
-    if (widths) {
-        pick(width, widths, "Thin, 0.15 mm", "Thin, 0.15 mm");
-        check(outlineMM() == 0.15f, "Thin outlines every section 0.15 mm wide");
-        pick(width, widths, "Today, 0.3 mm", "Today, 0.3 mm");
-        check(outlineMM() == 0.3f, "Today outlines every section 0.3 mm wide");
-        delete widths;
-    }
-    hi::ui::menu::StayOpenItem* screws = itemNamed(rows, "Screws");
-    rack::ui::Menu* screwRows = screws ? screws->createChildMenu() : nullptr;
-    check(screwRows && sortedTextsOf(screwRows) == std::vector<std::string>({"Black", "Silver"}) && screws->getRightText() == "Black",
-          "Screws offers Rack's black screws, shown at first, and its silver ones");
-    if (screwRows) {
-        pick(screws, screwRows, "Silver", "Silver");
-        check(screwLook == ScrewLook::Silver, "Silver gives every panel silver screws");
-        pick(screws, screwRows, "Black", "Black");
-        check(screwLook == ScrewLook::Black, "Black gives every panel black screws");
-        delete screwRows;
-    }
-    hi::ui::menu::StayOpenItem* jacks = itemNamed(rows, "Jacks");
-    rack::ui::Menu* jackRows = jacks ? jacks->createChildMenu() : nullptr;
-    check(jackRows && sortedTextsOf(jackRows) == std::vector<std::string>({"Dark", "Follow Rack", "Light"}) &&
-              jacks->getRightText() == "Follow Rack" && !jacksDark(false) && jacksDark(true),
-          "Jacks offers Follow Rack, shown at first, whose jacks are dark while Rack's dark panels are on, and Light and Dark");
-    if (jackRows) {
-        pick(jacks, jackRows, "Light", "Light");
-        check(!jacksDark(false) && !jacksDark(true), "Light jacks are light whatever Rack's dark panels setting");
-        pick(jacks, jackRows, "Dark", "Dark");
-        check(jacksDark(false) && jacksDark(true), "Dark jacks are dark whatever Rack's dark panels setting");
-        pick(jacks, jackRows, "Follow Rack", "Follow Rack");
-        check(!jacksDark(false) && jacksDark(true), "Follow Rack's jacks follow Rack's dark panels setting again");
-        delete jackRows;
-    }
-    rack::settings::preferDarkPanels = preferDark;
-
-    // Each set sets every pick, as its colours in Part's order, F the faint outline, the logo in its own colours, and
-    // its width, screws and jacks give it, and Panel theme puts every part back to its theme's
-    hi::ui::menu::StayOpenItem* load = itemNamed(rows, "Load set");
-    rack::ui::Menu* sets = load ? load->createChildMenu() : nullptr;
-    check(sets && sortedTextsOf(sets) == std::vector<std::string>({"Bogaudio Dark", "Bogaudio Dark low contrast", "Bogaudio Light",
-                                                                    "Panel theme", "Today's Black", "Today's Dark", "Today's Orange"}) &&
-              load->getRightText() == "Panel theme",
-          "Load set offers Panel theme, shown at first, today's three themes and Bogaudio's three");
-    if (sets) {
-        const unsigned F = 0x1000000u;
-        const struct { const char* row; unsigned colors[kPartCount]; float width; ScrewLook screws; JackLook jacks; } expected[] = {
-            {"Today's Orange", {0xEF7F22, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0, 0, 0, 0xEF7F22, 0, 0, 0xF2F2F2}, 0.3f,
-             ScrewLook::Black, JackLook::FollowRack},
-            {"Today's Dark", {0x303032, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0xEF7F22, 0xEF7F22, 0, 0xEF7F22, 0, 0,
-                              0xF2F2F2}, 0.3f,
-             ScrewLook::Black, JackLook::FollowRack},
-            {"Today's Black", {0, 0x303032, 0x303032, 0, F, F, F, 0xF2F2F2, 0xF2F2F2, 0xF2F2F2, 0xEF7F22, 0xEF7F22, 0, 0xEF7F22, 0, 0, 0xF2F2F2}, 0.3f,
-             ScrewLook::Black, JackLook::FollowRack},
-            {"Bogaudio Light", {0xDDDDDD, 0xDDDDDD, 0xFAFAFA, 0xBBBBBB, 0xBBBBBB, 0xFAFAFA, 0xBBBBBB, 0x333333, 0x333333, 0x333333, 0x333333, 0x333333,
-                                0, 0xEF7F22, 0x333333, 0, 0x333333},
-             0.15f, ScrewLook::Silver, JackLook::Light},
-            {"Bogaudio Dark", {0x111111, 0x111111, 0xAAAAAA, 0x666666, 0x666666, 0xAAAAAA, 0x666666, 0xEEEEEE, 0x222222, 0xDDDDDD, 0xEEEEEE, 0xEEEEEE,
-                               0, 0xEF7F22, 0, 0, 0xEEEEEE},
-             0.15f, ScrewLook::Black, JackLook::Light},
-            {"Bogaudio Dark low contrast", {0x333333, 0x333333, 0xB3B3B3, 0x888888, 0x888888, 0xB3B3B3, 0x888888, 0xB3B3B3, 0x666666, 0xCCCCCC, 0xB3B3B3,
-                                            0xB3B3B3, 0, 0xEF7F22, 0, 0, 0xB3B3B3},
-             0.15f, ScrewLook::Black, JackLook::Light}};
-        for (const auto& e : expected) {
-            pick(load, sets, e.row, e.row);
-            std::string wrong;
-            for (int p = 0; p < kPartCount; ++p)
-                if (!same(drawn((Part)p), e.colors[p] == F ? faint : rgb(e.colors[p]))) wrong += std::string(" ") + partName((Part)p) + ",";
-            check(wrong.empty() && outlineMM() == e.width && screwLook == e.screws && jackLook == e.jacks,
-                  std::string(e.row) + " sets every part's colour, the outline width, the screws and the jacks" +
-                      (wrong.empty() ? std::string() : ", not" + wrong));
+    // The screws, all of them and each corner's
+    {
+        hi::ui::menu::StayOpenItem* screws = itemNamed(rows, "Screws");
+        rack::ui::Menu* sub = screws ? screws->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"All", "Bottom left", "Bottom right", "Top left", "Top right"}),
+              "Screws offers All and each corner");
+        Opened all, corner;
+        if (sub && openColor(sub, "All", "Theme's", all) && openColor(sub, "Bottom right", "All's", corner)) {
+            pickRowOf(all.item, all.sub, "Indigo", "Indigo");
+            pickRowOf(corner.item, corner.sub, "White", "White");
+            check(screwColor(pick, ScrewCorner::BottomRight, 0) == PanelColor::White && screwColor(pick, ScrewCorner::TopLeft, 0) == PanelColor::Indigo &&
+                      screwColor(pick, ScrewCorner::None, 0) == PanelColor::Indigo,
+                  "Screws All Indigo colors every screw indigo but the bottom right one, which its own White colors white");
+            pickRowOf(corner.item, corner.sub, "All's", "All's");
+            pickRowOf(all.item, all.sub, "Theme's", "Theme's");
+            check(componentsByRule(), "Theme's and All's put the screws back on the rule");
         }
-        pick(load, sets, "Panel theme", "Panel theme");
-        check(allFromTheme() && outlineMM() == kOutlineMM && screwLook == ScrewLook::Black && jackLook == JackLook::FollowRack,
-              "Panel theme draws every part as the theme does again");
-        delete sets;
+        delete sub;
+    }
+
+    // The switches' and the buttons' looks
+    for (const auto& c : {std::make_pair(std::string("Switches"), &themeBuilder.switches), std::make_pair(std::string("Buttons"), &themeBuilder.buttons)}) {
+        hi::ui::menu::StayOpenItem* item = itemNamed(rows, c.first);
+        rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
+        check(sub && sortedTextsOf(sub) == std::vector<std::string>({"Rack's", "SVG dark", "SVG light"}) && item->getRightText() == "Rack's",
+              c.first + " offers Rack's, shown at first, SVG light and SVG dark");
+        if (sub) {
+            const std::pair<std::string, ComponentLook> looks[] = {
+                {"SVG light", ComponentLook::SvgLight}, {"SVG dark", ComponentLook::SvgDark}, {"Rack's", ComponentLook::Rack}};
+            for (const auto& look : looks) {
+                pickRowOf(item, sub, look.first, look.first);
+                check(*c.second == look.second, c.first + " " + look.first + " picks that look");
+            }
+        }
+        delete sub;
+    }
+
+    // Clear picks: greyed while nothing is picked, it clears both colors and every component pick, keeping the
+    // switches' and buttons' looks, so the panel draws its theme's look again, changing nothing in the module and
+    // recording no step
+    hi::ui::menu::StayOpenItem* clear = itemNamed(rows, "Clear picks");
+    check(clear && greyed(rows, "Clear picks", "Nothing picked"), "Clear picks is greyed, with Nothing picked as its right-hand text, at first");
+    if (clear) {
+        themeBuilder.panel = builderPick(PanelColor::Red);
+        themeBuilder.silkscreen = builderPick(PanelColor::White);
+        themeBuilder.knobs = themeBuilder.screwCorners[0] = themeBuilder.inputJacks[0] = builderPick(PanelColor::Yellow);
+        themeBuilder.switches = ComponentLook::SvgDark;
+        themeBuilder.buttons = ComponentLook::SvgLight;
+        clear->refresh();
+        check(!clear->disabled, "Clear picks is enabled once a color is picked");
+        json_t* before = APP->engine->moduleToJson(m);
+        checkNoStep([clear]{ click(clear); }, "Theme builder Clear picks");
+        json_t* after = APP->engine->moduleToJson(m);
+        check(json_equal(before, after), "Clear picks changes nothing in the module");
+        json_decref(before);
+        json_decref(after);
+        check(draws(start.panel, start.silkscreen) && componentsByRule() && themeBuilder.switches == ComponentLook::SvgDark &&
+                  themeBuilder.buttons == ComponentLook::SvgLight && greyed(rows, "Clear picks", "Nothing picked"),
+              "Clear picks draws the theme's look again, every component by the rule, keeps the switches' and buttons' looks, "
+              "and is greyed again");
+        themeBuilder.switches = themeBuilder.buttons = ComponentLook::Rack;
+        check(themeBuilder == ThemeBuilder(), "the builder's picks are all as at first again");
     }
     delete rows;
 }
 
 // PolyQuanta's Panel section offers "Theme ▸" (Panel theme in docs/design.md), which checkThemePicks drives, "Display
-// color ▸" (Lit displays) and "Output units ▸", and, given the export, as a dev build gives it, "Theme builder ▸" and
-// the layout export, Rack's own item, which closes the menu, runs the export given and records no step. The export
-// itself isn't run, since it writes into Rack's user folder.
-// - The theme builder offers Load set and a pick for each part, the outline width, the screws and the jacks, each pick
-//   ticked and shown as its value, changing nothing in the module and recording no step. Every part draws as the
-//   panel's theme does at first. A colour part offers Panel theme, today's colours, the faint outline for an outline
-//   only, and Bogaudio's, and a colour picked draws that part alone, the dividers following the sections' labels and a
-//   greyed strip arrow clearer. The outline width is 0.3 or 0.15 mm, the screws black or silver, and the jacks follow Rack's dark panels
-//   setting or are always light or dark. Each set sets every pick as it gives it, and Panel theme puts them all back. The panel draws Orange's #EF7F22 while Orange shows, the sections' dark grey while
-// Dark does and black while Black does, for each pick under Rack's dark panel setting off and on, and the title, art on
-// the panel's background, reads black while Orange shows and in the logo's orange, #EF7F22, while Dark or Black does,
-// while a label in a section reads light on all three.
+// color ▸" (Lit displays) and "Output units ▸", and in a dev build "Theme builder ▸" and the layout export, Rack's own
+// item, which closes the menu, runs the export given and records no step, while a release build offers neither, even
+// given an export (Dev-build tools). The export itself isn't run, since it writes into Rack's user folder.
+// - The theme builder belongs to no module, though the module's menu is built in the module's scope, so a pick reads
+//   no module's JSON. It offers Clear picks, the panel and silkscreen colors, the knobs, all and each channel's, the jacks,
+//   the inputs, the outputs and each jack, the screws, all and each corner's, and the switches' and buttons' looks,
+//   each pick ticked and shown as its value, changing nothing in the module and recording no step. Every panel draws
+//   in its theme's look at first, its components by the look's rule (Panel theme). The panel color greys the print's
+//   color and the silkscreen color the panel's, with the reason as their right-hand text. A component's own pick wins
+//   over its group's, which wins over the rule. Clear picks, greyed while nothing is picked, clears the colors and every
+//   component pick, keeping the switches' and buttons' looks.
+// - The panel draws each shown theme's look, Light its color's panel with black print and Dark a black panel printed
+//   in its color, for each part of a pick on Default or its own, and Auto, under Rack's dark panel setting off and on,
+//   with the plugin's default Orange in Auto: its background in the panel color, and the title, art on the panel's
+//   background, and a label in a section in the print color.
 void checkPanelMenu() {
     using namespace hi::ui::layout;
     using hi::ui::Theme;
@@ -3666,8 +3917,8 @@ void checkPanelMenu() {
     rack::ui::Menu* releaseMenu = new rack::ui::Menu;
     {
         hi::ui::menu::ModuleScope owner(m);
-        appendPanelMenu(menu, m, [&exports]{ ++exports; });
-        appendPanelMenu(releaseMenu, m, nullptr);
+        appendPanelMenu(menu, m, true, [&exports]{ ++exports; });
+        appendPanelMenu(releaseMenu, m, false, [&exports]{ ++exports; });
     }
     auto itemCount = [](rack::ui::Menu* in) {
         int n = 0;
@@ -3678,12 +3929,15 @@ void checkPanelMenu() {
     hi::ui::menu::StayOpenItem* displayItem = itemInSection(menu, "Panel", "Display color");
     hi::ui::menu::StayOpenItem* unitsItem = itemInSection(menu, "Panel", "Output units");
     rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", exportText);
-    check(themeItem && displayItem && unitsItem && exportItem && itemInSection(menu, "Panel", "Theme builder") && itemCount(menu) == 5,
-          "the Panel section has Theme, Display color, Output units and, given the export, Theme builder and the layout export, "
+    hi::ui::menu::StayOpenItem* builderItem = itemInSection(menu, "Panel", "Theme builder");
+    check(themeItem && displayItem && unitsItem && exportItem && builderItem && itemCount(menu) == 5,
+          "in a dev build, the Panel section has Theme, Display color, Output units, Theme builder and the layout export, "
           "which closes the menu");
     check(itemInSection(releaseMenu, "Panel", "Theme") && itemInSection(releaseMenu, "Panel", "Display color") &&
               itemInSection(releaseMenu, "Panel", "Output units") && itemCount(releaseMenu) == 3,
-          "without the export, as in a release build, the Panel section has Theme, Display color and Output units only");
+          "in a release build, given an export too, the Panel section has Theme, Display color and Output units only");
+    check(themeItem && themeItem->owner.module == m && builderItem && builderItem->owner.module == nullptr,
+          "the theme builder belongs to no module, though Theme belongs to the module whose menu it's in");
     if (exportItem) checkNoStep([exportItem]{ click(exportItem); }, "the layout export");
     check(exports == 1, "the layout export runs the export it's given, once, not " + std::to_string(exports) + " times");
     checkThemeBuilder(menu, m, t);
@@ -3692,26 +3946,32 @@ void checkPanelMenu() {
 
     const bool preferDark = rack::settings::preferDarkPanels;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(Theme::Orange);
-    // Each pick under Rack's dark panel setting off and on, with the plugin's default Orange, and the theme it shows
-    const struct { const char* name; Theme pick; bool rackDark; Theme shown; } picks[] = {
-        {"Dark", Theme::Dark, false, Theme::Dark}, {"Dark", Theme::Dark, true, Theme::Dark},
-        {"Orange", Theme::Orange, false, Theme::Orange}, {"Orange", Theme::Orange, true, Theme::Orange},
-        {"Auto", Theme::Auto, false, Theme::Orange}, {"Auto", Theme::Auto, true, Theme::Dark},
-        {"Default", Theme::Default, false, Theme::Orange}, {"Default", Theme::Default, true, Theme::Orange},
-        {"Black", Theme::Black, false, Theme::Black}, {"Black", Theme::Black, true, Theme::Black}};
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    // Each pick under Rack's dark panel setting off and on, with the plugin's default Orange in Auto, the theme it
+    // shows, and that theme's panel and print colors
+    using hi::ui::PanelColor;
+    const struct { Theme pick; bool rackDark; Theme shown; PanelColor panel, print; } picks[] = {
+        {Theme(), false, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black},
+        {Theme(), true, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
+        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), false, hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
+        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), true, hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
+        {hi::ui::Theme(ThemeColor::White, ThemeMode::Light), true, hi::ui::Theme(ThemeColor::White, ThemeMode::Light), PanelColor::White, PanelColor::Black},
+        {hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), false, hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), PanelColor::Blue, PanelColor::Black},
+        {hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), true, hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), PanelColor::Black, PanelColor::Blue},
+        {hi::ui::Theme(ThemeColor::Violet, ThemeMode::Default), true, hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
+        {hi::ui::Theme(ThemeColor::Default, ThemeMode::Light), true, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
+    auto name = [](PanelColor c) { return std::string(hi::ui::panelColorName(c)); };
     for (const auto& p : picks) {
         m->panelTheme = p.pick;
         rack::settings::preferDarkPanels = p.rackDark;
-        const std::string where = std::string(p.name) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
-        const bool orange = p.shown == Theme::Orange, black = p.shown == Theme::Black;
-        check(shownTheme(m->panelTheme) == p.shown, where + " shows " + hi::ui::themeName(p.shown));
-        check(same(panelColor(m->panelTheme), orange ? nvgRGB(0xEF, 0x7F, 0x22) : black ? nvgRGB(0, 0, 0) : sectionGrey()),
-              std::string("the panel draws ") + (orange ? "#EF7F22" : black ? "black" : "the sections' dark grey") + " on " + where);
-        check(title && title->id == kArtTitle && same(artColor(*title, m->panelTheme), orange ? nvgRGB(0, 0, 0) : nvgRGB(0xEF, 0x7F, 0x22)),
-              std::string("the title reads ") + (orange ? "black" : "in the logo's orange") + " on " + where);
-        check(inSection && same(labelColor(t, *inSection, m->panelTheme), lightText()), "a label in a section reads light on " + where);
+        const std::string where = themeName(p.pick) + (p.rackDark ? " with Rack's dark panels on" : " with Rack's dark panels off");
+        check(shownTheme(m->panelTheme) == p.shown, where + " shows " + themeName(p.shown));
+        const NVGcolor panel = colorOf(p.panel), print = colorOf(p.print);
+        check(same(panelColor(m->panelTheme, 0), panel), "the panel draws " + name(p.panel) + " on " + where);
+        check(title && title->id == kArtTitle && same(silkscreenColor(m->panelTheme, 0), print), "the title reads " + name(p.print) + " on " + where);
+        check(inSection && printPaint(t, *inSection, m->panelTheme) == p.print, "a label in a section reads " + name(p.print) + " on " + where);
     }
+    m->panelTheme = Theme();
     rack::settings::preferDarkPanels = preferDark;
     hi::ui::setDefaultTheme(pluginDefault);
     removeModule(m);
@@ -3752,7 +4012,7 @@ bool sectionOffers(rack::ui::Menu* menu, const std::string& section, const std::
 void checkModuleMenu() {
     PolyQuanta* m = addedModule();
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendModuleMenu(menu, m, std::function<void()>());
+    appendModuleMenu(menu, m, false, std::function<void()>());
     check(sectionLabels(menu) == std::vector<std::string>({"Quantization", "Output", "Panel"}),
           "the module menu's sections run Quantization, Output and Panel");
     check(sectionOffers(menu, "Quantization", {"Signal chain", "Round", "Stickiness", "Strum"}),
@@ -3782,47 +4042,648 @@ struct WidgetScene {
     WidgetScene& operator=(const WidgetScene&) = delete;
 };
 
-// PolyQuanta's screws, PanelScrews, show Rack's black screw, or its silver one while the theme builder's screws are
-// Silver, and its jacks, PanelJacks, Rack's light or dark PJ301M as the builder's jacks give it (darkJacks), each from
-// its next step.
-void checkBuilderComponents() {
+// A nanovg context that draws nothing and records the paint and the blend of each fill and stroke drawn through it,
+// in their order, so a check can work out what a widget's paint comes to over any colour under it (blendedOver).
+struct RecordingContext {
+    struct Paint {
+        bool stroke;
+        NVGcolor color;                        // the paint's inner colour, as nanovg hands it to its back end
+        NVGcompositeOperationState blend;
+        float width;                           // a stroke's width, in px, or 0 for a fill
+        // The shape's bounds, left, top, right and foot, in px: a fill's, as nanovg hands them to its back end, or a
+        // stroke's middle line's, its outline's less half its width and its fringe
+        float bounds[4];
+    };
+    std::vector<Paint> paints;
+    NVGcontext* vg = nullptr;
+    RecordingContext() {
+        NVGparams params;
+        std::memset(&params, 0, sizeof(params));
+        params.userPtr = this;
+        params.edgeAntiAlias = 1;
+        params.renderCreate = [](void*, void*) { return 1; };
+        params.renderCreateTexture = [](void*, int, int, int, int, const unsigned char*) { return 1; };
+        params.renderDeleteTexture = [](void*, int) { return 1; };
+        params.renderUpdateTexture = [](void*, int, int, int, int, int, const unsigned char*) { return 1; };
+        params.renderGetTextureSize = [](void*, int, int* w, int* h) {
+            *w = *h = 512;
+            return 1;
+        };
+        params.renderViewport = [](void*, float, float, float) {};
+        params.renderCancel = [](void*) {};
+        params.renderFlush = [](void*) {};
+        params.renderFill = [](void* self, NVGpaint* paint, NVGcompositeOperationState blend, NVGscissor*, float, const float* bounds,
+                               const NVGpath*, int) {
+            static_cast<RecordingContext*>(self)->paints.push_back({false, paint->innerColor, blend, 0.f, {bounds[0], bounds[1], bounds[2], bounds[3]}});
+        };
+        params.renderStroke = [](void* self, NVGpaint* paint, NVGcompositeOperationState blend, NVGscissor*, float fringe, float width,
+                                 const NVGpath* paths, int npaths) {
+            Paint p = {true, paint->innerColor, blend, width, {INFINITY, INFINITY, -INFINITY, -INFINITY}};
+            for (int i = 0; i < npaths; ++i)
+                for (int v = 0; v < paths[i].nstroke; ++v) {
+                    const NVGvertex& at = paths[i].stroke[v];
+                    p.bounds[0] = std::min(p.bounds[0], at.x); p.bounds[1] = std::min(p.bounds[1], at.y);
+                    p.bounds[2] = std::max(p.bounds[2], at.x); p.bounds[3] = std::max(p.bounds[3], at.y);
+                }
+            const float half = (width + fringe) * 0.5f;
+            p.bounds[0] += half; p.bounds[1] += half; p.bounds[2] -= half; p.bounds[3] -= half;
+            static_cast<RecordingContext*>(self)->paints.push_back(p);
+        };
+        params.renderTriangles = [](void*, NVGpaint*, NVGcompositeOperationState, NVGscissor*, const NVGvertex*, int, float) {};
+        params.renderDelete = [](void*) {};
+        vg = nvgCreateInternal(&params, nullptr);
+        // A fine device ratio, so no stroke is thinner than nanovg's fringe, which would fade its paint
+        nvgBeginFrame(vg, 2000.f, 2000.f, 8.f);
+    }
+    ~RecordingContext() {
+        nvgCancelFrame(vg);
+        nvgDeleteInternal(vg);
+    }
+    RecordingContext(const RecordingContext&) = delete;
+    RecordingContext& operator=(const RecordingContext&) = delete;
+    // Draw arguments for it, clipping nothing, outside any framebuffer, as Rack draws the rack
+    rack::widget::Widget::DrawArgs args() const {
+        rack::widget::Widget::DrawArgs a;
+        a.vg = vg;
+        a.clipBox = rack::math::Rect(rack::math::Vec(-1e4f, -1e4f), rack::math::Vec(2e4f, 2e4f));
+        a.fb = nullptr;
+        return a;
+    }
+};
+
+// The colour paint `src` comes to over opaque `dst` with blend `blend`, as nanovg's GL back end blends it, which
+// premultiplies the paint by its alpha first
+NVGcolor blendedOver(NVGcolor src, NVGcolor dst, NVGcompositeOperationState blend) {
+    const float a = src.a, s[3] = {src.r * a, src.g * a, src.b * a}, d[3] = {dst.r, dst.g, dst.b};
+    auto factor = [&](int f, int i) -> float {
+        switch (f) {
+            case NVG_ZERO: return 0.f;
+            case NVG_ONE: return 1.f;
+            case NVG_SRC_COLOR: return s[i];
+            case NVG_ONE_MINUS_SRC_COLOR: return 1.f - s[i];
+            case NVG_DST_COLOR: return d[i];
+            case NVG_ONE_MINUS_DST_COLOR: return 1.f - d[i];
+            case NVG_SRC_ALPHA: return a;
+            case NVG_ONE_MINUS_SRC_ALPHA: return 1.f - a;
+            case NVG_DST_ALPHA: return 1.f;
+            case NVG_ONE_MINUS_DST_ALPHA: return 0.f;
+            default: return 0.f;
+        }
+    };
+    float out[3];
+    for (int i = 0; i < 3; ++i) out[i] = rack::math::clamp(s[i] * factor(blend.srcRGB, i) + d[i] * factor(blend.dstRGB, i), 0.f, 1.f);
+    return nvgRGBf(out[0], out[1], out[2]);
+}
+bool closeColors(NVGcolor a, NVGcolor b) {
+    return std::fabs(a.r - b.r) < 1e-4f && std::fabs(a.g - b.g) < 1e-4f && std::fabs(a.b - b.b) < 1e-4f;
+}
+bool isLightBlend(NVGcompositeOperationState blend) {
+    return blend.srcRGB == NVG_ONE_MINUS_DST_COLOR && blend.dstRGB == NVG_ONE;
+}
+// Whether `blend` is nanovg's usual one, which paints its colour over what's under it by its alpha
+bool isNormalBlend(NVGcompositeOperationState blend) {
+    return blend.srcRGB == NVG_ONE && blend.dstRGB == NVG_ONE_MINUS_SRC_ALPHA;
+}
+// A display's background in display color `color`, by the core's rule (hi::ui::displayBackground)
+NVGcolor backgroundOf(hi::ui::LitColor color) {
+    const hi::ui::Rgb rgb = hi::ui::displayBackground(color);
+    return nvgRGB(rgb.r, rgb.g, rgb.b);
+}
+
+// The plugin's own SVG component `name` in its version `variant`, such as "black" or "light", and its frame `frame`, if
+// any, from the repo
+std::shared_ptr<rack::window::Svg> ownComponentSvg(const std::string& name, const std::string& variant, int frame = -1) {
+    return rack::window::Svg::load(hi::ui::layout::componentSvgPath(name, variant, frame));
+}
+// Rack's component SVG `file`, one of the harness's stand-ins
+std::shared_ptr<rack::window::Svg> rackComponentSvg(const std::string& file) {
+    return rack::window::Svg::load(rack::asset::system("res/ComponentLibrary/" + file));
+}
+// Whether `fb`, marked drawn, is marked to draw again once `w` steps
+bool redrawsOnStep(rack::widget::FramebufferWidget* fb, rack::widget::Widget* w) {
+    fb->dirty = false;
+    w->step();
+    return fb->dirty;
+}
+
+// Points the plugin at the repo while it lives, where its own SVGs are, and back at the test folder after
+struct PluginInRepo {
+    rack::plugin::Plugin* plugin = modelPolyQuanta->plugin;
+    const std::string testPath = plugin->path;
+    PluginInRepo() { plugin->path = PQ_REPO; }
+    ~PluginInRepo() { plugin->path = testPath; }
+};
+
+// Every SVG in res/components/ uses only what Rack draws, and draws it as the panel preview's rsvg-convert does, so the
+// preview shows what Rack shows:
+// - only the elements nanosvg reads, svg, defs, g, path, rect, circle, ellipse, line, polyline, polygon, linearGradient,
+//   radialGradient and stop (nsvg__startElement in the SDK's dep/include/nanosvg.h), so no text, filter, mask, clip path,
+//   use, image or pattern;
+// - only the attributes the plugin's SVGs need among those nanosvg reads (nsvg__parseAttr and nsvg__parseGradient), so
+//   no class, filter, mask or clip-path, which nanosvg skips, no style, which nanosvg reads but this check doesn't, so
+//   no fill or stroke hides from it there, and no fx, fy, spreadMethod or dashes, which Rack's svgDraw skips
+//   (https://github.com/VCVRack/Rack/blob/v2.6.6/src/window/Svg.cpp);
+// - gradients of two stops at most, since svgDraw paints only a gradient's first and last;
+// - no gradient stroke, which svgDraw doesn't paint;
+// - fill-rule="evenodd" on a path of more than one sub-path, since svgDraw makes an inner sub-path a hole by crossing
+//   parity whatever the rule, as evenodd does;
+// - fill="none" on a line, which no SVG renderer fills, but nanosvg gives the black fill every shape has unless it
+//   says otherwise (nsvg__createParser) and svgDraw fills any shape with a fill, open or not, so nanovg draws its
+//   antialiased fringe along the line, solid black over whatever its stroke draws.
+void checkComponentSvgsDrawable() {
+    static const std::set<std::string> elements = {"svg", "defs", "g", "path", "rect", "circle", "ellipse", "line", "polyline",
+                                                   "polygon", "linearGradient", "radialGradient", "stop"};
+    static const std::set<std::string> attributes = {
+        "xmlns", "width", "height", "viewBox", "id", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "d", "points",
+        "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
+        "opacity", "transform", "offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform"};
+    const std::string folder = rack::system::join(PQ_REPO, "res/components");
+    int files = 0;
+    for (const std::string& path : rack::system::getEntries(folder)) {
+        if (rack::system::getExtension(path) != ".svg") continue;
+        ++files;
+        std::ifstream in(path, std::ios::binary);
+        const std::string svg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::string problems;
+        int stops = -1;   // the stops of the gradient open now, or -1 outside one
+        for (size_t at = svg.find('<'); at != std::string::npos; at = svg.find('<', at + 1)) {
+            if (svg.compare(at, 2, "<?") == 0 || svg.compare(at, 2, "<!") == 0) continue;
+            const bool closing = svg.compare(at, 2, "</") == 0;
+            size_t i = at + (closing ? 2 : 1);
+            const size_t nameEnd = svg.find_first_of(" \t\r\n/>", i);
+            const std::string name = svg.substr(i, nameEnd - i);
+            if (closing) {
+                if ((name == "linearGradient" || name == "radialGradient") && stops > 2)
+                    problems += " a gradient of " + std::to_string(stops) + " stops,";
+                if (name == "linearGradient" || name == "radialGradient") stops = -1;
+                continue;
+            }
+            if (!elements.count(name)) problems += " <" + name + ">,";
+            std::map<std::string, std::string> attrs;
+            for (i = nameEnd; i < svg.size() && svg[i] != '>' && svg[i] != '/';) {
+                if (std::isspace((unsigned char)svg[i])) {
+                    ++i;
+                    continue;
+                }
+                const size_t eq = svg.find('=', i), open = svg.find('"', eq), close = svg.find('"', open + 1);
+                if (eq == std::string::npos || open == std::string::npos || close == std::string::npos) break;
+                attrs[svg.substr(i, eq - i)] = svg.substr(open + 1, close - open - 1);
+                i = close + 1;
+            }
+            const bool selfClosing = i < svg.size() && svg[i] == '/';
+            for (const auto& a : attrs)
+                if (!attributes.count(a.first)) problems += " " + a.first + " on <" + name + ">,";
+            if (attrs.count("stroke") && attrs["stroke"].compare(0, 4, "url(") == 0) problems += " a gradient stroke,";
+            if (name == "path" && std::count_if(attrs["d"].begin(), attrs["d"].end(), [](char c) { return c == 'M' || c == 'm'; }) > 1 &&
+                attrs["fill-rule"] != "evenodd")
+                problems += " a path of sub-paths without fill-rule=\"evenodd\",";
+            if (name == "line" && attrs["fill"] != "none") problems += " a line without fill=\"none\",";
+            if ((name == "linearGradient" || name == "radialGradient") && !selfClosing) stops = 0;
+            if (name == "stop" && stops >= 0) ++stops;
+        }
+        check(problems.empty(), rack::system::getFilename(path) + " uses only what Rack draws as the preview draws it" +
+                                    (problems.empty() ? std::string() : ", not" + problems.substr(0, problems.size() - 1)));
+    }
+    check(files > 0, "res/components/ holds the plugin's component SVGs to check");
+}
+
+// PolyQuanta's knobs, jacks and screws are the plugin's own SVGs (PanelComponents.hpp), each in the color its panel's
+// look gives it by the rule, its knobs and input jacks in the silkscreen color and its output jacks and screws in the
+// panel color (Panel theme in docs/design.md), or the theme builder's pick for it, from its next step on, its
+// framebuffer marked to draw again once its color changes, at the same size in every color: a knob its knob-<color>
+// knurl and pointer, turned to its value, over its knob-bg-<color> shading, a jack jack-<color> and a screw
+// screw-<color>. A pick for one channel's knobs, one jack or one corner's screw colors that one alone, each of the four
+// screws at its own corner.
+void checkComponentColors() {
     using namespace hi::ui::layout;
+    using hi::ui::PanelColor;
+    typedef PolyQuanta P;
     WidgetScene widgetScene;
+    PluginInRepo inRepo;
     PolyQuanta* m = addedModule();
+    m->panelTheme = hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light);
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
-    PanelScrew* screw = nullptr;
+    std::vector<PanelScrew*> screws;
     if (rack::widget::Widget* panel = w->getPanel())
         for (rack::widget::Widget* child : panel->children)
-            if (auto* s = dynamic_cast<PanelScrew*>(child)) screw = s;
-    PanelJack* in = dynamic_cast<PanelJack*>(w->getInput(PolyQuanta::CH_INPUT));
-    PanelJack* out = dynamic_cast<PanelJack*>(w->getOutput(PolyQuanta::CH_OUTPUT));
-    check(screw && in && out, "PolyQuanta's screws are PanelScrews and its jacks PanelJacks");
-    if (screw && in && out) {
-        auto svg = [](const char* file) { return rack::window::Svg::load(rack::asset::system(std::string("res/ComponentLibrary/") + file)); };
-        for (ScrewLook look : {ScrewLook::Silver, ScrewLook::Black}) {
-            screwLook = look;
-            screw->step();
-            const bool silver = look == ScrewLook::Silver;
-            check(screw->sw->svg == svg(silver ? "ScrewSilver.svg" : "ScrewBlack.svg"),
-                  std::string("a screw shows Rack's ") + (silver ? "silver" : "black") + " screw while the builder's screws are " + (silver ? "Silver" : "Black"));
-        }
-        const bool preferDark = rack::settings::preferDarkPanels;
-        const struct { JackLook look; bool rackDark, dark; const char* name; } cases[] = {
-            {JackLook::Light, true, false, "Light, with Rack's dark panels on"}, {JackLook::Dark, false, true, "Dark, with Rack's dark panels off"},
-            {JackLook::FollowRack, true, true, "Follow Rack, with Rack's dark panels on"},
-            {JackLook::FollowRack, false, false, "Follow Rack, with Rack's dark panels off"}};
-        for (const auto& c : cases) {
-            jackLook = c.look;
-            rack::settings::preferDarkPanels = c.rackDark;
-            in->step();
-            out->step();
-            const std::shared_ptr<rack::window::Svg> want = svg(c.dark ? "PJ301M-dark.svg" : "PJ301M.svg");
-            check(in->sw->svg == want && out->sw->svg == want, std::string("the jacks are Rack's ") + (c.dark ? "dark" : "light") + " PJ301M while the builder's jacks are " + c.name);
-        }
-        jackLook = JackLook::FollowRack;
-        rack::settings::preferDarkPanels = preferDark;
+            if (auto* s = dynamic_cast<PanelScrew*>(child)) screws.push_back(s);
+    PanelJack* in = dynamic_cast<PanelJack*>(w->getInput(P::CH_INPUT));
+    PanelJack* mod = dynamic_cast<PanelJack*>(w->getInput(P::MOD_INPUT));
+    PanelJack* out = dynamic_cast<PanelJack*>(w->getOutput(P::CH_OUTPUT));
+    PanelKnob* knob = dynamic_cast<PanelKnob*>(w->getParam(knobId(0, K::Strength)));
+    PanelKnob* second = dynamic_cast<PanelKnob*>(w->getParam(knobId(1, K::Strength)));
+    check(screws.size() == 4 && in && mod && out && knob && second, "PolyQuanta's screws, jacks and knobs are the plugin's own");
+    if (screws.size() != 4 || !in || !mod || !out || !knob || !second) {
+        delete w;
+        return;
     }
+    check(knob->channel == 0 && second->channel == 1, "each knob knows its channel");
+    // Each screw at its own corner, by its row and the side of the panel's middle it's on
+    std::set<int> corners;
+    bool cornersRight = true;
+    for (PanelScrew* s : screws) {
+        corners.insert((int)s->corner);
+        const rack::math::Vec at = s->box.getCenter();
+        const bool top = at.y < rack::app::RACK_GRID_HEIGHT * 0.5f, left = at.x < w->box.size.x * 0.5f;
+        cornersRight = cornersRight && s->corner == (top ? (left ? ScrewCorner::TopLeft : ScrewCorner::TopRight)
+                                                         : (left ? ScrewCorner::BottomLeft : ScrewCorner::BottomRight));
+    }
+    check(corners.size() == 4 && cornersRight, "PolyQuanta's four screws each know their own corner");
+    PanelScrew* topLeft = nullptr;
+    for (PanelScrew* s : screws)
+        if (s->corner == ScrewCorner::TopLeft) topLeft = s;
+    const rack::math::Vec screwSize = screws[0]->box.size, jackSize = in->box.size, knobSize = knob->box.size;
+    auto word = [](PanelColor c) { return std::string(hi::ui::panelColorWord(c)); };
+    auto knobShows = [&](PanelKnob* k, PanelColor c) {
+        return k->shownColor() == c && k->sw->svg == ownComponentSvg("knob", word(c)) && k->bg->svg == ownComponentSvg("knob-bg", word(c)) &&
+               k->box.size.equals(knobSize);
+    };
+    auto jackShows = [&](PanelJack* j, PanelColor c) { return j->shownColor() == c && j->sw->svg == ownComponentSvg("jack", word(c)) && j->box.size.equals(jackSize); };
+    auto screwShows = [&](PanelScrew* s, PanelColor c) {
+        return s->shownColor() == c && s->sw->svg == ownComponentSvg("screw", word(c)) && s->box.size.equals(screwSize);
+    };
+    // Whether every one steps to its color, its framebuffer marked to draw again only where its color changed
+    struct Shown { rack::widget::FramebufferWidget* fb; rack::widget::Widget* w; std::function<PanelColor()> color; };
+    std::vector<Shown> all = {{knob->fb, knob, [knob] { return knob->shownColor(); }}, {second->fb, second, [second] { return second->shownColor(); }},
+                              {in->fb, in, [in] { return in->shownColor(); }}, {mod->fb, mod, [mod] { return mod->shownColor(); }},
+                              {out->fb, out, [out] { return out->shownColor(); }}};
+    for (PanelScrew* s : screws) all.push_back({s->fb, s, [s] { return s->shownColor(); }});
+    auto stepAll = [&]() {
+        bool redrawsOnChange = true;
+        for (Shown& c : all) {
+            const PanelColor before = c.color();
+            const bool redraws = redrawsOnStep(c.fb, c.w);
+            redrawsOnChange = redrawsOnChange && redraws == (c.color() != before);
+        }
+        return redrawsOnChange;
+    };
+    // A first step, at which Rack's knob draws again for its value, as its ParamWidget meets it
+    for (Shown& c : all) c.w->step();
+    // Some themes' looks, by the rule, Orange Light's last
+    const struct { hi::ui::Theme theme; PanelColor panel, print; } themes[] = {
+        {hi::ui::Theme(ThemeColor::White, ThemeMode::Dark), PanelColor::Black, PanelColor::White},
+        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
+        {hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
+        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), PanelColor::Red, PanelColor::Black},
+        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
+    for (const auto& t : themes) {
+        m->panelTheme = t.theme;
+        const bool redraws = stepAll();
+        bool screwsShow = true;
+        for (PanelScrew* s : screws) screwsShow = screwsShow && screwShows(s, t.panel);
+        check(redraws && knobShows(knob, t.print) && knobShows(second, t.print) && jackShows(in, t.print) && jackShows(mod, t.print) &&
+                  jackShows(out, t.panel) && screwsShow,
+              "on " + themeName(t.theme) + ", the knobs and inputs show " + word(t.print) + " and the outputs and screws " +
+                  word(t.panel) + " from their next step, drawn again where their color changed, their sizes kept");
+    }
+    // A knob turns to its value in its color
+    rack::engine::ParamQuantity* pq = knob->getParamQuantity();
+    pq->setValue(pq->getMaxValue());
+    knob->step();
+    check(std::fabs(knob->angle() - knob->maxAngle) < 1e-6f, "a knob turns to its value");
+    pq->setValue(pq->getDefaultValue());
+    knob->step();
+    // One channel's knobs, one jack and one corner's screw
+    themeBuilder.channelKnobs[1] = themeBuilder.inputJacks[P::CH_INPUT] = themeBuilder.screwCorners[(int)ScrewCorner::TopLeft] = builderPick(PanelColor::Green);
+    const bool redraws = stepAll();
+    bool othersKept = true;
+    for (PanelScrew* s : screws)
+        if (s != topLeft) othersKept = othersKept && screwShows(s, PanelColor::Orange);
+    check(redraws && knobShows(second, PanelColor::Green) && knobShows(knob, PanelColor::Black) && jackShows(in, PanelColor::Green) &&
+              jackShows(mod, PanelColor::Black) && topLeft && screwShows(topLeft, PanelColor::Green) && othersKept,
+          "a pick for channel 2's knobs, IN 1 and the top left screw colors each of those alone green, drawn again");
+    themeBuilder = ThemeBuilder();
+    check(stepAll() && knobShows(second, PanelColor::Black) && jackShows(in, PanelColor::Black) && topLeft && screwShows(topLeft, PanelColor::Orange),
+          "with the picks cleared, they take the rule's colors again");
     delete w;   // which removes its module from the engine and deletes it, as Rack's own removal does
+}
+
+// A module with one switch of each kind the plugin has, for its switches' checks
+struct SwitchesModule : rack::engine::Module {
+    SwitchesModule() {
+        config(5, 0, 0, 0);
+        configSwitch(0, 0.f, 1.f, 0.f, "Two upright");
+        configSwitch(1, 0.f, 2.f, 0.f, "Three upright");
+        configSwitch(2, 0.f, 1.f, 0.f, "Two sideways");
+        configSwitch(3, 0.f, 2.f, 0.f, "Three sideways");
+        configButton(4, "Button");
+    }
+};
+
+// The plugin's switches, upright or turned (Switches and buttons in docs/design.md), show each look the theme builder
+// picks with its frames: Rack's CKSS, CKSSThree or CKSSThreeHorizontal, or the plugin's light or dark SVGs, the light
+// ones in Rack's look of the sideways two-position switch, since Rack has none, each from its next step, drawn again,
+// at the same size in every look. A click
+// steps each as Rack's Switch steps a switch that neither holds nor latches, a position on and round to the first
+// from the last, its frame following each value, from its bottom, or its left, in every look. Rack's click reads the
+// keyboard through its window, which the harness can't open, so each value is set as the click sets it. The button
+// shows Rack's VCVButton or its SVG, its cap pressed while it's held, as a momentary button's value says, and it
+// latches once set to.
+void checkPanelSwitches() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    PluginInRepo inRepo;
+    SwitchesModule module;
+    std::unique_ptr<PanelSwitch> switches[] = {
+        std::unique_ptr<PanelSwitch>(rack::createParam<PanelSwitch2>(rack::math::Vec(), &module, 0)),
+        std::unique_ptr<PanelSwitch>(rack::createParam<PanelSwitch3>(rack::math::Vec(), &module, 1)),
+        std::unique_ptr<PanelSwitch>(rack::createParam<PanelSideSwitch2>(rack::math::Vec(), &module, 2)),
+        std::unique_ptr<PanelSwitch>(rack::createParam<PanelSideSwitch3>(rack::math::Vec(), &module, 3))};
+    const char* rackFrames[] = {"CKSS_", "CKSSThree_", nullptr, "CKSSThreeHorizontal_"};
+    for (int i = 0; i < 4; ++i) {
+        PanelSwitch& s = *switches[i];
+        const std::string name = std::string(s.positions == 2 ? "two" : "three") + "-position switch" + (s.sideways ? " turned sideways" : "");
+        s.step();
+        const rack::math::Vec size = s.box.size;
+        check(s.sideways ? size.x > size.y : size.y > size.x, "the " + name + " is " + (s.sideways ? "wider than tall" : "taller than wide"));
+        for (ComponentLook look : {ComponentLook::SvgLight, ComponentLook::SvgDark, ComponentLook::Rack}) {
+            themeBuilder.switches = look;
+            const bool redraws = redrawsOnStep(s.fb, &s);
+            const bool rackLook = look == ComponentLook::Rack && rackFrames[i];
+            const ComponentLook shown = look == ComponentLook::Rack && !rackFrames[i] ? ComponentLook::SvgLight : look;
+            bool frames = (int)s.frames.size() == s.positions;
+            for (int f = 0; f < s.positions && frames; ++f) {
+                if (rackLook) frames = s.frames[(size_t)f] == rackComponentSvg(rackFrames[i] + std::to_string(f) + ".svg");
+                else frames = s.frames[(size_t)f] && s.frames[(size_t)f] == ownComponentSvg(switchSvgName(s.positions, s.sideways),
+                                                                                             shown == ComponentLook::SvgDark ? "dark" : "light", f);
+            }
+            const std::string lookName = look == ComponentLook::Rack ? "Rack's" : look == ComponentLook::SvgLight ? "the light SVG" : "the dark SVG";
+            check(redraws && frames && s.shownLook() == shown && s.sw->visible && s.box.size.equals(size),
+                  "the " + name + " shows " + lookName + (shown != look ? ", the light SVG since Rack has none," : "") +
+                      " from its next step, drawn again, its size kept");
+            // Each click's value, a position on and from the last round to the first, shows its position
+            rack::engine::ParamQuantity* pq = s.getParamQuantity();
+            std::string steps, want;
+            for (int click = 1; click <= s.positions; ++click) {
+                pq->setValue(pq->isMax() ? pq->getMinValue() : std::round(pq->getValue()) + 1.f);
+                s.step();
+                steps += std::to_string(s.position());
+                want += std::to_string(click % s.positions);
+            }
+            check(!s.momentary && !s.latch && steps == want,
+                  "clicks step the " + name + " in " + lookName + " through positions " + want + ", not " + steps);
+        }
+    }
+    std::unique_ptr<PanelButton> button(rack::createParam<PanelButton>(rack::math::Vec(), &module, 4));
+    button->step();
+    rack::engine::ParamQuantity* buttonValue = button->getParamQuantity();
+    const rack::math::Vec buttonSize = button->box.size;
+    for (ComponentLook look : {ComponentLook::SvgLight, ComponentLook::SvgDark, ComponentLook::Rack}) {
+        themeBuilder.buttons = look;
+        const bool redraws = redrawsOnStep(button->fb, button.get());
+        bool frames = button->frames.size() == 2;
+        for (int f = 0; f < 2 && frames; ++f)
+            frames = look == ComponentLook::Rack ? button->frames[(size_t)f] == rackComponentSvg("VCVButton_" + std::to_string(f) + ".svg")
+                                                 : button->frames[(size_t)f] && button->frames[(size_t)f] == ownComponentSvg("button", look == ComponentLook::SvgDark ? "dark" : "light", f);
+        buttonValue->setMax();
+        button->step();
+        const bool held = button->isPressed();
+        buttonValue->setMin();
+        button->step();
+        const std::string lookName = look == ComponentLook::Rack ? "Rack's" : look == ComponentLook::SvgLight ? "the light SVG" : "the dark SVG";
+        check(redraws && frames && button->sw->visible && held && !button->isPressed() && button->box.size.equals(buttonSize),
+              "the button shows " + lookName + " from its next step, drawn again, its size kept, its cap pressed only while held");
+    }
+    check(button->momentary && !button->latch, "the button is momentary at first, for an action");
+    button->setLatch(true);
+    check(!button->momentary && button->latch, "the button latches once set to, for a setting that stays on");
+    freshHistory();
+}
+
+// A knob ring draws nothing on the panel, and on the light layer, which keeps its level as the room dims, first its
+// track, in its channel's color's background, the color at a fifth of its brightness, painted over what's under it
+// (Knob rings in docs/design.md), then its lit arcs, which keep their own colour over it: each arc's paint and blend
+// come to its own colour over the track, while its glow adds to what's under it with Rack's light blend.
+void checkLitArcsOverTrack() {
+    using namespace hi::ui::layout;
+    H h;
+    h.knob(0, K::Strength, 0.5f);
+    h.step();
+    std::unique_ptr<KnobRing> ring(polyQuantaRing(ringItem(knobId(0, K::Strength)), h.m));
+    ring->step();
+    const float halo = rack::settings::haloBrightness;
+    rack::settings::haloBrightness = 0.25f;
+    for (hi::ui::LitColor color : {hi::ui::LitColor::Orange, hi::ui::LitColor::White, hi::ui::LitColor::Violet}) {
+        h.m->displayColors.colors[0] = hi::ui::pickOf(color);
+        RecordingContext recording;
+        const rack::widget::Widget::DrawArgs args = recording.args();
+        ring->draw(args);
+        const bool panelBare = recording.paints.empty();
+        ring->drawLayer(args, 1);
+        const NVGcolor under = backgroundOf(color);
+        const std::string over = std::string("over ") + hi::ui::litColorName(color) + "'s track";
+        check(panelBare && !recording.paints.empty() && recording.paints[0].stroke && closeColors(recording.paints[0].color, under) &&
+                  isNormalBlend(recording.paints[0].blend),
+              std::string("STRENGTH's track draws first on the light layer, in ") + hi::ui::litColorName(color) +
+                  "'s background while its channel is " + hi::ui::litColorName(color) + ", and nothing on the panel");
+        int arcs = 0, glows = 0;
+        bool ownColors = true, glowsAdd = true;
+        for (size_t i = 1; i < recording.paints.size(); ++i) {
+            const RecordingContext::Paint& p = recording.paints[i];
+            if (p.stroke) {
+                ++arcs;
+                ownColors = ownColors && closeColors(blendedOver(p.color, under, p.blend), p.color);
+            } else {
+                ++glows;
+                glowsAdd = glowsAdd && isLightBlend(p.blend);
+            }
+        }
+        check(arcs > 0 && ownColors, "STRENGTH's lit arc comes to its own colour " + over);
+        check(glows > 0 && glowsAdd, "STRENGTH's glow adds to what's under it " + over + ", with Rack's light blend");
+    }
+    rack::settings::haloBrightness = halo;
+}
+
+// A panel's borders (drawBorders) are one stroke round each display, knob ring and light, in the silkscreen color at
+// full strength (Panel theme in docs/design.md), on each theme and with a silkscreen color picked, a display's on its
+// edges, kOutlineMM wide, as its section's outline is, so the two share one outline, over black filling the display to
+// its edges, the border's middle, drawn just before it, so nothing but the border covers the black's edge and the
+// background's edge blends with black, and a ring's and a light's kBorderMM, a ring's followed by black in its track's
+// own shape, so each display and ring is a dark slot while the light layer draws nothing (Bypass). Each display's background
+// (DisplayBackground) draws nothing on the panel and fills on the light layer, which keeps its level as the room dims,
+// inside its border, with its display color's background, its color at a fifth of its brightness, painted over what's
+// under it, which follows its color (Lit displays), channel 1's in Violet's once channel 1 is Violet. Each lit divider
+// (LitDivider) draws nothing on the panel and fills its table item on the light layer as the strip's arrows light at
+// rest, its display color at kRestArrowLevel (arrowColor). The names, readouts and strip boxes draw no box of their own, and with no window the harness has no
+// font, so they draw nothing.
+void checkSilkscreenDrawing() {
+    using namespace hi::ui::layout;
+    using hi::ui::Theme;
+    const Table t = polyQuantaLayout();
+    std::vector<const Item*> bordered;
+    for (const Item& it : t)
+        if (it.kind == Kind::Display || it.kind == Kind::Ring || it.kind == Kind::Light) bordered.push_back(&it);
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-2f; };   // within a hundredth of a pixel
+    const float outline = rack::mm2px(kOutlineMM), border = rack::mm2px(kBorderMM);
+    const struct { Theme theme; int silkscreen; const char* name; } cases[] = {
+        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), kFromTheme, "Orange Light"},
+        {hi::ui::Theme(ThemeColor::White, ThemeMode::Dark), kFromTheme, "White Dark"},
+        {hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark), kFromTheme, "Green Dark"},
+        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), builderPick(hi::ui::PanelColor::Violet), "Orange Light with a violet silkscreen picked"}};
+    for (const auto& c : cases) {
+        themeBuilder.silkscreen = c.silkscreen;
+        RecordingContext recording;
+        SetPlace alone;
+        alone.setHp = pqlayout::kWidthHp;
+        drawBorders(recording.vg, t, c.theme, alone, PrintPass::All, nullptr);
+        const NVGcolor print = silkscreenColor(c.theme, 0), black = nvgRGB(0, 0, 0);
+        // The edges of `it` are `p`'s bounds
+        auto onItsEdges = [&near](const RecordingContext::Paint& p, const Item& it) {
+            return near(p.bounds[0], rack::mm2px(it.left())) && near(p.bounds[1], rack::mm2px(it.top())) && near(p.bounds[2], rack::mm2px(it.right())) &&
+                   near(p.bounds[3], rack::mm2px(it.bottom()));
+        };
+        size_t displays = 0, rings = 0;
+        for (const Item* it : bordered) {
+            displays += it->kind == Kind::Display;
+            rings += it->kind == Kind::Ring;
+        }
+        bool printed = recording.paints.size() == bordered.size() + displays + rings, widths = printed, onEdges = printed, blackUnder = printed,
+             blackTracks = printed;
+        for (size_t i = 0, p = 0; printed && i < bordered.size(); ++i) {
+            const Item& it = *bordered[i];
+            if (it.kind == Kind::Display) {
+                const RecordingContext::Paint& under = recording.paints[p++];
+                blackUnder = blackUnder && !under.stroke && closeColors(under.color, black) && under.color.a == 1.f && isNormalBlend(under.blend) &&
+                             onItsEdges(under, it);
+            }
+            const RecordingContext::Paint& stroke = recording.paints[p++];
+            printed = stroke.stroke && closeColors(stroke.color, print) && stroke.color.a == 1.f;
+            if (it.kind == Kind::Display) {
+                widths = widths && near(stroke.width, outline);
+                onEdges = onEdges && onItsEdges(stroke, it);
+            } else {
+                widths = widths && near(it.kind == Kind::Ring ? stroke.width - rack::mm2px(kRingLineMM) : stroke.width, it.kind == Kind::Ring ? 2.f * border : border);
+            }
+            if (it.kind == Kind::Ring) {
+                // The black after the ring's border, and its track as its KnobRing draws it, in the panel's place
+                const RecordingContext::Paint& slot = recording.paints[p++];
+                KnobRing ring(it);
+                RecordingContext drawn;
+                nvgTranslate(drawn.vg, ring.box.pos.x, ring.box.pos.y);
+                ring.drawLayer(drawn.args(), 1);
+                bool sameShape = !drawn.paints.empty() && drawn.paints.front().stroke && near(slot.width, drawn.paints.front().width);
+                for (int k = 0; sameShape && k < 4; ++k) sameShape = near(slot.bounds[k], drawn.paints.front().bounds[k]);
+                blackTracks = blackTracks && slot.stroke && closeColors(slot.color, black) && slot.color.a == 1.f && isNormalBlend(slot.blend) && sameShape;
+            }
+        }
+        check(printed, std::string("on ") + c.name + ", each of the " + std::to_string(bordered.size()) +
+                           " displays, rings and lights has one border, in the silkscreen color at full strength, each display's over black, not " +
+                           std::to_string(recording.paints.size()) + " paints");
+        check(widths && onEdges, std::string("on ") + c.name + ", each display's border is kOutlineMM wide on its edges, and each ring's and light's kBorderMM");
+        check(blackUnder, std::string("on ") + c.name + ", each display's border is drawn over black filling the display to its edges, the border's middle");
+        check(blackTracks, std::string("on ") + c.name + ", each ring's border is followed by black in its track's own shape, as its ring draws the track");
+    }
+    themeBuilder.silkscreen = kFromTheme;
+
+    WidgetScene widgetScene;
+    PluginInRepo inRepo;
+    PolyQuanta* m = addedModule();
+    m->displayColors.colors[0] = hi::ui::pickOf(hi::ui::LitColor::Violet);
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    int displays = 0, violet = 0, displaysInTable = 0, dividers = 0, dividersInTable = 0;
+    bool backgrounds = true, inside = true, noBoxes = true, dividersLit = true;
+    for (const Item& it : t) {
+        displaysInTable += it.kind == Kind::Display;
+        dividersInTable += it.kind == Kind::LitDivider;
+    }
+    for (rack::widget::Widget* child : w->children) {
+        const bool part = dynamic_cast<MenuBox*>(child) || dynamic_cast<PolyQuantaWidget::Readout*>(child) ||
+                          dynamic_cast<PolyQuantaWidget::NameField*>(child);
+        auto* divider = dynamic_cast<LitDivider*>(child);
+        if (!part && !divider && !dynamic_cast<DisplayBackground*>(child)) continue;
+        RecordingContext recording;
+        child->draw(recording.args());
+        const bool panelBare = recording.paints.empty();
+        child->drawLayer(recording.args(), 1);
+        if (part) {
+            noBoxes = noBoxes && panelBare && recording.paints.empty();
+            continue;
+        }
+        if (divider) {
+            ++dividers;
+            const Item* at = nullptr;
+            for (const Item& it : t)
+                if (it.kind == Kind::LitDivider && near(child->box.pos.x, rack::mm2px(it.left())) && near(child->box.pos.y, rack::mm2px(it.top())) &&
+                    near(child->box.size.x, rack::mm2px(it.w)) && near(child->box.size.y, rack::mm2px(it.h)))
+                    at = &it;
+            const float* b = recording.paints.empty() ? nullptr : recording.paints[0].bounds;
+            const NVGcolor arrowAtRest = arrowColor(m->displayColors.displayColor(0), kRestArrowLevel);
+            dividersLit = dividersLit && at && panelBare && recording.paints.size() == 1 && !recording.paints[0].stroke &&
+                          closeColors(recording.paints[0].color, arrowAtRest) && std::fabs(recording.paints[0].color.a - arrowAtRest.a) < 1e-4f &&
+                          isNormalBlend(recording.paints[0].blend) && near(b[0], 0.f) && near(b[1], 0.f) && near(b[2], child->box.size.x) &&
+                          near(b[3], child->box.size.y);
+            continue;
+        }
+        const Item* display = nullptr;
+        for (const Item& it : t)
+            if (it.kind == Kind::Display && near(child->box.pos.x, rack::mm2px(it.left())) && near(child->box.pos.y, rack::mm2px(it.top())) &&
+                near(child->box.size.x, rack::mm2px(it.w)) && near(child->box.size.y, rack::mm2px(it.h)))
+                display = &it;
+        if (!display) { backgrounds = false; continue; }
+        ++displays;
+        const hi::ui::LitColor color = display->id < 0 ? m->displayColors.displayColor(0) : m->displayColors.channelColor(display->id, 0);
+        violet += display->id == 0 && color == hi::ui::LitColor::Violet;
+        backgrounds = backgrounds && panelBare && recording.paints.size() == 1 && !recording.paints[0].stroke &&
+                      closeColors(recording.paints[0].color, backgroundOf(color)) && isNormalBlend(recording.paints[0].blend);
+        if (recording.paints.empty()) continue;
+        const float* b = recording.paints[0].bounds;
+        inside = inside && near(b[0], outline * 0.5f) && near(b[1], outline * 0.5f) && near(b[2], child->box.size.x - outline * 0.5f) &&
+                 near(b[3], child->box.size.y - outline * 0.5f);
+    }
+    check(displays == displaysInTable && backgrounds && violet == 1,
+          "each display's background fills on the light layer, and nothing on the panel, with its display color's background, "
+          "channel 1's in Violet's once channel 1 is Violet");
+    check(inside, "each display's background fills inside its border, half the outline in from its edges");
+    check(noBoxes, "the names, readouts and strip boxes draw no box of their own");
+    check(dividers == dividersInTable && dividers > 0 && dividersLit,
+          "each lit divider fills its table item on the light layer, and nothing on the panel, lit as the strip's arrows are at rest");
+    delete w;   // which removes its module from the engine and deletes it
+}
+
+// The plugin's lights are Rack's, which add their lit colour with Rack's light blend, and its button's light paints its
+// lit colour over its cap with the normal blend in the plugin's SVG looks, so lit at full it keeps its own colour over a
+// light cap, while in Rack's look it adds its colour with Rack's light blend, as Rack's lights do.
+void checkLitLightsOverBody() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    PluginInRepo inRepo;
+    const NVGcolor cap = nvgRGB(0xDD, 0xDD, 0xDD);
+    ComponentSample lit;
+    lit.kind = ComponentSample::Kind::Light;
+    lit.x = lit.y = 0.f;
+    lit.state = 1;
+    ComponentSample litButton = lit;
+    litButton.kind = ComponentSample::Kind::Button;
+    std::unique_ptr<rack::widget::Widget> light(createSampleWidget(lit, rack::math::Vec(), nullptr));
+    std::unique_ptr<rack::widget::Widget> button(createSampleWidget(litButton, rack::math::Vec(), nullptr));
+    auto* buttonLight = dynamic_cast<PanelLightButton<rack::componentlibrary::GreenLight>*>(button.get());
+    auto* panelLight = dynamic_cast<PanelLight<rack::componentlibrary::GreenLight>*>(light.get());
+    check(panelLight && buttonLight, "a Blank's lit light and lit button samples are the plugin's light and button");
+    if (!panelLight || !buttonLight) return;
+    // What `l`'s light layer paints first, after `stepped` steps
+    auto firstPaint = [](rack::app::LightWidget* l, rack::widget::Widget* stepped, RecordingContext::Paint& p) {
+        stepped->step();
+        RecordingContext recording;
+        l->drawLayer(recording.args(), 1);
+        if (recording.paints.empty() || recording.paints[0].stroke) return false;
+        p = recording.paints[0];
+        return true;
+    };
+    RecordingContext::Paint p;
+    check(firstPaint(panelLight, panelLight, p) && isLightBlend(p.blend), "a lit light adds its colour with Rack's light blend");
+    for (ComponentLook look : {ComponentLook::SvgLight, ComponentLook::SvgDark, ComponentLook::Rack}) {
+        themeBuilder.buttons = look;
+        const std::string lookName = look == ComponentLook::Rack ? "Rack's" : look == ComponentLook::SvgLight ? "the light SVG" : "the dark SVG";
+        const bool painted = firstPaint(buttonLight->light, buttonLight, p);
+        NVGcolor own = buttonLight->light->color;
+        own.a = 1.f;
+        if (look == ComponentLook::Rack)
+            check(painted && isLightBlend(p.blend), "in Rack's look, a lit button's light adds its colour with Rack's light blend");
+        else
+            check(painted && closeColors(blendedOver(p.color, cap, p.blend), own),
+                  "in " + lookName + ", a button's light lit at full comes to its own colour over a light cap");
+    }
+    themeBuilder.buttons = ComponentLook::Rack;
 }
 
 // A Blank created from its model and added to the engine, as Rack adds one, so Undo finds it by its id.
@@ -3836,122 +4697,264 @@ void removeBlank(Blank* b) {
     delete b;
 }
 
-// Blank's module menu, as its widget builds it (appendBlankMenu).
-rack::ui::Menu* blankMenu(Blank* b) {
+// Blank's module menu, as its widget builds it (appendBlankMenu), in a release build unless `devBuild`.
+rack::ui::Menu* blankMenu(Blank* b, bool devBuild = false) {
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendBlankMenu(menu, b);
+    appendBlankMenu(menu, b, devBuild);
     return menu;
 }
 
 // PolyQuanta's module menu, as its widget builds it in a release build (appendModuleMenu).
 rack::ui::Menu* polyQuantaMenu(PolyQuanta* m) {
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendModuleMenu(menu, m, std::function<void()>());
+    appendModuleMenu(menu, m, false, std::function<void()>());
     return menu;
+}
+
+// Once the engine no longer has the module, as after Undo takes back its add while its menu is open, a dev build's
+// menu items read nothing of it either: the theme builder's panel and silkscreen color rows, which belong to no module,
+// grey none, the layout export does nothing, and Blank's "Test components" is disabled with what it last showed, and a
+// click changes nothing. Each module is kept, its memory changed, so a read would show.
+void checkGoneDevMenus() {
+    using namespace hi::ui;
+    layout::clearBuilderPicks();
+    PolyQuanta* m = addedModule();
+    m->panelTheme = Theme(ThemeColor::Red, ThemeMode::Dark);
+    int exports = 0;
+    rack::ui::Menu* menu = new rack::ui::Menu;
+    {
+        menu::ModuleScope owner(m);
+        appendPanelMenu(menu, m, true, [&exports]{ ++exports; });
+    }
+    menu::StayOpenItem* builder = itemInSection(menu, "Panel", "Theme builder");
+    rack::ui::Menu* builderSub = builder ? builder->createChildMenu() : nullptr;
+    rack::ui::MenuItem* exportItem = closingItemInSection(menu, "Panel", "Export layout SVG (user folder)");
+    std::vector<rack::ui::Menu*> rowMenus;
+    std::vector<menu::StayOpenItem*> rows;
+    for (const char* paint : {"Panel color", "Silkscreen color"}) {
+        menu::StayOpenItem* item = builderSub ? itemNamed(builderSub, paint) : nullptr;
+        rack::ui::Menu* sub = item ? item->createChildMenu() : nullptr;
+        if (sub) rowMenus.push_back(sub);
+        for (const char* color : {"Red", "Black", "Violet"})
+            if (menu::StayOpenItem* row = sub ? itemNamed(sub, color) : nullptr) rows.push_back(row);
+    }
+    Blank* b = addedBlank();
+    const int needed = layout::testComponentsHp();
+    b->width = needed;
+    rack::ui::Menu* blankDevMenu = blankMenu(b, true);
+    menu::StayOpenItem* test = itemNamed(blankDevMenu, "Test components");
+    if (rows.size() == 6 && exportItem && test) {
+        test->refresh();
+        const std::string shown = test->rightText;
+        APP->engine->removeModule(m);
+        APP->engine->removeModule(b);
+        m->panelTheme = Theme(ThemeColor::Violet, ThemeMode::Dark);      // what the module's memory might hold once freed
+        b->width = needed - 1;
+        bool greyed = false;
+        for (menu::StayOpenItem* row : rows) {
+            row->refresh();
+            greyed = greyed || row->disabled;
+        }
+        check(!greyed, "once its module is gone, the theme builder's panel and silkscreen color rows grey none, reading nothing");
+        click(exportItem);
+        check(exports == 0, "once its module is gone, the layout export does nothing");
+        test->refresh();
+        check(test->disabled && test->rightText == shown, "once its Blank is gone, Test components is disabled and keeps what it showed, reading nothing");
+        click(test);
+        check(!b->testComponents, "once its Blank is gone, a click on Test components changes nothing");
+    } else {
+        check(false, "a dev build's PolyQuanta menu has the theme builder's color rows and the layout export, and its Blank menu Test components");
+        APP->engine->removeModule(m);
+        APP->engine->removeModule(b);
+    }
+    for (rack::ui::Menu* sub : rowMenus) delete sub;
+    delete builderSub; delete menu; delete blankDevMenu;
+    delete m; delete b;
 }
 
 // The plugin's default theme is kept in Rack's settings through the plugin's own settingsToJson and settingsFromJson
 // (src/plugin.cpp), which Rack calls with settings["pluginSettings"]["FUNmodules"] (Panel theme in docs/design.md): it's
-// Orange until Rack reads them, each default saved comes back, and settings without it keep the default. Runs before
-// any check that changes the default.
+// Orange in Auto until Rack reads them, each default's color and mode saved come back, and settings without them keep
+// the default. Runs before any check that changes the default.
 void checkPluginSettings() {
     using hi::ui::Theme;
-    check(hi::ui::defaultTheme() == Theme::Orange, "the plugin's default theme is Orange until Rack's settings are read");
-    for (Theme theme : hi::ui::kThemeDefaults) {
-        const std::string name = hi::ui::themeName(theme);
-        hi::ui::setDefaultTheme(theme);
-        json_t* saved = settingsToJson();
-        hi::ui::setDefaultTheme(theme == Theme::Dark ? Theme::Orange : Theme::Dark);
-        settingsFromJson(saved);
-        check(hi::ui::defaultTheme() == theme, "the plugin's default " + name + ", saved in Rack's settings, comes back");
-        json_decref(saved);
-    }
+    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto),
+          "the plugin's default theme is Orange in Auto until Rack's settings are read");
+    for (ThemeColor color : hi::ui::kThemeColors)
+        for (ThemeMode mode : hi::ui::kThemeModes) {
+            const Theme theme = hi::ui::Theme(color, mode);
+            hi::ui::setDefaultTheme(theme);
+            json_t* saved = settingsToJson();
+            hi::ui::setDefaultTheme(hi::ui::Theme(color == ThemeColor::Red ? ThemeColor::Blue : ThemeColor::Red,
+                                            mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark));
+            settingsFromJson(saved);
+            check(hi::ui::defaultTheme() == theme, "the plugin's default " + themeName(theme) + ", saved in Rack's settings, comes back");
+            json_decref(saved);
+        }
     json_t* none = json_object();
-    hi::ui::setDefaultTheme(Theme::Dark);
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark));
     settingsFromJson(none);
-    check(hi::ui::defaultTheme() == Theme::Dark, "Rack's settings without the plugin's default keep it");
+    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark), "Rack's settings without the plugin's default keep it");
     json_decref(none);
-    hi::ui::setDefaultTheme(Theme::Orange);
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
 }
 
+// "Theme ▸"'s part named `part`, such as "Color" or "Default mode", in `rows`, Theme ▸'s submenu, opened: its item and
+// its submenu.
+struct ThemePart {
+    hi::ui::menu::StayOpenItem* item = nullptr;
+    rack::ui::Menu* sub = nullptr;
+    ThemePart(rack::ui::Menu* rows, const std::string& part) {
+        item = rows ? itemNamed(rows, part) : nullptr;
+        sub = item ? item->createChildMenu() : nullptr;
+    }
+    ~ThemePart() { delete sub; }
+    ThemePart(const ThemePart&) = delete;
+    ThemePart& operator=(const ThemePart&) = delete;
+};
+
 // A module's "Theme ▸", in its module menu's Panel section (Panel theme in docs/design.md), for module `m` whose pick is
-// `pick`, its menu built by `buildMenu`, naming the module `name`: a new module is on Default, which the item shows as
-// its value. It lists the module's picks, Default, Orange, Dark, Black and Auto, and the plugin's default, "Default to
-// Orange", "Default to Dark", "Default to Black" and "Default to Auto", each ticked while it's in effect. Each pick is
-// one step named after its row, which Undo and Redo take back and forth, and the panel shows it: Orange, Dark or Black
-// as picked, Auto Dark while Rack's dark panel setting is on and Orange while it's off, and Default the plugin's
-// default. A change of the plugin's default
-// changes nothing in the module, so it records no step, and a module on Default shows it at once.
+// `pick`, its menu built by `buildMenu`, naming the module `name`, with the plugin's default Orange in Auto: a new
+// module is on Default for its color and its mode, which the item shows as "Default Orange, Default Auto". It lists
+// "Color ▸" and "Mode ▸", a separator, then "Default color ▸" and "Default mode ▸", each showing its value. "Color ▸"
+// lists Default, a separator, the eight colors and Rainbow, and "Mode ▸" Default, a separator, Light, Dark and Auto, the
+// module's own pick ticked alone. Each pick is one step, named after its path and row, such as "Theme Color Red",
+// which Undo and Redo take back and forth, and the item shows each part as picked, or "Default" and the default's,
+// and the panel shows it: a color in either mode, Light and Dark as picked, Auto Dark while Rack's dark panel setting
+// is on and Light while it's off, and a part on Default the default's. "Default color ▸" lists the eight colors and Rainbow, and
+// "Default mode ▸" Light, Dark and Auto, the default's ticked; a pick of one changes nothing in the module, so it
+// records no step, and the module, on Default, shows it at once.
 void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::function<rack::ui::Menu*()>& buildMenu, const std::string& name) {
     using hi::ui::Theme;
     using hi::ui::layout::shownTheme;
     const bool preferDark = rack::settings::preferDarkPanels;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(Theme::Orange);
-    check(*pick == Theme::Default, "a new " + name + " is on Default");
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    check(*pick == Theme(), "a new " + name + " is on Default for its color and its mode");
     rack::ui::Menu* menu = buildMenu();
     hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
     rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
     check(rows != nullptr, name + "'s Panel section has Theme ▸");
-    if (rows) {
-        check(themeItem->getRightText() == "Default", name + "'s Theme shows Default at first, not " + themeItem->getRightText());
-        check(sortedTextsOf(rows) == std::vector<std::string>({"Auto", "Black", "Dark", "Default", "Default to Auto", "Default to Black",
-                                                               "Default to Dark", "Default to Orange", "Orange"}),
-              name + "'s Theme lists Default, Orange, Dark, Black and Auto, then Default to Orange, Dark, Black and Auto");
-        // Each pick, the last back to Default, and the theme it shows under Rack's dark panel setting off and on, with
-        // the plugin's default Orange
-        const struct { const char* row; Theme theme; Theme light; Theme dark; } picks[] = {
-            {"Dark", Theme::Dark, Theme::Dark, Theme::Dark},
-            {"Black", Theme::Black, Theme::Black, Theme::Black},
-            {"Orange", Theme::Orange, Theme::Orange, Theme::Orange},
-            {"Auto", Theme::Auto, Theme::Orange, Theme::Dark},
-            {"Default", Theme::Default, Theme::Orange, Theme::Orange}};
-        // The plugin's default, picked with the module on Default, and the theme the module shows then
-        const struct { const char* row; Theme theme; Theme light; Theme dark; } defaults[] = {
-            {"Default to Dark", Theme::Dark, Theme::Dark, Theme::Dark},
-            {"Default to Black", Theme::Black, Theme::Black, Theme::Black},
-            {"Default to Auto", Theme::Auto, Theme::Orange, Theme::Dark},
-            {"Default to Orange", Theme::Orange, Theme::Orange, Theme::Orange}};
-        auto checkShown = [pick, &name](Theme light, Theme dark, const std::string& where) {
-            rack::settings::preferDarkPanels = false;
-            check(shownTheme(*pick) == light, name + " shows " + hi::ui::themeName(light) + " " + where + " with Rack's dark panels off");
-            rack::settings::preferDarkPanels = true;
-            check(shownTheme(*pick) == dark, name + " shows " + hi::ui::themeName(dark) + " " + where + " with Rack's dark panels on");
-        };
-        for (const auto& p : picks) {
-            hi::ui::menu::StayOpenItem* row = itemNamed(rows, p.row);
-            check(row != nullptr, name + "'s Theme has " + p.row);
-            if (!row) continue;
-            checkOneStep(m, std::string("Theme ") + p.row, [row]{ click(row); }, "picking " + std::string(p.row) + " on " + name);
-            check(*pick == p.theme && row->isChecked() && themeItem->getRightText() == p.row,
-                  "picking " + std::string(p.row) + " on " + name + " sets it, ticks it and shows it as Theme's value");
-            checkShown(p.light, p.dark, "once " + std::string(p.row) + " is picked");
-        }
-        for (const auto& d : defaults) {
-            hi::ui::menu::StayOpenItem* row = itemNamed(rows, d.row);
-            check(row != nullptr, name + "'s Theme has " + d.row);
-            if (!row) continue;
-            json_t* before = APP->engine->moduleToJson(m);
-            checkNoStep([row]{ click(row); }, d.row + std::string(" on ") + name);
-            json_t* after = APP->engine->moduleToJson(m);
-            check(json_equal(before, after), d.row + std::string(" changes nothing in ") + name);
-            check(hi::ui::defaultTheme() == d.theme && row->isChecked() && *pick == Theme::Default && themeItem->getRightText() == "Default",
-                  d.row + std::string(" on ") + name + " sets the plugin's default and ticks it, and the module stays on Default");
-            checkShown(d.light, d.dark, "on Default once " + std::string(d.row) + " is picked");
-            json_decref(before);
-            json_decref(after);
-        }
-        delete rows;
+    if (!rows) {
+        delete menu;
+        hi::ui::setDefaultTheme(pluginDefault);
+        return;
     }
+    check(themeItem->getRightText() == "Default Orange, Default Auto",
+          name + "'s Theme shows Default Orange, Default Auto at first, not " + themeItem->getRightText());
+    check(layoutOf(rows) == std::vector<std::string>({"Color", "Mode", "—", "Default color", "Default mode"}),
+          name + "'s Theme lists Color and Mode, a separator, then Default color and Default mode");
+    const std::vector<std::string> colors = {"White", "Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Rainbow"};
+    std::vector<std::string> colorRows = {"Default", "—"};
+    colorRows.insert(colorRows.end(), colors.begin(), colors.end());
+    ThemePart color(rows, "Color"), mode(rows, "Mode"), defaultColor(rows, "Default color"), defaultMode(rows, "Default mode");
+    const struct { const ThemePart* part; const char* title; std::vector<std::string> rows; const char* value; } parts[] = {
+        {&color, "Color", colorRows, "Default"},
+        {&mode, "Mode", {"Default", "—", "Light", "Dark", "Auto"}, "Default"},
+        {&defaultColor, "Default color", colors, "Orange"},
+        {&defaultMode, "Default mode", {"Light", "Dark", "Auto"}, "Auto"}};
+    bool opened = true;
+    for (const auto& p : parts) {
+        std::string listed;
+        for (const std::string& row : p.rows) listed += (listed.empty() ? "" : ", ") + row;
+        check(p.part->sub && layoutOf(p.part->sub) == p.rows && p.part->item->getRightText() == p.value,
+              name + "'s " + p.title + " lists " + listed + " alone, in that order, showing " + p.value + " at first");
+        opened = opened && p.part->sub;
+    }
+    if (!opened) {
+        delete rows;
+        delete menu;
+        hi::ui::setDefaultTheme(pluginDefault);
+        return;
+    }
+    // Whether `part`'s row `row` is ticked alone among its rows, and the part shows it as its value
+    auto tickedAlone = [](const ThemePart& part, const std::string& row) {
+        int ticked = 0;
+        bool own = false;
+        for (hi::ui::menu::StayOpenItem* each : itemsOf(part.sub)) {
+            ticked += each->isChecked() ? 1 : 0;
+            own = own || (each->getText() == row && each->isChecked());
+        }
+        return own && ticked == 1 && part.item->getRightText() == row;
+    };
+    // The theme `name` shows under Rack's dark panel setting off and on
+    auto checkShown = [pick, &name](Theme light, Theme dark, const std::string& where) {
+        rack::settings::preferDarkPanels = false;
+        check(shownTheme(*pick) == light, name + " shows " + themeName(light) + " " + where + " with Rack's dark panels off");
+        rack::settings::preferDarkPanels = true;
+        check(shownTheme(*pick) == dark, name + " shows " + themeName(dark) + " " + where + " with Rack's dark panels on");
+    };
+    // Each pick in turn, its part's row, the pick it leaves, Theme's text then, and what the panel shows, the last two
+    // back on Default
+    const struct { const ThemePart* part; const char* title; const char* row; Theme picked; const char* text; Theme light, dark; } picks[] = {
+        {&color, "Color", "Rainbow", hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Default), "Rainbow, Default Auto",
+         hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Light), hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Dark)},
+        {&color, "Color", "Red", hi::ui::Theme(ThemeColor::Red, ThemeMode::Default), "Red, Default Auto",
+         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
+        {&mode, "Mode", "Dark", hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), "Red, Dark",
+         hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
+        {&mode, "Mode", "Light", hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), "Red, Light",
+         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Light)},
+        {&mode, "Mode", "Auto", hi::ui::Theme(ThemeColor::Red, ThemeMode::Auto), "Red, Auto",
+         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
+        {&color, "Color", "Default", hi::ui::Theme(ThemeColor::Default, ThemeMode::Auto), "Default Orange, Auto",
+         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)},
+        {&mode, "Mode", "Default", Theme(), "Default Orange, Default Auto",
+         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)}};
+    for (const auto& p : picks) {
+        hi::ui::menu::StayOpenItem* row = itemNamed(p.part->sub, p.row);
+        const std::string what = std::string("picking ") + p.title + " " + p.row + " on " + name;
+        check(row != nullptr, name + "'s " + p.title + " has " + p.row);
+        if (!row) continue;
+        checkOneStep(m, std::string("Theme ") + p.title + " " + p.row, [row]{ click(row); }, what);
+        check(*pick == p.picked && tickedAlone(*p.part, p.row) && themeItem->getRightText() == p.text,
+              what + " sets it, ticks it alone, shows it as " + p.title + "'s value and " + p.text + " as Theme's, not " +
+                  themeItem->getRightText());
+        checkShown(p.light, p.dark, "once " + std::string(p.title) + " " + p.row + " is picked");
+    }
+    // The plugin's default, each part picked in turn with the module on Default, Theme's text then, and what the
+    // module shows, the last two back on Orange in Auto
+    const struct { const ThemePart* part; const char* title; const char* row; Theme pluginDefault; const char* text; Theme light, dark; } defaults[] = {
+        {&defaultColor, "Default color", "Rainbow", hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Auto), "Default Rainbow, Default Auto",
+         hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Light), hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Dark)},
+        {&defaultColor, "Default color", "Blue", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), "Default Blue, Default Auto",
+         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark)},
+        {&defaultMode, "Default mode", "Dark", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), "Default Blue, Default Dark",
+         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark)},
+        {&defaultMode, "Default mode", "Light", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), "Default Blue, Default Light",
+         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light)},
+        {&defaultColor, "Default color", "Orange", hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), "Default Orange, Default Light",
+         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light)},
+        {&defaultMode, "Default mode", "Auto", hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto), "Default Orange, Default Auto",
+         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)}};
+    for (const auto& d : defaults) {
+        hi::ui::menu::StayOpenItem* row = itemNamed(d.part->sub, d.row);
+        const std::string what = std::string(d.title) + " " + d.row + " on " + name;
+        check(row != nullptr, name + "'s " + d.title + " has " + d.row);
+        if (!row) continue;
+        json_t* before = APP->engine->moduleToJson(m);
+        checkNoStep([row]{ click(row); }, what);
+        json_t* after = APP->engine->moduleToJson(m);
+        check(json_equal(before, after), what + " changes nothing in the module");
+        json_decref(before);
+        json_decref(after);
+        check(hi::ui::defaultTheme() == d.pluginDefault && tickedAlone(*d.part, d.row) && *pick == Theme() &&
+                  themeItem->getRightText() == d.text,
+              what + " sets that part of the plugin's default, ticks it alone and shows it, and Theme shows " + d.text +
+                  ", the module staying on Default, not " + themeItem->getRightText());
+        checkShown(d.light, d.dark, "on Default once " + what + " is picked");
+    }
+    delete rows;
     delete menu;
     rack::settings::preferDarkPanels = preferDark;
     hi::ui::setDefaultTheme(pluginDefault);
 }
 
 // Each module's theme (Panel theme in docs/design.md): PolyQuanta's and Blank's picks, through their own menus, and
-// the plugin's default shared by every module: "Default to Dark" picked from a PolyQuanta's menu shows Dark on a Blank
-// and on another PolyQuanta on Default, while a module with its own pick keeps it, and "Default to Orange" picked from
-// the Blank's menu shows Orange on them again.
+// the plugin's default shared by every module, each part apart: "Default color ▸ Red" picked from a PolyQuanta's menu
+// shows Red on a Blank and on another PolyQuanta on Default, while a module with its own color, Violet, keeps it, and
+// "Default mode ▸ Dark" picked from the Blank's menu shows Dark on every module on Default's mode, the one with its own
+// color included, but not on one with its own Light; then the default back to Orange in Auto from each menu.
 void checkThemes() {
     using hi::ui::Theme;
     using hi::ui::layout::shownTheme;
@@ -3962,30 +4965,46 @@ void checkThemes() {
     checkThemePicks(b, &b->panelTheme, [b]{ return blankMenu(b); }, "Blank");
     PolyQuanta* other = addedModule();
     PolyQuanta* own = addedModule();
-    own->panelTheme = Theme::Orange;
+    own->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Default);
+    PolyQuanta* light = addedModule();
+    light->panelTheme = hi::ui::Theme(ThemeColor::Default, ThemeMode::Light);
     const bool preferDark = rack::settings::preferDarkPanels;
     rack::settings::preferDarkPanels = false;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(Theme::Orange);
-    auto pickDefault = [](rack::ui::Menu* menu, const std::string& row) {
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    auto pickDefault = [](rack::ui::Menu* menu, const std::string& part, const std::string& row) {
         hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
         rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
-        hi::ui::menu::StayOpenItem* item = rows ? itemNamed(rows, row) : nullptr;
-        check(item != nullptr, "the Theme menu has " + row);
-        if (item) click(item);
+        {
+            ThemePart opened(rows, part);
+            hi::ui::menu::StayOpenItem* item = opened.sub ? itemNamed(opened.sub, row) : nullptr;
+            check(item != nullptr, "the Theme menu's " + part + " has " + row);
+            if (item) click(item);
+        }
         delete rows;
         delete menu;
     };
-    pickDefault(polyQuantaMenu(m), "Default to Dark");
-    check(shownTheme(b->panelTheme) == Theme::Dark && shownTheme(other->panelTheme) == Theme::Dark,
-          "Default to Dark picked on a PolyQuanta shows Dark on a Blank and another PolyQuanta on Default");
-    check(shownTheme(own->panelTheme) == Theme::Orange, "Default to Dark leaves a module that picked Orange on Orange");
-    pickDefault(blankMenu(b), "Default to Orange");
-    check(shownTheme(m->panelTheme) == Theme::Orange && shownTheme(other->panelTheme) == Theme::Orange,
-          "Default to Orange picked on a Blank shows Orange on the PolyQuantas on Default");
+    pickDefault(polyQuantaMenu(m), "Default color", "Red");
+    check(shownTheme(b->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light),
+          "Default color Red picked on a PolyQuanta shows Red on a Blank and another PolyQuanta on Default");
+    check(shownTheme(own->panelTheme) == hi::ui::Theme(ThemeColor::Violet, ThemeMode::Light),
+          "Default color Red leaves a module that picked Violet on Violet");
+    pickDefault(blankMenu(b), "Default mode", "Dark");
+    check(shownTheme(m->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark) &&
+              shownTheme(own->panelTheme) == hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark),
+          "Default mode Dark picked on a Blank shows Dark on the PolyQuantas on Default's mode, Violet's included");
+    check(shownTheme(light->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light),
+          "Default mode Dark leaves a module that picked Light on Light, in the default's color");
+    pickDefault(blankMenu(b), "Default color", "Orange");
+    pickDefault(polyQuantaMenu(m), "Default mode", "Auto");
+    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light),
+          "Default color Orange and Default mode Auto put the default back, and a module on Default shows Orange Light");
     rack::settings::preferDarkPanels = preferDark;
     hi::ui::setDefaultTheme(pluginDefault);
-    for (PolyQuanta* p : {m, other, own}) removeModule(p);
+    for (PolyQuanta* p : {m, other, own, light}) removeModule(p);
     removeBlank(b);
 }
 
@@ -3999,6 +5018,116 @@ void checkBlankMenu() {
     removeBlank(b);
 }
 
+// A dev build's Blank menu adds "Test components" to its Panel section (Dev-build tools in docs/design.md), greyed,
+// with the width the samples need as its reason, while the Blank is narrower, and ticked once clicked, which records no
+// step and changes nothing its patch saves. Its widget then shows a sample of each component, the knob, the jack and
+// the screw in the Blank's look's colors and the rest in the theme builder's looks (Switches and buttons): a knob, a
+// jack and a screw, two lights, unlit and lit, three buttons, up, lit, and lit
+// and pressed, and the two- and three-position switches, upright and sideways, each in every position, all inside the
+// panel, centred on it, and hides them while the tick is off or the Blank is narrower again.
+void checkTestComponents() {
+    using namespace hi::ui::layout;
+    using Kind = ComponentSample::Kind;
+    WidgetScene widgetScene;
+    PluginInRepo inRepo;
+    Blank* b = addedBlank();
+    const int needed = testComponentsHp();
+    rack::ui::Menu* menu = blankMenu(b, true);
+    check(sectionOffers(menu, "Panel", {"Theme", "Test components"}), "a dev build's Blank's Panel section offers Theme and Test components");
+    hi::ui::menu::StayOpenItem* item = itemNamed(menu, "Test components");
+    if (!item) {
+        delete menu;
+        removeBlank(b);
+        return;
+    }
+    b->width = needed - 1;
+    item->refresh();
+    check(item->disabled && item->rightText.find(std::to_string(needed)) != std::string::npos,
+          rack::string::f("Test components is greyed on a %d HP Blank, its reason naming the %d HP it needs", needed - 1, needed));
+    b->width = needed;
+    item->refresh();
+    check(!item->disabled && !item->isChecked(), rack::string::f("Test components is unticked and not greyed on a %d HP Blank", needed));
+    json_t* before = APP->engine->moduleToJson(b);
+    checkNoStep([item]{ click(item); }, "Test components");
+    json_t* after = APP->engine->moduleToJson(b);
+    item->refresh();
+    check(item->isChecked() && b->testComponents && json_equal(before, after), "Test components ticks and changes nothing the patch saves");
+    json_decref(before);
+    json_decref(after);
+    delete menu;
+
+    BlankWidget* w = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(b));
+    w->step();
+    check(w->samples && w->samples->visible, "a Blank wide enough with Test components on shows the samples");
+    if (w->samples) {
+        // Each sample's kind and state, and a switch's positions and turn
+        std::map<std::string, int> shown;
+        bool inside = true;
+        const rack::math::Rect panel(rack::math::Vec(), w->box.size);
+        for (rack::widget::Widget* s : w->samples->children) {
+            const rack::math::Rect box(w->samples->box.pos.plus(s->box.pos), s->box.size);
+            inside = inside && panel.contains(box);
+            std::string key;
+            if (dynamic_cast<PanelKnob*>(s)) key = "knob";
+            else if (dynamic_cast<PanelJack*>(s)) key = "jack";
+            else if (dynamic_cast<PanelScrew*>(s)) key = "screw";
+            else if (auto* l = dynamic_cast<PanelLight<rack::componentlibrary::GreenLight>*>(s)) {
+                l->step();
+                key = l->color.a > 0.f ? "light lit" : "light unlit";
+            } else if (auto* p = dynamic_cast<PanelLightButton<rack::componentlibrary::GreenLight>*>(s)) {
+                p->step();
+                key = std::string("button ") + (p->isPressed() ? "pressed " : "up ") + (p->light->color.a > 0.f ? "lit" : "unlit");
+            } else if (auto* sw = dynamic_cast<PanelSwitch*>(s))
+                key = rack::string::f("switch %d%s at %d", sw->positions, sw->sideways ? " sideways" : "", sw->position());
+            ++shown[key];
+        }
+        std::map<std::string, int> want = {{"knob", 1}, {"jack", 1}, {"screw", 1}, {"light unlit", 1}, {"light lit", 1},
+                                           {"button up unlit", 1}, {"button up lit", 1}, {"button pressed lit", 1}};
+        for (int positions : {2, 3})
+            for (bool sideways : {false, true})
+                for (int p = 0; p < positions; ++p) want[rack::string::f("switch %d%s at %d", positions, sideways ? " sideways" : "", p)] = 1;
+        std::string got;
+        for (const auto& k : shown) got += rack::string::f(" %s ×%d,", k.first.c_str(), k.second);
+        check(shown == want, "the samples are a knob, a jack, a screw, a light unlit and lit, a button up, lit, and pressed, and each "
+                             "switch upright and sideways in each position, not" + got);
+        check(inside && std::fabs(w->samples->box.getCenter().x - w->box.size.x * 0.5f) < 1e-3f, "the samples sit inside the panel, centred on it");
+        // The knob, jack and screw samples take the Blank's look's colors, as its panel's own would
+        PanelKnob* sampleKnob = nullptr;
+        PanelJack* sampleJack = nullptr;
+        PanelScrew* sampleScrew = nullptr;
+        for (rack::widget::Widget* s : w->samples->children) {
+            if (auto* k = dynamic_cast<PanelKnob*>(s)) sampleKnob = k;
+            if (auto* j = dynamic_cast<PanelJack*>(s)) sampleJack = j;
+            if (auto* sc = dynamic_cast<PanelScrew*>(s)) sampleScrew = sc;
+        }
+        const struct { hi::ui::Theme theme; hi::ui::PanelColor print, panel; } looks[] = {
+            {hi::ui::Theme(ThemeColor::Yellow, ThemeMode::Dark), hi::ui::PanelColor::Yellow, hi::ui::PanelColor::Black},
+            {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::PanelColor::Black, hi::ui::PanelColor::Orange}};
+        for (const auto& look : looks) {
+            b->panelTheme = look.theme;
+            w->step();
+            check(sampleKnob && sampleJack && sampleScrew && sampleKnob->shownColor() == look.print && sampleJack->shownColor() == look.print &&
+                      sampleScrew->shownColor() == look.panel,
+                  "on a " + themeName(look.theme) + " Blank, the knob and jack samples show " +
+                      hi::ui::panelColorWord(look.print) + " and the screw " + hi::ui::panelColorWord(look.panel));
+        }
+        b->panelTheme = hi::ui::Theme();
+        // Wider, they stay centred
+        b->width = needed + 4;
+        w->step();
+        check(w->samples->visible && std::fabs(w->samples->box.getCenter().x - w->box.size.x * 0.5f) < 1e-3f,
+              "on a wider Blank the samples stay centred");
+        b->width = needed - 1;
+        w->step();
+        check(!w->samples->visible, "the samples hide once the Blank is narrower than they need");
+        b->width = needed;
+        b->testComponents = false;
+        w->step();
+        check(!w->samples->visible, "the samples hide once Test components is off");
+    }
+    delete w;   // which removes its module from the engine and deletes it
+}
+
 // A Blank's patch holds its width and its theme, which a load brings back, and a patch without them keeps a new
 // Blank's, 1 HP on Default; Rack's Initialize returns its theme to Default and keeps its width (Blank panel and
 // Initialize in docs/design.md), as one step, which Undo takes back.
@@ -4006,15 +5135,16 @@ void checkBlankPatch() {
     using hi::ui::Theme;
     Blank* saved = addedBlank();
     saved->width = 7;
-    saved->panelTheme = Theme::Dark;
+    saved->panelTheme = hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark);
     json_t* patch = saved->dataToJson();
     Blank* loaded = addedBlank();
     loaded->dataFromJson(patch);
-    check(loaded->width == 7 && loaded->panelTheme == Theme::Dark, "a Blank's patch brings back its width and its theme");
+    check(loaded->width == 7 && loaded->panelTheme == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark),
+          "a Blank's patch brings back its width and its theme's color and mode");
     json_t* empty = json_object();
     Blank* bare = addedBlank();
     bare->dataFromJson(empty);
-    check(bare->width == Blank::kNewWidthHp && bare->panelTheme == Theme::Default, "a patch without a Blank's keys keeps a new Blank's, 1 HP on Default");
+    check(bare->width == Blank::kNewWidthHp && bare->panelTheme == Theme(), "a patch without a Blank's keys keeps a new Blank's, 1 HP on Default");
     json_decref(empty);
     json_decref(patch);
 
@@ -4027,9 +5157,9 @@ void checkBlankPatch() {
     APP->engine->resetModule(saved);
     h->newModuleJ = APP->engine->moduleToJson(saved);
     APP->history->push(h);
-    check(saved->panelTheme == Theme::Default && saved->width == 7, "Initialize returns a Blank's theme to Default and keeps its width");
+    check(saved->panelTheme == Theme() && saved->width == 7, "Initialize returns a Blank's theme to Default and keeps its width");
     APP->history->undo();
-    check(saved->panelTheme == Theme::Dark && saved->width == 7, "Undo of Initialize brings a Blank's theme back");
+    check(saved->panelTheme == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark) && saved->width == 7, "Undo of Initialize brings a Blank's theme back");
     json_decref(before);
     for (Blank* b : {saved, loaded, bare}) removeBlank(b);
 }
@@ -4242,7 +5372,7 @@ void checkBlankResize() {
     // In the module browser
     BlankWidget* browser = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(nullptr));
     browser->step();
-    check(browser->box.size.x == hp && browser->panel->screws.size() == 2 && !browser->panel->module && browser->panel->pick() == Theme::Default,
+    check(browser->box.size.x == hp && browser->panel->screws.size() == 2 && !browser->panel->module && browser->panel->pick() == Theme(),
           "in the module browser, a Blank is 1 HP on Default, with a 1 HP panel's screws");
     check(!browser->panel->joinedLeft() && !browser->panel->joinedRight(), "in the module browser, a Blank keeps its whole border");
     for (bool right : {false, true}) {
@@ -4289,8 +5419,8 @@ void checkPanelWidgets() {
     const hi::ui::ThemePick* pick = m;
     check(panel && panel->module == pick, "PolyQuanta's panel shows its module's pick");
     check(drawing && drawing->module == pick, "PolyQuanta's sections and labels are drawn in its module's pick");
-    m->panelTheme = Theme::Dark;
-    check(panel && drawing && panel->pick() == Theme::Dark && drawing->pick() == Theme::Dark, "PolyQuanta's panel and drawing follow a new pick at once");
+    m->panelTheme = hi::ui::Theme(ThemeColor::Indigo, ThemeMode::Dark);
+    check(panel && drawing && panel->pick() == m->panelTheme && drawing->pick() == m->panelTheme, "PolyQuanta's panel and drawing follow a new pick at once");
 
     // Its screws sit over the rail's holes, centred on a half HP and 7.5 px from the panel's top or bottom edge, the rows
     // Rack's own panels place theirs on (Panel screws)
@@ -4316,32 +5446,35 @@ void checkPanelWidgets() {
     preview->addChild(browser);
     panel = dynamic_cast<ThemedPanel*>(browser->getPanel());
     drawing = drawingOf(browser);
-    check(panel && drawing && !panel->module && !drawing->module && panel->pick() == Theme::Default && drawing->pick() == Theme::Default,
+    check(panel && drawing && !panel->module && !drawing->module && panel->pick() == Theme() && drawing->pick() == Theme(),
           "in the module browser, PolyQuanta shows Default");
     browser->step();
     check(panel && !panel->joinedLeft() && !panel->joinedRight() && panel->screws.size() == 4,
           "in the module browser, PolyQuanta keeps its whole border and its four screws");
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(Theme::Orange);
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light));
     browser->step();
     preview->dirty = false;
     browser->step();
     check(!preview->dirty, "a preview isn't drawn again while its theme stays");
-    hi::ui::setDefaultTheme(Theme::Dark);
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Blue, ThemeMode::Default));
     browser->step();
-    check(preview->dirty, "a preview is drawn again once a new default changes its theme");
+    check(preview->dirty, "a preview is drawn again once a new default color changes its theme");
+    preview->dirty = false;
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Default, ThemeMode::Dark));
+    browser->step();
+    check(preview->dirty, "a preview is drawn again once a new default mode changes its theme");
+    preview->dirty = false;
+    themeBuilder.panel = builderPick(hi::ui::PanelColor::Red);
+    browser->step();
+    check(preview->dirty, "a preview is drawn again once the theme builder's picks change");
+    preview->dirty = false;
+    themeBuilder.screwCorners[0] = builderPick(hi::ui::PanelColor::White);
+    browser->step();
+    check(preview->dirty, "a preview is drawn again once one theme builder pick changes");
+    themeBuilder = ThemeBuilder();
     hi::ui::setDefaultTheme(pluginDefault);
     delete preview;
-}
-
-// The texts of a menu's stay-open items and its separators, in order, each separator as "—".
-std::vector<std::string> layoutOf(rack::ui::Menu* menu) {
-    std::vector<std::string> out;
-    for (rack::widget::Widget* w : menu->children) {
-        if (dynamic_cast<rack::ui::MenuSeparator*>(w)) out.push_back("—");
-        else if (auto* item = dynamic_cast<hi::ui::menu::StayOpenItem*>(w)) out.push_back(item->getText());
-    }
-    return out;
 }
 
 // A pick's item, such as a color setting's or "Output units ▸": in the menu `build` builds, the item `itemOf` finds,
@@ -4423,7 +5556,7 @@ void checkPicks(rack::engine::Module* m, Pick* pick, Pick fresh, const char* (*n
 }
 
 // Global display colors of `display`, "Channels ▸" `channels` and "CV ▸" `cv`.
-hi::ui::GlobalColors globalColors(hi::ui::LitColor display, hi::ui::ColorPick channels, hi::ui::ColorPick cv) {
+hi::ui::GlobalColors globalColors(hi::ui::ColorPick display, hi::ui::ColorPick channels, hi::ui::ColorPick cv) {
     hi::ui::GlobalColors g;
     g.display = display;
     g.channels = channels;
@@ -4438,14 +5571,15 @@ bool sameColors(const hi::ui::DisplayColors& a, const hi::ui::DisplayColors& b) 
     return same;
 }
 
-// Each channel's color and CV color, from "Color ▸" and "CV color ▸" in its name box's menu, and the global display
+// Each channel's color and CV color, from "Color ▸" and "CV color ▸" in its display's menu, and the global display
 // colors, from "Display color ▸" in the module menu's Panel section, with its "Channels ▸" and "CV ▸" (Lit displays in
 // docs/design.md), as checkPicks drives them, each with its rules above a separator and then the eight colors,
-// White, Red, Orange, Yellow, Green, Blue, Indigo and Violet, in the developer's order, and the display color's eight
-// above a separator and its two submenus. A pick of one leaves every other. Each channel's readout and name box are
-// lit in its color, and its knob rings in its color and CV color, and the strip's four boxes in the display color, as
-// the module's colors resolve, following a pick at once; in a new module, and in the module browser, which has no
-// module, every one is lit in the display color, Orange.
+// White, Red, Orange, Yellow, Green, Blue, Indigo and Violet, in the developer's order, the display color's above a
+// separator and its two submenus. A pick of one leaves every other. Each channel's display, its background, name and
+// readout, is lit in its color, and its knob rings in its color and CV color, and the global strip's display, its
+// background, its four boxes and its lit dividers, in the display color, as the module's colors resolve, following a pick at once. In a new module every one is lit in the display color, Match
+// theme, its theme's color, in Light and Dark alike, following a pick of it at once, or on Default the plugin
+// default's, following a new default; and in the module browser, which has no module, the plugin default's.
 void checkColors() {
     using namespace hi::ui::layout;
     using hi::ui::ColorPick;
@@ -4459,8 +5593,8 @@ void checkColors() {
         rows.insert(rows.end(), eight.begin(), eight.end());
         return rows;
     };
-    const PickMenu colorAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "Color"); }, {}, "Color"};
-    const PickMenu cvAt{[m]{ return nameBoxMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "CV color"); }, {}, "CV color"};
+    const PickMenu colorAt{[m]{ return displayMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "Color"); }, {}, "Color"};
+    const PickMenu cvAt{[m]{ return displayMenu(m, 3); }, [](rack::ui::Menu* menu) { return itemNamed(menu, "CV color"); }, {}, "CV color"};
     auto displayItem = [](rack::ui::Menu* menu) { return itemInSection(menu, "Panel", "Display color"); };
     const PickMenu displayAt{[m]{ return polyQuantaMenu(m); }, displayItem, {}, "Display color"};
     const PickMenu channelsAt{[m]{ return polyQuantaMenu(m); }, displayItem, {"Channels"}, "Display color Channels"};
@@ -4469,9 +5603,9 @@ void checkColors() {
                "channel 4's color");
     checkPicks(m, &m->displayColors.cvColors[3], ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Match channel"}),
                cvAt, "channel 4's CV color");
-    std::vector<std::string> displayRows = eight;
+    std::vector<std::string> displayRows = withEight({"Match theme"});
     displayRows.insert(displayRows.end(), {"—", "Channels", "CV"});
-    checkPicks(m, &m->displayColors.global.display, LitColor::Orange, hi::ui::litColorName, displayRows, displayAt, "the display color");
+    checkPicks(m, &m->displayColors.global.display, ColorPick::MatchTheme, hi::ui::colorPickName, displayRows, displayAt, "the display color");
     checkPicks(m, &m->displayColors.global.channels, ColorPick::MatchGlobal, hi::ui::colorPickName, withEight({"Match global", "Rainbow"}),
                channelsAt, "the display's Channels");
     checkPicks(m, &m->displayColors.global.cv, ColorPick::MatchChannel, hi::ui::colorPickName, withEight({"Match channel", "Reverse"}),
@@ -4482,7 +5616,7 @@ void checkColors() {
     const struct { const PickMenu* at; const char* row; std::function<void()> sets; const char* what; } picks[] = {
         {&colorAt, "Green", [&]{ expected.colors[3] = hi::ui::pickOf(LitColor::Green); }, "Green for channel 4's color"},
         {&cvAt, "Match channel", [&]{ expected.cvColors[3] = ColorPick::MatchChannel; }, "Match channel for channel 4's CV color"},
-        {&displayAt, "Indigo", [&]{ expected.global.display = LitColor::Indigo; }, "Indigo for the display color"},
+        {&displayAt, "Indigo", [&]{ expected.global.display = hi::ui::pickOf(LitColor::Indigo); }, "Indigo for the display color"},
         {&channelsAt, "Violet", [&]{ expected.global.channels = hi::ui::pickOf(LitColor::Violet); }, "Violet for the display's Channels"},
         {&globalCvAt, "Reverse", [&]{ expected.global.cv = ColorPick::Reverse; }, "Reverse for the display's CV"},
     };
@@ -4492,30 +5626,33 @@ void checkColors() {
         check(picked && sameColors(m->displayColors, expected), std::string(p.what) + " sets it and leaves every other color setting as it was");
     }
 
-    // A new module's, every channel in the display color, Orange, then two passes whose colors tell every channel, each
+    // A new module's, every channel in the display color, Match theme's, then two passes whose colors tell every channel, each
     // channel's two colors and the strip apart: each channel's pair of its own (distinctColors), with the display color
     // Red; then channels 1-4 back on Match global under Channels Rainbow, so in their Rainbow colors, with their CVs on
     // Match global under Reverse, so in channels 8-5's own colors, and the display color White
-    m->displayColors = hi::ui::DisplayColors(P::kChannels);
+    m->displayColors.takePicks(hi::ui::DisplayColors(P::kChannels));
     WidgetScene widgetScene;
     const Table t = polyQuantaLayout();
-    int tableRings = 0, tableBoxes = 0;
+    int tableRings = 0, tableBoxes = 0, tableDisplays = 0, tableDividers = 0;
     for (const Item& it : t) {
         tableRings += it.kind == Kind::Ring ? 1 : 0;
         tableBoxes += it.kind == Kind::MenuBox ? 1 : 0;
+        tableDisplays += it.kind == Kind::Display ? 1 : 0;
+        tableDividers += it.kind == Kind::LitDivider ? 1 : 0;
     }
-    // Each kind of display of `w`, how many there are, and whether each is lit in `colorOf` its channel's color, a ring
-    // also in `cvColorOf` its channel's CV color, or the display color, `strip`, for a box, naming the first that isn't
+    // Each kind of lit part of `w`, how many there are, and whether each is lit in `colorOf` its channel's color, a ring
+    // also in `cvColorOf` its channel's CV color, or the display color, `strip`, for the strip's display and its boxes,
+    // naming the first that isn't
     auto checkLit = [&](rack::app::ModuleWidget* w, const std::function<LitColor(int)>& colorOf, const std::function<LitColor(int)>& cvColorOf,
                         LitColor strip, const std::string& where) {
-        int readouts = 0, names = 0, rings = 0, boxes = 0;
-        std::string readout, name, ring, box;
+        int readouts = 0, names = 0, rings = 0, boxes = 0, displays = 0, dividers = 0;
+        std::string readout, name, ring, box, display, divider;
         auto see = [](std::string& wrong, bool ok, const std::string& what) { if (!ok && wrong.empty()) wrong = ": " + what + " isn't"; };
         for (rack::widget::Widget* child : w->children) {
             if (auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child)) {
                 ++readouts;
                 see(readout, d->litColor() == colorOf(d->ch), "channel " + std::to_string(d->ch + 1) + "'s");
-            } else if (auto* n = dynamic_cast<PolyQuantaWidget::NameBox*>(child)) {
+            } else if (auto* n = dynamic_cast<PolyQuantaWidget::NameField*>(child)) {
                 ++names;
                 see(name, n->litColor() == colorOf(n->channel), "channel " + std::to_string(n->channel + 1) + "'s");
             } else if (auto* r = dynamic_cast<KnobRing*>(child)) {
@@ -4529,40 +5666,73 @@ void checkColors() {
             } else if (auto* b = dynamic_cast<MenuBox*>(child)) {
                 ++boxes;
                 see(box, b->litColor() == strip, "one");
+            } else if (auto* l = dynamic_cast<LitDivider*>(child)) {
+                ++dividers;
+                see(divider, l->color && l->color(0) == strip, "one");
+            } else if (auto* d = dynamic_cast<DisplayBackground*>(child)) {
+                ++displays;
+                // Its channel, from the table's display where it sits, or -1 for the global strip's
+                const Item* at = nullptr;
+                for (const Item& it : t)
+                    if (it.kind == Kind::Display && d->box.pos.equals(rack::mm2px(rack::math::Vec(it.left(), it.top())))) at = &it;
+                if (!at) { see(display, false, "one away from every display of the table"); continue; }
+                see(display, d->color && d->color(0) == (at->id < 0 ? strip : colorOf(at->id)),
+                    at->id < 0 ? std::string("the global strip's") : "channel " + std::to_string(at->id + 1) + "'s");
             }
         }
+        check(displays == tableDisplays && display.empty(), where + ", every display's background is lit in its channel's color, the "
+                                                                    "global strip's in the display color" + display);
         check(readouts == P::kChannels && readout.empty(), where + ", every readout is lit in its channel's color" + readout);
-        check(names == P::kChannels && name.empty(), where + ", every name box is lit in its channel's color" + name);
+        check(names == P::kChannels && name.empty(), where + ", every name is lit in its channel's color" + name);
         check(rings == tableRings && ring.empty(), where + ", every knob's ring is lit in its channel's color and CV color" + ring);
         check(boxes == tableBoxes && box.empty(), where + ", every box of the global strip is lit in the display color" + box);
+        check(dividers == tableDividers && tableDividers > 0 && divider.empty(),
+              where + ", every lit divider of the global strip is lit in the display color" + divider);
     };
-    auto orange = [](int) { return LitColor::Orange; };
+    // Every display in color `c`
+    auto all = [](LitColor c) { return std::function<LitColor(int)>([c](int) { return c; }); };
+    const hi::ui::Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
-    checkLit(w, orange, orange, LitColor::Orange, "in a new module");
+    checkLit(w, all(LitColor::Orange), all(LitColor::Orange), LitColor::Orange, "in a new module, on the plugin's default Orange");
+    m->panelTheme = hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark);
+    checkLit(w, all(LitColor::Blue), all(LitColor::Blue), LitColor::Blue, "in a new module once its theme is Blue Dark");
+    m->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Light);
+    checkLit(w, all(LitColor::Violet), all(LitColor::Violet), LitColor::Violet, "in a new module once its theme is Violet Light");
+    m->panelTheme = hi::ui::Theme(ThemeColor::Default, ThemeMode::Dark);
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Green, ThemeMode::Default));
+    checkLit(w, all(LitColor::Green), all(LitColor::Green), LitColor::Green,
+             "in a new module on the default color once the plugin's default is Green");
+    m->panelTheme = hi::ui::Theme();
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
     distinctColors(m);
-    m->displayColors.global.display = LitColor::Red;
+    m->displayColors.global.display = hi::ui::pickOf(LitColor::Red);
     auto ownColor = [](int c) { return hi::ui::kLitColors[c]; };
     auto ownCv = [](int c) { return hi::ui::kLitColors[(c + 3) % 8]; };
     checkLit(w, ownColor, ownCv, LitColor::Red, "with each channel's two colors a pair of its own");
     for (int c = 0; c < 4; ++c) m->displayColors.colors[c] = m->displayColors.cvColors[c] = ColorPick::MatchGlobal;
     m->displayColors.global.channels = ColorPick::Rainbow;
     m->displayColors.global.cv = ColorPick::Reverse;
-    m->displayColors.global.display = LitColor::White;
+    m->displayColors.global.display = hi::ui::pickOf(LitColor::White);
     checkLit(w, ownColor, [&](int c) { return c < 4 ? ownColor(7 - c) : ownCv(c); }, LitColor::White,
              "once channels 1-4's colors and CV colors are Match global, with the display's Channels Rainbow and CV Reverse");
     delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
     rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
-    checkLit(browser, orange, orange, LitColor::Orange, "in the module browser");
+    checkLit(browser, all(LitColor::Orange), all(LitColor::Orange), LitColor::Orange, "in the module browser, on the plugin's default Orange");
+    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Indigo, ThemeMode::Dark));
+    checkLit(browser, all(LitColor::Indigo), all(LitColor::Indigo), LitColor::Indigo, "in the module browser once the plugin's default is Indigo");
     delete browser;
+    hi::ui::setDefaultTheme(pluginDefault);
 }
 
 // Each channel's readout shows its output in the units "Output units ▸" picks, in the module menu's Panel section
 // (Output units in docs/design.md): the item lists "Hertz (Hz)" and the three cents counts, Hertz in a new module, each
 // pick one step, as checkPicks drives it. Each readout shows its channel's output as hi::ui::readoutText gives it in the
 // units picked on the module's reference pitch, following a pick at once, Hertz by Rack's pitch standard from the Rack
-// SDK's own C4, the output limit's 10 V included, and "—" for each channel not playing, as every readout does in the
-// module browser, which has no module. A reference pick moves the cents counts onto its own 12-EDO at once. The widest
-// text any unit shows over the output's ±10 V, on any reference, fits the readout's box, which kReadoutWidest sizes.
+// SDK's own C4, the output limit's 10 V included, and nothing for each channel not playing, as every readout does in
+// the module browser, which has no module. A reference pick moves the cents counts onto its own 12-EDO at once. The
+// widest text any unit shows over the output's ±10 V, on any reference, fits as kReadoutWidest does, which the
+// readout's part of its display holds.
 void checkReadouts() {
     using namespace hi::ui::layout;
     using hi::ui::OutputUnits;
@@ -4597,8 +5767,8 @@ void checkReadouts() {
     for (int c = 0; c < playing; ++c) asPlayed = asPlayed && m->engine.lastOut(c) == outputs[c];
     check(asPlayed, "channels 1-4 output C4, C5, C3 and the output limit, 10 V, and no other channel plays");
 
-    // Every readout of `w` shows its channel's output in `units`, or "—" for a channel not playing, or only "—" when
-    // `silent`, naming the first that doesn't
+    // Every readout of `w` shows its channel's output in `units`, or nothing for a channel not playing, or nothing at all
+    // when `silent`, naming the first that doesn't
     auto checkTexts = [&](rack::app::ModuleWidget* w, OutputUnits units, bool silent, const std::string& where) {
         int readouts = 0;
         std::string wrong;
@@ -4606,14 +5776,14 @@ void checkReadouts() {
             auto* d = dynamic_cast<PolyQuantaWidget::Readout*>(child);
             if (!d) continue;
             ++readouts;
-            const std::string want = !silent && d->ch < playing ? hi::ui::readoutText(outputs[d->ch], units, hi::dsp::ReferencePitch()) : "—";
+            const std::string want = !silent && d->ch < playing ? hi::ui::readoutText(outputs[d->ch], units, hi::dsp::ReferencePitch()) : std::string();
             if (wrong.empty() && d->text() != want)
                 wrong = rack::string::f(": channel %d's shows \"%s\", not \"%s\"", d->ch + 1, d->text().c_str(), want.c_str());
         }
         check(readouts == P::kChannels && wrong.empty(), where + wrong);
     };
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
-    checkTexts(w, OutputUnits::Hertz, false, "in a new module, each playing channel's readout shows its output in Hertz, and each other \"—\"");
+    checkTexts(w, OutputUnits::Hertz, false, "in a new module, each playing channel's readout shows its output in Hertz, and each other nothing");
     for (OutputUnits units : {OutputUnits::CentsFromC4, OutputUnits::CentsFromA4, OutputUnits::CentsFromReference}) {
         pickRow(unitsAt, hi::ui::outputUnitsName(units));
         checkTexts(w, units, false, std::string("once ") + hi::ui::outputUnitsName(units) + " is picked, each playing channel's readout shows its output in it at once");
@@ -4645,11 +5815,11 @@ void checkReadouts() {
     }
     delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
     rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
-    checkTexts(browser, OutputUnits::Hertz, true, "in the module browser, every readout shows \"—\"");
+    checkTexts(browser, OutputUnits::Hertz, true, "in the module browser, every readout shows nothing");
     delete browser;
 
     // The widest text either unit shows, a hundredth of a volt apart from -10 V to 10 V, against kReadoutWidest, which
-    // the readout's box is measured from
+    // the readout's part of its display is checked to hold
     const Table t = polyQuantaLayout();
     const Item* readout = nullptr;
     for (const Item& it : t) if (it.kind == Kind::Readout && !readout) readout = &it;
@@ -4666,7 +5836,7 @@ void checkReadouts() {
             }
         }
     check(widest <= textWidthMM(readout->text, readout->textPx) + 1e-4f,
-          "the widest readout from -10 V to 10 V in any unit on any reference, \"" + widestText + "\", fits the readout's box, as \"" + readout->text + "\" does");
+          "the widest readout from -10 V to 10 V in any unit on any reference, \"" + widestText + "\", fits the readout's part, as \"" + readout->text + "\" does");
 }
 
 // Every module with controls keeps a margin of its panel's background 1 HP wide down each side (Side margins in
@@ -4887,14 +6057,598 @@ void checkJoinedPanels() {
     }
 }
 
+// Gives `model` the name plugin.json gives it, through Rack's own Model::fromJson, as Rack names each model from the
+// manifest at launch, which the harness's plugin doesn't load
+void nameFromManifest(rack::plugin::Model* model) {
+    json_error_t error;
+    json_t* manifest = json_load_file((std::string(PQ_REPO) + "/plugin.json").c_str(), 0, &error);
+    size_t i;
+    json_t* entry;
+    json_array_foreach(json_object_get(manifest, "modules"), i, entry)
+        if (model->slug == json_string_value(json_object_get(entry, "slug"))) model->fromJson(entry);
+    json_decref(manifest);
+}
+
+// A Blank joined into PolyQuanta's set shows PolyQuanta's theme as PolyQuanta shows it, on its panel and its screws, and
+// follows a change of it at once, while its own pick stays as it was, which its patch saves. Once it leaves the set, or
+// PolyQuanta is removed, it shows its own again, at once, without reading the removed module. A Blank between two
+// PolyQuantas follows the left one, whose set it joins. While it's joined, its "Theme ▸" names the main module it
+// follows, and its "Color ▸" and "Mode ▸" are greyed, with that as their reason, and open nothing, while "Default color
+// ▸" and "Default mode ▸" stay open to it (Joined panels in docs/design.md).
+void checkJoinedThemes() {
+    using hi::ui::Theme;
+    using hi::ui::layout::ThemedPanel;
+    using hi::ui::layout::PanelScrew;
+    WidgetScene widgetScene;
+    nameFromManifest(modelPolyQuanta);
+    const std::string mainName = modelPolyQuanta->name;
+    check(!mainName.empty(), "PolyQuanta's model is named from plugin.json");
+    rack::app::RackWidget* rackW = APP->scene->rack;
+    const float hp = rack::app::RACK_GRID_WIDTH, W = (float)pqlayout::kWidthHp;
+    auto placed = [rackW, hp](rack::app::ModuleWidget* w, float xHp) {
+        w->box.pos = rack::math::Vec(xHp * hp, 0.f);
+        rackW->addModule(w);
+        return w;
+    };
+    auto polyQuantaAt = [&placed](float xHp, Theme theme) {
+        PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+        APP->engine->addModule(m);
+        m->panelTheme = theme;
+        return placed(modelPolyQuanta->createModuleWidget(m), xHp);
+    };
+    auto blankAt = [&placed](float xHp, int width, Theme theme) {
+        Blank* b = addedBlank();
+        b->width = width;
+        b->panelTheme = theme;
+        return dynamic_cast<BlankWidget*>(placed(modelBlank->createModuleWidget(b), xHp));
+    };
+    auto frames = [rackW]() {
+        rackW->step();
+        rackW->step();
+    };
+    const Theme red = Theme(ThemeColor::Red, ThemeMode::Dark), green = Theme(ThemeColor::Green, ThemeMode::Light);
+    // Whether Blank widget `w`'s module, its panel and its screws show `theme`, after a frame for the screws
+    auto shows = [&frames](BlankWidget* w, Theme theme) {
+        const ThemedPanel* panel = dynamic_cast<ThemedPanel*>(w->getPanel());
+        bool screws = !panel->screws.empty();
+        frames();
+        for (rack::widget::Widget* screw : panel->screws) {
+            const PanelScrew* s = dynamic_cast<PanelScrew*>(screw);
+            screws = screws && s && s->shownColor() == hi::ui::layout::screwColor(theme, s->corner, 0);
+        }
+        return hi::ui::themePickOf(dynamic_cast<Blank*>(w->module)) == theme && panel->pick() == theme && screws;
+    };
+    // The Blank's own pick, as its patch saves it
+    auto saved = [](Blank* b) {
+        json_t* j = b->dataToJson();
+        Theme t;
+        hi::dsp::panelThemeFromJson(j, t);
+        json_decref(j);
+        return t;
+    };
+
+    rack::app::ModuleWidget* pqW = polyQuantaAt(20.f, red);
+    PolyQuanta* pq = dynamic_cast<PolyQuanta*>(pqW->module);
+    BlankWidget* bw = blankAt(20.f + W, 2, green);
+    Blank* b = dynamic_cast<Blank*>(bw->module);
+    frames();
+    check(shows(bw, red), "a 2 HP Blank on Green Light joined to PolyQuanta on Red Dark shows Red Dark, on its panel and its screws");
+    check(b->panelTheme == green && saved(b) == green, "a joined Blank keeps its own Green Light, which its patch saves");
+    pq->panelTheme = Theme(ThemeColor::Blue, ThemeMode::Light);
+    check(hi::ui::themePickOf(b) == pq->panelTheme, "a joined Blank follows PolyQuanta's change to Blue Light at once");
+    check(shows(bw, pq->panelTheme), "a joined Blank's panel and screws follow PolyQuanta's change to Blue Light");
+
+    // Its menu while joined
+    {
+        rack::ui::Menu* menu = blankMenu(b);
+        hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+        rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+        check(rows != nullptr, "a joined Blank's Theme ▸ opens");
+        if (rows) {
+            themeItem->refresh();
+            ThemePart color(rows, "Color"), mode(rows, "Mode"), defaultColor(rows, "Default color"), defaultMode(rows, "Default mode");
+            check(themeItem->rightText.find(mainName) != std::string::npos, "a joined Blank's Theme ▸ names " + mainName + ", which it follows, not " + themeItem->rightText);
+            for (const ThemePart* part : {&color, &mode}) {
+                if (!part->item) continue;
+                part->item->refresh();
+                check(part->item->disabled && part->item->rightText.find(mainName) != std::string::npos && !part->sub,
+                      "a joined Blank's " + part->item->getText() + " is greyed with " + mainName + " in its reason and opens nothing");
+            }
+            for (const ThemePart* part : {&defaultColor, &defaultMode}) {
+                if (!part->item) continue;
+                part->item->refresh();
+                check(!part->item->disabled && part->sub, "a joined Blank's " + part->item->getText() + " isn't greyed and opens");
+            }
+            check(color.item && mode.item && defaultColor.item && defaultMode.item, "a joined Blank's Theme ▸ lists Color, Mode, Default color and Default mode");
+        }
+        delete rows;
+        delete menu;
+    }
+
+    // Moved away from PolyQuanta, its own again, and its menu its own; moved back, PolyQuanta's again
+    check(rackW->requestModulePos(bw, rack::math::Vec((30.f + W) * hp, 0.f)), "the Blank moves away from PolyQuanta");
+    frames();
+    check(shows(bw, green), "a Blank moved away from PolyQuanta shows its own Green Light again, on its panel and its screws");
+    {
+        rack::ui::Menu* menu = blankMenu(b);
+        hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+        rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+        if (rows) {
+            themeItem->refresh();
+            ThemePart color(rows, "Color");
+            if (color.item) color.item->refresh();
+            check(themeItem->rightText.find(hi::ui::themeText(green, hi::ui::defaultTheme())) == 0 && color.item && !color.item->disabled && color.sub,
+                  "a Blank standing alone names its own theme in Theme ▸, and its Color ▸ isn't greyed and opens");
+        }
+        delete rows;
+        delete menu;
+    }
+    check(rackW->requestModulePos(bw, rack::math::Vec((20.f + W) * hp, 0.f)), "the Blank moves back to touch PolyQuanta");
+    frames();
+    check(shows(bw, pq->panelTheme), "a Blank moved back beside PolyQuanta shows PolyQuanta's theme again");
+
+    // PolyQuanta removed: before any frame, the Blank shows its own pick, reading nothing of the removed module
+    rackW->removeModule(pqW);
+    delete pqW;
+    check(hi::ui::themePickOf(b) == green, "once PolyQuanta is removed, the Blank shows its own Green Light at once");
+    check(shows(bw, green), "once PolyQuanta is removed, the Blank's panel and screws show its own Green Light");
+
+    // A Blank between two PolyQuantas joins the left one's set, and follows it
+    rack::app::ModuleWidget* leftPq = polyQuantaAt(100.f, red);
+    BlankWidget* between = blankAt(100.f + W, 1, green);
+    rack::app::ModuleWidget* rightPq = polyQuantaAt(101.f + W, Theme(ThemeColor::Violet, ThemeMode::Light));
+    frames();
+    check(hi::ui::themePickOf(dynamic_cast<Blank*>(between->module)) == red, "a Blank between two PolyQuantas follows the left one's Red Dark");
+
+    for (rack::app::ModuleWidget* w : {static_cast<rack::app::ModuleWidget*>(bw), leftPq, static_cast<rack::app::ModuleWidget*>(between), rightPq}) {
+        rackW->removeModule(w);
+        delete w;
+    }
+}
+
+// Rainbow's arch on PolyQuanta in a rack (Rainbow theme in docs/design.md), alone, 50 HP, and joined to a 9 HP Blank on
+// its right, a 59 HP set, by the doc's tables of which band each part takes: the top bar's display, each channel's,
+// the CHANGE and OUT jacks and the screws, either band for a part on a band's edge. One arch spans the set, both panels
+// placing it at the set's middle, so the two meet exactly at the join. Each display is one color, its name, readout,
+// menu boxes, arrows and lit dividers taking its band, and each label its control's. Taken from alone to joined and
+// back, in Light and in Dark, its screws, jacks and knobs pick their band again each time: each knob and jack whose
+// color changes marks its framebuffer to draw again, as Dark's banded print does, and every screw, which the panel
+// places anew for each set (Joined panels), is one to draw.
+void checkRainbowPanels() {
+    using namespace hi::ui::layout;
+    using hi::ui::Theme;
+    typedef PolyQuanta P;
+    WidgetScene widgetScene;
+    rack::app::RackWidget* rackW = APP->scene->rack;
+    const float hp = rack::app::RACK_GRID_WIDTH;
+    const int W = pqlayout::kWidthHp, blankHp = 9;
+    const Table t = polyQuantaLayout();
+    const hi::ui::ArchColors& arch = hi::ui::kRainbowArch;
+    auto frames = [rackW]() {
+        rackW->step();
+        rackW->step();
+    };
+    PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+    APP->engine->addModule(m);
+    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Light);
+    rack::app::ModuleWidget* pqW = modelPolyQuanta->createModuleWidget(m);
+    pqW->box.pos = rack::math::Vec(20.f * hp, 0.f);
+    rackW->addModule(pqW);
+    Blank* b = addedBlank();
+    b->width = blankHp;
+    BlankWidget* bw = dynamic_cast<BlankWidget*>(modelBlank->createModuleWidget(b));
+    bw->box.pos = rack::math::Vec(80.f * hp, 0.f);
+    rackW->addModule(bw);
+    frames();
+    const ThemedPanel* panel = dynamic_cast<ThemedPanel*>(pqW->getPanel());
+    const ThemedPanel* blankPanel = dynamic_cast<ThemedPanel*>(bw->getPanel());
+    LayoutDrawing* drawing = nullptr;
+    for (rack::widget::Widget* w : pqW->children)
+        if (auto* d = dynamic_cast<LayoutDrawing*>(w)) drawing = d;
+    check(panel && blankPanel && drawing, "PolyQuanta's panel and drawing, and the Blank's panel, are found");
+    if (!panel || !blankPanel || !drawing) return;
+    // A rule's band for a part, or either of two for a part on their edge
+    struct Bands {
+        int one, other;
+        Bands(int band) : one(band), other(band) {}
+        Bands(int a, int b) : one(a), other(b) {}
+        bool has(int band) const { return band == one || band == other; }
+    };
+    // The doc's table for a set: the top bar's band, each channel's display's, each CHANGE's, CHANGES', each OUT's,
+    // POLY OUT's, and the screws' at the top and at the bottom
+    struct Rule { const char* set; Bands top; Bands channels[8]; Bands changes[8]; Bands allChanges; Bands outs[8]; Bands polyOut; int topScrews, footScrews; };
+    const Rule alone = {"alone", 1, {1, 2, 2, 1, 3, 4, 4, 3}, {0, 1, 1, Bands(1, 2), 2, 2, 3, 3}, 3, {0, 0, 1, 1, 1, 2, 2, 2}, 3, 0, 3};
+    const Rule joined = {"joined to a 9 HP Blank", 1, {1, 2, 2, 2, 3, 4, 4, 4}, {1, Bands(1, 2), 2, Bands(2, 3), 3, 3, 4, 4}, 5,
+                         {1, 1, 2, 2, 3, 3, 3, 4}, 4, 0, 2};
+    // The band a display widget `d` of PolyQuanta shows now, and whether its color is its band's on Match theme
+    auto displayBand = [](const DisplayBackground* d, bool& colored) {
+        const int band = bandOf(d->place, d);
+        colored = d->color && d->color(band) == hi::ui::kRainbowArch.display[band];
+        return band;
+    };
+    // Whether PolyQuanta's displays, jacks and screws take the rule's bands, in Light: the displays lit in their band's
+    // display color, the outputs and screws in their band's paint; or in Dark, where the inputs are colored and the
+    // outputs and screws black
+    auto followsRule = [&](const Rule& rule, bool light) {
+        const std::string on = std::string(" on Rainbow ") + (light ? "Light" : "Dark") + " " + rule.set;
+        int displays = 0;
+        for (rack::widget::Widget* w : pqW->children) {
+            const DisplayBackground* d = dynamic_cast<DisplayBackground*>(w);
+            if (!d) continue;
+            const Item* at = nullptr;
+            for (const Item& it : t)
+                if (it.kind == Kind::Display && d->box.pos.equals(rack::mm2px(rack::math::Vec(it.left(), it.top())))) at = &it;
+            if (!at) continue;
+            ++displays;
+            bool colored = false;
+            const int band = displayBand(d, colored);
+            const Bands want = at->id < 0 ? rule.top : rule.channels[at->id];
+            const std::string name = at->id < 0 ? std::string("the top bar") : "channel " + std::to_string(at->id + 1) + "'s display";
+            check(want.has(band), name + " takes band " + std::to_string(want.one) + on + ", not band " + std::to_string(band));
+            check(colored, name + " is lit in its band's display color" + on);
+        }
+        check(displays == 9, "PolyQuanta has nine displays" + on);
+        for (rack::app::PortWidget* port : pqW->getOutputs()) {
+            const PanelJack* jack = dynamic_cast<PanelJack*>(port);
+            const int id = port->portId;
+            const Bands want = id == P::CHANGES_OUTPUT ? rule.allChanges : id == P::POLY_OUTPUT ? rule.polyOut
+                               : id < P::CHANGE_OUTPUT + 8 ? rule.changes[id - P::CHANGE_OUTPUT] : rule.outs[id - P::CH_OUTPUT];
+            bool ok = false;
+            for (int band : {want.one, want.other}) ok = ok || (jack && jack->shownColor() == (light ? arch.paint[band] : hi::ui::PanelColor::Black));
+            check(ok, labelUnderJack(t, Kind::Output, id) + (light ? " is in band " + std::to_string(want.one) + "'s paint" : " is black") + on);
+        }
+        for (rack::widget::Widget* w : panel->screws) {
+            const PanelScrew* screw = dynamic_cast<PanelScrew*>(w);
+            const bool top = screw && (screw->corner == ScrewCorner::TopLeft || screw->corner == ScrewCorner::TopRight);
+            const int band = top ? rule.topScrews : rule.footScrews;
+            check(screw && screw->shownColor() == (light ? arch.paint[band] : hi::ui::PanelColor::Black),
+                  std::string(top ? "a top" : "a bottom") + " screw is " + (light ? "in band " + std::to_string(band) + "'s paint" : "black") + on);
+        }
+    };
+    // PolyQuanta's knobs and jacks
+    std::vector<rack::widget::FramebufferWidget*> buffers;
+    std::vector<std::function<hi::ui::PanelColor()>> colors;
+    for (rack::app::ParamWidget* p : pqW->getParams())
+        if (auto* k = dynamic_cast<PanelKnob*>(p)) {
+            buffers.push_back(k->fb);
+            colors.push_back([k]{ return k->shownColor(); });
+        }
+    for (rack::app::PortWidget* p : pqW->getPorts())
+        if (auto* j = dynamic_cast<PanelJack*>(p)) {
+            buffers.push_back(j->fb);
+            colors.push_back([j]{ return j->shownColor(); });
+        }
+    // Whether each knob, jack and screw shows the color its look gives it over the band of the arch behind its centre
+    // on the set at `set`, from its centre's place in px
+    auto pickedByCentre = [&](SetPlace set) {
+        const hi::ui::ArchShape shape = archOf(set);
+        const Theme pick = m->panelTheme;
+        bool ok = true;
+        for (rack::app::ParamWidget* p : pqW->getParams())
+            if (auto* k = dynamic_cast<PanelKnob*>(p)) {
+                const rack::math::Vec c = k->box.getCenter();
+                ok = ok && k->shownColor() == knobColor(pick, k->channel, hi::ui::archBandAt(shape, c.x, c.y));
+            }
+        for (rack::app::PortWidget* p : pqW->getPorts())
+            if (auto* j = dynamic_cast<PanelJack*>(p)) {
+                const rack::math::Vec c = j->box.getCenter();
+                ok = ok && j->shownColor() == jackColor(pick, j->type == rack::engine::Port::OUTPUT, j->portId, hi::ui::archBandAt(shape, c.x, c.y));
+            }
+        for (rack::widget::Widget* w : panel->screws)
+            if (auto* s = dynamic_cast<PanelScrew*>(w)) {
+                const rack::math::Vec c = s->box.getCenter();
+                ok = ok && s->shownColor() == screwColor(pick, s->corner, hi::ui::archBandAt(shape, c.x, c.y));
+            }
+        return ok;
+    };
+    // A move of the Blank to `xHp`, after which every knob and jack whose color changed has marked its framebuffer to
+    // draw again, and those whose didn't haven't, and at least one changed; every screw's is marked; and, in Dark, the
+    // banded print's framebuffer is marked too
+    auto moveBlank = [&](float xHp, const std::string& what) {
+        for (rack::widget::Widget* w : panel->screws)
+            if (auto* screw = dynamic_cast<PanelScrew*>(w)) screw->fb->dirty = false;
+        std::vector<hi::ui::PanelColor> before;
+        for (size_t i = 0; i < buffers.size(); ++i) {
+            buffers[i]->dirty = false;
+            before.push_back(colors[i]());
+        }
+        drawing->banded->dirty = false;
+        check(rackW->requestModulePos(bw, rack::math::Vec(xHp * hp, 0.f)), "the Blank moves " + what);
+        frames();
+        bool marked = true;
+        int changed = 0;
+        for (size_t i = 0; i < buffers.size(); ++i) {
+            const bool differs = colors[i]() != before[i];
+            changed += differs ? 1 : 0;
+            marked = marked && buffers[i]->dirty == differs;
+        }
+        const bool dark = bandedPrint(panelLook(m->panelTheme));
+        check(changed > 0 && marked, "once the Blank moves " + what + ", the " + std::to_string(changed) +
+                                         " knobs and jacks whose color changed, and none else, mark their framebuffers to draw again");
+        bool screwsMarked = !panel->screws.empty();
+        for (rack::widget::Widget* w : panel->screws) {
+            const PanelScrew* screw = dynamic_cast<PanelScrew*>(w);
+            screwsMarked = screwsMarked && screw && screw->fb->dirty;
+        }
+        check(screwsMarked, "once the Blank moves " + what + ", every one of PolyQuanta's screws marks its framebuffer to draw");
+        if (dark) check(drawing->banded->dirty, "once the Blank moves " + what + ", Dark's banded print marks its framebuffer to draw again");
+    };
+
+    SetPlace own, whole, blankOwn, blankInSet;
+    own.setHp = W;
+    whole.setHp = blankInSet.setHp = W + blankHp;
+    blankOwn.setHp = blankHp;
+    blankInSet.offsetHp = W;
+    check(panel->setPlace() == own && blankPanel->setPlace() == blankOwn, "PolyQuanta and the Blank apart are each a set of their own");
+    check(pickedByCentre(own), "alone, each knob, jack and screw takes its look's color over the band behind its centre");
+    followsRule(alone, true);
+
+    // Each display one color, each label its control's
+    bool oneColor = true, labels = true, smiley = false;
+    for (const Item& it : t) {
+        const bool part = it.kind == Kind::Name || it.kind == Kind::Readout || it.kind == Kind::MenuBox || it.kind == Kind::Arrow ||
+                          it.kind == Kind::LitDivider;
+        const BandPlace place = bandPlace(t, it);
+        if (part) {
+            const BandPlace display = it.frame >= 0 ? bandPlace(t, t[(size_t)it.frame]) : BandPlace();
+            oneColor = oneColor && it.frame >= 0 && t[(size_t)it.frame].kind == Kind::Display && place.left == display.left &&
+                       place.right == display.right && place.y == display.y;
+        }
+        if (it.matches >= 0) {
+            const Item& control = t[(size_t)it.matches];
+            const BandPlace want = bandPlace(t, control);
+            const bool same = place.left == want.left && place.right == want.right && place.y == want.y;
+            if (it.kind == Kind::Label) labels = labels && same && (control.kind == Kind::Param || control.kind == Kind::Input || control.kind == Kind::Output);
+            if (it.kind == Kind::Art) smiley = same && control.kind == Kind::Art;
+        }
+    }
+    check(oneColor, "each display's name, readout, menu boxes, arrows and lit dividers take its display's band");
+    check(labels, "each knob's and jack's label takes its control's band");
+    check(smiley, "the smiley takes the brand name's band");
+
+    // Joined: one arch across the 59 HP set, meeting exactly at the join
+    check(rackW->requestModulePos(bw, rack::math::Vec((20.f + (float)W) * hp, 0.f)), "the Blank moves to join PolyQuanta");
+    frames();
+    check(panel->setPlace() == whole && blankPanel->setPlace() == blankInSet,
+          "joined, PolyQuanta is at the left of a 59 HP set and the Blank 50 HP into it");
+    const hi::ui::ArchShape left = archOf(whole), right = archOf(blankInSet);
+    bool meets = std::fabs(left.centreX - (right.centreX + (float)W * hp)) < 1e-3f && left.centreY == right.centreY && left.stretch == right.stretch;
+    for (int k = 0; k < 6; ++k) meets = meets && left.radii[k] == right.radii[k];
+    for (float y = 0.f; y <= rack::app::RACK_GRID_HEIGHT; y += 0.5f)
+        meets = meets && hi::ui::archBandAt(left, (float)W * hp - 0.01f, y) == hi::ui::archBandAt(right, -0.01f, y) &&
+                hi::ui::archBandAt(left, (float)W * hp + 0.01f, y) == hi::ui::archBandAt(right, 0.01f, y);
+    check(meets && std::fabs(left.centreX - 442.5f) < 1e-3f && std::fabs(left.stretch - 1.18f) < 1e-4f,
+          "the two panels place one arch at the set's middle, 442.5 px, stretched by 1.18, the same on each side of the join");
+    check(pickedByCentre(whole), "joined, each knob, jack and screw takes its look's color over the band behind its centre on the set's arch");
+    followsRule(joined, true);
+
+    // Alone and joined again, in Light and in Dark, each move picking the bands again
+    moveBlank(80.f, "away in Light");
+    check(pickedByCentre(own), "apart again in Light, each knob, jack and screw takes its band on its own arch again");
+    followsRule(alone, true);
+    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Dark);
+    frames();
+    check(pickedByCentre(own), "on Rainbow Dark apart, each knob, jack and screw takes its look's color over its band");
+    followsRule(alone, false);
+    moveBlank(20.f + (float)W, "to join PolyQuanta in Dark");
+    check(pickedByCentre(whole), "joined in Dark, each knob, jack and screw takes its band on the set's arch");
+    followsRule(joined, false);
+    moveBlank(80.f, "away in Dark");
+    check(pickedByCentre(own), "apart again in Dark, each knob, jack and screw takes its band on its own arch again");
+    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Light);
+    frames();
+    moveBlank(20.f + (float)W, "to join PolyQuanta in Light");
+    check(pickedByCentre(whole), "joined again in Light, each knob, jack and screw takes its band on the set's arch again");
+
+    for (rack::app::ModuleWidget* w : {pqW, static_cast<rack::app::ModuleWidget*>(bw)}) {
+        rackW->removeModule(w);
+        delete w;
+    }
+}
+
+// Dark Rainbow's banded print, PolyQuanta's drawing's (Rainbow theme in docs/design.md), shown only while the look's
+// print is an arch, as Rainbow Dark's is, and not Rainbow Light's or a color's. Its drawing draws each part of it by
+// where it draws: over the screen, each in the band behind its middle, at normal blending; rendering its own
+// framebuffer, every part in white, then the bands with nanovg's ATOP, which paints each only where the print is, the
+// outermost over its whole box and each inside it an ellipse, Red to Violet; and inside another framebuffer, as the
+// module browser draws its preview into one, never ATOP, which would paint the opaque panel under it, but that
+// framebuffer's alpha as the print's mask: every paint but the bands keeps the colour there, the print's darkening it
+// by the mask, the bands adding their colours by it, and the last setting the alpha back to opaque. The displays'
+// borders are in the banded print, and each knob ring's and light's over it, in one paint, its control's band's, as
+// the knobs are.
+void checkBandedPrint() {
+    using namespace hi::ui::layout;
+    using hi::ui::Theme;
+    WidgetScene widgetScene;
+    PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
+    APP->engine->addModule(m);
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    LayoutDrawing* drawing = nullptr;
+    for (rack::widget::Widget* child : w->children)
+        if (auto* d = dynamic_cast<LayoutDrawing*>(child)) drawing = d;
+    check(drawing && drawing->banded && drawing->banded->children.size() == 1, "PolyQuanta's drawing has its banded print, with its drawing");
+    if (!drawing || !drawing->banded || drawing->banded->children.size() != 1) {
+        delete w;
+        return;
+    }
+    const Theme rainbowDark(ThemeColor::Rainbow, ThemeMode::Dark);
+    for (const Theme theme : {Theme(ThemeColor::Rainbow, ThemeMode::Light), Theme(ThemeColor::Orange, ThemeMode::Dark), rainbowDark}) {
+        m->panelTheme = theme;
+        drawing->step();
+        check(drawing->banded->visible == (theme == rainbowDark),
+              theme == rainbowDark ? std::string("the banded print shows on Rainbow Dark") : "the banded print is hidden on " + themeName(theme));
+    }
+    rack::widget::Widget* print = drawing->banded->children.front();
+    const hi::ui::ArchColors& arch = hi::ui::kRainbowArch;
+    // Whether `p` is in one of the arch's colors, its band's, `band`, if given
+    auto inArch = [&arch](const RecordingContext::Paint& p, int band) {
+        for (int b = 0; b < hi::ui::kArchBands; ++b)
+            if ((band < 0 || b == band) && closeColors(p.color, colorOf(arch.paint[b])) && p.color.a == 1.f) return true;
+        return false;
+    };
+    auto blendIs = [](const RecordingContext::Paint& p, int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {
+        return p.blend.srcRGB == srcRGB && p.blend.dstRGB == dstRGB && p.blend.srcAlpha == srcAlpha && p.blend.dstAlpha == dstAlpha;
+    };
+    const NVGcolor white = nvgRGB(0xFF, 0xFF, 0xFF);
+
+    // Over the screen
+    RecordingContext screen;
+    print->draw(screen.args());
+    const size_t parts = screen.paints.size();
+    bool banded = parts > 0, normal = parts > 0;
+    std::vector<bool> bandsSeen(hi::ui::kArchBands, false);
+    for (const RecordingContext::Paint& p : screen.paints) {
+        banded = banded && inArch(p, -1);
+        normal = normal && isNormalBlend(p.blend);
+        for (int b = 0; b < hi::ui::kArchBands; ++b) bandsSeen[(size_t)b] = bandsSeen[(size_t)b] || inArch(p, b);
+    }
+    const int seen = (int)std::count(bandsSeen.begin(), bandsSeen.end(), true);
+    check(banded && normal && seen >= 5, rack::string::f("over the screen, the banded print draws its %d parts each in its band's color, %d bands among them, "
+                                                         "at normal blending", (int)parts, seen));
+
+    // Rendering its own framebuffer
+    drawing->banded->rendering = true;
+    RecordingContext own;
+    print->draw(own.args());
+    drawing->banded->rendering = false;
+    bool ok = own.paints.size() == parts + (size_t)hi::ui::kArchBands;
+    for (size_t i = 0; ok && i < parts; ++i) ok = closeColors(own.paints[i].color, white) && isNormalBlend(own.paints[i].blend);
+    for (int b = 0; ok && b < hi::ui::kArchBands; ++b) {
+        const RecordingContext::Paint& p = own.paints[parts + (size_t)b];
+        ok = !p.stroke && inArch(p, b) && blendIs(p, NVG_DST_ALPHA, NVG_ONE_MINUS_SRC_ALPHA, NVG_DST_ALPHA, NVG_ONE_MINUS_SRC_ALPHA);
+    }
+    const bool wholeBox = ok && own.paints[parts].bounds[0] <= 0.f && own.paints[parts].bounds[1] <= 0.f &&
+                          own.paints[parts].bounds[2] >= print->box.size.x && own.paints[parts].bounds[3] >= print->box.size.y;
+    check(ok && wholeBox, rack::string::f("rendering its own framebuffer, the banded print draws its %d parts in white, then the seven bands ATOP, Red over its "
+                                          "whole box first, not %d paints",
+                                          (int)parts, (int)own.paints.size()));
+
+    // Inside another framebuffer
+    // Only whether there's one is read, so any address stands for it
+    int outer = 0;
+    RecordingContext nested;
+    rack::widget::Widget::DrawArgs args = nested.args();
+    args.fb = reinterpret_cast<NVGLUframebuffer*>(&outer);
+    print->draw(args);
+    ok = nested.paints.size() == parts + 3 + (size_t)hi::ui::kArchBands;
+    bool noAtop = true;
+    for (const RecordingContext::Paint& p : nested.paints) noAtop = noAtop && !(p.blend.srcRGB == NVG_DST_ALPHA && p.blend.dstRGB == NVG_ONE_MINUS_SRC_ALPHA);
+    size_t at = 0;
+    ok = ok && blendIs(nested.paints[at++], NVG_ZERO, NVG_ONE, NVG_ZERO, NVG_ZERO);
+    for (size_t i = 0; ok && i < parts; ++i) ok = blendIs(nested.paints[at++], NVG_ZERO, NVG_ONE, NVG_ONE, NVG_ONE);
+    ok = ok && blendIs(nested.paints[at++], NVG_ZERO, NVG_ONE_MINUS_DST_ALPHA, NVG_ZERO, NVG_ONE);
+    for (int b = 0; ok && b < hi::ui::kArchBands; ++b) {
+        const RecordingContext::Paint& p = nested.paints[at++];
+        ok = inArch(p, b) && blendIs(p, NVG_DST_ALPHA, NVG_ONE, NVG_ZERO, NVG_ONE);
+    }
+    ok = ok && blendIs(nested.paints[at++], NVG_ZERO, NVG_ONE, NVG_ONE, NVG_ZERO);
+    check(ok && noAtop, rack::string::f("inside another framebuffer, the banded print clears its alpha, draws its %d parts into it, darkens the colour under "
+                                        "them, adds the seven bands by it and sets it opaque again, never ATOP, not %d paints",
+                                        (int)parts, (int)nested.paints.size()));
+
+    // The borders: the displays' in the banded print, the rings' and lights' over it in their controls' bands
+    const Table t = polyQuantaLayout();
+    SetPlace alone;
+    alone.setHp = pqlayout::kWidthHp;
+    RecordingContext inPrint, over;
+    drawBorders(inPrint.vg, t, rainbowDark, alone, PrintPass::Banded, &white);
+    drawBorders(over.vg, t, rainbowDark, alone, PrintPass::Over, nullptr);
+    size_t displays = 0, overAt = 0;
+    bool solid = true;
+    for (const Item& it : t) {
+        if (!hasBorder(it)) continue;
+        if (it.kind == Kind::Display) {
+            ++displays;
+            continue;
+        }
+        const NVGcolor band = colorOf(arch.paint[bandOf(bandPlace(t, it), alone)]);
+        solid = solid && overAt < over.paints.size() && over.paints[overAt].stroke && closeColors(over.paints[overAt].color, band);
+        overAt += it.kind == Kind::Ring ? 2 : 1;
+    }
+    bool displaysInPrint = inPrint.paints.size() == displays;
+    for (const RecordingContext::Paint& p : inPrint.paints) displaysInPrint = displaysInPrint && p.stroke && closeColors(p.color, white);
+    check(displaysInPrint, rack::string::f("on Rainbow Dark, the banded print holds the %d displays' borders alone, not %d paints", (int)displays,
+                                           (int)inPrint.paints.size()));
+    check(solid && overAt == over.paints.size(), "on Rainbow Dark, each knob ring's and light's border is drawn over the banded print, in its control's band");
+    delete w;
+}
+
+// Every module's widget is the shared one (SharedModuleWidget), which looks switched off while its module is bypassed
+// (Bypass in docs/design.md): its children draw on the panel unfaded, at full opacity, where Rack's own
+// ModuleWidget::draw fades a bypassed module's to kRackBypassAlpha, so the constant matches Rack's, and nothing draws
+// on the light layer, which draws again once the module isn't bypassed. In the module browser, with no module, it's
+// never bypassed. PolyQuanta draws its lit displays and rings on the light layer, so its bypass shows.
+void checkBypassLook() {
+    using hi::ui::SharedModuleWidget;
+    WidgetScene widgetScene;
+    for (rack::plugin::Model* model : {modelPolyQuanta, modelBlank, modelTemplateModule}) {
+        rack::app::ModuleWidget* browser = model->createModuleWidget(nullptr);
+        const SharedModuleWidget* shared = dynamic_cast<SharedModuleWidget*>(browser);
+        check(shared && !shared->moduleBypassed(), model->slug + "'s widget is the shared module widget, never bypassed in the module browser");
+        delete browser;
+    }
+    // A child that fills its box once on the panel and once on the light layer
+    struct Painter : rack::widget::Widget {
+        void fill(const DrawArgs& args) {
+            nvgBeginPath(args.vg);
+            nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
+            nvgFillColor(args.vg, nvgRGB(255, 255, 255));
+            nvgFill(args.vg);
+        }
+        void draw(const DrawArgs& args) override { fill(args); }
+        void drawLayer(const DrawArgs& args, int layer) override {
+            if (layer == 1) fill(args);
+        }
+    };
+    PolyQuanta* m = addedModule();
+    SharedModuleWidget* w = new SharedModuleWidget;
+    w->setModule(m);
+    w->box.size = rack::math::Vec(4.f * rack::app::RACK_GRID_WIDTH, rack::app::RACK_GRID_HEIGHT);
+    Painter* painter = new Painter;
+    painter->box.size = rack::math::Vec(10.f, 10.f);
+    w->addChild(painter);
+    // The opacity of each paint the widget draws on the panel, through `draw`, or on the light layer
+    auto opacities = [w](const std::function<void(const rack::widget::Widget::DrawArgs&)>& draw) {
+        RecordingContext recording;
+        draw(recording.args());
+        std::vector<float> out;
+        for (const RecordingContext::Paint& p : recording.paints) out.push_back(p.color.a);
+        return out;
+    };
+    auto onPanel = [w](const rack::widget::Widget::DrawArgs& args) { w->draw(args); };
+    auto onLights = [w](const rack::widget::Widget::DrawArgs& args) { w->drawLayer(args, 1); };
+    auto rackOwn = [w](const rack::widget::Widget::DrawArgs& args) { w->rack::app::ModuleWidget::draw(args); };
+    const auto full = [](const std::vector<float>& a) { return a.size() == 1 && std::fabs(a[0] - 1.f) < 1e-5f; };
+    check(!w->moduleBypassed() && full(opacities(onPanel)) && full(opacities(onLights)),
+          "a module not bypassed draws its children on the panel and on the light layer at full opacity");
+    APP->engine->bypassModule(m, true);
+    check(w->moduleBypassed(), "a bypassed module's widget knows it's bypassed");
+    const std::vector<float> faded = opacities(rackOwn);
+    check(faded.size() == 1 && std::fabs(faded[0] - hi::ui::kRackBypassAlpha) < 1e-5f,
+          rack::string::f("Rack's own ModuleWidget::draw fades a bypassed module to kRackBypassAlpha, %g", hi::ui::kRackBypassAlpha));
+    check(full(opacities(onPanel)), "a bypassed module draws its children on the panel unfaded, at full opacity");
+    check(opacities(onLights).empty(), "a bypassed module draws nothing on the light layer");
+    APP->engine->bypassModule(m, false);
+    check(full(opacities(onLights)), "once the module isn't bypassed, it draws on the light layer again");
+    delete w;
+
+    PolyQuanta* pq = addedModule();
+    rack::app::ModuleWidget* pqW = modelPolyQuanta->createModuleWidget(pq);
+    check(!opacities([pqW](const rack::widget::Widget::DrawArgs& args) { pqW->drawLayer(args, 1); }).empty(),
+          "PolyQuanta draws on the light layer while it isn't bypassed, so its bypass shows");
+    APP->engine->bypassModule(pq, true);
+    check(opacities([pqW](const rack::widget::Widget::DrawArgs& args) { pqW->drawLayer(args, 1); }).empty(),
+          "a bypassed PolyQuanta draws nothing on the light layer");
+    delete pqW;
+}
+
 // Each knob's ring draws its setting's arc from the knob's zero, the middle for a knob whose range is centred on 0,
 // such as OCTAVE, DETUNE or a curve, and the left end for the rest, such as STRENGTH or WAVE, to its setting, and its
 // CV arc only while CV moves the knob: none with no MOD jack patched, and with real CV through each block's own MOD,
 // from the setting to where the CV moves the knob, stopping at its end, and snapped for WAVE and OCTAVE, which play
 // their nearest place (Knob rings and MOD inputs in docs/design.md). MOD ALL's CV moves every channel's ring, adding to
 // a channel's own. A knob dragged while process() still plays its old value, as Rack smooths a drag, draws its CV arc
-// from where it's dragged, and none on a channel whose CV is 0 V; a bypassed module draws none. In the module browser
-// a ring draws no arcs.
+// from where it's dragged, and none on a channel whose CV is 0 V. In the module browser a ring draws no arcs.
 void checkKnobRings() {
     using namespace hi::ui::layout;
     typedef PolyQuanta P;
@@ -4960,12 +6714,6 @@ void checkKnobRings() {
     h.knob(0, K::Octave, 2.f);
     h.knob(0, K::Detune, 0.f);
     h.step();
-    APP->engine->bypassModule(h.m, true);
-    bool bypassed = true;
-    for (const std::unique_ptr<KnobRing>& r : rings) bypassed = bypassed && r->cvArc().empty();
-    check(bypassed, "while the module is bypassed, no ring draws a CV arc");
-    APP->engine->bypassModule(h.m, false);
-    check(!rings[0]->cvArc().empty(), "once the module is no longer bypassed, the rings draw their CV arcs again");
     for (const auto& k : settings) h.plugMod(k.c, 0);
     h.step();
     bool none = true;
@@ -4999,7 +6747,7 @@ void checkKnobRings() {
 // While a knob does nothing its ring goes dark, showing no lit arcs (Knob rings in docs/design.md): the vibrato's DEPTH,
 // OFFSET, DELAY, SWELL, WAVE, WIDTH and DRIFT while their channel's RATE plays 0, as a new module's does, and a curve
 // while its direction's TIME plays 0, each played as its setting plus its CV, so CV raising RATE or a TIME from 0 lights
-// them and CV taking RATE to 0 turns them dark, and while the module is bypassed they follow the settings alone. RATE's,
+// them and CV taking RATE to 0 turns them dark. RATE's,
 // the TIMEs' and the top row's rings never go dark, and each ring follows its own channel.
 void checkRingsGoDark() {
     using namespace hi::ui::layout;
@@ -5051,10 +6799,6 @@ void checkRingsGoDark() {
     check(vibratoDark(1, false) && !dark(1, K::FallCurve) && dark(1, K::RiseCurve),
           "CV raising channel 2's RATE and FALL TIME from 0 lights its vibrato rings and its fall curve's");
     check(vibratoDark(0, true), "CV taking channel 1's RATE from 0.5 to 0 turns its vibrato rings dark");
-    APP->engine->bypassModule(h.m, true);
-    check(vibratoDark(0, false) && vibratoDark(1, true) && dark(1, K::FallCurve),
-          "while the module is bypassed, the rings follow the settings alone");
-    APP->engine->bypassModule(h.m, false);
     h.plugMod(0, 0);
     h.plugMod(1, 0);
 }
@@ -5072,7 +6816,7 @@ void rackKnobMove(rack::engine::ParamQuantity* q, float delta) { q->setValue(q->
 // and its next move lands it on the new tuning's nearest step; and DEPTH in cents moves smoothly. A ring's CV arc ends
 // on the step STEP plays, and on the eighth step DEPTH in steps plays.
 void checkKnobsLand() {
-    typedef PolyQuantaWidget::KnobMenuTrimpot Knob;
+    typedef PolyQuantaWidget::MenuKnob Knob;
     PolyQuanta* m = addedModule();
     WindowStandIn window;
     auto knobFor = [m](int k) {
@@ -5158,7 +6902,7 @@ void checkKnobsLand() {
 // knob; and White no different from the other colors. A CV color of Match channel follows its channel's color, so the
 // ring stays one arc once the color is picked again, where a CV color picked the same as it splits. A channel whose two
 // picks are a new module's, Match global, lights one arc in the display color, and two once the display's CV is
-// Reverse. While the module is bypassed, the setting's light alone. In the module browser a ring lights nothing. Each
+// Reverse. In the module browser a ring lights nothing. Each
 // channel has a pair of colors of its own, so a ring fed another channel's, or its two colors swapped, shows. The core tests check the rule itself (hi::ui::stripLights), and this that the
 // rings feed it their channel's colors and the CV process() plays.
 void checkRingLights() {
@@ -5212,15 +6956,6 @@ void checkRingLights() {
               rack::string::f("%s's ring lights its color from %.2f to %.2f and its CV color from %.2f to %.2f, not %.2f to %.2f and %.2f to %.2f",
                               k.name, k.settingFrom, k.settingTo, k.cvFrom, k.cvTo, lit.setting.from, lit.setting.to, lit.cv.from, lit.cv.to));
     }
-    // While the module is bypassed, each ring lights its color to its setting alone, as with no CV
-    APP->engine->bypassModule(h.m, true);
-    bool settingsAlone = true;
-    for (size_t i = 0; i < rings.size(); ++i) {
-        const hi::ui::StripLights lit = rings[i]->lights();
-        settingsAlone = settingsAlone && same(lit.setting, rings[i]->zero(), rings[i]->settingArc().to) && lit.cv.empty();
-    }
-    check(settingsAlone, "while the module is bypassed, each ring lights its color from its zero to its setting, and no CV color");
-    APP->engine->bypassModule(h.m, false);
     // A pick of the channel's CV color shows at once: channel 1's ring, its CV color picked Orange, its color, lights
     // Orange to where CV moves it
     h.m->displayColors.cvColors[0] = hi::ui::pickOf(LitColor::Orange);
@@ -5333,15 +7068,20 @@ void checkModInputs() {
 // has room to spare: the TUNING box's every EDO, non-octave preset and built-in unequal tuning, the ROOT box's every root
 // of each on every reference pitch, and the SCALE box's every preset scale of each, read through the boxes' own items
 // (globalStripItem), with every label of a MOS detection can find, of 2 to 24 notes of any generator in 2 to 120 steps
-// (hi::music::mos::mosLabel), which the SCALE box shows for a custom scale. Each box's arrows and the next box's sit
-// kGroupGap apart, and PRESET takes the strip's width left over, the last arrow ending at the strip's padding, with room
-// for "SELECT PRESET".
+// (hi::music::mos::mosLabel), which the SCALE box shows for a custom scale, between its arrows (kStripPadX). The boxes
+// are parts of the global strip's display, which takes the place a section had, a strip box's height and kPad above and
+// below it, from kBandInset down, and each box is the display's height, the boxes kStripBoxGap apart, and PRESET takes
+// the display's width left over, with room for "SELECT PRESET". The arrows at the display's ends, the first box's left
+// and the last box's right, sit the panel's display margin in from the inside of its border (kDisplayMargin, Lit
+// displays), as a channel display's text does, and a lit divider sits in each gap between two boxes, centred between
+// the one's right arrow and the next one's left, centred on them, its ends 2 px at Rack's 100% from the inside of the
+// display's border, and as thick as the boxes' text's strokes, and nowhere else.
 void checkStripBoxWidths() {
     using namespace hi::ui::layout;
     const Table t = polyQuantaLayout();
     float room[kGlobalStripBoxes] = {}, px[kGlobalStripBoxes] = {};
     for (const Item& it : t)
-        if (it.kind == Kind::MenuBox && it.id >= 0 && it.id < kGlobalStripBoxes) { room[it.id] = it.w - 2.f * pqlayout::kBoxPadX; px[it.id] = it.textPx; }
+        if (it.kind == Kind::MenuBox && it.id >= 0 && it.id < kGlobalStripBoxes) { room[it.id] = it.w - 2.f * pqlayout::kStripPadX; px[it.id] = it.textPx; }
     std::string widest[kGlobalStripBoxes];
     auto see = [&widest, &px](int box, const std::string& value) {
         if (textWidthMM(value, px[box]) > textWidthMM(widest[box], px[box])) widest[box] = value;
@@ -5390,20 +7130,52 @@ void checkStripBoxWidths() {
               rack::string::f("the global strip's box %d is as wide as its widest value, \"%s\", %.2f mm wide, in %.2f mm", b,
                               widest[b].c_str(), need, room[b]));
     }
-    // The groups, each box between its own arrows, in the strip's order, kGroupGap apart, from the strip's padding on
-    // the left to its padding on the right
+    // The display, a section's place, and the boxes in it, in the strip's order, each its height, kStripBoxGap apart,
+    // from its left edge to its right
     std::vector<const Item*> row;
-    const Item* stripFrame = nullptr;
+    const Item* display = nullptr;
     for (const Item& it : t)
-        if (it.kind == Kind::MenuBox || it.kind == Kind::Arrow) row.push_back(&it);
+        if (it.kind == Kind::MenuBox) row.push_back(&it);
     std::sort(row.begin(), row.end(), [](const Item* a, const Item* b) { return a->x < b->x; });
-    if (!row.empty() && row.front()->frame >= 0) stripFrame = &t[(size_t)row.front()->frame];
-    bool gaps = row.size() == 3 * (size_t)kGlobalStripBoxes && stripFrame;
-    for (size_t i = 2; gaps && i + 1 < row.size(); i += 3)
-        gaps = std::fabs(row[i + 1]->left() - row[i]->right() - pqlayout::kGroupGap) < 1e-3f;
-    check(gaps && std::fabs(row.front()->left() - stripFrame->left() - pqlayout::kPad) < 1e-3f &&
-          std::fabs(stripFrame->right() - row.back()->right() - pqlayout::kPad) < 1e-3f,
-          "the global strip's groups sit kGroupGap apart and fill the strip from padding to padding");
+    if (!row.empty() && row.front()->frame >= 0) display = &t[(size_t)row.front()->frame];
+    const bool isDisplay = display && display->kind == Kind::Display && display->id < 0;
+    check(isDisplay && std::fabs(display->top() - pqlayout::kBandInset) < 1e-4f &&
+              std::fabs(display->h - (pqlayout::kStripBoxH + 2.f * pqlayout::kPad)) < 1e-4f,
+          "the global strip's boxes sit in its display, which takes a section's place, a strip box's height and kPad above and below it");
+    bool parts = row.size() == (size_t)kGlobalStripBoxes && isDisplay;
+    for (size_t i = 0; parts && i < row.size(); ++i)
+        parts = row[i]->frame == row.front()->frame && std::fabs(row[i]->top() - display->top()) < 1e-4f &&
+                std::fabs(row[i]->bottom() - display->bottom()) < 1e-4f &&
+                (i + 1 == row.size() || std::fabs(row[i + 1]->left() - row[i]->right() - pqlayout::kStripBoxGap) < 1e-3f);
+    check(parts, "the global strip's boxes are each its display's height, kStripBoxGap apart");
+    // Each box's arrows, by its place in the strip
+    const Item* leftArrow[kGlobalStripBoxes] = {};
+    const Item* rightArrow[kGlobalStripBoxes] = {};
+    for (const Item& it : t)
+        if (it.kind == Kind::Arrow && it.box >= 0 && it.box < kGlobalStripBoxes) (it.id == kArrowLeft ? leftArrow : rightArrow)[it.box] = &it;
+    const float inside = kOutlineMM * 0.5f + pqlayout::kDisplayMargin;
+    check(isDisplay && row.size() == (size_t)kGlobalStripBoxes && leftArrow[row.front()->id] && rightArrow[row.back()->id] &&
+              std::fabs(leftArrow[row.front()->id]->left() - (display->left() + inside)) < 1e-4f &&
+              std::fabs(rightArrow[row.back()->id]->right() - (display->right() - inside)) < 1e-4f,
+          rack::string::f("the arrows at the global strip's ends sit the display's margin, %.3f mm, in from the inside of its border",
+                          pqlayout::kDisplayMargin));
+    std::vector<const Item*> dividers;
+    for (const Item& it : t)
+        if (it.kind == Kind::LitDivider) dividers.push_back(&it);
+    std::sort(dividers.begin(), dividers.end(), [](const Item* a, const Item* b) { return a->x < b->x; });
+    bool between = isDisplay && dividers.size() + 1 == row.size();
+    for (size_t i = 0; between && i < dividers.size(); ++i) {
+        const Item& d = *dividers[i];
+        const Item* after = rightArrow[row[i]->id];
+        const Item* before = leftArrow[row[i + 1]->id];
+        between = after && before && d.frame == row.front()->frame && d.id < 0 && std::fabs(d.x - (after->right() + before->left()) * 0.5f) < 1e-4f &&
+                  std::fabs(d.y - after->y) < 1e-4f && std::fabs(d.y - before->y) < 1e-4f &&
+                  std::fabs(rack::mm2px(d.top() - (display->top() + kOutlineMM * 0.5f)) - 2.f) < 1e-3f &&
+                  std::fabs(rack::mm2px(display->bottom() - kOutlineMM * 0.5f - d.bottom()) - 2.f) < 1e-3f &&
+                  std::fabs(d.w - strokeWidthMM(row[i]->textPx)) < 1e-4f;
+    }
+    check(between, "a lit divider sits in each gap between the global strip's boxes, centred between their arrows and on them, its ends "
+                   "2 px from the inside of the display's border, and as thick as the boxes' text's strokes, and nowhere else");
     delete m;
 }
 
@@ -5422,8 +7194,8 @@ void checkStripBoxes() {
     std::unique_ptr<MenuBox> boxes[kGlobalStripBoxes], browserBoxes[kGlobalStripBoxes];
     for (const Item& it : t) {
         if (it.kind != Kind::MenuBox || it.id < 0 || it.id >= kGlobalStripBoxes) continue;
-        boxes[it.id].reset(polyQuantaStripBox(it, m, unused, presets));
-        browserBoxes[it.id].reset(polyQuantaStripBox(it, nullptr, browserTuning, browserPresets));
+        boxes[it.id].reset(polyQuantaStripBox(it, bandPlace(t, it), m, unused, presets));
+        browserBoxes[it.id].reset(polyQuantaStripBox(it, bandPlace(t, it), nullptr, browserTuning, browserPresets));
     }
     bool all = true;
     for (int b = 0; b < kGlobalStripBoxes; ++b) all = all && boxes[b] && browserBoxes[b];
@@ -5528,7 +7300,7 @@ void checkMenuBoxClicks() {
     hi::ui::layout::Item at;
     at.kind = hi::ui::layout::Kind::MenuBox;
     at.x = 20.f; at.y = 5.f; at.w = 20.f; at.h = 4.f; at.textPx = 9.f;
-    hi::ui::layout::MenuBox box(at, pqlayout::kBoxPadX);
+    hi::ui::layout::MenuBox box(at, hi::ui::layout::spanPlace(at), pqlayout::kBoxPadX);
     int opens = 0;
     box.openMenu = [&opens]{ ++opens; };
     for (int button : {GLFW_MOUSE_BUTTON_LEFT, GLFW_MOUSE_BUTTON_RIGHT}) {
@@ -5578,9 +7350,10 @@ json_t* readJson(const std::string& path) {
 // The arrow of global strip box `box` pointing `direction`, 1 for ▶ and -1 for ◀, built from the table as the widget
 // builds it (polyQuantaArrow), with `presets` for the PRESET box's.
 hi::ui::layout::ArrowButton* stripArrow(PolyQuanta* m, int box, int direction, const std::shared_ptr<hi::ui::PresetView>& presets) {
-    for (const hi::ui::layout::Item& it : polyQuantaLayout())
+    const hi::ui::layout::Table t = polyQuantaLayout();
+    for (const hi::ui::layout::Item& it : t)
         if (it.kind == hi::ui::layout::Kind::Arrow && it.box == box && it.id == (direction > 0 ? hi::ui::layout::kArrowRight : hi::ui::layout::kArrowLeft))
-            return polyQuantaArrow(it, m, presets);
+            return polyQuantaArrow(it, hi::ui::layout::bandPlace(t, it), m, presets);
     return nullptr;
 }
 
@@ -5759,15 +7532,17 @@ void checkStripArrows() {
     removeModule(b);
 }
 
-// An arrow's own clicks and tooltip (hi::ui::layout::ArrowButton): a left click steps its box while it's enabled and
-// does nothing while it's greyed, never reaching the module either way, and a right click goes on to the module. Hovered
-// while greyed, it shows its reason as a tooltip in Rack's scene, until the mouse leaves; hovered while enabled, none.
+// An arrow's own clicks, tooltip and light (hi::ui::layout::ArrowButton): a left click steps its box while it's enabled
+// and does nothing while it's greyed, never reaching the module either way, and a right click goes on to the module.
+// Hovered while greyed, it shows its reason as a tooltip in Rack's scene, until the mouse leaves; hovered while enabled,
+// none. It's lit in its box's display color, Orange with none, as in the module browser, at its rest level, brighter
+// under the mouse and dimmer while greyed, hovered or not (Global strip in docs/design.md).
 void checkArrowButton() {
     hi::ui::layout::Item at;
     at.kind = hi::ui::layout::Kind::Arrow;
     at.id = hi::ui::layout::kArrowRight;
     at.x = 20.f; at.y = 5.f; at.w = 1.8f; at.h = 2.4f;
-    hi::ui::layout::ArrowButton arrow(at);
+    hi::ui::layout::ArrowButton arrow(at, hi::ui::layout::spanPlace(at));
     bool enabled = true;
     int steps = 0;
     arrow.enabled = [&enabled]{ return enabled; };
@@ -5796,6 +7571,121 @@ void checkArrowButton() {
     arrow.step();
     check(tooltips().empty(), "an enabled arrow hovered shows no tooltip");
     arrow.onLeave(leave);
+
+    using namespace hi::ui::layout;
+    auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+    check(kGreyedArrowLevel < kRestArrowLevel && kRestArrowLevel < kHoverArrowLevel && kHoverArrowLevel == 1.f,
+          "an arrow's light is dimmest greyed, brighter at rest and full under the mouse");
+    check(arrow.litColor() == hi::ui::LitColor::Orange && arrow.level() == kRestArrowLevel,
+          "an arrow with no box's colors, as in the module browser, lights the plugin default's color, Orange, at rest");
+    hi::ui::DisplayColors colors(1);
+    colors.global.display = hi::ui::pickOf(hi::ui::LitColor::Green);
+    arrow.colors = &colors;
+    NVGcolor green = litColor(hi::ui::LitColor::Green);
+    green.a *= kRestArrowLevel;
+    check(arrow.litColor() == hi::ui::LitColor::Green && arrow.level() == kRestArrowLevel &&
+              same(arrowColor(arrow.litColor(), arrow.level()), green),
+          "an enabled arrow lights in its box's display color at its rest level");
+    colors.global.display = hi::ui::pickOf(hi::ui::LitColor::Blue);
+    check(arrow.litColor() == hi::ui::LitColor::Blue, "an arrow follows a change of its box's display color at once");
+    arrow.onEnter(enter);
+    check(arrow.isHovered() && arrow.level() == kHoverArrowLevel, "an enabled arrow under the mouse lights at full");
+    enabled = false;
+    check(arrow.level() == kGreyedArrowLevel, "a greyed arrow under the mouse stays at its greyed level");
+    arrow.onLeave(leave);
+    check(!arrow.isHovered() && arrow.level() == kGreyedArrowLevel, "a greyed arrow lights at its greyed level");
+    enabled = true;
+    check(arrow.level() == kRestArrowLevel, "an arrow the mouse has left lights at its rest level again");
+}
+
+// The global strip's boxes and arrows as PolyQuanta's widget places them (Global strip in docs/design.md): each arrow,
+// inside its box, takes a left click on it and steps its box, opening no menu, and a left click on a box between its
+// arrows, even at its display's top or foot, opens the box's menu, stepping nothing, while one in the gap between two
+// boxes, over its lit divider, or between the display's end and the box nearest it goes on to the module. Each lights
+// in the module's display color.
+void checkStripClicks() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    PolyQuanta* m = addedModule();
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    std::vector<MenuBox*> boxes;
+    std::vector<ArrowButton*> arrows;
+    for (rack::widget::Widget* child : w->children) {
+        if (auto* box = dynamic_cast<MenuBox*>(child)) boxes.push_back(box);
+        if (auto* arrow = dynamic_cast<ArrowButton*>(child)) arrows.push_back(arrow);
+    }
+    check(boxes.size() == (size_t)kGlobalStripBoxes && arrows.size() == 2 * (size_t)kGlobalStripBoxes,
+          "PolyQuanta's widget places the strip's four boxes and their eight arrows");
+    int opens = 0, steps = 0;
+    for (MenuBox* box : boxes) box->openMenu = [&opens]{ ++opens; };
+    for (ArrowButton* arrow : arrows) {
+        arrow->stepBox = [&steps]{ ++steps; };
+        arrow->enabled = []{ return true; };
+    }
+    // A left press at `at`, in the widget's own place, as Rack hands it to the widget's children, from the last added,
+    // and the widget that took it, or nullptr for one that goes on to the module
+    auto press = [w](rack::math::Vec at) {
+        rack::widget::EventContext context;
+        rack::widget::Widget::ButtonEvent e;
+        e.context = &context;
+        e.button = GLFW_MOUSE_BUTTON_LEFT; e.action = GLFW_PRESS; e.mods = 0;
+        e.pos = at;
+        w->rack::widget::Widget::onButton(e);
+        return context.target;
+    };
+    bool arrowsStep = true, boxesOpen = true;
+    for (ArrowButton* arrow : arrows) {
+        const int o = opens, st = steps;
+        press(arrow->box.getCenter());
+        arrowsStep = arrowsStep && steps == st + 1 && opens == o;
+    }
+    for (MenuBox* box : boxes) {
+        const int o = opens, st = steps;
+        press(box->box.getCenter());
+        boxesOpen = boxesOpen && opens == o + 1 && steps == st;
+    }
+    check(arrowsStep, "a click on each strip arrow, inside its box, steps the box and opens no menu");
+    check(boxesOpen, "a click on each strip box between its arrows opens its menu and steps nothing");
+    // Half a pixel in from the display's top and foot on each box, and in the middle of the gap after each box but the
+    // last
+    float displayTop = 0.f, displayFoot = 0.f, displayLeft = 0.f, displayRight = 0.f;
+    for (const Item& it : polyQuantaLayout())
+        if (it.kind == Kind::Display && it.id < 0) {
+            displayTop = rack::mm2px(it.top());
+            displayFoot = rack::mm2px(it.bottom());
+            displayLeft = rack::mm2px(it.left());
+            displayRight = rack::mm2px(it.right());
+        }
+    bool edgesOpen = displayFoot > displayTop, gapsPass = true;
+    std::sort(boxes.begin(), boxes.end(), [](const MenuBox* a, const MenuBox* b) { return a->box.pos.x < b->box.pos.x; });
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        const rack::math::Rect& b = boxes[i]->box;
+        for (float y : {displayTop + 0.5f, displayFoot - 0.5f}) {
+            const int o = opens, st = steps;
+            edgesOpen = edgesOpen && press(rack::math::Vec(b.getCenter().x, y)) == boxes[i] && opens == o + 1 && steps == st;
+        }
+        if (i + 1 == boxes.size()) continue;
+        const int o = opens, st = steps;
+        const float gap = (b.pos.x + b.size.x + boxes[i + 1]->box.pos.x) * 0.5f;
+        gapsPass = gapsPass && press(rack::math::Vec(gap, b.getCenter().y)) == nullptr && opens == o && steps == st;
+    }
+    check(edgesOpen, "a click on each strip box at its display's top or foot opens its menu");
+    check(gapsPass, "a click in the gap between two strip boxes, over its lit divider, opens nothing and goes on to the module");
+    bool endsPass = !boxes.empty();
+    if (endsPass) {
+        const rack::math::Rect& first = boxes.front()->box;
+        const rack::math::Rect& last = boxes.back()->box;
+        const int o = opens, st = steps;
+        endsPass = press(rack::math::Vec((displayLeft + first.pos.x) * 0.5f, first.getCenter().y)) == nullptr &&
+                   press(rack::math::Vec((last.pos.x + last.size.x + displayRight) * 0.5f, last.getCenter().y)) == nullptr && opens == o &&
+                   steps == st;
+    }
+    check(endsPass, "a click between the global strip's end and the box nearest it opens nothing and goes on to the module");
+    m->displayColors.global.display = hi::ui::pickOf(hi::ui::LitColor::Violet);
+    bool violet = true;
+    for (ArrowButton* arrow : arrows) violet = violet && arrow->litColor() == hi::ui::LitColor::Violet;
+    check(violet, "every strip arrow lights in the module's display color");
+    delete w;
 }
 
 // PolyQuanta's presets (Presets of its own in docs/design.md), in main's test folders for Rack's user folder and the plugin's:
@@ -5855,10 +7745,10 @@ void checkPresets() {
     first->params[(size_t)stepKnob].setValue(0.25f);
     first->settings.quantizer.stickinessCents = 12.5f;
     first->renameChannel(0, "LEAD");
-    first->panelTheme = hi::ui::Theme::Dark;
+    first->panelTheme = hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark);
     first->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
     first->displayColors.cvColors[2] = hi::ui::ColorPick::MatchChannel;
-    first->displayColors.global = globalColors(hi::ui::LitColor::Red, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
+    first->displayColors.global = globalColors(hi::ui::pickOf(hi::ui::LitColor::Red), hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
     hi::dsp::ReferencePitch scientific;                    // C4 = 256 Hz, and a new module's A4 = 440 Hz
     scientific.note = 0; scientific.hz = 256.0;
     first->tuning.setReference(scientific);
@@ -5876,7 +7766,8 @@ void checkPresets() {
     check(firstData && json_integer_value(json_object_get(firstData, "referenceNote")) == 0 &&
               json_real_value(json_object_get(firstData, "referenceHz")) == 256.0,
           "a preset saved from the PRESET box holds the reference pitch");
-    check(firstData && !json_object_get(firstData, "panelTheme"), "a preset saved from the PRESET box leaves out the panel's theme");
+    check(firstData && !json_object_get(firstData, "themeColor") && !json_object_get(firstData, "themeMode"),
+          "a preset saved from the PRESET box leaves out the panel's theme");
     check(firstData && !json_object_get(firstData, "outputUnits"), "a preset saved from the PRESET box leaves out the readouts' units");
     check(firstData && json_object_get(firstData, "channelColors") && json_object_get(firstData, "channelCvColors") && !json_object_get(firstData, "displayColor") &&
               !json_object_get(firstData, "displayChannelsColor") && !json_object_get(firstData, "displayCvColor"),
@@ -5889,9 +7780,9 @@ void checkPresets() {
     rack::ui::Menu* groupMenu = group ? group->createChildMenu() : nullptr;
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
-    m->panelTheme = hi::ui::Theme::Orange;
+    m->panelTheme = hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light);
     m->outputUnits = hi::ui::OutputUnits::CentsFromA4;      // and First's a new module's Hertz
-    const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::LitColor::White, hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
+    const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::pickOf(hi::ui::LitColor::White), hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
     m->displayColors.global = ownGlobal;
     if (firstRow) checkOneStep(m, "Preset Group First", [firstRow]{ click(firstRow); }, "recalling First from its row");
     check(m->params[(size_t)stepKnob].getValue() == 0.25f && m->settings.quantizer.stickinessCents == 12.5f && m->names.names[0] == "LEAD",
@@ -5899,7 +7790,7 @@ void checkPresets() {
     check(m->tuning.settings().reference == scientific && m->tuning.latest().shiftCents == hi::dsp::referenceShiftCents(scientific),
           "a recall sets the reference pitch the preset holds, and plays it");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
-    check(m->panelTheme == hi::ui::Theme::Orange, "a recall keeps the module's own theme");
+    check(m->panelTheme == hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), "a recall keeps the module's own theme");
     check(m->outputUnits == hi::ui::OutputUnits::CentsFromA4, "a recall keeps the module's own readouts' units");
     check(m->displayColors.colors[2] == hi::ui::pickOf(hi::ui::LitColor::Green) && m->displayColors.colors[0] == hi::ui::ColorPick::MatchGlobal &&
               m->displayColors.cvColors[2] == hi::ui::ColorPick::MatchChannel && m->displayColors.cvColors[0] == hi::ui::ColorPick::MatchGlobal,
@@ -5910,9 +7801,9 @@ void checkPresets() {
     if (firstRow) firstRow->refresh();
     check(firstRow && firstRow->rightText.find(CHECKMARK_STRING) != std::string::npos, "the picked preset's row is ticked");
     check(boxText() == "First", "the PRESET box shows the picked preset's name, not " + boxText());
-    m->panelTheme = hi::ui::Theme::Dark;
+    m->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark);
     check(boxText() == "First", "a theme picked doesn't mark the preset changed, as \"" + boxText() + "\" does");
-    m->displayColors.global = globalColors(hi::ui::LitColor::Green, hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
+    m->displayColors.global = globalColors(hi::ui::pickOf(hi::ui::LitColor::Green), hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
     check(boxText() == "First", "the display colors picked don't mark the preset changed, as \"" + boxText() + "\" does");
     m->outputUnits = hi::ui::OutputUnits::Hertz;
     check(boxText() == "First", "the readouts' units picked don't mark the preset changed, as \"" + boxText() + "\" does");
@@ -6159,61 +8050,65 @@ void checkShippedPresets() {
     plugin->path = testPath;
 }
 
-// The layout table's name box of channel `c`, counted from 0, or nullptr.
-const hi::ui::layout::Item* nameBoxItem(const hi::ui::layout::Table& t, int c) {
+// The layout table's name of channel `c`, its display's left part, counted from 0, or nullptr.
+const hi::ui::layout::Item* nameItem(const hi::ui::layout::Table& t, int c) {
     for (const hi::ui::layout::Item& it : t)
-        if (it.kind == hi::ui::layout::Kind::NameBox && it.id == c) return &it;
+        if (it.kind == hi::ui::layout::Kind::Name && it.id == c) return &it;
     return nullptr;
 }
 
-// Clicking into `box`, as Rack selects a text field, and out of it.
-void selectBox(rack::ui::TextField* box) { APP->event->setSelectedWidget(box); }
-void leaveBox() { APP->event->setSelectedWidget(nullptr); }
+// Clicking into `field`, as Rack selects a text field, and out of it.
+void selectField(rack::ui::TextField* field) { APP->event->setSelectedWidget(field); }
+void leaveField() { APP->event->setSelectedWidget(nullptr); }
 
-// A name box's handlers keep its name within 10 characters while it's typed in: an X typed into "CHANNEL 01" leaves it
-// as it was, the cursor where it was, rather than pushing its end off, and a paste too long for the box leaves the
-// name, cursor and selection as they were before it, whether it replaces a selection or fills an emptied box, or
-// follows a change that fitted within the same frame. The box has no module, as in the module browser.
-void checkNameBoxEdits() {
+// A name field's handlers keep its name within 16 characters while it's typed in: an X typed into "LEAD SYNTH LAYER"
+// leaves it as it was, the cursor where it was, rather than pushing its end off, and a paste too long for the field
+// leaves the name, cursor and selection as they were before it, whether it replaces a selection or fills an emptied
+// field, or follows a change that fitted within the same frame. The field has no module, as in the module browser.
+void checkNameEdits() {
     const hi::ui::layout::Table t = polyQuantaLayout();
-    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
-    check(item != nullptr, "channel 1 has a name box");
+    const hi::ui::layout::Item* item = nameItem(t, 0);
+    check(item != nullptr, "channel 1 has a name");
     if (!item) return;
-    PolyQuantaWidget::NameBox box(*item, nullptr);
-    selectBox(&box);
-    box.cursor = box.selection = 8;
-    box.step();
+    PolyQuantaWidget::NameField field(*item, hi::ui::layout::spanPlace(*item), nullptr);
+    selectField(&field);
+    field.setText("LEAD SYNTH LAYER");
+    check(field.text == "LEAD SYNTH LAYER", "a 16-character name fits the field, not \"" + field.text + "\"");
+    if (field.text != "LEAD SYNTH LAYER") { leaveField(); return; }
+    field.cursor = field.selection = 11;
+    field.step();
     rack::widget::Widget::SelectTextEvent typed;
     typed.codepoint = 'X';
-    box.onSelectText(typed);
-    check(box.text == "CHANNEL 01" && box.cursor == 8 && box.selection == 8, "an X typed before 01 in CHANNEL 01 leaves it, and the cursor, as they were, not \"" + box.text + "\"");
-    box.setText("BASS");
-    box.cursor = 1;
-    box.selection = 3;
-    box.step();
-    box.insertText("LEAD SYNTHS!");
-    check(box.text == "BASS" && box.cursor == 1 && box.selection == 3, "a 12-character paste over BASS's AS leaves BASS, its cursor and selection as they were, not \"" + box.text + "\"");
-    box.selectAll();
-    box.insertText("");
-    box.step();
-    box.insertText("LEAD SYNTHS!");
-    check(box.text.empty() && box.cursor == 0 && box.selection == 0, "a 12-character paste into an emptied box leaves it empty, not \"" + box.text + "\"");
-    box.insertText("LEAD SYNTH");
-    check(box.text == "LEAD SYNTH", "a 10-character paste into an emptied box goes in");
+    field.onSelectText(typed);
+    check(field.text == "LEAD SYNTH LAYER" && field.cursor == 11 && field.selection == 11,
+          "an X typed before LAYER in LEAD SYNTH LAYER leaves it, and the cursor, as they were, not \"" + field.text + "\"");
+    field.setText("BASS");
+    field.cursor = 1;
+    field.selection = 3;
+    field.step();
+    field.insertText("LEAD SYNTH LAYERS");
+    check(field.text == "BASS" && field.cursor == 1 && field.selection == 3, "a 17-character paste over BASS's AS leaves BASS, its cursor and selection as they were, not \"" + field.text + "\"");
+    field.selectAll();
+    field.insertText("");
+    field.step();
+    field.insertText("LEAD SYNTH LAYERS");
+    check(field.text.empty() && field.cursor == 0 && field.selection == 0, "a 17-character paste into an emptied field leaves it empty, not \"" + field.text + "\"");
+    field.insertText("LEAD SYNTH LAYER");
+    check(field.text == "LEAD SYNTH LAYER", "a 16-character paste into an emptied field goes in");
     // A change that fits is kept at once, with no frame between it and the next, so an over-long one goes back to it
-    box.setText("CHANNEL 1");
-    box.cursor = box.selection = 9;
-    box.step();
-    box.insertText("0");
-    box.insertText("LEAD");
-    check(box.text == "CHANNEL 10" && box.cursor == 10 && box.selection == 10,
-          "a 0 typed after CHANNEL 1, then an over-long paste with no frame between, leaves CHANNEL 10 and the cursor at its end, not \"" + box.text + "\"");
-    leaveBox();
+    field.setText("LEAD SYNTH LAYE");
+    field.cursor = field.selection = 15;
+    field.step();
+    field.insertText("R");
+    field.insertText("S");
+    check(field.text == "LEAD SYNTH LAYER" && field.cursor == 16 && field.selection == 16,
+          "an R typed after LEAD SYNTH LAYE, then an S with no frame between, leaves LEAD SYNTH LAYER and the cursor at its end, not \"" + field.text + "\"");
+    leaveField();
 }
 
-// A Ctrl+Z or Ctrl+Shift+Z pressed in a box, as Rack sends it to the selected widget, returning whether the box took
+// A Ctrl+Z or Ctrl+Shift+Z pressed in a field, as Rack sends it to the selected widget, returning whether the field took
 // it.
-bool pressUndoKey(rack::ui::TextField* box, bool shift) {
+bool pressUndoKey(rack::ui::TextField* field, bool shift) {
     rack::widget::EventContext context;
     rack::widget::Widget::SelectKeyEvent e;
     e.context = &context;
@@ -6222,84 +8117,84 @@ bool pressUndoKey(rack::ui::TextField* box, bool shift) {
     e.keyName = "z";
     e.action = GLFW_PRESS;
     e.mods = RACK_MOD_CTRL | (shift ? GLFW_MOD_SHIFT : 0);
-    box->onSelectKey(e);
+    field->onSelectKey(e);
     return e.isConsumed();
 }
 
-// A rename through channel 1's name box (Channel names): the box shows the channel's name, a rename from clicking into
-// the box to leaving it is one undo step, "Rename channel 1", however many edits it holds, which Undo and Redo take
-// back and forth, the box following them and a load; a click in and out records none. A box left empty gives the
-// channel its default name, spaces at either end are trimmed, and a paste's line breaks and tabs are dropped, the
-// cursor staying after the text pasted. Ctrl+Z or Ctrl+Shift+Z while typing leaves the box, which records the rename,
-// and goes on to Rack, which undoes or redoes.
-void checkNameBoxRename() {
+// A rename through channel 1's name field (Channel names): the field shows the channel's name, a rename from clicking
+// into the field to leaving it is one undo step, "Rename channel 1", however many edits it holds, which Undo and Redo
+// take back and forth, the field following them and a load; a click in and out records none. A field left empty gives
+// the channel its default name, spaces at either end are trimmed, and a paste's line breaks and tabs are dropped, the
+// cursor staying after the text pasted. Ctrl+Z or Ctrl+Shift+Z while typing leaves the field, which records the
+// rename, and goes on to Rack, which undoes or redoes.
+void checkRename() {
     const hi::ui::layout::Table t = polyQuantaLayout();
-    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
-    if (!item) { check(false, "channel 1 has a name box"); return; }
+    const hi::ui::layout::Item* item = nameItem(t, 0);
+    if (!item) { check(false, "channel 1 has a name"); return; }
     PolyQuanta* m = addedModule();
-    PolyQuantaWidget::NameBox box(*item, m);
-    check(box.text == "CHANNEL 01", "channel 1's box shows its default name, not \"" + box.text + "\"");
-    auto rename = [&box](const std::vector<std::string>& edits) {
-        selectBox(&box);
-        box.selectAll();
-        for (const std::string& edit : edits) box.insertText(edit);
-        leaveBox();
+    PolyQuantaWidget::NameField field(*item, hi::ui::layout::spanPlace(*item), m);
+    check(field.text == "CHANNEL 1", "channel 1's field shows its default name, not \"" + field.text + "\"");
+    auto rename = [&field](const std::vector<std::string>& edits) {
+        selectField(&field);
+        field.selectAll();
+        for (const std::string& edit : edits) field.insertText(edit);
+        leaveField();
     };
     checkOneStep(m, "Rename channel 1", [&rename]{ rename({"", "B", "A", "S", "S"}); }, "renaming channel 1 to BASS, a letter at a time");
-    check(m->names.names[0] == "BASS" && box.text == "BASS", "the rename names channel 1 BASS, which its box shows, not \"" + box.text + "\"");
+    check(m->names.names[0] == "BASS" && field.text == "BASS", "the rename names channel 1 BASS, which its field shows, not \"" + field.text + "\"");
     APP->history->undo();
-    box.step();
-    check(m->names.names[0] == "CHANNEL 01" && box.text == "CHANNEL 01", "Undo gives channel 1 its name back, which its box shows, not \"" + box.text + "\"");
+    field.step();
+    check(m->names.names[0] == "CHANNEL 1" && field.text == "CHANNEL 1", "Undo gives channel 1 its name back, which its field shows, not \"" + field.text + "\"");
     APP->history->redo();
-    box.step();
-    check(box.text == "BASS", "Redo names channel 1 BASS again, which its box shows, not \"" + box.text + "\"");
-    checkNoStep([&box]{ selectBox(&box); leaveBox(); }, "a click into channel 1's box and out");
+    field.step();
+    check(field.text == "BASS", "Redo names channel 1 BASS again, which its field shows, not \"" + field.text + "\"");
+    checkNoStep([&field]{ selectField(&field); leaveField(); }, "a click into channel 1's field and out");
 
-    checkOneStep(m, "Rename channel 1", [&rename]{ rename({""}); }, "emptying channel 1's box");
-    check(m->names.names[0] == "CHANNEL 01" && box.text == "CHANNEL 01", "a box left empty gives its channel its default name, not \"" + box.text + "\"");
+    checkOneStep(m, "Rename channel 1", [&rename]{ rename({""}); }, "emptying channel 1's field");
+    check(m->names.names[0] == "CHANNEL 1" && field.text == "CHANNEL 1", "a field left empty gives its channel its default name, not \"" + field.text + "\"");
     rename({"  LEAD  "});
-    check(m->names.names[0] == "LEAD" && box.text == "LEAD", "a name's spaces at either end are trimmed, not \"" + box.text + "\"");
-    selectBox(&box);
-    box.selectAll();
-    box.insertText("PAD\n\t1");
-    check(box.text == "PAD1" && box.cursor == 4 && box.selection == 4 && m->names.names[0] == "PAD1",
-          "a paste's line break and tab are dropped, the cursor after the text pasted, not \"" + box.text + "\" at " + std::to_string(box.cursor));
-    leaveBox();
+    check(m->names.names[0] == "LEAD" && field.text == "LEAD", "a name's spaces at either end are trimmed, not \"" + field.text + "\"");
+    selectField(&field);
+    field.selectAll();
+    field.insertText("PAD\n\t1");
+    check(field.text == "PAD1" && field.cursor == 4 && field.selection == 4 && m->names.names[0] == "PAD1",
+          "a paste's line break and tab are dropped, the cursor after the text pasted, not \"" + field.text + "\" at " + std::to_string(field.cursor));
+    leaveField();
 
     PolyQuanta* saved = new PolyQuanta();
     saved->names.names[0] = "KICK";
     json_t* patch = saved->dataToJson();
     m->dataFromJson(patch);
-    box.step();
-    check(box.text == "KICK", "a load's name shows in channel 1's box, not \"" + box.text + "\"");
+    field.step();
+    check(field.text == "KICK", "a load's name shows in channel 1's field, not \"" + field.text + "\"");
     json_decref(patch);
     delete saved;
 
     for (bool shift : {false, true}) {
         const std::string key = shift ? "Ctrl+Shift+Z" : "Ctrl+Z";
         const int done = stepsDone();
-        selectBox(&box);
-        box.selectAll();
-        box.insertText("HAT");
-        const bool taken = pressUndoKey(&box, shift);
-        check(APP->event->getSelectedWidget() == nullptr && !taken, key + " while typing leaves the box and goes on to Rack");
+        selectField(&field);
+        field.selectAll();
+        field.insertText("HAT");
+        const bool taken = pressUndoKey(&field, shift);
+        check(APP->event->getSelectedWidget() == nullptr && !taken, key + " while typing leaves the field and goes on to Rack");
         check(stepsDone() == done + 1 && APP->history->getUndoName() == "Rename channel 1", key + " while typing records the rename first");
         APP->history->undo();
-        box.step();
-        check(m->names.names[0] == "KICK" && box.text == "KICK", "Rack's Undo after " + key + " takes the rename back, which the box shows, not \"" + box.text + "\"");
+        field.step();
+        check(m->names.names[0] == "KICK" && field.text == "KICK", "Rack's Undo after " + key + " takes the rename back, which the field shows, not \"" + field.text + "\"");
     }
     removeModule(m);
 }
 
-// Channel 4's name box menu (Channel names, Copy a channel, Lit displays) offers Rack's text items, Cut, Copy, Paste
+// Channel 4's display menu (Channel names, Copy a channel, Lit displays) offers Rack's text items, Cut, Copy, Paste
 // and Select all, "Color ▸" and "CV color ▸", which checkColors drives, and the Change gate section's "Apply to ▸" and
 // "Copy settings to ▸"; without a module, as in the module browser, it offers the text items alone. A text item selects
-// the box before it acts, as Select all shows, so its change is part of the box's rename, and once the module is gone
+// the field before it acts, as Select all shows, so its change is part of the field's rename, and once the module is gone
 // it does nothing.
-void checkNameBoxMenu() {
+void checkChannelDisplayMenu() {
     const hi::ui::layout::Table t = polyQuantaLayout();
-    const hi::ui::layout::Item* item = nameBoxItem(t, 3);
-    if (!item) { check(false, "channel 4 has a name box"); return; }
+    const hi::ui::layout::Item* item = nameItem(t, 3);
+    if (!item) { check(false, "channel 4 has a name"); return; }
     auto itemTexts = [](rack::ui::Menu* menu) {
         std::vector<std::string> out;
         for (rack::widget::Widget* w : menu->children)
@@ -6316,14 +8211,14 @@ void checkNameBoxMenu() {
     };
     const std::vector<std::string> textItems = {"Copy", "Cut", "Paste", "Select all"};
 
-    PolyQuantaWidget::NameBox browserBox(*item, nullptr);
-    rack::ui::Menu* browserMenu = nameBoxMenu(nullptr, 3, &browserBox);
-    check(itemTexts(browserMenu) == textItems, "without a module, a name box's menu offers Cut, Copy, Paste and Select all alone");
+    PolyQuantaWidget::NameField browserField(*item, hi::ui::layout::spanPlace(*item), nullptr);
+    rack::ui::Menu* browserMenu = displayMenu(nullptr, 3, &browserField);
+    check(itemTexts(browserMenu) == textItems, "without a module, a display's menu offers Cut, Copy, Paste and Select all alone");
     delete browserMenu;
 
     PolyQuanta* m = addedModule();
-    PolyQuantaWidget::NameBox box(*item, m);
-    rack::ui::Menu* menu = nameBoxMenu(m, 3, &box);
+    PolyQuantaWidget::NameField field(*item, hi::ui::layout::spanPlace(*item), m);
+    rack::ui::Menu* menu = displayMenu(m, 3, &field);
     std::vector<std::string> all = textItems;
     all.push_back("Color");
     all.push_back("CV color");
@@ -6332,21 +8227,99 @@ void checkNameBoxMenu() {
     all.push_back("Initialize");
     std::sort(all.begin(), all.end());
     check(itemTexts(menu) == all,
-          "channel 4's name box menu offers Cut, Copy, Paste, Select all, Color, CV color, the gate length's Apply to, Copy settings to and Initialize");
+          "channel 4's display menu offers Cut, Copy, Paste, Select all, Color, CV color, the gate length's Apply to, Copy settings to and Initialize");
     rack::ui::MenuItem* selectAll = textItem(menu, "Select all");
     if (selectAll) {
         click(selectAll);
-        check(APP->event->getSelectedWidget() == &box && box.selection == 0 && box.cursor == (int)box.text.size(),
-              "Select all selects channel 4's box and all its name");
-        leaveBox();
+        check(APP->event->getSelectedWidget() == &field && field.selection == 0 && field.cursor == (int)field.text.size(),
+              "Select all selects channel 4's field and all its name");
+        leaveField();
         APP->engine->removeModule(m);
         click(selectAll);
         check(APP->event->getSelectedWidget() == nullptr, "once its module is gone, Select all does nothing");
         APP->engine->addModule(m);
     }
-    check(selectAll, "channel 4's name box menu has Select all");
+    check(selectAll, "channel 4's display menu has Select all");
     delete menu;
     removeModule(m);
+}
+
+// Clicks on channel 4's display as PolyQuanta's widget places it (Channel names, Copy a channel in docs/design.md):
+// its name is the topmost widget across the display's left part, so a left click anywhere on that part types into it,
+// as checkRename drives; a left click on its readout, the right part, goes on to the module, renaming nothing; and a
+// right click on either part opens the channel's menu, whose Select all selects the name, so its text items act on it.
+void checkChannelDisplayClicks() {
+    using namespace hi::ui::layout;
+    WidgetScene widgetScene;
+    PolyQuanta* m = addedModule();
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    const int c = 3;
+    const Table t = polyQuantaLayout();
+    const Item* display = nullptr;
+    for (const Item& it : t) if (it.kind == Kind::Display && it.id == c) display = &it;
+    PolyQuantaWidget::NameField* name = nullptr;
+    PolyQuantaWidget::Readout* readout = nullptr;
+    for (rack::widget::Widget* child : w->children) {
+        if (auto* n = dynamic_cast<PolyQuantaWidget::NameField*>(child)) if (n->channel == c) name = n;
+        if (auto* r = dynamic_cast<PolyQuantaWidget::Readout*>(child)) if (r->ch == c) readout = r;
+    }
+    check(display && name && readout, "PolyQuanta's widget places channel 4's display, name and readout");
+    if (!display || !name || !readout) { delete w; return; }
+    // The topmost of the widget's children at `at`, the first, from the last added, that Rack hands a click there to
+    auto topAt = [w](rack::math::Vec at) -> rack::widget::Widget* {
+        for (auto it = w->children.rbegin(); it != w->children.rend(); ++it)
+            if ((*it)->isVisible() && (*it)->box.contains(at)) return *it;
+        return nullptr;
+    };
+    // A press of `button` at `at`, as Rack hands it to the widget's children, and the widget that took it, or nullptr
+    // for one that goes on to the module
+    auto press = [w](rack::math::Vec at, int button) {
+        rack::widget::EventContext context;
+        rack::widget::Widget::ButtonEvent e;
+        e.context = &context;
+        e.button = button; e.action = GLFW_PRESS; e.mods = 0;
+        e.pos = at;
+        w->rack::widget::Widget::onButton(e);
+        return context.target;
+    };
+    // The menu a right click opened, the scene's last menu, which it closes, and whether it's the channel's, with
+    // "Copy settings to ▸" and a Select all that selects the name
+    auto channelMenuOpened = [name]() {
+        rack::ui::MenuOverlay* overlay = nullptr;
+        for (rack::widget::Widget* child : APP->scene->children)
+            if (auto* o = dynamic_cast<rack::ui::MenuOverlay*>(child)) overlay = o;
+        rack::ui::Menu* menu = overlay && !overlay->children.empty() ? dynamic_cast<rack::ui::Menu*>(overlay->children.front()) : nullptr;
+        rack::ui::MenuItem* selectAll = nullptr;
+        if (menu)
+            for (rack::widget::Widget* item : menu->children)
+                if (auto* menuItem = dynamic_cast<rack::ui::MenuItem*>(item))
+                    if (menuItem->text == "Select all") selectAll = menuItem;
+        const bool copy = menu && itemNamed(menu, "Copy settings to");
+        if (selectAll) click(selectAll);
+        const bool selects = APP->event->getSelectedWidget() == name;
+        leaveField();
+        if (overlay) {
+            APP->scene->removeChild(overlay);
+            delete overlay;
+        }
+        return copy && selects;
+    };
+    const float in = 0.5f;   // half a pixel in from a half's edges
+    const rack::math::Rect left(rack::mm2px(rack::math::Vec(display->left(), display->top())), rack::mm2px(rack::math::Vec(display->w * 0.5f, display->h)));
+    bool nameOnTop = true;
+    for (const rack::math::Vec& at : {left.getCenter(), left.pos.plus(rack::math::Vec(in, in)), left.getTopRight().plus(rack::math::Vec(-in, in)),
+                                      left.getBottomLeft().plus(rack::math::Vec(in, -in)), left.getBottomRight().plus(rack::math::Vec(-in, -in))})
+        nameOnTop = nameOnTop && topAt(at) == name;
+    check(nameOnTop, "channel 4's name is the topmost widget across its display's left part, so a left click there types into it");
+    const std::string before = m->names.names[(size_t)c];
+    check(press(readout->box.getCenter(), GLFW_MOUSE_BUTTON_LEFT) == nullptr && APP->event->getSelectedWidget() == nullptr &&
+              m->names.names[(size_t)c] == before,
+          "a left click on channel 4's readout goes on to the module, renaming nothing");
+    check(press(readout->box.getCenter(), GLFW_MOUSE_BUTTON_RIGHT) == readout && channelMenuOpened(),
+          "a right click on channel 4's readout opens the channel's menu, whose text items act on its name");
+    check(press(name->box.getCenter(), GLFW_MOUSE_BUTTON_RIGHT) == name && channelMenuOpened(),
+          "a right click on channel 4's name opens the channel's menu, whose text items act on its name");
+    delete w;   // which removes its module from the engine and deletes it
 }
 
 // The Output section's Channels offers Auto, the counts 1 to 8 and no more, Channel spreading and the fade's submenu
@@ -6355,7 +8328,7 @@ void checkNameBoxMenu() {
 void checkChannelsMenu() {
     PolyQuanta* m = addedModule();
     rack::ui::Menu* menu = new rack::ui::Menu;
-    appendModuleMenu(menu, m, std::function<void()>());
+    appendModuleMenu(menu, m, false, std::function<void()>());
     hi::ui::menu::StayOpenItem* channels = itemInSection(menu, "Output", "Channels");
     rack::ui::Menu* sub = channels ? channels->createChildMenu() : nullptr;
     std::vector<std::string> offered = {"Auto (match inputs)", "Channel spreading", "Channel switch fade time"};
@@ -6719,10 +8692,10 @@ void checkBypass() {
 }
 
 // Each channel's knobs take its name, its default included, as Rack's MIDI-Map shows a mapped knob by its
-// ParamQuantity::name (Channel names): STEP 1 is "CHANNEL 01 step", OCTAVE 3 "CHANNEL 03 octave shift", and so for
+// ParamQuantity::name (Channel names): STEP 1 is "CHANNEL 1 step", OCTAVE 3 "CHANNEL 3 octave shift", and so for
 // every knob of a channel's block, each its channel's name followed by the words it had, OCTAVE's "period shift" in a
-// tuning whose period isn't an octave, as its tooltip reads (Period shift), and RISE TIME "CHANNEL 01 slew rise time".
-// They follow a rename through the name box, Undo and Redo, a patch's load, a tuning change and its Undo, and
+// tuning whose period isn't an octave, as its tooltip reads (Period shift), and RISE TIME "CHANNEL 1 slew rise time".
+// They follow a rename through the name field, Undo and Redo, a patch's load, a tuning change and its Undo, and
 // Initialize, and each knob's label, which its tooltip shows, reads its name. Every param is a channel's knob.
 void checkKnobNames() {
     typedef PolyQuanta P;
@@ -6750,7 +8723,7 @@ void checkKnobNames() {
         std::string first;
         for (const Knob& k : knobs) {
             const auto named = want.find(k.channel);
-            const std::string expected = (named != want.end() ? named->second : rack::string::f("CHANNEL %02d", k.channel + 1)) + " " + (k.octave ? shift : k.word);
+            const std::string expected = (named != want.end() ? named->second : hi::dsp::defaultChannelName(k.channel)) + " " + (k.octave ? shift : k.word);
             rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)k.id];
             const std::string label = q->getLabel();
             if (q->name != expected || label != expected) {
@@ -6762,14 +8735,14 @@ void checkKnobNames() {
     checkNames({}, "in a new module");
 
     const hi::ui::layout::Table t = polyQuantaLayout();
-    const hi::ui::layout::Item* item = nameBoxItem(t, 0);
-    if (!item) { check(false, "channel 1 has a name box"); removeModule(m); return; }
-    PolyQuantaWidget::NameBox box(*item, m);
-    selectBox(&box);
-    box.selectAll();
-    box.insertText("BASS");
+    const hi::ui::layout::Item* item = nameItem(t, 0);
+    if (!item) { check(false, "channel 1 has a name"); removeModule(m); return; }
+    PolyQuantaWidget::NameField field(*item, hi::ui::layout::spanPlace(*item), m);
+    selectField(&field);
+    field.selectAll();
+    field.insertText("BASS");
     checkNames({{0, "BASS"}}, "while channel 1 is typed as BASS");
-    leaveBox();
+    leaveField();
     checkNames({{0, "BASS"}}, "once channel 1 is renamed BASS");
     APP->history->undo();
     checkNames({}, "after Undo of the rename");
@@ -6858,13 +8831,14 @@ int main() {
     checkMosScalesMenu();
     checkSubmenusFollowUndo();
     checkGoneModuleMenus();
+    checkGoneDevMenus();
     checkShiftWordsFollowUndo();
     checkPanelLayout();
     checkPanelArt();
     checkTextMetrics();
     checkLabelWidths();
     checkPanelControls();
-    checkNameBoxes();
+    checkChannelDisplays();
     checkJackLabels();
     checkJackNames();
     checkKnobNames();
@@ -6874,6 +8848,7 @@ int main() {
     checkMenuBoxClicks();
     checkArrowButton();
     checkStripArrows();
+    checkStripClicks();
     checkClosingItems();
     checkPresets();
     checkShippedPresets();
@@ -6882,14 +8857,21 @@ int main() {
     checkRingLights();
     checkKnobsLand();
     checkModInputs();
-    checkNameBoxEdits();
-    checkNameBoxRename();
-    checkNameBoxMenu();
+    checkNameEdits();
+    checkRename();
+    checkChannelDisplayMenu();
+    checkChannelDisplayClicks();
     checkPluginSettings();
     checkPanelMenu();
-    checkBuilderComponents();
+    checkComponentSvgsDrawable();
+    checkComponentColors();
+    checkPanelSwitches();
+    checkLitArcsOverTrack();
+    checkSilkscreenDrawing();
+    checkLitLightsOverBody();
     checkThemes();
     checkBlankMenu();
+    checkTestComponents();
     checkBlankPatch();
     checkBlankResize();
     checkPanelWidgets();
@@ -6897,6 +8879,10 @@ int main() {
     checkReadouts();
     checkSideMargins();
     checkJoinedPanels();
+    checkJoinedThemes();
+    checkRainbowPanels();
+    checkBandedPrint();
+    checkBypassLook();
     checkModuleMenu();
     checkChannelsMenu();
     checkChannelInputs();

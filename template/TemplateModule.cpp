@@ -52,8 +52,10 @@
 #include "TemplateModule.hpp"
 #include "core/SettingsJson.hpp"      // Every patch key, the panel's theme among them
 #include "core/ui/MenuHelpers.hpp"    // The shared menu items, which keep the menu open and record undo steps
+#include "core/ui/PanelComponents.hpp" // The plugin's jack, in its panel theme's colors
 #include "core/ui/PanelLayout.hpp"    // The plain themed panel and the screws
 #include "core/ui/PanelMenus.hpp"     // "Theme ▸"
+#include "core/ui/SharedModuleWidget.hpp" // The widget every module's derives from, which looks switched off while bypassed
 
 using namespace rack;
 
@@ -192,7 +194,7 @@ struct TemplateModule : Module, hi::ui::ThemePick {
      * docs/design.md), then every param
      */
     void onReset(const ResetEvent& e) override {
-        panelTheme = hi::ui::Theme::Default;
+        panelTheme = hi::ui::Theme();
         // Reset your module configuration options here
         Module::onReset(e);
     }
@@ -233,7 +235,11 @@ struct TemplateModule : Module, hi::ui::ThemePick {
 // WIDGET CLASS - User interface layout and interaction
 // -----------------------------------------------------------------------------
 
-struct TemplateModuleWidget : ModuleWidget {
+// It derives from the plugin's shared module widget, as every module's widget does, so the module looks switched off
+// while it's bypassed: nothing fades, and its light layer goes dark (Bypass in docs/design.md). That shows only if the
+// module draws something on the light layer, as this one's status LED does, so a module with controls keeps at least
+// one thing there, such as a light or a lit display.
+struct TemplateModuleWidget : hi::ui::SharedModuleWidget {
     // The panel's width in HP
     static constexpr int kWidthHp = 8;
 
@@ -291,11 +297,11 @@ struct TemplateModuleWidget : ModuleWidget {
         // Input/Output Jacks
         // ───────────────────────────────────────────────────────────────────────────────────────
         
-        // Input jack
-        addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cxMM, yInputMM)), module, TemplateModule::IN_INPUT));
+        // Input jack, the plugin's, in the color its panel theme gives an input (Component art in docs/design.md)
+        addInput(createInputCentered<hi::ui::layout::PanelJack>(mm2px(Vec(cxMM, yInputMM)), module, TemplateModule::IN_INPUT));
         
-        // Output jack
-        addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cxMM, yOutputMM)), module, TemplateModule::OUT_OUTPUT));
+        // Output jack, the plugin's, in the color its panel theme gives an output
+        addOutput(createOutputCentered<hi::ui::layout::PanelJack>(mm2px(Vec(cxMM, yOutputMM)), module, TemplateModule::OUT_OUTPUT));
 
         // ───────────────────────────────────────────────────────────────────────────────────────
         // Status Lights

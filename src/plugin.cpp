@@ -43,7 +43,7 @@ json_t* settingsToJson() {
 	return rootJ;
 }
 
-// Called once Rack's settings hold the plugin's, so until then the default stays Orange.
+// Called once Rack's settings hold the plugin's, so until then the default stays Orange in Auto.
 void settingsFromJson(json_t* rootJ) {
 	hi::ui::Theme theme = hi::ui::defaultTheme();
 	hi::dsp::defaultThemeFromJson(rootJ, theme);

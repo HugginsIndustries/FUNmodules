@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="13.457px" height="28.34766px" viewBox="0 0 4.557437 9.600408">
+<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#444444"/><stop offset="1" stop-color="#262626"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F4F4"/><stop offset="1" stop-color="#C4C4C4"/></linearGradient></defs>
+<rect x="0.00000" y="0.00000" width="4.55744" height="9.60041" rx="0.60000" fill="url(#g1)"/>
+<rect x="0.45000" y="0.45000" width="3.65744" height="8.70041" rx="0.40000" fill="#161616"/>
+<rect x="0.70000" y="0.70000" width="3.15744" height="2.73347" rx="0.35000" fill="url(#g2)"/>
+<line fill="none" x1="1.33149" y1="1.46537" x2="3.22595" y2="1.46537" stroke="#9A9A9A" stroke-width="0.12000" stroke-linecap="round"/>
+<line fill="none" x1="1.33149" y1="2.06673" x2="3.22595" y2="2.06673" stroke="#9A9A9A" stroke-width="0.12000" stroke-linecap="round"/>
+<line fill="none" x1="1.33149" y1="2.66810" x2="3.22595" y2="2.66810" stroke="#9A9A9A" stroke-width="0.12000" stroke-linecap="round"/>
+</svg>

@@ -6,51 +6,130 @@ Planned work, release by release, with each milestone's scope, acceptance criter
 
 PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for each channel, readouts in Hertz or cents, MOS scales and a reference pitch for every tuning, and a resizable Blank panel.
 
-### M3l - Panel Design
+### M3m - Theme Files
 
 - **Status**: ⏳ Planned
-- **Goal**: The plugin's modules draw their own knobs, jacks, lights and screws, and offer themes the developer builds in the theme builder, starting with Light, Dark, Dark low contrast and Orange.
-- **Design**: **Panel theme**, **Knob rings**, **Lit displays**, **Labels drawn by the module**, **Panel screws** and **Blank panel** in `docs/design.md`.
+- **Goal**: Users build themes in a theme builder in every module and save and share them as files, and the plugin's own themes ship as files, so a new theme needs no code change.
+- **Design**: **Themes users build**, **Dev-build tools**, **Panel theme**, **Rainbow theme**, **Component art**, **Lit displays** and **Joined panels** in `docs/design.md`.
 
 #### Decisions
 
-- The developer asked for this milestone while testing MOS Scales and Reference Pitch: "we should add custom components. various knobs, switches, jacks, lights, screws, etc. perhaps we should land the current milestones and add a dedicated design milestone as the last milestone for this release where i'll get the final screenshot. the theme builder gets it's fixes and stays for now."
-- The themes start as four, Light, Dark, Dark low contrast and Orange, from the developer's ask: "i want to try to build a few theme options. maybe a proper light theme, dark theme, dark theme (low contrast), and orange theme." More may join: "i may end up adding more themes/colors potentially."
-- Each theme is a set of the theme builder's picks, which the developer builds in a dev build, one pick for each drawn part, and keeps (the developer's: "if we could make each part of the drawn panel changeable with temp options that'd be nice. then i could pick the best combos to turn into the themes."). The kept picks are in `artifacts/scratch/reference-pitch/theme-picks.md`.
-- Bogaudio's Light, Dark and Dark low contrast themes are the colors to match (the developer's: "i use a lot of bogaudio modules in my patches so it'd be cool to be able to kind of match."). The builder's palette holds their colors, sampled from the developer's screenshots in `artifacts/scratch/reference-pitch/theme-refs/`.
-- Each component is tried both ways, as a builder pick to compare in VCV Rack: drawn by the plugin's code, taking every color from the theme as the knob rings and display boxes do, and as SVG files in a light and a dark version, as Rack's own components are (the developer's: "we can try both options."). The developer picks the way for each component.
-- `make -C tests/harness preview` renders each look on a full panel, so each round's looks can be seen before a build is installed.
-- The theme builder goes once the themes are set, and its picks become the themes.
-- The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake.
-- The strip's ◀ and ▶ move inside their display boxes and light in the display color, as the box's value does: dim while greyed, brighter at rest and full under the mouse, so they follow the display color in every theme, stay bright when Rack's Room brightness is down, and need no theme pick of their own (**Global strip**). The developer asked for a hover look and suggested this over a hover tint in a theme color: "or we put the arrows within the display boxes so they use the display color and then make their brightness use different levels for disabled/normal/hover which might be nicer." It's built here rather than on Reference Pitch's testing branch, at the developer's choice.
+- Users build their own themes in the theme builder and save and load them as theme files, and the plugin's own themes ship as files too, so the developer and anyone else build, share and ship themes without touching code (**Themes users build**; the developer's: "b, we'll have to settle the final UI for building themes. the existing builder is close, but needs some work. and definitely the ability to save themes as files. so both me and anyone else could build their own themes and share/ship them without touching any code."). The builder stays a dev-build tool until then (**Dev-build tools**).
+- This milestone builds the proposal in `artifacts/scratch/panel-design/theme-files/proposal.md` as the developer's answers below change it, in three slices in its order, then the README's image (the developer's: "a, but in it's own milestone").
+- A theme file names its colors by the nine panel colors' words, never by hex values, since every component color is shaded SVG art (**Themes users build**; the developer's: "a").
+- A theme file's picks for single parts are keyed by the module's slug and the part's label, as the builder lists them (**Themes users build**; the developer's: "a is probably fine for now. it might change once there are a few modules.").
+- Nothing reads older theme files' formats until the full release, so the format can change while it settles (the developer's: "we don't have to worry about supporting old theme files yet.").
+- A theme file is JSON, with `.json` as its extension (**Themes users build**; the developer's: "a").
+- A module whose theme file is missing shows the plugin default's color, and its menu marks the theme missing, rather than a patch holding a copy of each theme (**Themes users build**; the developer's: "a").
+- The theme builder is in every module's "Theme ▸" (**Themes users build**; the developer's: "a").
+- The builder edits either a module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch (**Themes users build**; the developer's: "it has to support both. just like changing one modules theme vs changing the default. you'd want the ability to design themes on an entire patch at once.").
+- Everything a theme file holds is picked in the builder, its arch's bands and its Match theme color included, and it gains group picks for knobs, such as every even or odd channel's, and picks for single knobs (**Themes users build**; the developer's: "a, nothing should require editing the file.", and "setting all even/odd channels knobs at once. and also the ability to recolor specific knobs instead of just a whole channel or all of them at once.").
+- The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake, so it waits for the slices before it.
 
 #### Open questions
 
-- Whether today's Black theme stays beside the four, or Dark takes its place.
-- Which dark theme Auto shows while Rack's dark panel setting is on, once there are two.
-- The look of a switch and a button, which no module has yet.
+- What "Save" and "Save as…" do in each of the builder's scopes, the module's theme and the draft on every panel in the patch, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
+- The full list of the builder's group picks, every even and odd channel's knobs and single knobs among them, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
 
-#### Scope
+#### Slices
 
-- Knobs, jacks, lights and screws for every FUNmodules module, each offered both ways in the theme builder, then the developer's pick for each.
-- The themes in each module's "Theme ▸" and its "Default to" items, each saved in the patch by a word, as **Panel theme** says, with Blank following them.
-- The theme builder's picks, starting sets and menu removed once the themes are set.
-- The strip's arrows inside their display boxes, lit at three brightnesses, each box widened to hold its arrows, PRESET taking the width left, and the theme builder's "Strip arrows" pick gone (**Global strip**).
-- The module template's jacks and screws are the plugin's own, since `template/TemplateModule.cpp` places Rack's plain `PJ301MPort` today, so a new module starts with the themes.
-- The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta and cropped with `artifacts/scratch/output-units/crop_panel.py`.
-- `docs/design.md`'s **Panel theme**, `README.md`, `docs/architecture.md` and `CHANGELOG.md`'s **Panel theme** bullet name the themes and the components.
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Shipped theme files | ⏳ Planned | The plugin's nine themes as theme files in `res/themes/`, read at its start in place of the themes in code, each looking as it does now |
+| User themes | ⏳ Planned | Users' theme files in Rack's user folder, listed in "Color ▸", "Import theme file…", and a missing theme's fallback |
+| Theme builder | ⏳ Planned | The theme builder in every module's "Theme ▸" in release builds, editing a module's theme or a draft on every panel, saved as theme files |
+| README image | ⏳ Planned | The README's panel image retaken in the final look |
 
-#### Traps
+#### Shipped theme files slice
 
-- Rack 2.6.6's component library has a light and a dark version only of the PJ301M jack and the screw, `ThemedPJ301MPort` and `ThemedScrew`, so a light theme with Rack's knob keeps a dark knob (read in the Rack SDK's `include/componentlibrary.hpp`).
+**Scope**
 
-#### Acceptance
+- `res/themes/`, one theme file for each of White, Red, Orange, Yellow, Green, Blue, Indigo, Violet and Rainbow, each spelling out its Light and Dark looks as the themes in code draw them, and `res/themes/index.json`, listing them in the order "Color ▸" shows them, so a new theme is a file and a line there (**Themes users build**).
+- A theme file holds:
+  - `name`, which the menus show;
+  - `light` and `dark`, each a `panel` and a `silkscreen` paint, one of the nine colors' words or `"arch"`, and its component picks, by group, `knobs`, `inputs`, `outputs`, `screws` and `screwCorners`, and by single part under `modules`, by the module's slug and the part's label;
+  - `arch`, while either look paints one: its `shape`, `"arch"`, the shape in `src/core/PanelArch.*`, and its seven `bands`, outermost first, each a color's word but Black's, each band's display color the display color of its name;
+  - `match`, the display color Match theme lights in, in Light and Dark alike, one of the eight display colors' words or `"arch"` for each display's band's.
+- A theme's id is its file's name without `.json`, so the shipped themes keep today's words, such as `orange` and `rainbow`, and a patch's `"themeColor"` and Rack's settings' `"defaultThemeColor"` keep naming them.
+- A Rack-free reader and writer in `src/core`, through jansson.
+- `ThemeColor` gives way to a theme's id through `PanelTheme`, `LitColors`, `SettingsJson`, `PanelMenus`, `PanelLayout`, `PanelExport`, PolyQuanta's widget and the panel preview, and `themeLook`, `themePaint` and `themeDisplayColor` read the loaded themes.
+- The plugin reads the shipped themes once, at its start, before the module browser draws a preview.
+- The nine panel colors and their component SVGs, the eight display colors, the arch's shape, the rules every theme draws by (**Panel theme**, **Rainbow theme**, **Component art**) and Orange in Auto as the plugin's first default stay in code.
+- The move leaves the theme code cleaner in two ways:
+  - one mapping from a theme to its colors, where `themeDisplayColor` in `src/core/LitColors.cpp` repeats `themePaint`'s switch on `ThemeColor`;
+  - a one-way dependency between the arch and the display colors, where `PanelArch.hpp` includes `LitColors.hpp` for each band's display color and `LitColors.cpp` includes `PanelArch.hpp` for Match theme's band.
+- Users see no change.
 
-- Each theme draws every part in its own colors, and a release build offers no theme builder: `make -C tests/harness module-check`.
-- A patch saves and recalls each theme, and Initialize sets Default again: `module-check`.
-- Each strip arrow draws dim while greyed, brighter at rest and full under the mouse, inside its box: `module-check`.
-- `make quick`, `make core_tests`, `make -C tests/harness golden-check` and `check-docs.ps1` pass.
-- Spot check: in VCV Rack, the developer tries each theme beside Bogaudio's modules and approves the README's new image.
+**Traps**
+
+- The core tests already link jansson, through `tests/Makefile`'s `LDLIBS`, so the reader builds without Rack.
+- The package already carries `res/`, through the Makefile's `DISTRIBUTABLES`, so `res/themes/` ships with no Makefile change.
+- A preset the PRESET box saves leaves the theme out (`dropNonPresetKeys`), so the shipped presets don't change.
+
+**Acceptance**
+
+- Each shipped file gives the look, the components' colors and Match theme's colors the theme in code gives, in Light and Dark, before that code goes: `make core_tests`.
+- A file that doesn't parse, lacks a look or names an unknown color is refused: `make core_tests`.
+- A patch's and Rack's settings' theme words recall the same themes as before: `make core_tests`.
+- "Color ▸" and "Default color ▸" list the shipped themes in the index's order: `module-check`.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
+
+#### User themes slice
+
+**Scope**
+
+- Users' theme files in `<Rack user folder>/FUNmodules/themes/`, through Rack's `asset::user`, beside the layout export's `FUNmodules/overlays/` (**Themes users build**).
+- "Color ▸" and "Default color ▸" list them after the shipped themes, by name, reading the folder again each time the menu opens, as Rack's Preset menu reads its folders. A file that doesn't parse, lacks a look or names an unknown color isn't listed.
+- A shipped theme's id is reserved: a user theme saved or imported under one is refused, with a warning that names it.
+- "Import theme file…" in "Theme ▸" opens the system file dialog, copies the file chosen into the themes folder and picks it for the module as one undo step. It asks before replacing a user theme of the same name, and a file it refuses shows a warning naming the file and why.
+- A module whose theme file is missing shows the plugin default's color in its own mode, keeps the theme's id and saves it back, so the theme shows again once its file is there.
+  - "Color ▸" lists the missing theme ticked and greyed, with "Missing" as its right-hand text, and "Theme ▸"'s right-hand text marks it, such as "Sunset (missing), Dark".
+  - A plugin default naming a missing theme shows Orange.
+- Renaming and deleting theme files are the file manager's.
+
+**Traps**
+
+- The module harness opens no dialogs, and builds the module menu without the layout export's file writing (`appendPanelMenu`'s `exportLayout`).
+- The PRESET box's "Save as…" already opens the system dialog in a folder of Rack's user folder, `saveAsStart` in `src/core/ui/PresetMenus.*`, and the Scala import opens one through `osdialog`.
+
+**Acceptance**
+
+- User themes show after the shipped ones, by name, and a file added since the menu last opened shows: `module-check`.
+- Import copies a file and picks it as one undo step, and refuses a shipped theme's name and a bad file: `module-check`.
+- A missing theme shows the plugin default's color, its rows in "Color ▸" and "Theme ▸", and its id saved back, and a default naming one shows Orange: `module-check`, and the fallback's rule in `make core_tests`.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
+- Spot check: in VCV Rack, the developer imports a theme file the session made and picks it on PolyQuanta, then moves the file out of the themes folder and reopens the patch.
+
+#### Theme builder slice
+
+**Scope**
+
+- "Theme builder ▸" moves into every module's "Theme ▸", in release builds too, each module listing its own parts, so a Blank's lists its screws (**Themes users build**, **Dev-build tools**).
+- It edits either the module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch, and a pick edits the look of the mode the panel shows.
+- "Clear picks" becomes "Discard changes", and "Save" and "Save as…" write theme files into the user's themes folder, as the Open questions settle for each scope.
+- Everything a theme file holds is picked in it: the panel and silkscreen paints, the arch's bands ("Arch bands ▸"), Match theme's color ("Match color ▸"), and the components' group picks, as the Open questions settle them, beside today's single picks for a channel's knobs, a jack and a screw, with picks for single knobs.
+- Picks record no undo step and aren't saved in the patch, as today's aren't, and "Save as…" picking the theme it saved for the module is one undo step.
+- The switches' and buttons' looks stay in dev builds only (**Dev-build tools**).
+
+**Acceptance**
+
+- Each module's "Theme ▸" shows the builder in release builds, listing that module's parts: `module-check`.
+- A pick in the module's scope shows on the module and its joined set only, and one in the patch's scope on every panel: `module-check`.
+- "Save as…" writes every pick into a file that reads back the same, and picks it as one undo step: `module-check`, `make core_tests`.
+- "Discard changes" shows each panel's own theme again: `module-check`.
+- `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
+- Spot check: in VCV Rack, the developer builds a theme in PolyQuanta's builder, saves it, and picks it on a second PolyQuanta.
+
+#### README image slice
+
+**Scope**
+
+- The README's image, `docs/images/PolyQuanta.png`, retaken from the developer's screenshot of a new PolyQuanta in the final look and cropped with `artifacts/scratch/output-units/crop_panel.py`.
+
+**Acceptance**
+
+- `check-docs.ps1` passes.
+- Spot check: the developer approves the README's new image.
 
 ## v2.4.0 — Scales in Motion
 
@@ -60,7 +139,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 
 - **Status**: ⏳ Planned
 - **Goal**: The scale expander is registered in the plugin as a layout module, with its box, knob, jacks and light in place on a plain panel and doing nothing, for the developer to try in Rack beside PolyQuanta.
-- **Design**: **Expanders**, **Scale expander**, **Joined panels**, **Side margins**, **Panel theme**, **Lit displays**, **Knob rings** and **Labels drawn by the module** in `docs/design.md`.
+- **Design**: **Expanders**, **Scale expander**, **Joined panels**, **Bypass**, **Side margins**, **Panel theme**, **Lit displays**, **Knob rings** and **Labels drawn by the module** in `docs/design.md`.
 
 #### Decisions
 
@@ -123,7 +202,9 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - The POSITION CV, ADV and RESET inputs.
 - A light that shows the expander is linked.
 - The list's menu in place, showing its items without effect: adding an entry from the Scale menu's named scales and chord presets or PolyQuanta's scale as it is, setting an entry's root, removing an entry, and moving one.
-- "Theme ▸" in its menu's Panel section, as every module has (**Panel theme**), and "Display color ▸" beside it for its box and ring, Orange in a new module, as the global strip's color is picked (**Lit displays**).
+- "Theme ▸" in its menu's Panel section, as every module has (**Panel theme**), and "Display color ▸" beside it for its box and ring, Match theme in a new module, as the global strip's color is picked (**Lit displays**).
+- While it's joined, its box and ring show the main module's display color, keeping its own pick, as its theme follows the main module's (**Joined panels**).
+- Its widget derives from the shared module widget, so it looks switched off while bypassed, its light and its box's and ring's light dark (**Bypass**).
 - Each control's label drawn in code (**Labels drawn by the module**), so the layout reads in Rack without hovering.
 - A harness module check for the expander.
 - The expander's kind in `src/core/PanelSets` named for it, and the stand-in expander kinds in `tests/PanelTests.cpp` and `PanelSets.hpp`'s comment renamed from ChordMorph and CvInput to the scale and input expanders, as **Joined panels**' examples name them.
@@ -164,7 +245,7 @@ A scale expander that joins PolyQuanta to morph between scales and step through 
 - **Status**: ⏳ Planned
 - **Goal**: PolyQuanta finds the scale expander in its set of joined modules, on either side and through Blanks, and reads its knob and jacks on the same sample as its own inputs, the expander's light shows it's linked, PolyQuanta's menu adds the expander beside it, and each module's side margins can be turned off toward a joined module.
 - **Depends on**: Scale Expander Layout Module, which registers the expander whose knob and jacks PolyQuanta reads, with its `PanelJoin`.
-- **Design**: **Expanders**, **Add Expander**, **Joined panels** and **Side margins** in `docs/design.md`.
+- **Design**: **Expanders**, **Add Expander**, **Joined panels**, **Bypass** and **Side margins** in `docs/design.md`.
 
 #### Decisions
 

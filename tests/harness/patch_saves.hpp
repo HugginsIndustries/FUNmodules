@@ -87,13 +87,15 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     m.preset.folder = factory ? hi::dsp::kFactoryPresets : hi::dsp::kUserPresets;
     m.preset.file = std::string(factory ? "02_Group/" : "") + "R" + std::to_string(run + 1) + " preset.vcvm";
     m.preset.fingerprint = 0x0123456789abcdefULL + (uint64_t)run;
-    // The panel's theme, away from Default: Auto, Dark or Orange by two codes of its own (Panel theme)
+    // The panel's theme, each part away from Default: its mode Auto, Dark or Light by two codes of its own, and its
+    // color each of the eight by three more (Panel theme)
     const bool picked = on(27), dark = on(28);
-    m.panelTheme = !picked ? hi::ui::Theme::Auto : dark ? hi::ui::Theme::Dark : hi::ui::Theme::Orange;
-    // The global display colors: the display color by three codes of its own, "Channels ▸" by three more, or Rainbow or
-    // Match global by a fourth and a fifth, and "CV ▸" the same, or Match channel or Reverse
-    const bool displayFirst = on(46), displaySecond = on(47), displayThird = on(104);
-    hi::ui::pickedColor(litColor(displayFirst, displaySecond, displayThird), colors.global.display);
+    m.panelTheme.mode = !picked ? hi::ui::ThemeMode::Auto : dark ? hi::ui::ThemeMode::Dark : hi::ui::ThemeMode::Light;
+    m.panelTheme.color = hi::ui::kThemeColors[(on(117) ? 4 : 0) + (on(118) ? 2 : 0) + (on(119) ? 1 : 0)];
+    // The global display colors: the display color by three codes of its own, or Match theme by a fourth, "Channels ▸"
+    // by three more, or Rainbow or Match global by a fourth and a fifth, and "CV ▸" the same, or Match channel or Reverse
+    const hi::ui::ColorPick display = litColor(on(46), on(47), on(104));
+    colors.global.display = on(120) ? hi::ui::ColorPick::MatchTheme : display;
     const hi::ui::ColorPick channels = litColor(on(105), on(106), on(107));
     const bool rainbow = on(108);
     colors.global.channels = on(109) ? hi::ui::ColorPick::MatchGlobal : rainbow ? hi::ui::ColorPick::Rainbow : channels;

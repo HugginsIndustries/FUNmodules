@@ -5,8 +5,7 @@
 # Block: "S <name> <samples> <behavior>", then "<sample> <channels> <V>..." with the output's channel
 # count and each channel's voltage, after the poly-width ramp, then in a scenario that patches OUT 1 on,
 # " |" and each patched OUT jack's voltage, for sample 0 and every sample where any of them changes.
-# After the last sample: "L" with each light's brightness, green and red
-# for channel 1 first; "V" with each channel's last output, before the ramp; then "E".
+# After the last sample: "V" with each channel's last output, before the ramp; then "E".
 S polyFade/Post 600 forced to 2 channels, then 4 with a 5 ms fade, on a 2-channel input: every channel fades out and in, and the 2 past the input read 0 V plus their offsets
 0 2 0.333333343 0.583333313
 101 2 0.331944466 0.580902755
@@ -489,38 +488,32 @@ S polyFade/Post 600 forced to 2 channels, then 4 with a 5 ms fade, on a 2-channe
 578 4 0.33055532 0.57847178 0.33055532 0.57847178
 579 4 0.331944197 0.580902338 0.331944197 0.580902338
 580 4 0.333333343 0.583333313 0.333333343 0.583333313
-L 0.0333333351 0 0.0583333336 0 0.0333333351 0 0.0583333336 0 0 0 0 0 0 0 0 0
 V 0.333333343 0.583333313 0.333333343 0.583333313 0 0 0 0
 E
-S widthDown/Post 400 4 to 2 channels with no fade: channels 3 and 4 leave the output and their lights go dark
+S widthDown/Post 400 4 to 2 channels with no fade: channels 3 and 4 leave the output
 0 4 0 0.333333343 0.583333313 1
 200 2 0 0.333333343
-L 0 0 0.0333333351 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0 0.333333343 0.583333313 1 0 0 0 0
 E
 S widthReadded/Post 500 20 cents of stickiness, the most, 3 to 2 channels with no fade while channel 3 plays D4, then back to 3 with its input at 0.26 V, inside D4's stickiness: it starts again on its nearest note, E4
 0 3 0 0.583333313 0.166666672
 150 2 0 0.583333313
 300 3 0 0.583333313 0.333333343
-L 0 0 0.0583333336 0 0.0333333351 0 0 0 0 0 0 0 0 0 0 0
 V 0 0.583333313 0.333333343 0 0 0 0 0
 E
 S widthReadded/Pre 500 20 cents of stickiness, the most, 3 to 2 channels with no fade while channel 3 plays D4, then back to 3 with its input at 0.26 V, inside D4's stickiness: it starts again on its nearest note, E4
 0 3 0 0.583333313 0.166666672
 150 2 0 0.583333313
 300 3 0 0.583333313 0.333333343
-L 0 0 0.0583333336 0 0.0333333351 0 0 0 0 0 0 0 0 0 0 0
 V 0 0.583333313 0.333333343 0 0 0 0 0
 E
 S monoInput/Post 300 a mono input to 3 forced channels: each channel plays it plus its own offset
 0 3 0 0.333333343 0.583333313
 150 3 0.416666657 0.75 1
-L 0.0416666679 0 0.075000003 0 0.100000001 0 0 0 0 0 0 0 0 0 0 0
 V 0.416666657 0.75 1 0 0 0 0 0
 E
 S unplugged/Post 50 no input cable: 8 channels, each playing its own offset's note
 0 8 -0.666666687 -0.666666687 -0.583333313 -0.416666657 -0.25 -0.25 -0.0833333358 -0.0833333358
-L 0 0.0666666701 0 0.0666666701 0 0.0583333336 0 0.0416666679 0 0.0250000004 0 0.0250000004 0 0.00833333377 0 0.00833333377
 V -0.666666687 -0.666666687 -0.583333313 -0.416666657 -0.25 -0.25 -0.0833333358 -0.0833333358
 E
 S outClip/Post 250 strength 0%, OCTAVE +1, a ramp from 8.5 V to 9.5 V: the output clamps at 10 V
@@ -625,7 +618,6 @@ S outClip/Post 250 strength 0%, OCTAVE +1, a ramp from 8.5 V to 9.5 V: the outpu
 98 1 9.98999977
 99 1 9.99499989
 100 1 10
-L 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 10 0 0 0 0 0 0 0
 E
 S pastTen/Post 620 both channels on a ramp from 9 V to 11 V, channel 1 with its OCTAVE at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)
@@ -644,7 +636,6 @@ S pastTen/Post 620 both channels on a ramp from 9 V to 11 V, channel 1 with its 
 502 2 9.75 10
 552 2 9.91666698 10
 589 2 10 10
-L 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 10 10 0 0 0 0 0 0
 E
 S pastTen/Pre 620 both channels on a ramp from 9 V to 11 V, channel 1 with its OCTAVE at -1: channel 1 plays the notes from 9 V to 11 V an octave down, up to 10 V, as nothing limits it before the output, and channel 2 stops at the output's 10 V (Output limit)
@@ -663,19 +654,16 @@ S pastTen/Pre 620 both channels on a ramp from 9 V to 11 V, channel 1 with its O
 502 2 9.75 10
 552 2 9.91666698 10
 589 2 10 10
-L 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 10 10 0 0 0 0 0 0
 E
 S channelOffsets/Post 300 Bohlen-Pierce, strength 0%: STEP knobs at 3, 2 and -5 steps of 13, then -5, 11 and 0: each plays its whole steps
 0 3 0.365760565 0.243840396 -0.609600961
 150 3 -0.609600961 1.34112215 0
-L 0.0334128663 0.0609600954 0.134112224 0 0 0.0556880981 0 0 0 0 0 0 0 0 0 0
 V -0.609600961 1.34112215 0 0 0 0 0 0
 E
 S stepPeriods/Post 200 strength 0%, STEP knobs at +1 and -1 period and 0.3 of one, in 12-EDO, then Bohlen-Pierce from sample 100: each knob stays where it is and plays its share of the new period, +12, -12 and +4 steps of 12-EDO, then +13, -13 and +4 of 13
 0 3 1 -1 0.333333343
 100 3 1.58496249 -1.58496249 0.487680793
-L 0.158496246 0 0 0.158496246 0.0487680808 0 0 0 0 0 0 0 0 0 0 0
 V 1.58496249 -1.58496249 0.487680793 0 0 0 0 0
 E
 S unequalOffsets/Post 620 Otonal 8–16 with every note, on a ramp from -0.5 V to 1.5 V: channel offsets of +4, -3 and +1 steps: each channel plays the note its steps count to from the input's place among the notes
@@ -706,7 +694,6 @@ S unequalOffsets/Post 620 Otonal 8–16 with every note, on a ramp from -0.5 V t
 493 3 1.75 0.856915176 1.37148833
 541 3 1.85691524 0.95645088 1.50899196
 584 3 1.95645082 1.04956031 1.6345228
-L 0.195645079 0.00300249062 0.104956031 0.0697564557 0.163452283 0.0258155894 0 0 0 0 0 0 0 0 0 0
 V 1.95645082 1.04956031 1.6345228 0 0 0 0 0
 E
 S periodShift/Post 620 Bohlen-Pierce, OCTAVE knobs at -2, 0 and +1 on a ramp from -0.5 V to 0.5 V: each channel plays its note whole tritaves away
@@ -719,7 +706,6 @@ S periodShift/Post 620 Bohlen-Pierce, OCTAVE knobs at -2, 0 and +1 on a ramp fro
 424 3 -2.90760565 0.262319237 1.84728169
 497 3 -2.78568554 0.384239435 1.96920192
 570 3 -2.66376543 0.506159604 2.09112215
-L 0 0.347509652 0.0506159626 0.035359215 0.209112212 0 0 0 0 0 0 0 0 0 0 0
 V -2.66376543 0.506159604 2.09112215 0 0 0 0 0
 E
 S periodShift/Pre 620 Bohlen-Pierce, OCTAVE knobs at -2, 0 and +1 on a ramp from -0.5 V to 0.5 V: each channel plays its note whole tritaves away
@@ -732,7 +718,6 @@ S periodShift/Pre 620 Bohlen-Pierce, OCTAVE knobs at -2, 0 and +1 on a ramp from
 424 3 -2.90760565 0.262319237 1.84728169
 497 3 -2.78568554 0.384239435 1.96920192
 570 3 -2.66376543 0.506159604 2.09112215
-L 0 0.347509652 0.0506159626 0.035359215 0.209112212 0 0 0 0 0 0 0 0 0 0 0
 V -2.66376543 0.506159604 2.09112215 0 0 0 0 0
 E
 S chainArithmetic/Post 220 Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 at 0% strength with STEP at 1 step and OCTAVE +1, channel 2 at 30% strength with OCTAVE -2
@@ -937,7 +922,6 @@ S chainArithmetic/Post 220 Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 
 198 2 4.64688253 -0.228555903
 199 2 4.67688227 -0.207556084
 200 2 4.70688248 -0.186555937
-L 0.470688254 0.0750577599 0 0.535907805 0 0 0 0 0 0 0 0 0 0 0 0
 V 4.70688248 -0.186555937 0 0 0 0 0 0
 E
 S chainArithmetic/Pre 220 Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 at 0% strength with STEP at 1 step and OCTAVE +1, channel 2 at 30% strength with OCTAVE -2
@@ -1142,7 +1126,6 @@ S chainArithmetic/Pre 220 Bohlen-Pierce, on a ramp from -3 V to 3 V: channel 1 a
 198 2 4.64688253 -0.228555903
 199 2 4.67688227 -0.207556084
 200 2 4.70688248 -0.186555937
-L 0.470688254 0.0750577599 0 0.535907805 0 0 0 0 0 0 0 0 0 0 0 0
 V 4.70688248 -0.186555937 0 0 0 0 0 0
 E
 S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off the scale: the output is 30% of the way from the input to its note
@@ -1298,7 +1281,6 @@ S strength/Post 600 30% strength with a 1 ms/oct slew, through notes on and off 
 516 1 0.539583325
 517 1 0.554166615
 518 1 0.562333345
-L 0.0874608532 0.0233016331 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.562333345 0 0 0 0 0 0 0
 E
 S strength/Pre 600 30% strength with a 1 ms/oct slew, through notes on and off the scale: the output is 30% of the way from the input to its note
@@ -1453,7 +1435,6 @@ S strength/Pre 600 30% strength with a 1 ms/oct slew, through notes on and off t
 516 1 0.520833313
 517 1 0.541666627
 518 1 0.562333345
-L 0.0873383284 0.0233016331 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.562333345 0 0 0 0 0 0 0
 E
 S strengthZeroAndBack/Post 600 20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
@@ -1461,7 +1442,6 @@ S strengthZeroAndBack/Post 600 20 cents of stickiness, the most, D4 held, then s
 150 1 0.25999999
 400 1 0.333333343
 510 1 0.416666657
-L 0.0416666679 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.416666657 0 0 0 0 0 0 0
 E
 S strengthZeroAndBack/Pre 600 20 cents of stickiness, the most, D4 held, then strength 0% at sample 150 with the input at 0.26 V, inside D4's stickiness, and 100% at 400 before a ramp: it plays the input, then starts again on its nearest note, E4
@@ -1469,7 +1449,6 @@ S strengthZeroAndBack/Pre 600 20 cents of stickiness, the most, D4 held, then st
 150 1 0.25999999
 400 1 0.333333343
 510 1 0.416666657
-L 0.0416666679 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.416666657 0 0 0 0 0 0 0
 E
 S shapes/Post 800 rise curve 0.6 and fall curve -0.6 with 3.16 ms/oct rise and fall times, an octave up and back: the rise starts slow and speeds up, the fall starts fast and slows, and each takes the slew's time
@@ -1488,7 +1467,6 @@ S shapes/Post 800 rise curve 0.6 and fall curve -0.6 with 3.16 ms/oct rise and f
 655 1 0.333333343
 672 1 0.166666672
 704 1 0
-L 0.0906880349 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S shapes/Pre 800 rise curve 0.6 and fall curve -0.6 with 3.16 ms/oct rise and fall times, an octave up and back: the rise starts slow and speeds up, the fall starts fast and slows, and each takes the slew's time
@@ -1797,7 +1775,6 @@ S shapes/Pre 800 rise curve 0.6 and fall curve -0.6 with 3.16 ms/oct rise and fa
 749 1 6.41943334e-05
 750 1 1.08347085e-05
 751 1 0
-L 0.0904415622 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S riseAndFall/Post 800 an octave up and back on 3 channels: channel 1 rises at 3.16 ms/oct and falls at once, channel 2 rises at once and falls at 3.16 ms/oct with a fall curve of -0.6, and channel 3 rises at 1 ms/oct with a rise curve of 0.6 and falls at 3.16 ms/oct: each channel's knobs shape only its own glides
@@ -1832,7 +1809,6 @@ S riseAndFall/Post 800 an octave up and back on 3 channels: channel 1 rises at 3
 704 3 0 0 0.333333343
 714 3 0 0 0.166666672
 739 3 0 0 0
-L 0.0877520964 0 0.0906880349 0 0.0921555758 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S riseAndFall/Pre 800 an octave up and back on 3 channels: channel 1 rises at 3.16 ms/oct and falls at once, channel 2 rises at once and falls at 3.16 ms/oct with a fall curve of -0.6, and channel 3 rises at 1 ms/oct with a rise curve of 0.6 and falls at 3.16 ms/oct: each channel's knobs shape only its own glides
@@ -2141,7 +2117,6 @@ S riseAndFall/Pre 800 an octave up and back on 3 channels: channel 1 rises at 3.
 749 3 0 6.41943334e-05 0.0117882323
 750 3 0 1.08347085e-05 0.00520015368
 751 3 0 0 0
-L 0.0877520964 0 0.0904415622 0 0.0920603424 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S constantPerDirection/Post 1000 3.16 ms/oct rise and fall on 3 channels, an octave up, back down, then up to G4 and turned down to C4 halfway: channel 1's rise has Constant time and its fall follows, channel 2 the other way round, and channel 3 both: each constant move takes the time whatever its distance, and a glide that turns between a constant direction and a following one carries on from where it is
@@ -2174,7 +2149,6 @@ S constantPerDirection/Post 1000 3.16 ms/oct rise and fall on 3 channels, an oct
 760 3 0 0.166666672 0.166666672
 792 3 0 0.166666672 0
 808 3 0 0 0
-L 0.0730676651 0 0.0751800761 0 0.0739235431 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S constantPerDirection/Pre 1000 3.16 ms/oct rise and fall on 3 channels, an octave up, back down, then up to G4 and turned down to C4 halfway: channel 1's rise has Constant time and its fall follows, channel 2 the other way round, and channel 3 both: each constant move takes the time whatever its distance, and a glide that turns between a constant direction and a following one carries on from where it is
@@ -2715,7 +2689,6 @@ S constantPerDirection/Pre 1000 3.16 ms/oct rise and fall on 3 channels, an octa
 829 3 0 0.0062129437 0.00362421712
 830 3 0 0.00274072168 0.00159875432
 831 3 0 0 0
-L 0.0729790404 0 0.0751670226 0 0.0738415122 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S everyNotePerDirection/Post 1000 3.16 ms/oct rise and fall on 3 channels, an octave up, back down, then up to C5 and turned down to C4 when about halfway: channel 1 has Every note on its rise, channel 2 on its fall and channel 3 on both: each glide plays every note only in a direction with it on, and a glide that turns into one picks up from the note playing
@@ -2773,25 +2746,21 @@ S everyNotePerDirection/Post 1000 3.16 ms/oct rise and fall on 3 channels, an oc
 741 3 0.166666672 0.0833333358 0.0833333358
 747 3 0 0.0833333358 0.0833333358
 754 3 0 0 0
-L 0.0741020441 0 0.0741665587 0 0.0742334053 0 0 0 0 0 0 0 0 0 0 0
 V 0 0 0 0 0 0 0 0
 E
 S jacks/Post 300 IN 1 at D4 and IN 3 at A4 over POLY IN's C4, E4, G4 and C5, with OUT 1-4 patched: channels 1 and 3 play their own INs and 2 and 4 POLY IN's voices, each on POLY OUT and its own OUT; at sample 150 IN 3 is pulled and channel 3 plays POLY IN's G4
 0 4 0.166666672 0.333333343 0.75 1 | 0.166666672 0.333333343 0.75 1
 150 4 0.166666672 0.333333343 0.583333313 1 | 0.166666672 0.333333343 0.583333313 1
-L 0.0166666675 0 0.0333333351 0 0.0735586286 0 0.100000001 0 0 0 0 0 0 0 0 0
 V 0.166666672 0.333333343 0.583333313 1 0 0 0 0
 E
 S spreading/Post 400 channel spreading on, no fade, each channel's offset c semitones up, IN 1 at E4 and IN 5 at G4 with POLY IN unplugged and OUT 1-8 patched: channels 1-4 play IN 1 and 5-8 IN 5, each plus its offset, 8 playing; at sample 200 spreading goes off: Auto plays 5, channels 2-4 play 0 V plus their offsets, and OUT 6-8 go to 0 V
 0 8 0.333333343 0.416666657 0.583333313 0.583333313 0.916666687 1 1 1.16666663 | 0.333333343 0.416666657 0.583333313 0.583333313 0.916666687 1 1 1.16666663
 200 5 0.333333343 0.166666672 0.166666672 0.333333343 0.916666687 | 0.333333343 0.166666672 0.166666672 0.333333343 0.916666687 0 0 0
-L 0.0333333351 0 0.0386046916 0 0.0532300472 0 0.0552713573 0 0.0916666687 0 0 0 0 0 0 0
 V 0.333333343 0.166666672 0.166666672 0.333333343 0.916666687 1 1 1.16666663
 E
 S polyInIn/Post 200 a 3-voice cable in IN 2 at E4, G4 and C5 over POLY IN's C4 and D4, with OUT 1-2 patched: channel 2 plays IN 2's first voice, E4; at sample 100 its first voice goes to F4 and its others move, and channel 2 plays F4
 0 2 0 0.333333343 | 0 0.333333343
 100 2 0 0.416666657 | 0 0.416666657
-L 0 0 0.0416666679 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0 0.416666657 0 0 0 0 0 0
 E
 S fadeKeepsJacks/Post 1100 channel 1 gliding from C4 to C5 at 20 ms an octave from sample 50 over a 2-voice POLY IN, with OUT 1-3 patched and a 5 ms fade, then IN 3 plugged at G4 at sample 100: Auto plays 3, POLY OUT fades out, switches and fades in, while OUT 1 carries channel 1's glide unfaded and unrestarted, and OUT 3 starts at G4 at the switch
@@ -3279,7 +3248,6 @@ S fadeKeepsJacks/Post 1100 channel 1 gliding from C4 to C5 at 20 ms an octave fr
 692 3 0.75 0.333333343 0.583333313 | 0.75 0.333333343 0.583333313
 852 3 0.916666687 0.333333343 0.583333313 | 0.916666687 0.333333343 0.583333313
 971 3 1 0.333333343 0.583333313 | 1 0.333333343 0.583333313
-L 0.100000001 0 0.0333333351 0 0.0583333336 0 0 0 0 0 0 0 0 0 0 0
 V 1 0.333333343 0.583333313 0 0 0 0 0
 E
 S strumDown/Post 500 start-delay strum, Down, 2 ms apart, 3 channels with 1 ms/oct slews: the last channel moves first, each holding its note through its delay
@@ -3287,7 +3255,6 @@ S strumDown/Post 500 start-delay strum, Down, 2 ms apart, 3 channels with 1 ms/o
 104 3 0 0.333333343 0.75
 200 3 0 0.416666657 0.75
 298 3 0.166666672 0.416666657 0.75
-L 0.0166666675 0 0.0416666679 0 0.075000003 0 0 0 0 0 0 0 0 0 0 0
 V 0.166666672 0.416666657 0.75 0 0 0 0 0
 E
 S detuneStrum/Post 500 start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/oct slews and detunes of +25, -40 and +100 cents, from C major to D minor: each channel plays its note detuned, and holds it, detuned once, through its delay
@@ -3295,7 +3262,6 @@ S detuneStrum/Post 500 start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/o
 104 3 0.1875 0.300000012 0.666666627
 200 3 0.1875 0.383333325 0.666666627
 298 3 0.1875 0.383333325 0.833333313
-L 0.0187500007 0 0.038333334 0 0.0833333358 0 0 0 0 0 0 0 0 0 0 0
 V 0.1875 0.383333325 0.833333313 0 0 0 0 0
 E
 S detuneStrum/Pre 500 start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/oct slews and detunes of +25, -40 and +100 cents, from C major to D minor: each channel plays its note detuned, and holds it, detuned once, through its delay
@@ -3321,7 +3287,6 @@ S detuneStrum/Pre 500 start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/oc
 299 3 0.1875 0.383333325 0.791666627
 300 3 0.1875 0.383333325 0.81249994
 301 3 0.1875 0.383333325 0.833333313
-L 0.0187500007 0 0.038333334 0 0.0833333358 0 0 0 0 0 0 0 0 0 0 0
 V 0.1875 0.383333325 0.833333313 0 0 0 0 0
 E
 S strumRandom/Post 700 start-delay strum, Random, 2 ms apart, 4 channels with 1 ms/oct slews, from a seeded generator: each channel waits its drawn delay
@@ -3341,14 +3306,12 @@ S strumRandom/Post 700 start-delay strum, Random, 2 ms apart, 4 channels with 1 
 479 4 -1 0.333333343 0.75 1.16666663
 483 4 -1 0.333333343 0.75 1
 498 4 -1 0.333333343 0.583333313 1
-L 0.0140490541 0.100000001 0.0402876176 0 0.073106423 0 0.114625357 0 0 0 0 0 0 0 0 0
 V -1 0.333333343 0.583333313 1 0 0 0 0
 E
 S initialize/Post 500 start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2's STEP at +2 steps, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: every knob and setting returns to a new module's, with the strum off and 12-EDO's every note in the scale, so channel 1's latch starts again on D#4, its nearest note, and the channels carry on from there
 0 3 0 0.583333313 0.583333313
 104 3 0.166666672 0.583333313 0.583333313
 150 3 0.25 0.416666657 0.75
-L 0.0250000004 0 0.0416666679 0 0.075000003 0 0 0 0 0 0 0 0 0 0 0
 V 0.25 0.416666657 0.75 0 0 0 0 0
 E
 S initialize/Pre 500 start-delay strum, Up, with 1 ms/oct slews, 20 cents of stickiness and channel 2's STEP at +2 steps, then Initialize mid-strum with channel 1 at 0.26 V, inside D4's stickiness: every knob and setting returns to a new module's, with the strum off and 12-EDO's every note in the scale, so channel 1's latch starts again on D#4, its nearest note, and the channels carry on from there
@@ -3363,7 +3326,6 @@ S initialize/Pre 500 start-delay strum, Up, with 1 ms/oct slews, 20 cents of sti
 107 3 0.166666657 0.583333313 0.583333313
 108 3 0.166666672 0.583333313 0.583333313
 150 3 0.25 0.416666657 0.75
-L 0.0250000004 0 0.0416666679 0 0.075000003 0 0 0 0 0 0 0 0 0 0 0
 V 0.25 0.416666657 0.75 0 0 0 0 0
 E
 S vibratoStrum/Post 500 the vibrato on at 20 Hz, 100 cents each way after 1 ms, under a start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/oct slews: each note plays for the vibrato's delay, then wobbles; at the chord change each channel holds its old note through its strum delay, its vibrato running on, then its new note starts the vibrato's delay again
@@ -3818,7 +3780,6 @@ S vibratoStrum/Post 500 the vibrato on at 20 Hz, 100 cents each way after 1 ms, 
 497 3 0.216352075 0.448153377 0.760877192
 498 3 0.216527045 0.448355258 0.761093438
 499 3 0.216701686 0.44855693 0.761309624
-L 0.0216001105 0 0.0447748974 0 0.0760444477 0 0 0 0 0 0 0 0 0 0 0
 V 0.216701686 0.44855693 0.761309624 0 0 0 0 0
 E
 S vibratoStrum/Pre 500 the vibrato on at 20 Hz, 100 cents each way after 1 ms, under a start-delay strum, Up, 2 ms apart, 3 channels with 1 ms/oct slews: each note plays for the vibrato's delay, then wobbles; at the chord change each channel holds its old note through its strum delay, its vibrato running on, then its new note starts the vibrato's delay again
@@ -4273,7 +4234,6 @@ S vibratoStrum/Pre 500 the vibrato on at 20 Hz, 100 cents each way after 1 ms, u
 497 3 0.217049927 0.44855693 0.761741757
 498 3 0.217223525 0.448758394 0.761957705
 499 3 0.217396781 0.448959619 0.762173593
-L 0.0216701683 0 0.0448153391 0 0.0761309639 0 0 0 0 0 0 0 0 0 0 0
 V 0.217396781 0.448959619 0.762173593 0 0 0 0 0
 E
 S vibratoRate/Post 600 2 channels on E4, each with a 100-cent depth and a 1 ms delay: channel 1's Rate raised from 0 to 20 Hz at sample 100, dropped to 0 at 300 and raised again at 350, and channel 2's left at 0: at 0 a channel plays its note, and each raise from 0 starts the vibrato's delay and cycle again
@@ -4629,7 +4589,6 @@ S vibratoRate/Post 600 2 channels on E4, each with a 100-cent depth and a 1 ms d
 597 2 0.37462157 0.333333343
 598 2 0.374810934 0.333333343
 599 2 0.375 0.333333343
-L 0.03734795 0 0.0333333351 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.375 0.333333343 0 0 0 0 0 0
 E
 S vibratoRate/Pre 600 2 channels on E4, each with a 100-cent depth and a 1 ms delay: channel 1's Rate raised from 0 to 20 Hz at sample 100, dropped to 0 at 300 and raised again at 350, and channel 2's left at 0: at 0 a channel plays its note, and each raise from 0 starts the vibrato's delay and cycle again
@@ -4985,6 +4944,5 @@ S vibratoRate/Pre 600 2 channels on E4, each with a 100-cent depth and a 1 ms de
 597 2 0.37462157 0.333333343
 598 2 0.374810934 0.333333343
 599 2 0.375 0.333333343
-L 0.03734795 0 0.0333333351 0 0 0 0 0 0 0 0 0 0 0 0 0
 V 0.375 0.333333343 0 0 0 0 0 0
 E

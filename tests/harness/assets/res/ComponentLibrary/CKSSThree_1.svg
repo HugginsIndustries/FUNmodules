@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A stand-in for Rack's res/ComponentLibrary/CKSSThree_1.svg, which the SDK doesn't ship, so a switch the module harness builds has a size, as in Rack, and sits centred where it's placed. Its size is Rack 2.6.6's, https://github.com/VCVRack/Rack/blob/v2.6.6/res/ComponentLibrary/CKSSThree_1.svg. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="13.457px" height="28.3477px" viewBox="0 0 13.457 28.3477">
+  <rect x="0" y="0" width="13.457" height="28.3477" fill="#000000"/>
+</svg>

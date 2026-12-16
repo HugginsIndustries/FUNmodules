@@ -108,7 +108,8 @@ namespace hi { namespace ui { namespace menu {
 
         // Takes the module and path of the innermost ModuleScope.
         StayOpenItem();
-        // Disables the item while `enabled` returns false, with `reason` as its right-hand text.
+        // Disables the item while `enabled` returns false, with `reason` as its right-hand text, and a submenu's parent
+        // opens no submenu while it's disabled.
         StayOpenItem* enabledWhen(std::function<bool()> enabled, std::string reason = "");
         // Shows what `value` returns as the right-hand text: on a submenu's parent, the value the
         // submenu picks, in the short form its ticked row shows, or "" when no row is ticked.

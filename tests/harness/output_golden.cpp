@@ -4,7 +4,7 @@
 // IN and OUT and channel spreading, the output limit, each channel's STEP knob in steps, in an unequal tuning and across
 // a tuning change too, its OCTAVE and DETUNE knobs, the quantize strength, 0% included, each direction's time, curve,
 // Constant time and Every note, the vibrato's Rate turned up from 0 and back, strum's directions, the hold of a
-// detuned note and the vibrato under a start-delay strum, Initialize, the lights and each channel's last output.
+// detuned note and the vibrato under a start-delay strum, Initialize, and each channel's last output.
 // `make -C tests/harness golden` writes build/harness/output_goldens.txt; the
 // committed copy is tests/golden/output_goldens.txt.
 //
@@ -127,7 +127,7 @@ void outputStage(std::vector<Scenario>& s) {
                      if (i == 100) m.settings.output.forcedChannels = 4;
                      playChord(m, {E4, G4});
                  }});
-    s.push_back({"widthDown/Post", "4 to 2 channels with no fade: channels 3 and 4 leave the output and their lights go dark", Post, 4, 400,
+    s.push_back({"widthDown/Post", "4 to 2 channels with no fade: channels 3 and 4 leave the output", Post, 4, 400,
                  [](PolyQuanta& m) { m.settings.output.fadeSec = 0.f; },
                  [](PolyQuanta& m, int i) {
                      if (i == 200) m.inputs[PolyQuanta::POLY_INPUT].channels = 2;
@@ -430,9 +430,7 @@ void runScenario(const Scenario& sc) {
             std::printf("\n");
         }
     }
-    std::printf("L");
-    for (int l = 0; l < PolyQuanta::LIGHTS_LEN; ++l) std::printf(" %.9g", m->lights[l].getBrightness());
-    std::printf("\nV");
+    std::printf("V");
     for (int c = 0; c < PolyQuanta::kChannels; ++c) std::printf(" %.9g", m->engine.lastOut(c));
     std::printf("\nE\n");
     delete m;
@@ -449,8 +447,7 @@ int main() {
     std::printf("# Block: \"S <name> <samples> <behavior>\", then \"<sample> <channels> <V>...\" with the output's channel\n");
     std::printf("# count and each channel's voltage, after the poly-width ramp, then in a scenario that patches OUT 1 on,\n");
     std::printf("# \" |\" and each patched OUT jack's voltage, for sample 0 and every sample where any of them changes.\n");
-    std::printf("# After the last sample: \"L\" with each light's brightness, green and red\n");
-    std::printf("# for channel 1 first; \"V\" with each channel's last output, before the ramp; then \"E\".\n");
+    std::printf("# After the last sample: \"V\" with each channel's last output, before the ramp; then \"E\".\n");
     for (const Scenario& sc : scenarios()) runScenario(sc);
     return 0;
 }

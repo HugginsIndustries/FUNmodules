@@ -42,9 +42,11 @@ The module class contains:
 The widget class contains:
 
 - **The panel every FUNmodules module shares** - A plain background in the module's theme, drawn in code, with its screws, which the panel places by its width and joins with the FUNmodules modules of its set, all from `ThemedPanel` in `src/core/ui/PanelLayout.hpp`, so a new module adds no screws of its own. The rule for where screws go is shared too, in `src/core/PanelScrews.hpp`, and the rule for which modules join, in `src/core/PanelSets.hpp`. The template's module joins as a main module that no expander fits, `PanelJoin::main(kNoPanelKind)`, until it has a kind of its own there
+- **The widget every FUNmodules module shares** - `SharedModuleWidget` in `src/core/ui/SharedModuleWidget.hpp`, which the widget derives from, so a bypassed module looks switched off: its panel unfaded and its light layer dark (**Bypass** in `docs/design.md`). Every module with controls needs at least one thing on the light layer, such as the template's status light, a lit display or a knob ring, so its bypass shows
 - **Constructor** - UI layout and component placement
+  - The jacks are the plugin's own, `PanelJack`, as the screws the panel places are. The knob, the button and the light are still Rack's own, `RoundBlackKnob`, `LEDButton` and `MediumLight`: the plugin's knob is trimpot-sized, its lights are Rack's (**Component art** in `docs/design.md`), and its button's look isn't settled (**Switches and buttons**).
 - **Coordinate System** - Millimeter-based positioning for scalability
-- **Context Menu** - Right-click menu for advanced controls, ending with the Panel section's shared "Theme ▸", the module's pick of its theme, which its patch saves, and the plugin's default
+- **Context Menu** - Right-click menu for advanced controls, ending with the Panel section's shared "Theme ▸", the module's pick of its theme's color and mode, which its patch saves, and the plugin's default's
 
 ### Key Features
 
@@ -151,14 +153,14 @@ Update the widget constructor to place your components, each between `leftMM` an
 ```cpp
 // Add your components
 addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cxMM, yKnobMM)), module, YourModule::NEW_KNOB_PARAM));
-addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cxMM, yInputMM)), module, YourModule::NEW_INPUT));
-addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cxMM, yOutputMM)), module, YourModule::NEW_OUTPUT));
+addInput(createInputCentered<hi::ui::layout::PanelJack>(mm2px(Vec(cxMM, yInputMM)), module, YourModule::NEW_INPUT));
+addOutput(createOutputCentered<hi::ui::layout::PanelJack>(mm2px(Vec(cxMM, yOutputMM)), module, YourModule::NEW_OUTPUT));
 addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(cxMM, yLEDMM)), module, YourModule::NEW_LIGHT));
 ```
 
 ### 6. State Persistence
 
-Add your module state to the JSON methods, beside the panel's theme, `panelTheme`, which the module has from `hi::ui::ThemePick` and every module saves through `src/core/SettingsJson.hpp`, and return each setting to a new module's in `onReset`, Rack's Initialize, the theme to Default included, as **Initialize** in `docs/design.md` says:
+Add your module state to the JSON methods, beside the panel's theme, `panelTheme`, its color and mode, which the module has from `hi::ui::ThemePick` and every module saves through `src/core/SettingsJson.hpp`, and return each setting to a new module's in `onReset`, Rack's Initialize, the theme to Default included, as **Initialize** in `docs/design.md` says:
 
 ```cpp
 json_t* dataToJson() override {
@@ -175,7 +177,7 @@ void dataFromJson(json_t* root) override {
 }
 
 void onReset(const ResetEvent& e) override {
-    panelTheme = hi::ui::Theme::Default;
+    panelTheme = hi::ui::Theme();
     someOption = false;
     Module::onReset(e);
 }

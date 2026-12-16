@@ -113,11 +113,12 @@ inline std::vector<PatchKey> patchKeys() {
         return m.preset.picked() ? json_string(rack::string::f("%016llx", (unsigned long long)m.preset.fingerprint).c_str()) : nullptr;
     });
 
-    // The panel's theme, the module's own pick, as its word, whatever the pick (Panel theme)
-    add("panelTheme", [](M m) { return json_string(hi::ui::themeWord(m.panelTheme)); });
+    // The panel's theme, the module's own pick, its color and its mode each as its word, whatever the pick (Panel theme)
+    add("themeColor", [](M m) { return json_string(hi::ui::themeColorWord(m.panelTheme.color)); });
+    add("themeMode", [](M m) { return json_string(hi::ui::themeModeWord(m.panelTheme.mode)); });
 
     // The global display colors, each as its word, whatever it is (Lit displays)
-    add("displayColor", [](M m) { return json_string(hi::ui::litColorWord(m.displayColors.global.display)); });
+    add("displayColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.display)); });
     add("displayChannelsColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.channels)); });
     add("displayCvColor", [](M m) { return json_string(hi::ui::colorPickWord(m.displayColors.global.cv)); });
 

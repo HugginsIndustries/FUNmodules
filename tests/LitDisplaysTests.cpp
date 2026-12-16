@@ -1,12 +1,15 @@
 // The lit displays' colors and the knob rings' light strips, without Rack (Lit displays and Knob rings in
-// docs/design.md): the eight colors' order, menu names and patch words, Orange's red, green and blue; the picks a color
+// docs/design.md): the eight colors' order, menu names and patch words, Orange's, Green's, Indigo's and Violet's red,
+// green and blue, and a display's background at a fifth of its color; the picks a color
 // setting holds, their names and words and which rules each setting offers; how a module's display colors resolve into
-// each channel's color and CV color, from a new module's display color through every rule; a channel's two picks copied to
+// each channel's color and CV color, from a new module's display color through every rule; each panel theme's display
+// color, which Match theme follows from the module's theme or, with no module, the plugin's default; a channel's two picks copied to
 // another; and which parts of a strip light in the channel's color and which in its CV color as CV raises and lowers a
 // knob, on a knob that starts at its left end and on one centred on 0, and on a channel whose two colors are the same.
 // PatchJsonTests checks the colors' keys, and module_check the displays, the rings and the colors' menus through the
 // module.
 #include "../src/core/LitColors.hpp"
+#include "../src/core/PanelArch.hpp"
 #include "../src/core/LightStrip.hpp"
 #include <cstdio>
 #include <set>
@@ -57,6 +60,25 @@ void testColors() {
     check(!hi::ui::litColorFromWord(nullptr, read) && read == LitColor::White, "no word names no color");
     const hi::ui::Rgb orange = hi::ui::litColorRgb(LitColor::Orange);
     check(orange.r == 0xEF && orange.g == 0x7F && orange.b == 0x22, "Orange is the logo's #EF7F22");
+    const struct { LitColor color; unsigned rgb; const char* what; } ownShades[] = {
+        {LitColor::Green, 0x4DD542, "Green is #4DD542"}, {LitColor::Indigo, 0x7779FC, "Indigo is #7779FC"},
+        {LitColor::Violet, 0xBB5BFF, "Violet is #BB5BFF"}};
+    for (const auto& d : ownShades) {
+        const hi::ui::Rgb rgb = hi::ui::litColorRgb(d.color);
+        check((unsigned)(rgb.r << 16 | rgb.g << 8 | rgb.b) == d.rgb, d.what);
+    }
+}
+
+// A display's background is its color at a fifth of its brightness, each channel rounded, so Orange's is #301907, and
+// White's #333333.
+void testDisplayBackgrounds() {
+    const struct { LitColor color; unsigned rgb; } cases[] = {{LitColor::Orange, 0x301907}, {LitColor::White, 0x333333},
+                                                               {LitColor::Green, 0x0F2B0D}, {LitColor::Violet, 0x251233}};
+    for (const auto& c : cases) {
+        const hi::ui::Rgb rgb = hi::ui::displayBackground(c.color);
+        check((unsigned)(rgb.r << 16 | rgb.g << 8 | rgb.b) == c.rgb,
+              std::string(hi::ui::litColorName(c.color)) + "'s display background is its color at a fifth");
+    }
 }
 
 // Each rule has its menu name and its patch word, and each color's pick its color's; each setting offers its own
@@ -72,7 +94,8 @@ void testPicks() {
     }
     const struct { ColorPick rule; const char* name; const char* word; } rules[] = {
         {ColorPick::MatchGlobal, "Match global", "matchGlobal"}, {ColorPick::MatchChannel, "Match channel", "matchChannel"},
-        {ColorPick::Rainbow, "Rainbow", "rainbow"}, {ColorPick::Reverse, "Reverse", "reverse"}};
+        {ColorPick::Rainbow, "Rainbow", "rainbow"}, {ColorPick::Reverse, "Reverse", "reverse"},
+        {ColorPick::MatchTheme, "Match theme", "matchTheme"}};
     for (const auto& r : rules) {
         LitColor none = LitColor::Blue;
         check(!hi::ui::pickedColor(r.rule, none) && none == LitColor::Blue, std::string(r.name) + " is a rule, not a color");
@@ -80,6 +103,7 @@ void testPicks() {
               std::string(r.name) + " is named " + r.name + " and saves as " + r.word);
     }
     const struct { const char* name; const hi::ui::PickRules& picks; std::vector<ColorPick> rules; } settings[] = {
+        {"the display color", hi::ui::kGlobalDisplayPicks, {ColorPick::MatchTheme}},
         {"a channel's color", hi::ui::kChannelColorPicks, {ColorPick::MatchGlobal}},
         {"a channel's CV color", hi::ui::kChannelCvPicks, {ColorPick::MatchGlobal, ColorPick::MatchChannel}},
         {"Channels", hi::ui::kGlobalChannelPicks, {ColorPick::MatchGlobal, ColorPick::Rainbow}},
@@ -113,11 +137,12 @@ void testPicks() {
 // The colors channel c of an 8-channel module's colors `d` lights in, its color and CV color, as names, such as
 // "Red/Orange", for a check's message
 std::string litAs(const hi::ui::DisplayColors& d, int c) {
-    return std::string(hi::ui::litColorName(d.channelColor(c))) + "/" + hi::ui::litColorName(d.cvColor(c));
+    return std::string(hi::ui::litColorName(d.channelColor(c, 0))) + "/" + hi::ui::litColorName(d.cvColor(c, 0));
 }
 
 // A module's display colors resolve into each channel's color and CV color (Lit displays, Knob rings): a new module's
-// picks, Match global, give every channel the display color, Orange, under its Channels, Match global, with its CV in
+// picks, Match global, give every channel the display color, Match theme's Orange on the plugin's default theme,
+// under its Channels, Match global, with its CV in
 // the same color, Match channel, and Rainbow gives channel n the n-th color. A channel's color on Match global takes
 // "Channels ▸"'s, a fixed color or the display color on Match global, and only it follows a change there, not a channel
 // picked the same color; a CV color takes its own pick, its channel's on Match channel, or
@@ -129,12 +154,12 @@ void testResolve() {
     rainbow.global.channels = ColorPick::Rainbow;
     bool orange = true, picks = true, inRainbow = true;
     for (int c = 0; c < 8; ++c) {
-        orange = orange && fresh.channelColor(c) == LitColor::Orange && fresh.cvColor(c) == LitColor::Orange;
+        orange = orange && fresh.channelColor(c, 0) == LitColor::Orange && fresh.cvColor(c, 0) == LitColor::Orange;
         picks = picks && fresh.colors[c] == ColorPick::MatchGlobal && fresh.cvColors[c] == ColorPick::MatchGlobal;
-        inRainbow = inRainbow && rainbow.channelColor(c) == hi::ui::kLitColors[c] && rainbow.cvColor(c) == hi::ui::kLitColors[c];
+        inRainbow = inRainbow && rainbow.channelColor(c, 0) == hi::ui::kLitColors[c] && rainbow.cvColor(c, 0) == hi::ui::kLitColors[c];
     }
-    check(fresh.global.display == LitColor::Orange && fresh.global.channels == ColorPick::MatchGlobal && fresh.global.cv == ColorPick::MatchChannel,
-          "a new module's display color is Orange, its Channels Match global and its CV Match channel");
+    check(fresh.global.display == ColorPick::MatchTheme && fresh.global.channels == ColorPick::MatchGlobal && fresh.global.cv == ColorPick::MatchChannel,
+          "a new module's display color is Match theme, its Channels Match global and its CV Match channel");
     check(picks, "a new module's channels' colors and CV colors are Match global");
     check(orange, "a new module lights every channel, and its CV, in the display color, Orange");
     check(inRainbow, "with Channels Rainbow, channel n, and its CV, light the n-th color, White to Violet");
@@ -144,17 +169,17 @@ void testResolve() {
     hi::ui::DisplayColors d(8);
     d.colors[1] = pickOf(LitColor::Green);
     d.global.channels = pickOf(LitColor::Green);
-    check(d.channelColor(0) == LitColor::Green && d.channelColor(1) == LitColor::Green && d.channelColor(5) == LitColor::Green,
+    check(d.channelColor(0, 0) == LitColor::Green && d.channelColor(1, 0) == LitColor::Green && d.channelColor(5, 0) == LitColor::Green,
           "with Channels Green, every channel on Match global lights Green, not its Rainbow color");
     d.global.channels = pickOf(LitColor::Violet);
-    check(d.channelColor(0) == LitColor::Violet && d.channelColor(1) == LitColor::Green,
+    check(d.channelColor(0, 0) == LitColor::Violet && d.channelColor(1, 0) == LitColor::Green,
           "Channels changed to Violet changes channel 1's color, on Match global, and not channel 2's, picked Green, not " + litAs(d, 0) + " and " + litAs(d, 1));
     d.global.channels = ColorPick::MatchGlobal;
-    d.global.display = LitColor::Indigo;
-    check(d.channelColor(0) == LitColor::Indigo && d.channelColor(7) == LitColor::Indigo && d.channelColor(1) == LitColor::Green,
+    d.global.display = pickOf(LitColor::Indigo);
+    check(d.channelColor(0, 0) == LitColor::Indigo && d.channelColor(7, 0) == LitColor::Indigo && d.channelColor(1, 0) == LitColor::Green,
           "with Channels Match global, every channel on Match global lights the display color, Indigo");
-    d.global.display = LitColor::Yellow;
-    check(d.channelColor(0) == LitColor::Yellow, "with Channels Match global, a channel follows the display color to Yellow");
+    d.global.display = pickOf(LitColor::Yellow);
+    check(d.channelColor(0, 0) == LitColor::Yellow, "with Channels Match global, a channel follows the display color to Yellow");
 
     // The CV colors on Rainbow channels, channel 8 picked Orange itself: CV Match channel, then Reverse, then fixed on
     // Blue, with channel 3's own CV pick Red, and channel 4's Match channel, through each
@@ -163,16 +188,98 @@ void testResolve() {
     r.colors[7] = pickOf(LitColor::Orange);
     r.cvColors[2] = pickOf(LitColor::Red);
     r.cvColors[3] = ColorPick::MatchChannel;
-    check(r.cvColor(0) == LitColor::White && r.cvColor(5) == LitColor::Blue && r.cvColor(7) == LitColor::Orange,
+    check(r.cvColor(0, 0) == LitColor::White && r.cvColor(5, 0) == LitColor::Blue && r.cvColor(7, 0) == LitColor::Orange,
           "with CV Match channel, a CV color on Match global lights its channel's color, not " + litAs(r, 0) + ", " + litAs(r, 5) + " and " + litAs(r, 7));
     r.global.cv = ColorPick::Reverse;
-    check(r.cvColor(0) == LitColor::Orange && r.cvColor(1) == LitColor::Indigo && r.cvColor(4) == LitColor::Yellow && r.cvColor(7) == LitColor::White,
+    check(r.cvColor(0, 0) == LitColor::Orange && r.cvColor(1, 0) == LitColor::Indigo && r.cvColor(4, 0) == LitColor::Yellow && r.cvColor(7, 0) == LitColor::White,
           "with CV Reverse, channel n's CV lights channel 9 - n's color, channel 8's own Orange for channel 1, not " +
               litAs(r, 0) + ", " + litAs(r, 1) + ", " + litAs(r, 4) + " and " + litAs(r, 7));
-    check(r.cvColor(2) == LitColor::Red && r.cvColor(3) == LitColor::Yellow, "with CV Reverse, a CV picked Red, and one on Match channel, keep theirs");
+    check(r.cvColor(2, 0) == LitColor::Red && r.cvColor(3, 0) == LitColor::Yellow, "with CV Reverse, a CV picked Red, and one on Match channel, keep theirs");
     r.global.cv = pickOf(LitColor::Blue);
-    check(r.cvColor(0) == LitColor::Blue && r.cvColor(7) == LitColor::Blue && r.cvColor(2) == LitColor::Red && r.cvColor(3) == LitColor::Yellow,
+    check(r.cvColor(0, 0) == LitColor::Blue && r.cvColor(7, 0) == LitColor::Blue && r.cvColor(2, 0) == LitColor::Red && r.cvColor(3, 0) == LitColor::Yellow,
           "with CV Blue, every CV on Match global lights Blue, and the CVs with their own picks keep theirs");
+}
+
+// Each theme's display color is its color's, the lit color of the same name, in Light and Dark alike, and Default's
+// the plugin default's. Match theme lights a module's display color, and so its channels and CVs on Match global, in
+// its theme's display color, its own color or, on Default, the plugin default's, whatever its mode; a display color
+// picked ignores the theme; a display with no module shows the plugin default's; takePicks takes another's picks,
+// keeping the module whose theme it follows; and a module joined to a main module follows the main module's theme
+// (Joined panels).
+void testMatchTheme() {
+    using hi::ui::Theme;
+    using hi::ui::ThemeColor;
+    using hi::ui::ThemeMode;
+    for (ThemeColor c : hi::ui::kThemeColors)
+        if (c != ThemeColor::Rainbow)
+            check(std::string(hi::ui::litColorName(hi::ui::themeDisplayColor(c, 0))) == hi::ui::themeColorName(c),
+                  std::string(hi::ui::themeColorName(c)) + "'s display color is " + hi::ui::themeColorName(c));
+    hi::ui::ThemePick module;
+    hi::ui::DisplayColors d(8, &module);
+    module.panelTheme.color = ThemeColor::Red;
+    module.panelTheme.mode = ThemeMode::Dark;
+    check(d.displayColor(0) == LitColor::Red && d.channelColor(0, 0) == LitColor::Red && d.cvColor(7, 0) == LitColor::Red,
+          "on Match theme, a module on Red Dark lights its display color, its channels and its CVs Red");
+    module.panelTheme.mode = ThemeMode::Light;
+    check(d.displayColor(0) == LitColor::Red, "on Match theme, Red Light lights Red too");
+    module.panelTheme.color = ThemeColor::Default;
+    check(d.displayColor(0) == LitColor::Orange && hi::ui::themeDisplayColor(ThemeColor::Default, 0) == LitColor::Orange,
+          "on Match theme, a module on the default color lights the default's, Orange");
+    hi::ui::setDefaultTheme(Theme(ThemeColor::Blue, ThemeMode::Default));
+    const hi::ui::DisplayColors browser(8);
+    check(d.displayColor(0) == LitColor::Blue && browser.displayColor(0) == LitColor::Blue && hi::ui::defaultDisplayColor(0) == LitColor::Blue &&
+              hi::ui::displayColorOf(nullptr, 0) == LitColor::Blue,
+          "with the default's color Blue, a module on the default color, colors with no module and a display with none light Blue");
+    module.panelTheme.color = ThemeColor::Violet;
+    check(d.displayColor(0) == LitColor::Violet && hi::ui::displayColorOf(&d, 0) == LitColor::Violet, "a module's own Violet wins over the default's Blue");
+    d.global.display = pickOf(LitColor::Green);
+    check(d.displayColor(0) == LitColor::Green && d.channelColor(3, 0) == LitColor::Green, "a display color picked Green ignores the theme");
+    hi::ui::DisplayColors other(8);
+    other.global.display = ColorPick::MatchTheme;
+    other.global.channels = ColorPick::Rainbow;
+    other.colors[2] = pickOf(LitColor::Yellow);
+    d.takePicks(other);
+    check(d.themePick == &module && d.global.display == ColorPick::MatchTheme && d.global.channels == ColorPick::Rainbow &&
+              d.colors[2] == pickOf(LitColor::Yellow) && d.displayColor(0) == LitColor::Violet,
+          "takePicks takes the other's picks and keeps following its own module's theme, Violet");
+    hi::ui::ThemePick main;
+    main.panelTheme.color = ThemeColor::Yellow;
+    module.joinedMain = [&main]{ return &main; };
+    check(d.displayColor(0) == LitColor::Yellow, "on Match theme, a module joined to a main module on Yellow lights Yellow, its main module's theme");
+    module.joinedMain = nullptr;
+    hi::ui::setDefaultTheme(Theme(ThemeColor::Orange, ThemeMode::Default));
+}
+
+// Match theme on Rainbow (Rainbow theme in docs/design.md) lights each part in the display color of the band of the arch
+// behind it, in Light and Dark alike: the display color, a channel on Match global, and a CV on Match channel or
+// Reverse, which takes the mirrored channel's color over this part's band; a color picked ignores the band; and with
+// the default on Rainbow, a display with no module lights its band's.
+void testMatchRainbow() {
+    using hi::ui::Theme;
+    using hi::ui::ThemeColor;
+    using hi::ui::ThemeMode;
+    hi::ui::ThemePick module;
+    module.panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Dark);
+    hi::ui::DisplayColors d(8, &module);
+    bool bands = true;
+    for (int band = 0; band < hi::ui::kArchBands; ++band) {
+        const LitColor own = hi::ui::kRainbowArch.display[band];
+        bands = bands && hi::ui::themeDisplayColor(ThemeColor::Rainbow, band) == own && d.displayColor(band) == own &&
+                d.channelColor(3, band) == own && d.cvColor(5, band) == own;
+    }
+    check(bands, "on Match theme, a module on Rainbow lights each part in its band's display color, Red to Violet");
+    module.panelTheme.mode = ThemeMode::Light;
+    check(d.displayColor(4) == LitColor::Blue, "Rainbow Light lights a part on the Blue band Blue too");
+    d.global.cv = ColorPick::Reverse;
+    d.colors[7] = pickOf(LitColor::White);
+    check(d.cvColor(0, 2) == LitColor::White && d.cvColor(1, 2) == LitColor::Yellow,
+          "with CV Reverse, a CV takes its mirrored channel's color, its own pick or its band's");
+    d.colors[3] = pickOf(LitColor::Violet);
+    check(d.channelColor(3, 0) == LitColor::Violet && d.channelColor(3, 5) == LitColor::Violet, "a channel picked Violet ignores the band");
+    hi::ui::setDefaultTheme(Theme(ThemeColor::Rainbow, ThemeMode::Default));
+    check(hi::ui::defaultDisplayColor(1) == LitColor::Orange && hi::ui::displayColorOf(nullptr, 6) == LitColor::Violet,
+          "with the default on Rainbow, a display with no module lights its band's color");
+    hi::ui::setDefaultTheme(Theme(ThemeColor::Orange, ThemeMode::Default));
 }
 
 // A channel's copy gives its two picks to the other channel as they are, rules as rules, so a copy of Match global
@@ -193,7 +300,7 @@ void testCopyColors() {
     for (int c = 0; c < hi::dsp::kChannelCount; ++c)
         if (c != 4 && c != 5) othersKept = othersKept && copied.colors[c] == picked.colors[c] && copied.cvColors[c] == picked.cvColors[c];
     check(copied.colors[5] == pickOf(LitColor::Orange) && copied.cvColors[5] == pickOf(LitColor::Blue), "channel 3's copy gives channel 6 its picks, Orange and Blue");
-    check(copied.colors[4] == ColorPick::MatchGlobal && copied.cvColors[4] == ColorPick::MatchChannel && copied.channelColor(4) == LitColor::Green,
+    check(copied.colors[4] == ColorPick::MatchGlobal && copied.cvColors[4] == ColorPick::MatchChannel && copied.channelColor(4, 0) == LitColor::Green,
           "channel 2's copy gives channel 5 its picks, Match global and Match channel, which light channel 5 in its own Rainbow color, Green");
     check(othersKept, "channel 3's copy to channel 6 and channel 2's to channel 5 leave every other channel's picks");
 }
@@ -236,8 +343,11 @@ namespace pqtests {
 int run_lit_displays_tests() {
     failures = 0;
     testColors();
+    testDisplayBackgrounds();
     testPicks();
     testResolve();
+    testMatchTheme();
+    testMatchRainbow();
     testCopyColors();
     testStripLights();
     if (failures) std::fprintf(stderr, "Lit displays tests FAILED: %d check(s)\n", failures);

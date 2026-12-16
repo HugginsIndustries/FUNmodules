@@ -1,9 +1,6 @@
 #include "PolyQuantaCore.hpp"
+#include "DevVersion.hpp"      // For its test
 #include <cmath>
-
-namespace hi { namespace util {
-bool isDevVersion(const std::string& version) { return version.find("-dev") != std::string::npos; }
-}} // namespace hi::util
 
 // -----------------------------------------------------------------------------
 // Headless core unit tests, compiled only when UNIT_TESTS is defined: a small

@@ -1,6 +1,6 @@
 // Each channel's name (ChannelNames, and channelNamesToJson and channelNamesFromJson in SettingsJson): the defaults,
 // the length rule, the name an edited box keeps, and the names' round trip through patch JSON, written as Rack writes a
-// patch. module_check checks the names through the module, its name boxes and its jacks.
+// patch. module_check checks the names through the module, its channel displays and its jacks.
 #include "../src/core/ChannelNames.hpp"
 #include "../src/core/SettingsJson.hpp"
 #include <cstdio>
@@ -15,19 +15,20 @@ void check(bool ok, const std::string& what) {
     if (!ok) { std::fprintf(stderr, "  Channel names test failed: %s\n", what.c_str()); ++failures; }
 }
 
-// A new set of names reads "CHANNEL 01" onward, two digits wide, to the last channel.
+// A new set of names reads "CHANNEL 1" onward, without a leading zero, to the last channel.
 void testDefaults() {
     const hi::dsp::ChannelNames names;
-    check(names.names[0] == "CHANNEL 01" && names.names[7] == "CHANNEL 08" && names.names[15] == "CHANNEL 16",
-          "new names read CHANNEL 01 to CHANNEL 16, not \"" + names.names[0] + "\" to \"" + names.names[15] + "\"");
+    check(names.names[0] == "CHANNEL 1" && names.names[7] == "CHANNEL 8" && names.names[15] == "CHANNEL 16",
+          "new names read CHANNEL 1 to CHANNEL 16, not \"" + names.names[0] + "\" to \"" + names.names[15] + "\"");
 }
 
-// A name holds at most 10 characters, a UTF-8 character counting as one.
+// A name holds at most 16 characters, a UTF-8 character counting as one.
 void testNameFits() {
     struct Name { const char* what; std::string name; bool fits; };
     const Name cases[] = {
-        {"CHANNEL 01", "CHANNEL 01", true}, {"an emptied name", "", true}, {"CHANNEL X01", "CHANNEL X01", false},
-        {"a name with a cent sign in its 10th place", "CHANNEL 1¢", true}, {"a name with a cent sign in its 11th place", "CHANNEL 01¢", false},
+        {"CHANNEL 1", "CHANNEL 1", true}, {"an emptied name", "", true}, {"a 16-character name", "LEAD SYNTH LAYER", true},
+        {"a 17-character name", "LEAD SYNTH LAYERS", false}, {"a name with a cent sign in its 16th place", "LEAD SYNTH LAYE¢", true},
+        {"a name with a cent sign in its 17th place", "LEAD SYNTH LAYER¢", false},
     };
     for (const Name& n : cases) check(hi::dsp::channelNameFits(n.name) == n.fits, std::string(n.what) + (n.fits ? " fits" : " doesn't fit"));
 }
@@ -36,7 +37,7 @@ void testNameFits() {
 void testKeptName() {
     struct Kept { std::string typed; std::string kept; };
     const Kept cases[] = {
-        {"BASS", "BASS"}, {"  PAD ", "PAD"}, {"LEAD  2", "LEAD  2"}, {"", "CHANNEL 03"}, {"   ", "CHANNEL 03"},
+        {"BASS", "BASS"}, {"  PAD ", "PAD"}, {"LEAD  2", "LEAD  2"}, {"", "CHANNEL 3"}, {"   ", "CHANNEL 3"},
     };
     for (const Kept& k : cases)
         check(hi::dsp::keptChannelName(k.typed, 2) == k.kept,
@@ -73,7 +74,7 @@ void testRoundTrip() {
     hi::dsp::ChannelNames narrow;
     hi::dsp::channelNamesFromJson(sixteen, narrow, 8);
     json_decref(sixteen);
-    check(narrow.names[0] == "BASS" && narrow.names[8] == "CHANNEL 09",
+    check(narrow.names[0] == "BASS" && narrow.names[8] == "CHANNEL 9",
           "a patch of 16 names loads only its first 8 into a module of 8, channel 9 keeping its default, not \"" + narrow.names[8] + "\"");
 }
 
@@ -85,7 +86,7 @@ void testMissingNamesKeepDefaults() {
     fromEmpty.names[0] = "BASS";
     hi::dsp::channelNamesFromJson(empty, fromEmpty, 8);
     json_decref(empty);
-    check(fromEmpty.names[0] == "BASS" && fromEmpty.names[1] == "CHANNEL 02", "a patch without channelNames keeps the names as they were");
+    check(fromEmpty.names[0] == "BASS" && fromEmpty.names[1] == "CHANNEL 2", "a patch without channelNames keeps the names as they were");
     json_t* partial = json_object();
     json_t* a = json_array();
     json_array_append_new(a, json_string("LEAD"));
@@ -94,7 +95,7 @@ void testMissingNamesKeepDefaults() {
     hi::dsp::ChannelNames fromPartial;
     hi::dsp::channelNamesFromJson(partial, fromPartial, 8);
     json_decref(partial);
-    check(fromPartial.names[0] == "LEAD" && fromPartial.names[1] == "CHANNEL 02" && fromPartial.names[2] == "CHANNEL 03",
+    check(fromPartial.names[0] == "LEAD" && fromPartial.names[1] == "CHANNEL 2" && fromPartial.names[2] == "CHANNEL 3",
           "a short channelNames with a number in it names channel 1 alone, and the rest keep their defaults");
 }
 

@@ -63,6 +63,7 @@ SRCS := main.cpp \
 	../src/core/StripSteps.cpp \
 	../src/core/PresetList.cpp \
 	../src/core/PanelTheme.cpp \
+	../src/core/PanelArch.cpp \
 	../src/core/PanelScrews.cpp \
 	../src/core/PanelSets.cpp \
 	../src/core/LitColors.cpp \

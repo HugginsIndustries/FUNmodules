@@ -19,9 +19,10 @@
  #include <rack.hpp> // Include the Rack SDK
 #include "plugin.hpp" // Include the main plugin header which provides access to VCV Rack's Module class and basic types
 #include "core/PolyQuantaCore.hpp" // Core DSP functionality
+#include "core/DevVersion.hpp"     // Whether this is a dev build, which shows the developer's tools
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
-#include "core/ChannelNames.hpp" // Each channel's name, which its name box shows and its knobs and jacks are named after
+#include "core/ChannelNames.hpp" // Each channel's name, which its display shows and its knobs and jacks are named after
 #include "core/LitColors.hpp" // Each channel's color and the global strip's, which light the displays and the rings' CV
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
@@ -30,11 +31,13 @@
 #include "core/OutputUnits.hpp" // The readouts' units, Hertz or cents, and the text they show
 #include "core/ui/Quantities.hpp" // UI quantity classes for parameter display and input parsing
 #include "core/ui/MenuHelpers.hpp" // UI menu helper functions for creating consistent context menus
+#include "core/ui/SharedModuleWidget.hpp" // The widget every module's derives from, which looks switched off while bypassed
 #include "core/ui/QuantizerMenus.hpp" // The Quantization section's menus
 #include "core/ui/PresetMenus.hpp" // The presets of its own: their recall and save, and the PRESET box's menu
-#include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the name box's copy
+#include "core/ui/ChannelMenus.hpp" // The knobs' menus for the channels' settings, and the channel display's copy
 #include "core/ui/PanelExport.hpp" // The panel layout export, a dev build's tool
 #include "core/ui/PanelLayout.hpp" // The panel as one table of mm positions, and the sections and labels drawn from it
+#include "core/ui/PanelComponents.hpp" // The plugin's own knob, jack, screw, light, switch and button
 #include "core/ui/PanelMenus.hpp" // The Panel section's Theme item, which every module shares, "Color ▸" and "Output units ▸"
 #include "core/ui/LitDisplays.hpp" // The lit displays' text and light strips
 

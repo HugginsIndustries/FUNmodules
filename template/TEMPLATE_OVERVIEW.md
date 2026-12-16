@@ -27,6 +27,7 @@ Follow `README.md`'s Quick Start: copy the files into `src/`, rename them and th
 - **Light System** - LEDs and status indicators
 - **JSON Persistence** - Save/load module state in patches
 - **Context Menu** - Right-click menu for advanced controls
+- **Shared Widget** - `SharedModuleWidget`, so a bypassed module looks switched off, its light layer dark, which needs at least one thing on the light layer, such as the status light
 - **Shared Panel** - A plain background in the module's theme, drawn in code, screws the panel places by its width and joins with those of its set's FUNmodules modules, as a main module, and "Theme ▸" in its menu, as every FUNmodules module has them. The plugin's panels are drawn in code: panel art in each theme would need shared support for it first
 
 ### Design Features
@@ -106,7 +107,7 @@ struct YourModule : Module {
 
 ### Widget Structure
 ```cpp
-struct YourModuleWidget : ModuleWidget {
+struct YourModuleWidget : hi::ui::SharedModuleWidget {
     // Constructor with UI layout
     // Coordinate system setup
     // Component placement

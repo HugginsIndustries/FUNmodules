@@ -2,6 +2,19 @@
 
 What landed on main, by date, newest first: what changed and why, the decisions made, and the numbers worth keeping. Its format is in the tracker skill. The full entries of milestones completed before this history began are in `git show 2deafb7:MILESTONES-COMPLETED.md`, and converted entries mark the developer's decisions only where the record of their round named them.
 
+## 2026-12-16
+
+### M3l - Panel Design
+
+- Every panel became a silkscreen print over a plain panel color, one of nine, replacing the four themes matched to Bogaudio's; the developer asked for the milestone while testing MOS Scales and Reference Pitch ("we should add custom components. various knobs, switches, jacks, lights, screws, etc.") and set the look: "basically like a silkscreen design over various panel base colors, with matching components."
+- The knob, jack and screw are the plugin's own shaded SVGs in all nine colors, picked after comparing drawn and SVG parts in Rack (the developer's: "i'd prefer SVG components so we can do proper shading to make them look somewhat realistic"), each readable on a panel of its own color ("i should be able to put orange screws, jacks, or knobs on an orange panel and still be able to tell they're there"); the switch and button stay placeholders, the first parts the new maker replaces.
+- Each module's theme is a color and a mode, Light, Dark or Auto, defaulting to Orange in Auto (the developer's: "orange, that's the signature look."), and Rainbow, the developer's own design of seven bands drawn as one arch across a joined set, is the first extra theme (the developer's: "this milestone isn't done until the theme builder system is fully built and there's at least one extra color setting.").
+- Each channel's name and reading became one display at the top of its block, and the strip's four boxes one display with its arrows lit inside, in place of the channel lights (the developer's: "i think that'll be a much cleaner design and look a bit more realistic"), with display and ring backgrounds on the light layer so the panel still reads with Room brightness down ("the whole point was so they look like light bleed from the displays").
+- A joined Blank follows its main module's theme, and a bypassed module looks switched off, its light layer dark and nothing faded, both by the developer's rules, now **Joined panels** and **Bypass** (the developer's: "it's a nice detail to have that adds a lot to the realism.").
+- Theme files, the theme builder for users and the README's new image moved to M3m - Theme Files so the settled panel could land (the developer's: "a, but in it's own milestone", and "the panel design is pretty much settled at this point."), and CLAUDE.md's docs list names the component SVG maker's README (the developer's: "ok, the CLAUDE.md edit at landing is fine too").
+- Removing the channel lights made every benchmark row 2–8 ns faster (measured 2026-12-15 on the AMD Ryzen 9 7950X).
+- Spot checks passed on each slice from v2.3.0-dev.25 to dev.36, the last Rainbow Light and Dark with a joined Blank and the module browser's preview ("1 - looks good 2 - looks good 3 - looks good"); the advisor's review before landing found two dev-build menus that read a removed module, fixed with a module check.
+
 ## 2026-12-14
 
 ### Docs: Let the harness's preview target run without approval

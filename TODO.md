@@ -13,6 +13,10 @@ Work that isn't a bug and needs no milestone, one line each: ongoing work, such 
 - Add at least a few named scales for every EDO among the Tuning menu's quick picks, in `src/core/ScaleDefs.cpp`, so the SCALE box's arrows and Rack's Randomize have scales to pick in each.
 - Add more non-octave tunings, each defined as a published source gives it, in `src/core/TuningPresets.cpp`, as **Built-in tunings follow their sources** in `docs/design.md` says.
 
+### Component art
+
+- Replace the switch's and the button's SVGs in `res/components/`, kept as they are until then, with parts made by `helpers/components/make_parts.py`'s method, as `helpers/components/README.md` gives it, the first parts it replaces (**Switches and buttons** in `docs/design.md`).
+
 ## One-off
 
 ### CI

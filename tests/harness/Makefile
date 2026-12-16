@@ -22,7 +22,8 @@
 #   make -C tests/harness presets  write the shipped presets to build/harness/presets/; copying them into
 #                                 the repo's presets/PolyQuanta/ is a deliberate step (docs/dev-setup.md)
 #   make -C tests/harness preview PREVIEW_DIR=<folder>  draw a new PolyQuanta's whole panel on each theme into
-#                                 PREVIEW_DIR, as SVGs and, through rsvg-convert, PNGs
+#                                 PREVIEW_DIR, as SVGs and, through rsvg-convert, PNGs, and the plugin's SVG parts
+#                                 through Rack's own drawing as a PNG
 #   make -C tests/harness clean   remove build/harness only
 #
 # Binaries, objects and outputs go to build/harness/, which is git-ignored and is
@@ -130,7 +131,8 @@ module-check: $(OUT)/module_check
 presets: $(OUT)/shipped_presets
 	$(OUT)/shipped_presets
 
-# A new PolyQuanta's whole panel on each theme, as SVGs in PREVIEW_DIR, each turned into a PNG at 8 px per mm. The labels
+# A new PolyQuanta's whole panel on each theme, as SVGs in PREVIEW_DIR, each turned into a PNG at 8 px per mm, and the
+# parts sheet as Rack draws it, a PNG panel_preview writes itself (rack_raster.hpp). The labels
 # are set in Share Tech Mono, Rack's own copy in assets/fonts/, which a fonts.conf of the harness's own adds to the
 # system's fonts for rsvg-convert alone, so nothing is installed.
 PREVIEW_FONTS_CONF := $(OUT)/preview-fonts.conf
@@ -140,7 +142,8 @@ preview: $(OUT)/panel_preview
 	@printf '<?xml version="1.0"?>\n<fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include><dir>%s</dir><cachedir>%s</cachedir></fontconfig>\n' \
 	    '$(HERE)/assets/fonts' '$(OUT)/fontconfig' > $(PREVIEW_FONTS_CONF)
 	files=$$($(OUT)/panel_preview "$(PREVIEW_DIR)") && for f in $$files; do \
-	    FONTCONFIG_FILE=$(PREVIEW_FONTS_CONF) rsvg-convert -d 203.2 -p 203.2 "$$f" -o "$${f%.svg}.png" || exit 1; echo "$${f%.svg}.png"; done
+	    case "$$f" in *.svg) FONTCONFIG_FILE=$(PREVIEW_FONTS_CONF) rsvg-convert -d 203.2 -p 203.2 "$$f" -o "$${f%.svg}.png" || exit 1; \
+	    echo "$${f%.svg}.png";; *) echo "$$f";; esac; done
 
 clean:
 	rm -rf $(OUT)
