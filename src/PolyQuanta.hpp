@@ -23,7 +23,7 @@
 #include "core/QuantaSettings.hpp" // Every setting but the tuning, which the module and its menus use directly
 #include "core/TuningModel.hpp" // The tuning, root and scale, whose every writer publishes the quantizer's table
 #include "core/ChannelNames.hpp" // Each channel's name, which its display shows and its knobs and jacks are named after
-#include "core/LitColors.hpp" // Each channel's color and the global strip's, which light the displays and the rings' CV
+#include "core/DisplayColors.hpp" // Each channel's color and the global strip's, which light the displays and the rings' CV
 #include "core/SettingsJson.hpp" // Every setting's patch key
 #include "core/QuantaEngine.hpp" // The per-sample chain: slews, latches, strum and the width fade
 #include "core/Gate.hpp" // Each CHANGE jack's gate

@@ -17,7 +17,7 @@
  *   one undo step. A patch saves its width.
  *
  * # State & Persistence (JSON)
- * - `width`, in whole HP, and `panelTheme`, the module's pick of its theme's color and mode (Panel theme), saved and
+ * - `width`, in whole HP, and `panelTheme`, the module's pick of its theme and mode (Panel theme), saved and
  *   loaded through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns the theme to Default and keeps the width, since that's its size in the rack
  *   rather than a setting (Initialize).

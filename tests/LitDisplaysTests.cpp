@@ -8,9 +8,11 @@
 // knob, on a knob that starts at its left end and on one centred on 0, and on a channel whose two colors are the same.
 // PatchJsonTests checks the colors' keys, and module_check the displays, the rings and the colors' menus through the
 // module.
+#include "../src/core/DisplayColors.hpp"
 #include "../src/core/LitColors.hpp"
 #include "../src/core/PanelArch.hpp"
 #include "../src/core/LightStrip.hpp"
+#include "../src/core/ThemeLibrary.hpp"
 #include <cstdio>
 #include <set>
 #include <string>
@@ -200,37 +202,36 @@ void testResolve() {
           "with CV Blue, every CV on Match global lights Blue, and the CVs with their own picks keep theirs");
 }
 
-// Each theme's display color is its color's, the lit color of the same name, in Light and Dark alike, and Default's
-// the plugin default's. Match theme lights a module's display color, and so its channels and CVs on Match global, in
+// Each theme's display color is its theme file's Match theme color, in Light and Dark alike, such as Orange's Orange,
+// and Default's the plugin default's. Match theme lights a module's display color, and so its channels and CVs on Match global, in
 // its theme's display color, its own color or, on Default, the plugin default's, whatever its mode; a display color
 // picked ignores the theme; a display with no module shows the plugin default's; takePicks takes another's picks,
 // keeping the module whose theme it follows; and a module joined to a main module follows the main module's theme
 // (Joined panels).
 void testMatchTheme() {
     using hi::ui::Theme;
-    using hi::ui::ThemeColor;
     using hi::ui::ThemeMode;
-    for (ThemeColor c : hi::ui::kThemeColors)
-        if (c != ThemeColor::Rainbow)
-            check(std::string(hi::ui::litColorName(hi::ui::themeDisplayColor(c, 0))) == hi::ui::themeColorName(c),
-                  std::string(hi::ui::themeColorName(c)) + "'s display color is " + hi::ui::themeColorName(c));
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes())
+        for (int band = 0; band < hi::ui::kArchBands; ++band)
+            check(hi::ui::themeDisplayColor(t.id, band) == t.matchColor(band), t.name + "'s display color is its file's Match theme color");
+    check(hi::ui::themeDisplayColor("orange", 3) == LitColor::Orange, "Orange's display color is Orange");
     hi::ui::ThemePick module;
     hi::ui::DisplayColors d(8, &module);
-    module.panelTheme.color = ThemeColor::Red;
+    module.panelTheme.id = "red";
     module.panelTheme.mode = ThemeMode::Dark;
     check(d.displayColor(0) == LitColor::Red && d.channelColor(0, 0) == LitColor::Red && d.cvColor(7, 0) == LitColor::Red,
           "on Match theme, a module on Red Dark lights its display color, its channels and its CVs Red");
     module.panelTheme.mode = ThemeMode::Light;
     check(d.displayColor(0) == LitColor::Red, "on Match theme, Red Light lights Red too");
-    module.panelTheme.color = ThemeColor::Default;
-    check(d.displayColor(0) == LitColor::Orange && hi::ui::themeDisplayColor(ThemeColor::Default, 0) == LitColor::Orange,
+    module.panelTheme.id = "";
+    check(d.displayColor(0) == LitColor::Orange && hi::ui::themeDisplayColor("", 0) == LitColor::Orange,
           "on Match theme, a module on the default color lights the default's, Orange");
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Blue, ThemeMode::Default));
+    hi::ui::setDefaultTheme(Theme("blue", ThemeMode::Default));
     const hi::ui::DisplayColors browser(8);
     check(d.displayColor(0) == LitColor::Blue && browser.displayColor(0) == LitColor::Blue && hi::ui::defaultDisplayColor(0) == LitColor::Blue &&
               hi::ui::displayColorOf(nullptr, 0) == LitColor::Blue,
           "with the default's color Blue, a module on the default color, colors with no module and a display with none light Blue");
-    module.panelTheme.color = ThemeColor::Violet;
+    module.panelTheme.id = "violet";
     check(d.displayColor(0) == LitColor::Violet && hi::ui::displayColorOf(&d, 0) == LitColor::Violet, "a module's own Violet wins over the default's Blue");
     d.global.display = pickOf(LitColor::Green);
     check(d.displayColor(0) == LitColor::Green && d.channelColor(3, 0) == LitColor::Green, "a display color picked Green ignores the theme");
@@ -243,11 +244,11 @@ void testMatchTheme() {
               d.colors[2] == pickOf(LitColor::Yellow) && d.displayColor(0) == LitColor::Violet,
           "takePicks takes the other's picks and keeps following its own module's theme, Violet");
     hi::ui::ThemePick main;
-    main.panelTheme.color = ThemeColor::Yellow;
+    main.panelTheme.id = "yellow";
     module.joinedMain = [&main]{ return &main; };
     check(d.displayColor(0) == LitColor::Yellow, "on Match theme, a module joined to a main module on Yellow lights Yellow, its main module's theme");
     module.joinedMain = nullptr;
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Orange, ThemeMode::Default));
+    hi::ui::setDefaultTheme(Theme("orange", ThemeMode::Default));
 }
 
 // Match theme on Rainbow (Rainbow theme in docs/design.md) lights each part in the display color of the band of the arch
@@ -256,15 +257,14 @@ void testMatchTheme() {
 // the default on Rainbow, a display with no module lights its band's.
 void testMatchRainbow() {
     using hi::ui::Theme;
-    using hi::ui::ThemeColor;
     using hi::ui::ThemeMode;
     hi::ui::ThemePick module;
-    module.panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Dark);
+    module.panelTheme = Theme("rainbow", ThemeMode::Dark);
     hi::ui::DisplayColors d(8, &module);
     bool bands = true;
     for (int band = 0; band < hi::ui::kArchBands; ++band) {
-        const LitColor own = hi::ui::kRainbowArch.display[band];
-        bands = bands && hi::ui::themeDisplayColor(ThemeColor::Rainbow, band) == own && d.displayColor(band) == own &&
+        const LitColor own = hi::ui::kLitColors[band + 1];       // Red to Violet, after White
+        bands = bands && hi::ui::themeDisplayColor("rainbow", band) == own && d.displayColor(band) == own &&
                 d.channelColor(3, band) == own && d.cvColor(5, band) == own;
     }
     check(bands, "on Match theme, a module on Rainbow lights each part in its band's display color, Red to Violet");
@@ -276,10 +276,10 @@ void testMatchRainbow() {
           "with CV Reverse, a CV takes its mirrored channel's color, its own pick or its band's");
     d.colors[3] = pickOf(LitColor::Violet);
     check(d.channelColor(3, 0) == LitColor::Violet && d.channelColor(3, 5) == LitColor::Violet, "a channel picked Violet ignores the band");
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Rainbow, ThemeMode::Default));
+    hi::ui::setDefaultTheme(Theme("rainbow", ThemeMode::Default));
     check(hi::ui::defaultDisplayColor(1) == LitColor::Orange && hi::ui::displayColorOf(nullptr, 6) == LitColor::Violet,
           "with the default on Rainbow, a display with no module lights its band's color");
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Orange, ThemeMode::Default));
+    hi::ui::setDefaultTheme(Theme("orange", ThemeMode::Default));
 }
 
 // A channel's copy gives its two picks to the other channel as they are, rules as rules, so a copy of Match global

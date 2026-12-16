@@ -1,16 +1,16 @@
 #include "PanelMenus.hpp"
+#include "../ThemeLibrary.hpp"
 #include <vector>
 
 namespace hi { namespace ui {
     namespace {
-        // A submenu titled `title` of a row for each of `values`, named by `name`, the one `picked` gives ticked and
+        // A submenu titled `title` of a row for each of `rows`, named by `name`, the one `picked` gives ticked and
         // `pick` picking it, with a separator after the first row, Default, if `defaultFirst`, its value the picked
         // row's name
-        template <class T, size_t N>
-        hi::ui::menu::StayOpenItem* createThemePartItem(const char* title, const T (&values)[N], bool defaultFirst,
-                                                       const char* (*name)(T), std::function<T()> picked,
-                                                       std::function<void(T)> pick) {
-            const std::vector<T> rows(values, values + N);
+        template <class T>
+        hi::ui::menu::StayOpenItem* createThemePartItem(const char* title, const std::vector<T>& rows, bool defaultFirst,
+                                                       std::function<std::string(const T&)> name, std::function<T()> picked,
+                                                       std::function<void(const T&)> pick) {
             return hi::ui::menu::createSubmenuItem(title, [rows, defaultFirst, name, picked, pick](rack::ui::Menu* sub) {
                 for (size_t i = 0; i < rows.size(); ++i) {
                     const T value = rows[i];
@@ -19,8 +19,19 @@ namespace hi { namespace ui {
                         [pick, value]{ pick(value); }));
                     if (defaultFirst && i == 0) sub->addChild(new rack::ui::MenuSeparator);
                 }
-            })->withValue([name, picked]{ return std::string(name(picked())); });
+            })->withValue([name, picked]{ return name(picked()); });
         }
+
+        // The ids of the themes "Color ▸" lists: Default's, empty, first, if `withDefault`, then the plugin's own, in
+        // their index's order (hi::ui::shippedThemes)
+        std::vector<std::string> themeIds(bool withDefault) {
+            std::vector<std::string> ids;
+            if (withDefault) ids.push_back(std::string());
+            for (const ThemeFile& theme : shippedThemes()) ids.push_back(theme.id);
+            return ids;
+        }
+        template <size_t N>
+        std::vector<ThemeMode> modeRows(const ThemeMode (&modes)[N]) { return std::vector<ThemeMode>(modes, modes + N); }
 
         // What a joined module's "Theme ▸" and its greyed picks say, such as "Follows PolyQuanta"
         std::string followsText(const ThemePick* module) { return "Follows " + module->joinedName; }
@@ -32,15 +43,15 @@ namespace hi { namespace ui {
             return hi::ui::menu::createSubmenuItem(kThemeTitle, [module, pick](rack::ui::Menu* sub) {
                 const std::function<bool()> ownPicks = [module]{ return !joinedMainOf(module); };
                 const std::string reason = followsText(module);
-                sub->addChild(createThemePartItem<ThemeColor>("Color", kThemeColorPicks, true, themeColorName,
-                    [pick]{ return pick->color; }, [pick](ThemeColor c){ pick->color = c; })->enabledWhen(ownPicks, reason));
-                sub->addChild(createThemePartItem<ThemeMode>("Mode", kThemeModePicks, true, themeModeName,
+                sub->addChild(createThemePartItem<std::string>("Color", themeIds(true), true, themeName,
+                    [pick]{ return pick->id; }, [pick](const std::string& id){ pick->id = id; })->enabledWhen(ownPicks, reason));
+                sub->addChild(createThemePartItem<ThemeMode>("Mode", modeRows(kThemeModePicks), true, themeModeName,
                     [pick]{ return pick->mode; }, [pick](ThemeMode m){ pick->mode = m; })->enabledWhen(ownPicks, reason));
                 sub->addChild(new rack::ui::MenuSeparator);
-                sub->addChild(createThemePartItem<ThemeColor>("Default color", kThemeColors, false, themeColorName,
-                    []{ return defaultTheme().color; }, [](ThemeColor c){ setDefaultTheme(Theme(c, ThemeMode::Default)); }));
-                sub->addChild(createThemePartItem<ThemeMode>("Default mode", kThemeModes, false, themeModeName,
-                    []{ return defaultTheme().mode; }, [](ThemeMode m){ setDefaultTheme(Theme(ThemeColor::Default, m)); }));
+                sub->addChild(createThemePartItem<std::string>("Default color", themeIds(false), false, themeName,
+                    []{ return defaultTheme().id; }, [](const std::string& id){ setDefaultTheme(Theme(id, ThemeMode::Default)); }));
+                sub->addChild(createThemePartItem<ThemeMode>("Default mode", modeRows(kThemeModes), false, themeModeName,
+                    []{ return defaultTheme().mode; }, [](ThemeMode m){ setDefaultTheme(Theme(std::string(), m)); }));
             })->withValue([module, pick]{ return joinedMainOf(module) ? followsText(module) : themeText(*pick, defaultTheme()); });
         }
     }

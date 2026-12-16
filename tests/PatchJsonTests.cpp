@@ -338,41 +338,51 @@ void testPresetFingerprint() {
     json_decref(b);
 }
 
-// The panel's theme saves its color and its mode as their words, whatever the pick, Default included, and each loads
-// back, apart from the other; a patch without one, or with a value that isn't one of its words, keeps that part of the
-// pick the module had, so a preset the PRESET box saved, which leaves them out, keeps the module's own when it's
-// recalled (Presets of its own in docs/design.md).
+// The words a patch and the plugin's settings have saved a theme as: Default's and the nine shipped themes' ids, which
+// every saved patch, preset and settings file holds, so each must load the same theme (Panel theme in docs/design.md).
+const char* const kThemeWords[] = {"default", "white", "red", "orange", "yellow", "green", "blue", "indigo", "violet", "rainbow"};
+
+// The id a theme word loads as: Default's empty id, or the word itself.
+std::string themeIdOfWord(const std::string& word) { return word == "default" ? std::string() : word; }
+
+// The panel's theme saves its theme and its mode as their words, whatever the pick, Default included, and each word
+// saved loads back as its theme and saves again the same, apart from the other part; a patch without one, or with a
+// value that isn't "default", a theme read's id or a mode's word, keeps that part of the pick the module had, so a
+// preset the PRESET box saved, which leaves them out, keeps the module's own when it's recalled (Presets of its own in
+// docs/design.md).
 void testPanelTheme() {
     using hi::ui::Theme;
-    using hi::ui::ThemeColor;
     using hi::ui::ThemeMode;
-    for (ThemeColor color : hi::ui::kThemeColorPicks)
+    for (const char* word : kThemeWords)
         for (ThemeMode mode : hi::ui::kThemeModePicks) {
-            const Theme pick(color, mode);
-            const std::string what = std::string("a pick of ") + hi::ui::themeColorName(color) + " " + hi::ui::themeModeName(mode);
+            const std::string what = std::string("the patch's theme \"") + word + "\" in " + hi::ui::themeModeName(mode);
+            json_t* patch = json_object();
+            json_object_set_new(patch, "themeColor", json_string(word));
+            json_object_set_new(patch, "themeMode", json_string(hi::ui::themeModeWord(mode)));
+            Theme loaded(std::string(word) == "red" ? "blue" : "red", mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark);
+            hi::dsp::panelThemeFromJson(patch, loaded);
+            json_decref(patch);
+            check(loaded == Theme(themeIdOfWord(word), mode), what + " loads as its theme and mode");
             json_t* saved = json_object();
-            hi::dsp::panelThemeToJson(saved, pick);
-            const char* colorWord = json_string_value(json_object_get(saved, "themeColor"));
+            hi::dsp::panelThemeToJson(saved, loaded);
+            const char* themeWord = json_string_value(json_object_get(saved, "themeColor"));
             const char* modeWord = json_string_value(json_object_get(saved, "themeMode"));
-            check(colorWord && modeWord && std::string(colorWord) == hi::ui::themeColorWord(color) && std::string(modeWord) == hi::ui::themeModeWord(mode),
-                  what + " saves as its words");
-            Theme loaded(color == ThemeColor::Red ? ThemeColor::Blue : ThemeColor::Red, mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark);
-            hi::dsp::panelThemeFromJson(saved, loaded);
+            check(themeWord && modeWord && std::string(themeWord) == word && std::string(modeWord) == hi::ui::themeModeWord(mode),
+                  what + " saves again as its words");
             json_decref(saved);
-            check(loaded == pick, what + " loads back as saved");
         }
     json_t* half = moduleJson("{\"themeColor\": \"violet\"}");
-    Theme halfLoaded(ThemeColor::Red, ThemeMode::Light);
+    Theme halfLoaded("red", ThemeMode::Light);
     hi::dsp::panelThemeFromJson(half, halfLoaded);
     json_decref(half);
-    check(halfLoaded.color == ThemeColor::Violet && halfLoaded.mode == ThemeMode::Light, "the patch {\"themeColor\": \"violet\"} loads Violet and keeps the module's mode");
+    check(halfLoaded == Theme("violet", ThemeMode::Light), "the patch {\"themeColor\": \"violet\"} loads Violet and keeps the module's mode");
     for (const char* kept : {"{}", "{\"themeColor\": \"Red\", \"themeMode\": \"Dark\"}", "{\"themeColor\": \"black\", \"themeMode\": \"orange\"}",
-                             "{\"themeColor\": 2, \"themeMode\": null}"}) {
+                             "{\"themeColor\": \"purple\"}", "{\"themeColor\": \"\"}", "{\"themeColor\": 2, \"themeMode\": null}"}) {
         json_t* j = moduleJson(kept);
-        Theme loaded(ThemeColor::Green, ThemeMode::Auto);
+        Theme loaded("green", ThemeMode::Auto);
         hi::dsp::panelThemeFromJson(j, loaded);
         json_decref(j);
-        check(loaded.color == ThemeColor::Green && loaded.mode == ThemeMode::Auto, std::string("the patch ") + kept + " keeps the module's pick");
+        check(loaded == Theme("green", ThemeMode::Auto), std::string("the patch ") + kept + " keeps the module's pick");
     }
 }
 
@@ -539,35 +549,40 @@ void testDisplayColors() {
     }
 }
 
-// The plugin's default theme saves in the plugin's settings as its color's and its mode's words and loads back, each
-// apart from the other, and settings without one, or with anything but a color's word or "light", "dark" or "auto",
-// keep that part of the default as it was, so Default, which isn't a default, never loads.
+// The plugin's default theme saves in the plugin's settings as its theme's and its mode's words, and each theme's
+// word saved loads back as its theme and saves again the same, apart from the mode; settings without one, or with
+// anything but a theme read's id or "light", "dark" or "auto", keep that part of the default as it was, so Default,
+// which isn't a default, never loads.
 void testDefaultTheme() {
     using hi::ui::Theme;
-    using hi::ui::ThemeColor;
     using hi::ui::ThemeMode;
-    for (ThemeColor color : hi::ui::kThemeColors)
+    for (const char* word : kThemeWords) {
+        if (std::string(word) == "default") continue;
         for (ThemeMode mode : hi::ui::kThemeModes) {
-            const Theme theme(color, mode);
-            const std::string what = std::string("a default of ") + hi::ui::themeColorName(color) + " " + hi::ui::themeModeName(mode);
+            const std::string what = std::string("the settings' default theme \"") + word + "\" in " + hi::ui::themeModeName(mode);
             json_t* settings = json_object();
-            hi::dsp::defaultThemeToJson(settings, theme);
-            const char* colorWord = json_string_value(json_object_get(settings, "defaultThemeColor"));
-            const char* modeWord = json_string_value(json_object_get(settings, "defaultThemeMode"));
-            check(colorWord && modeWord && std::string(colorWord) == hi::ui::themeColorWord(color) && std::string(modeWord) == hi::ui::themeModeWord(mode),
-                  what + " saves as its words");
-            Theme loaded(color == ThemeColor::Orange ? ThemeColor::Blue : ThemeColor::Orange, mode == ThemeMode::Auto ? ThemeMode::Light : ThemeMode::Auto);
+            json_object_set_new(settings, "defaultThemeColor", json_string(word));
+            json_object_set_new(settings, "defaultThemeMode", json_string(hi::ui::themeModeWord(mode)));
+            Theme loaded(std::string(word) == "orange" ? "blue" : "orange", mode == ThemeMode::Auto ? ThemeMode::Light : ThemeMode::Auto);
             hi::dsp::defaultThemeFromJson(settings, loaded);
             json_decref(settings);
-            check(loaded == theme, what + " loads back from the plugin's settings");
+            check(loaded == Theme(word, mode), what + " loads as its theme and mode");
+            json_t* saved = json_object();
+            hi::dsp::defaultThemeToJson(saved, loaded);
+            const char* themeWord = json_string_value(json_object_get(saved, "defaultThemeColor"));
+            const char* modeWord = json_string_value(json_object_get(saved, "defaultThemeMode"));
+            check(themeWord && modeWord && std::string(themeWord) == word && std::string(modeWord) == hi::ui::themeModeWord(mode),
+                  what + " saves again as its words");
+            json_decref(saved);
         }
+    }
     for (const char* kept : {"{}", "{\"defaultThemeColor\": \"default\", \"defaultThemeMode\": \"default\"}",
-                             "{\"defaultThemeColor\": \"Purple\", \"defaultThemeMode\": 2}"}) {
+                             "{\"defaultThemeColor\": \"purple\"}", "{\"defaultThemeColor\": \"Purple\", \"defaultThemeMode\": 2}"}) {
         json_t* j = moduleJson(kept);
-        Theme loaded(ThemeColor::Green, ThemeMode::Dark);
+        Theme loaded("green", ThemeMode::Dark);
         hi::dsp::defaultThemeFromJson(j, loaded);
         json_decref(j);
-        check(loaded.color == ThemeColor::Green && loaded.mode == ThemeMode::Dark, std::string("the settings ") + kept + " keep the default");
+        check(loaded == Theme("green", ThemeMode::Dark), std::string("the settings ") + kept + " keep the default");
     }
 }
 

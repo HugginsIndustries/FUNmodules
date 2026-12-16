@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-16
 
+### M3m: The plugin's nine themes ship as theme files, read at its start
+
+- The nine themes moved from code into JSON theme files in `res/themes/`, read at the plugin's start, so a new theme is a file and a line in the index, the first part of letting users build and share themes without code; panels render byte-identical to main's, and patches and Rack's settings save the same theme words.
+- A theme file's picks for single parts are read, checked and written but not drawn yet, since the builder settles how each part is labelled.
+- The review found that jansson's own file functions can't open a path with a character outside Windows's code page, such as an accented letter in the user's name, so every file the plugin reads or writes, the theme files, presets, the Scala import and the layout export, now goes through Rack's, and a module check scans the source to keep it so.
+- The theme code was split so each part depends one way: the theme file format, one library holding the loaded themes and every lookup of them, and the display colors in a file of their own.
+- M3m had started with its two open questions on the builder's UI unsettled, so the theme builder and the README's new image moved to a new milestone, M3n - Theme Builder, where they stay open until it starts; the theme file format is expected to change with the builder.
+- Two review rounds; every new test was shown failing first, and all 45 panel preview renders matched main's (2026-12-16, CachyOS desktop).
+
 ### M3l - Panel Design
 
 - Every panel became a silkscreen print over a plain panel color, one of nine, replacing the four themes matched to Bogaudio's; the developer asked for the milestone while testing MOS Scales and Reference Pitch ("we should add custom components. various knobs, switches, jacks, lights, screws, etc.") and set the look: "basically like a silkscreen design over various panel base colors, with matching components."

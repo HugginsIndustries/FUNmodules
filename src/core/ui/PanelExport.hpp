@@ -46,6 +46,6 @@ namespace PanelExport {
     // (hi::ui::defaultDisplayColor). A look whose silkscreen is an arch draws its passes (hi::ui::layout::PrintPass) as
     // LayoutDrawing does, its banded print as an SVG mask over the arch. With `layoutBoxes`, each art's, label's and
     // ring's box, as the layout sizes it, is outlined over it.
-    std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, hi::ui::layout::SetPlace set, float widthMM, bool layoutBoxes,
+    std::string layoutSvg(const hi::ui::layout::Table& t, const hi::ui::Theme& pick, hi::ui::layout::SetPlace set, float widthMM, bool layoutBoxes,
                           const std::function<hi::ui::LitColor(const hi::ui::layout::Item&)>& ringColor = nullptr);
 }

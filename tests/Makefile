@@ -6,6 +6,8 @@ CXXFLAGS += -DUNIT_TESTS -I../src -I../src/core
 CXXFLAGS += -DPQ_LATCH_GOLDENS='"$(CURDIR)/golden/latch_trajectories.txt"'
 # The Scala parser's golden .scl files, likewise.
 CXXFLAGS += -DPQ_SCALA_FILES='"$(CURDIR)/scala"'
+# The plugin's own theme files, likewise.
+CXXFLAGS += -DPQ_THEME_FILES='"$(abspath $(CURDIR)/../res/themes)"'
 LDFLAGS ?=
 # The publisher's test runs a second thread.
 CXXFLAGS += -pthread
@@ -39,6 +41,7 @@ SRCS := main.cpp \
 	PresetListTests.cpp \
 	PanelTests.cpp \
 	LitDisplaysTests.cpp \
+	ThemeFilesTests.cpp \
 	LinearSearches.cpp \
 	../src/core/PolyQuantaCore.cpp \
 	../src/core/MosScales.cpp \
@@ -67,9 +70,12 @@ SRCS := main.cpp \
 	../src/core/PanelScrews.cpp \
 	../src/core/PanelSets.cpp \
 	../src/core/LitColors.cpp \
+	../src/core/DisplayColors.cpp \
+	../src/core/ThemeFiles.cpp \
+	../src/core/ThemeLibrary.cpp \
 	../src/core/LightStrip.cpp
 # Headers the sources include, so header edits rebuild the tests too.
-HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TuningLookups.hpp
+HDRS := $(wildcard ../src/core/*.hpp) golden/latch_scenarios.hpp LinearSearches.hpp StepLatch.hpp TableCompare.hpp TestFiles.hpp TuningLookups.hpp
 # The tests build twice, each to its own binary: OUT with the compiler's defaults, and OUT_FMA at x86-64-v3 with every
 # multiply-add fused into one rounding, as CI's GCC (Ubuntu 26.04's, which defaults to x86-64-v3) and the Apple Silicon
 # package compile them, so a result that holds only when a product rounds before its sum fails here too. OUT_FMA needs

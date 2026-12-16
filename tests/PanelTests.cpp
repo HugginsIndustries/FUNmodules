@@ -1,15 +1,17 @@
 // The panel every module shares, without Rack: where its screws go by its width (Panel screws in docs/design.md) and in
 // a set of joined panels, and which modules side by side join into a set (Joined panels), the
-// theme's colors and modes with their names and words, the theme a module's pick shows by the plugin's default and
+// themes' names and the modes with their names and words, the theme a module's pick shows by the plugin's default and
 // Rack's dark panel setting, "Theme ▸"'s text for a pick, the plugin's default, which starts as Orange in Auto (Panel
-// theme), the pick a module joined to a main module shows (Joined panels), the nine panel colors, the look each theme shown draws in, and the color each knob,
+// theme), the pick a module joined to a main module shows (Joined panels), the nine panel colors, the look each theme shown draws in, its theme file's, and the color each knob,
 // jack and screw takes from a look (Component art), and Rainbow's arch, its shape by its set's width, the band behind a
-// point and a part, and its colors (Rainbow theme). PatchJsonTests checks the default in the plugin's settings JSON, and module_check
+// point and a part, and its colors as Rainbow's theme file gives them (Rainbow theme). ThemeFilesTests checks the theme files themselves. PatchJsonTests checks the default in the plugin's settings JSON, and module_check
 // drives the Theme item and the real settings callbacks through the modules.
+#include "../src/core/LitColors.hpp"
 #include "../src/core/PanelArch.hpp"
 #include "../src/core/PanelScrews.hpp"
 #include "../src/core/PanelSets.hpp"
 #include "../src/core/PanelTheme.hpp"
+#include "../src/core/ThemeLibrary.hpp"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -24,11 +26,15 @@ void check(bool ok, const std::string& what) {
 }
 
 using hi::ui::Theme;
-using hi::ui::ThemeColor;
 using hi::ui::ThemeMode;
 
+// Rainbow's arch's bands, Red outermost to Violet innermost (Rainbow theme in docs/design.md)
+const hi::ui::PanelColor kRainbowBands[hi::ui::kArchBands] = {
+    hi::ui::PanelColor::Red, hi::ui::PanelColor::Orange, hi::ui::PanelColor::Yellow, hi::ui::PanelColor::Green,
+    hi::ui::PanelColor::Blue, hi::ui::PanelColor::Indigo, hi::ui::PanelColor::Violet};
+
 // A theme's name, such as "Orange Dark", for a check's message
-std::string nameOf(Theme t) { return std::string(hi::ui::themeColorName(t.color)) + " " + hi::ui::themeModeName(t.mode); }
+std::string nameOf(const Theme& t) { return hi::ui::themeName(t.id) + " " + hi::ui::themeModeName(t.mode); }
 
 // Each width's screws, by Panel screws: 1 HP one at the top and one at the bottom, in line; 2 to 8 HP top left and
 // bottom right; 9 to 13 HP each corner; 14 HP and wider four, each 1 HP in from the side edges. Every centre is on a
@@ -142,72 +148,52 @@ void testPanelSets() {
     hi::ui::panelSets(nullptr, 0, nullptr);
 }
 
-// The colors and the modes in their menus' order, Default first among a module's picks and left out of the plugin's
-// defaults, each with its menu name and its word, which reads back as it; a word that isn't one, such as a theme
-// word no theme has now, leaves the pick as it was.
+// The modes in their menus' order, Default first among a module's picks and left out of the plugin's defaults, each
+// with its menu name and its word, which reads back as it; a word that isn't one leaves the pick as it was. A theme's
+// name is its file's, Default's is "Default", and an id no theme read has names itself.
 void testThemeWords() {
-    const struct { ThemeColor color; const char* name; const char* word; } colors[] = {
-        {ThemeColor::Default, "Default", "default"}, {ThemeColor::White, "White", "white"}, {ThemeColor::Red, "Red", "red"},
-        {ThemeColor::Orange, "Orange", "orange"}, {ThemeColor::Yellow, "Yellow", "yellow"}, {ThemeColor::Green, "Green", "green"},
-        {ThemeColor::Blue, "Blue", "blue"}, {ThemeColor::Indigo, "Indigo", "indigo"}, {ThemeColor::Violet, "Violet", "violet"},
-        {ThemeColor::Rainbow, "Rainbow", "rainbow"}};
     const struct { ThemeMode mode; const char* name; const char* word; } modes[] = {
         {ThemeMode::Default, "Default", "default"}, {ThemeMode::Light, "Light", "light"}, {ThemeMode::Dark, "Dark", "dark"},
         {ThemeMode::Auto, "Auto", "auto"}};
     int listed = 0;
-    for (ThemeColor c : hi::ui::kThemeColorPicks)
-        check(listed < 10 && c == colors[listed++].color, "a module's colors are listed Default first, then White to Violet, then Rainbow");
-    check(listed == 10, "a module picks from ten colors, Default included");
-    listed = 0;
-    for (ThemeColor c : hi::ui::kThemeColors) check(listed < 9 && c == colors[1 + listed++].color, "the default's colors are listed White to Violet, then Rainbow");
-    check(listed == 9, "the plugin's default takes nine colors, not Default");
-    listed = 0;
     for (ThemeMode m : hi::ui::kThemeModePicks) check(listed < 4 && m == modes[listed++].mode, "a module's modes are listed Default, Light, Dark, Auto");
     check(listed == 4, "a module picks from four modes, Default included");
     listed = 0;
     for (ThemeMode m : hi::ui::kThemeModes) check(listed < 3 && m == modes[1 + listed++].mode, "the default's modes are listed Light, Dark, Auto");
     check(listed == 3, "the plugin's default takes three modes, not Default");
-    for (const auto& c : colors) {
-        ThemeColor back = c.color == ThemeColor::Red ? ThemeColor::Blue : ThemeColor::Red;
-        check(std::string(hi::ui::themeColorName(c.color)) == c.name && std::string(hi::ui::themeColorWord(c.color)) == c.word &&
-                  hi::ui::themeColorFromWord(c.word, back) && back == c.color,
-              std::string(c.name) + " is named " + c.name + " and saves as " + c.word + ", which reads back");
-    }
     for (const auto& m : modes) {
         ThemeMode back = m.mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark;
         check(std::string(hi::ui::themeModeName(m.mode)) == m.name && std::string(hi::ui::themeModeWord(m.mode)) == m.word &&
                   hi::ui::themeModeFromWord(m.word, back) && back == m.mode,
               std::string(m.name) + " is named " + m.name + " and saves as " + m.word + ", which reads back");
     }
-    for (const char* other : {"black", "Orange", "", "auto "}) {
-        ThemeColor color = ThemeColor::Green;
-        check(!hi::ui::themeColorFromWord(other, color) && color == ThemeColor::Green, std::string("\"") + other + "\" names no color");
-    }
     for (const char* other : {"orange", "Dark", "", "light "}) {
         ThemeMode mode = ThemeMode::Auto;
         check(!hi::ui::themeModeFromWord(other, mode) && mode == ThemeMode::Auto, std::string("\"") + other + "\" names no mode");
     }
-    ThemeColor color = ThemeColor::Green;
     ThemeMode mode = ThemeMode::Auto;
-    check(!hi::ui::themeColorFromWord(nullptr, color) && color == ThemeColor::Green && !hi::ui::themeModeFromWord(nullptr, mode) &&
-              mode == ThemeMode::Auto, "no word names no color and no mode");
+    check(!hi::ui::themeModeFromWord(nullptr, mode) && mode == ThemeMode::Auto, "no word names no mode");
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes())
+        check(hi::ui::themeName(t.id) == t.name, t.id + " is named as its file names it, " + t.name);
+    check(hi::ui::themeName("") == hi::ui::themeModeName(ThemeMode::Default), "Default's theme is named Default, as Default's mode is");
+    check(hi::ui::themeName("sunset") == "sunset", "an id no theme read has names itself");
 }
 
 // Each part of a pick on Default shows the plugin's default's, apart from the other, a part of its own shows itself,
 // and Auto, the pick's or the default's, shows Dark while Rack's dark panel setting is on and Light while it's off,
-// keeping the color.
+// keeping the theme.
 void testShownTheme() {
     struct Case { Theme pick, pluginDefault; bool preferDark; Theme shown; };
-    const Theme orangeAuto = Theme(ThemeColor::Orange, ThemeMode::Auto);
+    const Theme orangeAuto = Theme("orange", ThemeMode::Auto);
     const Case cases[] = {
-        {Theme(), orangeAuto, false, Theme(ThemeColor::Orange, ThemeMode::Light)},
-        {Theme(), orangeAuto, true, Theme(ThemeColor::Orange, ThemeMode::Dark)},
-        {Theme(ThemeColor::Red, ThemeMode::Default), Theme(ThemeColor::Orange, ThemeMode::Light), true, Theme(ThemeColor::Red, ThemeMode::Light)},
-        {Theme(ThemeColor::Default, ThemeMode::Dark), Theme(ThemeColor::Blue, ThemeMode::Auto), false, Theme(ThemeColor::Blue, ThemeMode::Dark)},
-        {Theme(ThemeColor::Violet, ThemeMode::Auto), Theme(ThemeColor::Orange, ThemeMode::Light), true, Theme(ThemeColor::Violet, ThemeMode::Dark)},
-        {Theme(ThemeColor::Violet, ThemeMode::Auto), Theme(ThemeColor::Orange, ThemeMode::Dark), false, Theme(ThemeColor::Violet, ThemeMode::Light)},
-        {Theme(ThemeColor::White, ThemeMode::Light), Theme(ThemeColor::Orange, ThemeMode::Dark), true, Theme(ThemeColor::White, ThemeMode::Light)},
-        {Theme(ThemeColor::White, ThemeMode::Dark), orangeAuto, false, Theme(ThemeColor::White, ThemeMode::Dark)},
+        {Theme(), orangeAuto, false, Theme("orange", ThemeMode::Light)},
+        {Theme(), orangeAuto, true, Theme("orange", ThemeMode::Dark)},
+        {Theme("red", ThemeMode::Default), Theme("orange", ThemeMode::Light), true, Theme("red", ThemeMode::Light)},
+        {Theme("", ThemeMode::Dark), Theme("blue", ThemeMode::Auto), false, Theme("blue", ThemeMode::Dark)},
+        {Theme("violet", ThemeMode::Auto), Theme("orange", ThemeMode::Light), true, Theme("violet", ThemeMode::Dark)},
+        {Theme("violet", ThemeMode::Auto), Theme("orange", ThemeMode::Dark), false, Theme("violet", ThemeMode::Light)},
+        {Theme("white", ThemeMode::Light), Theme("orange", ThemeMode::Dark), true, Theme("white", ThemeMode::Light)},
+        {Theme("white", ThemeMode::Dark), orangeAuto, false, Theme("white", ThemeMode::Dark)},
     };
     for (const Case& c : cases)
         check(hi::ui::shownTheme(c.pick, c.pluginDefault, c.preferDark) == c.shown,
@@ -220,21 +206,21 @@ void testShownTheme() {
 // docs/design.md).
 void testJoinedPick() {
     hi::ui::ThemePick main, blank;
-    main.panelTheme = Theme(ThemeColor::Red, ThemeMode::Dark);
-    blank.panelTheme = Theme(ThemeColor::Green, ThemeMode::Light);
+    main.panelTheme = Theme("red", ThemeMode::Dark);
+    blank.panelTheme = Theme("green", ThemeMode::Light);
     check(hi::ui::themePickOf(&blank) == blank.panelTheme, "a module standing alone shows its own pick, Green Light");
     const hi::ui::ThemePick* found = &main;   // what the joined module's lookup of its main module finds
     blank.joinedMain = [&found]{ return found; };
     check(hi::ui::joinedMainOf(&blank) == &main && hi::ui::themePickOf(&blank) == main.panelTheme, "a module joined to a main module on Red Dark shows Red Dark");
-    main.panelTheme = Theme(ThemeColor::Default, ThemeMode::Auto);
+    main.panelTheme = Theme("", ThemeMode::Auto);
     check(hi::ui::themePickOf(&blank) == main.panelTheme, "a joined module follows its main module's change to Default Auto at once");
-    check(blank.panelTheme == Theme(ThemeColor::Green, ThemeMode::Light), "a joined module keeps its own pick, Green Light");
+    check(blank.panelTheme == Theme("green", ThemeMode::Light), "a joined module keeps its own pick, Green Light");
     found = nullptr;
-    check(!hi::ui::joinedMainOf(&blank) && hi::ui::themePickOf(&blank) == Theme(ThemeColor::Green, ThemeMode::Light),
+    check(!hi::ui::joinedMainOf(&blank) && hi::ui::themePickOf(&blank) == Theme("green", ThemeMode::Light),
           "a module whose main module has gone shows its own pick again");
     found = &main;
     blank.joinedMain = nullptr;
-    check(!hi::ui::joinedMainOf(&blank) && hi::ui::themePickOf(&blank) == Theme(ThemeColor::Green, ThemeMode::Light),
+    check(!hi::ui::joinedMainOf(&blank) && hi::ui::themePickOf(&blank) == Theme("green", ThemeMode::Light),
           "a module that leaves the set shows its own pick again");
     check(hi::ui::themePickOf(nullptr) == Theme(), "with no module, as in the module browser, the pick is Default and Default");
 }
@@ -242,13 +228,13 @@ void testJoinedPick() {
 // "Theme ▸"'s text names each part of the pick, its own, or with "Default", the Default row's name, before the
 // default's.
 void testThemeText() {
-    const Theme orangeAuto = Theme(ThemeColor::Orange, ThemeMode::Auto);
-    const std::string onDefault = std::string(hi::ui::themeColorName(ThemeColor::Default)) + " ";
+    const Theme orangeAuto = Theme("orange", ThemeMode::Auto);
+    const std::string onDefault = hi::ui::themeName("") + " ";
     const struct { Theme pick; std::string text; } cases[] = {
         {Theme(), onDefault + "Orange, " + onDefault + "Auto"},
-        {Theme(ThemeColor::Red, ThemeMode::Default), "Red, " + onDefault + "Auto"},
-        {Theme(ThemeColor::Default, ThemeMode::Light), onDefault + "Orange, Light"},
-        {Theme(ThemeColor::Orange, ThemeMode::Dark), "Orange, Dark"}};
+        {Theme("red", ThemeMode::Default), "Red, " + onDefault + "Auto"},
+        {Theme("", ThemeMode::Light), onDefault + "Orange, Light"},
+        {Theme("orange", ThemeMode::Dark), "Orange, Dark"}};
     for (const auto& c : cases)
         check(hi::ui::themeText(c.pick, orangeAuto) == c.text, nameOf(c.pick) + " on a default of Orange Auto reads " + c.text);
 }
@@ -275,32 +261,35 @@ void testPanelColors() {
               std::string(c.name) + " is named " + c.name + ", its word " + c.word + ", in its color");
 }
 
-// Each color shown in Light draws its paint with Black print, and in Dark a Black panel printed in its paint: the panel
-// color of the same name, so Dark White is a Black panel with White print and Dark Orange one with Orange, and Rainbow's
-// arch, whose bands are the seven colors, so Rainbow Light paints the panel with the arch and Rainbow Dark the print.
+// Each theme shown draws its theme file's look, Light's or Dark's, such as Orange's Black print on Orange and Dark
+// Orange's Orange print on Black; Default's, and an id no theme read has, the plugin default's, following it to Rainbow's
+// arch.
 void testThemeLooks() {
     using hi::ui::PanelColor;
-    for (ThemeColor c : hi::ui::kThemeColors) {
-        const hi::ui::Paint own = hi::ui::themePaint(c);
-        const std::string name = hi::ui::themeColorName(c);
-        if (c == ThemeColor::Rainbow) check(own.isArch() && own.arch == &hi::ui::kRainbowArch, "Rainbow's paint is Rainbow's arch");
-        else check(!own.isArch() && std::string(hi::ui::panelColorName(own.color)) == name, name + "'s paint is its own panel color");
-        const hi::ui::PanelLook light = hi::ui::themeLook(Theme(c, ThemeMode::Light));
-        const hi::ui::PanelLook dark = hi::ui::themeLook(Theme(c, ThemeMode::Dark));
-        check(light.panel == own && light.silkscreen == PanelColor::Black, name + " Light draws its paint with Black print");
-        check(dark.panel == PanelColor::Black && dark.silkscreen == own, name + " Dark draws a Black panel printed in its paint");
+    check(hi::ui::shippedThemes().size() == 9, "the plugin's nine themes are read");
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes()) {
+        check(hi::ui::themeLook(Theme(t.id, ThemeMode::Light)) == t.light.paints, t.name + " Light draws its file's Light look");
+        check(hi::ui::themeLook(Theme(t.id, ThemeMode::Dark)) == t.dark.paints, t.name + " Dark draws its file's Dark look");
     }
-    check(hi::ui::themePaint(ThemeColor::Default) == PanelColor::Orange, "Default's paint is the plugin default's, Orange");
+    const hi::ui::PanelLook orangeDark = {PanelColor::Black, PanelColor::Orange};
+    check(hi::ui::themeLook(Theme("orange", ThemeMode::Dark)) == orangeDark, "Dark Orange is Orange print on Black");
+    check(hi::ui::themeLook(Theme("", ThemeMode::Dark)) == orangeDark, "Default's look is the plugin default's, Orange");
+    check(hi::ui::themeLook(Theme("sunset", ThemeMode::Dark)) == orangeDark, "an id no theme read has shows the plugin default's look");
     const Theme before = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Rainbow, ThemeMode::Default));
-    check(hi::ui::themePaint(ThemeColor::Default).arch == &hi::ui::kRainbowArch, "Default's paint follows the plugin default to Rainbow's arch");
+    hi::ui::setDefaultTheme(Theme("rainbow", ThemeMode::Default));
+    const hi::ui::PanelLook rainbowLight = {hi::ui::Paint(kRainbowBands), PanelColor::Black};
+    check(hi::ui::themeLook(Theme("", ThemeMode::Light)) == rainbowLight, "Default's look follows the plugin default to Rainbow's arch");
     hi::ui::setDefaultTheme(before);
     // A color is the same over every band, and an arch its band's
     for (int band = 0; band < hi::ui::kArchBands; ++band) {
         check(hi::ui::Paint(PanelColor::Blue).at(band) == PanelColor::Blue, "a color's paint is its color over every band");
-        check(hi::ui::Paint(&hi::ui::kRainbowArch).at(band) == hi::ui::kRainbowArch.paint[band], "an arch's paint is its band's color");
+        check(hi::ui::Paint(kRainbowBands).at(band) == kRainbowBands[band], "an arch's paint is its band's color");
     }
-    check(hi::ui::Paint(PanelColor::Red) != hi::ui::Paint(&hi::ui::kRainbowArch), "an arch isn't its outermost band's color");
+    check(hi::ui::Paint(PanelColor::Red) != hi::ui::Paint(kRainbowBands), "an arch isn't its outermost band's color");
+    const hi::ui::PanelColor reversed[hi::ui::kArchBands] = {PanelColor::Violet, PanelColor::Indigo, PanelColor::Blue,
+                                                             PanelColor::Green, PanelColor::Yellow, PanelColor::Orange,
+                                                             PanelColor::Red};
+    check(hi::ui::Paint(kRainbowBands) != hi::ui::Paint(reversed), "two arches differ by their bands");
 }
 
 // Knobs and input jacks take the silkscreen paint and output jacks and screws the panel paint, in every look, an arch
@@ -316,7 +305,7 @@ void testRoleColors() {
             check(hi::ui::roleColor(look, ComponentRole::OutputJack) == panel, "an output jack takes the panel's color" + on);
             check(hi::ui::roleColor(look, ComponentRole::Screw) == panel, "a screw takes the panel's color" + on);
         }
-    const hi::ui::Paint arch(&hi::ui::kRainbowArch);
+    const hi::ui::Paint arch(kRainbowBands);
     const hi::ui::PanelLook light{arch, hi::ui::PanelColor::Black}, dark{hi::ui::PanelColor::Black, arch};
     check(hi::ui::roleColor(light, ComponentRole::OutputJack) == arch && hi::ui::roleColor(light, ComponentRole::Screw) == arch &&
               hi::ui::roleColor(light, ComponentRole::Knob) == hi::ui::PanelColor::Black,
@@ -383,35 +372,38 @@ void testArchSpans() {
     check(hi::ui::archBandOfSpan(arch, 99.f, 79.f, 0.f) == 3, "of two bands as near the middle, the inner wins");
 }
 
-// Rainbow's arch's colors (Rainbow theme): Red outermost to Violet innermost, each band's paint the panel color of its
-// name and its display color the display color of its name, the doc's hexes.
+// Rainbow's arch's colors (Rainbow theme), as its theme file gives them: Red outermost to Violet innermost, each band's
+// paint the panel color of its name and its display color on Match theme the display color of its name, the doc's
+// hexes.
 void testRainbowColors() {
     const unsigned paint[7] = {0xF1453F, 0xEF7F22, 0xF5C40D, 0x3FBE4D, 0x33A7F3, 0x7676F8, 0xBE6DF2};
     const unsigned display[7] = {0xED2C24, 0xEF7F22, 0xFFD714, 0x4DD542, 0x29B2EF, 0x7779FC, 0xBB5BFF};
-    for (int band = 0; band < hi::ui::kArchBands; ++band) {
-        const hi::ui::Rgb lit = hi::ui::litColorRgb(hi::ui::kRainbowArch.display[band]);
-        check(hi::ui::panelColorRgb(hi::ui::kRainbowArch.paint[band]) == paint[band] &&
-                  ((unsigned)lit.r << 16 | (unsigned)lit.g << 8 | lit.b) == display[band],
-              std::string("Rainbow's band ") + std::to_string(band) + " is " + hi::ui::panelColorName(hi::ui::kRainbowArch.paint[band]));
+    const hi::ui::ThemeFile* rainbow = hi::ui::findTheme("rainbow");
+    check(rainbow && rainbow->hasArch, "Rainbow's theme file has an arch");
+    for (int band = 0; rainbow && band < hi::ui::kArchBands; ++band) {
+        const hi::ui::PanelColor own = rainbow->archBands[band];
+        const hi::ui::Rgb lit = hi::ui::litColorRgb(rainbow->matchColor(band));
+        check(hi::ui::panelColorRgb(own) == paint[band] && ((unsigned)lit.r << 16 | (unsigned)lit.g << 8 | lit.b) == display[band],
+              std::string("Rainbow's band ") + std::to_string(band) + " is " + hi::ui::panelColorName(own));
     }
 }
 
-// The plugin's default is Orange in Auto until set, and takes each color and mode it's set to, each part apart from
+// The plugin's default is Orange in Auto until set, and takes each theme and mode it's set to, each part apart from
 // the other. Default isn't a default, so a part set to it changes nothing. Runs first, in a process where nothing has
 // set the default yet.
 void testPluginDefault() {
-    check(hi::ui::defaultTheme() == Theme(ThemeColor::Orange, ThemeMode::Auto), "the plugin's default is Orange in Auto before its settings are read");
-    for (ThemeColor c : hi::ui::kThemeColors) {
-        hi::ui::setDefaultTheme(Theme(c, ThemeMode::Default));
-        check(hi::ui::defaultTheme() == Theme(c, ThemeMode::Auto), std::string("the plugin's default takes ") + hi::ui::themeColorName(c) + ", keeping Auto");
+    check(hi::ui::defaultTheme() == Theme("orange", ThemeMode::Auto), "the plugin's default is Orange in Auto before its settings are read");
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes()) {
+        hi::ui::setDefaultTheme(Theme(t.id, ThemeMode::Default));
+        check(hi::ui::defaultTheme() == Theme(t.id, ThemeMode::Auto), "the plugin's default takes " + t.name + ", keeping Auto");
     }
     for (ThemeMode m : hi::ui::kThemeModes) {
-        hi::ui::setDefaultTheme(Theme(ThemeColor::Default, m));
-        check(hi::ui::defaultTheme() == Theme(ThemeColor::Rainbow, m), std::string("the plugin's default takes ") + hi::ui::themeModeName(m) + ", keeping Rainbow");
+        hi::ui::setDefaultTheme(Theme("", m));
+        check(hi::ui::defaultTheme() == Theme("rainbow", m), std::string("the plugin's default takes ") + hi::ui::themeModeName(m) + ", keeping Rainbow");
     }
     hi::ui::setDefaultTheme(Theme());
-    check(hi::ui::defaultTheme() == Theme(ThemeColor::Rainbow, ThemeMode::Auto), "setting the default to Default and Default changes nothing");
-    hi::ui::setDefaultTheme(Theme(ThemeColor::Orange, ThemeMode::Auto));
+    check(hi::ui::defaultTheme() == Theme("rainbow", ThemeMode::Auto), "setting the default to Default and Default changes nothing");
+    hi::ui::setDefaultTheme(Theme("orange", ThemeMode::Auto));
 }
 
 } // namespace

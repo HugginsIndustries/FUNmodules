@@ -6,7 +6,7 @@
  * them and drives their rows without a window.
  */
 #include "MenuHelpers.hpp"
-#include "../LitColors.hpp"
+#include "../DisplayColors.hpp"
 #include "../OutputUnits.hpp"
 #include "../PanelTheme.hpp"
 #include <string>
@@ -18,9 +18,10 @@ namespace hi { namespace ui {
     // Adds the module menu's Panel section with "Theme ▸" (Panel theme in docs/design.md), its value the module's
     // theme, `pick`, with "Default" before each part that follows the plugin's default (hi::ui::themeText), such as
     // "Default Orange, Default Auto". Its submenu holds the module's own picks, "Color ▸", Default, a separator and the
-    // eight colors, and "Mode ▸", Default, a separator, Light, Dark and Auto, then after a separator the plugin's
-    // defaults for every module (hi::ui::defaultTheme), "Default color ▸", the eight colors, and "Default mode ▸",
-    // Light, Dark and Auto, each its pick ticked and its value its pick's name. Every row is a stay-open item, so themes
+    // plugin's themes, by their names, in their index's order (hi::ui::shippedThemes), and "Mode ▸", Default, a
+    // separator, Light, Dark and Auto, then after a separator the plugin's defaults for every module
+    // (hi::ui::defaultTheme), "Default color ▸", the plugin's themes, and "Default mode ▸", Light, Dark and Auto, each
+    // its pick ticked and its value its pick's name. Every row is a stay-open item, so themes
     // can be compared without reopening the menu, and each panel shows its new theme from the next frame.
     // - While the module is a Blank or an expander joined into a main module's set, which shows the main module's theme
     //   (hi::ui::joinedMainOf, Joined panels in docs/design.md), "Theme ▸"'s value is "Follows" and the main module's

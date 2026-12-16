@@ -41,7 +41,7 @@ namespace hi { namespace ui { namespace layout {
         }
         // The pick a component's colors follow: `own`, else its module's, if it's a ThemePick, as every FUNmodules
         // module is, else Default, as in the module browser
-        hi::ui::Theme pickFor(const hi::ui::ThemePick* own, const rack::engine::Module* module) {
+        const hi::ui::Theme& pickFor(const hi::ui::ThemePick* own, const rack::engine::Module* module) {
             return hi::ui::themePickOf(own ? own : dynamic_cast<const hi::ui::ThemePick*>(module));
         }
         // The band of an arch behind the centre of component `w` on the panel it's drawn on (bandOf), by its centre from

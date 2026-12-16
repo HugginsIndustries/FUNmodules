@@ -2,6 +2,7 @@
 // integers, and every other number as a real, which Rack writes with 17 significant digits, so each loads bit for bit.
 // A real loads from any number, and a boolean or an integer only from its own type.
 #include "SettingsJson.hpp"
+#include "ThemeLibrary.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -230,13 +231,13 @@ void presetFromJson(const json_t* root, PresetPick& pick) noexcept {
     }
 }
 
-void panelThemeToJson(json_t* root, hi::ui::Theme pick) noexcept {
-    json_object_set_new(root, "themeColor", json_string(hi::ui::themeColorWord(pick.color)));
+void panelThemeToJson(json_t* root, const hi::ui::Theme& pick) noexcept {
+    json_object_set_new(root, "themeColor", json_string(hi::ui::themeWord(pick.id).c_str()));
     json_object_set_new(root, "themeMode", json_string(hi::ui::themeModeWord(pick.mode)));
 }
 
 void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept {
-    hi::ui::themeColorFromWord(json_string_value(json_object_get(root, "themeColor")), pick.color);
+    hi::ui::themeFromWord(json_string_value(json_object_get(root, "themeColor")), pick.id);
     hi::ui::themeModeFromWord(json_string_value(json_object_get(root, "themeMode")), pick.mode);
 }
 
@@ -269,16 +270,16 @@ void panelWidthFromJson(const json_t* root, int& hp) noexcept {
     if (width && json_is_integer(width) && json_integer_value(width) >= 1) hp = (int)json_integer_value(width);
 }
 
-void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept {
-    json_object_set_new(settings, "defaultThemeColor", json_string(hi::ui::themeColorWord(theme.color)));
+void defaultThemeToJson(json_t* settings, const hi::ui::Theme& theme) noexcept {
+    json_object_set_new(settings, "defaultThemeColor", json_string(hi::ui::themeWord(theme.id).c_str()));
     json_object_set_new(settings, "defaultThemeMode", json_string(hi::ui::themeModeWord(theme.mode)));
 }
 
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept {
     hi::ui::Theme read;
-    if (hi::ui::themeColorFromWord(json_string_value(json_object_get(settings, "defaultThemeColor")), read.color) &&
-        read.color != hi::ui::ThemeColor::Default)
-        theme.color = read.color;
+    if (hi::ui::themeFromWord(json_string_value(json_object_get(settings, "defaultThemeColor")), read.id) &&
+        !read.id.empty())
+        theme.id = read.id;
     if (hi::ui::themeModeFromWord(json_string_value(json_object_get(settings, "defaultThemeMode")), read.mode) &&
         read.mode != hi::ui::ThemeMode::Default)
         theme.mode = read.mode;

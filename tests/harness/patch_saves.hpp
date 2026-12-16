@@ -88,10 +88,12 @@ inline void setEverySetting(PolyQuanta& m, int run) {
     m.preset.file = std::string(factory ? "02_Group/" : "") + "R" + std::to_string(run + 1) + " preset.vcvm";
     m.preset.fingerprint = 0x0123456789abcdefULL + (uint64_t)run;
     // The panel's theme, each part away from Default: its mode Auto, Dark or Light by two codes of its own, and its
-    // color each of the eight by three more (Panel theme)
+    // theme each of the eight colors' by three more (Panel theme), by its id, which a patch saves whether or not a
+    // theme of that id is read
+    const char* const themes[] = {"white", "red", "orange", "yellow", "green", "blue", "indigo", "violet"};
     const bool picked = on(27), dark = on(28);
     m.panelTheme.mode = !picked ? hi::ui::ThemeMode::Auto : dark ? hi::ui::ThemeMode::Dark : hi::ui::ThemeMode::Light;
-    m.panelTheme.color = hi::ui::kThemeColors[(on(117) ? 4 : 0) + (on(118) ? 2 : 0) + (on(119) ? 1 : 0)];
+    m.panelTheme.id = themes[(on(117) ? 4 : 0) + (on(118) ? 2 : 0) + (on(119) ? 1 : 0)];
     // The global display colors: the display color by three codes of its own, or Match theme by a fourth, "Channels ▸"
     // by three more, or Rainbow or Match global by a fourth and a fifth, and "CV ▸" the same, or Match channel or Reverse
     const hi::ui::ColorPick display = litColor(on(46), on(47), on(104));

@@ -1,6 +1,7 @@
 #include "PanelLayout.hpp"
 #include "../PanelScrews.hpp"
 #include "../PanelSets.hpp"
+#include "../ThemeLibrary.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -141,7 +142,7 @@ namespace hi { namespace ui { namespace layout {
         return "…";
     }
 
-    hi::ui::Theme shownTheme(hi::ui::Theme pick) {
+    hi::ui::Theme shownTheme(const hi::ui::Theme& pick) {
         return hi::ui::shownTheme(pick, hi::ui::defaultTheme(), rack::settings::preferDarkPanels);
     }
 
@@ -184,27 +185,43 @@ namespace hi { namespace ui { namespace layout {
         const unsigned rgb = hi::ui::panelColorRgb(color);
         return nvgRGB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF);
     }
-    hi::ui::PanelLook panelLook(hi::ui::Theme pick) {
+    hi::ui::PanelLook panelLook(const hi::ui::Theme& pick) {
         hi::ui::PanelLook look = hi::ui::themeLook(shownTheme(pick));
         look.panel = pickedPaint(themeBuilder.panel, look.panel);
         look.silkscreen = pickedPaint(themeBuilder.silkscreen, look.silkscreen);
         return look;
     }
-    hi::ui::PanelColor knobColor(hi::ui::Theme pick, int channel, int band) {
-        const hi::ui::PanelColor rule = hi::ui::roleColor(panelLook(pick), hi::ui::ComponentRole::Knob).at(band);
-        const hi::ui::PanelColor group = pickedColor(themeBuilder.knobs, rule);
+    namespace {
+        // The components' picks of the look a panel whose module's pick is `pick` shows, its theme's
+        const hi::ui::ComponentPicks& themePicks(const hi::ui::Theme& pick) {
+            const hi::ui::Theme shown = shownTheme(pick);
+            return hi::ui::themeOf(shown.id).look(shown.mode).picks;
+        }
+        // The color a component in role `role` takes by its role in the look of a panel whose module's pick is `pick`,
+        // over band `band`
+        hi::ui::PanelColor ruleColor(const hi::ui::Theme& pick, hi::ui::ComponentRole role, int band) {
+            return hi::ui::roleColor(panelLook(pick), role).at(band);
+        }
+    }
+    hi::ui::PanelColor knobColor(const hi::ui::Theme& pick, int channel, int band) {
+        const hi::ui::PanelColor theme = themePicks(pick).knobs.colorOr(ruleColor(pick, hi::ui::ComponentRole::Knob, band));
+        const hi::ui::PanelColor group = pickedColor(themeBuilder.knobs, theme);
         return channel >= 0 && channel < kBuilderChannels ? pickedColor(themeBuilder.channelKnobs[channel], group) : group;
     }
-    hi::ui::PanelColor jackColor(hi::ui::Theme pick, bool output, int id, int band) {
-        const hi::ui::PanelColor rule =
-            hi::ui::roleColor(panelLook(pick), output ? hi::ui::ComponentRole::OutputJack : hi::ui::ComponentRole::InputJack).at(band);
-        const hi::ui::PanelColor group = pickedColor(output ? themeBuilder.outputs : themeBuilder.inputs, rule);
+    hi::ui::PanelColor jackColor(const hi::ui::Theme& pick, bool output, int id, int band) {
+        const hi::ui::ComponentPicks& picks = themePicks(pick);
+        const hi::ui::PanelColor theme = output
+            ? picks.outputs.colorOr(ruleColor(pick, hi::ui::ComponentRole::OutputJack, band))
+            : picks.inputs.colorOr(ruleColor(pick, hi::ui::ComponentRole::InputJack, band));
+        const hi::ui::PanelColor group = pickedColor(output ? themeBuilder.outputs : themeBuilder.inputs, theme);
         const int* own = output ? themeBuilder.outputJacks : themeBuilder.inputJacks;
         return id >= 0 && id < kBuilderJacks ? pickedColor(own[id], group) : group;
     }
-    hi::ui::PanelColor screwColor(hi::ui::Theme pick, ScrewCorner corner, int band) {
-        const hi::ui::PanelColor group =
-            pickedColor(themeBuilder.screws, hi::ui::roleColor(panelLook(pick), hi::ui::ComponentRole::Screw).at(band));
+    hi::ui::PanelColor screwColor(const hi::ui::Theme& pick, ScrewCorner corner, int band) {
+        const hi::ui::ComponentPicks& picks = themePicks(pick);
+        hi::ui::PanelColor theme = picks.screws.colorOr(ruleColor(pick, hi::ui::ComponentRole::Screw, band));
+        if (corner != ScrewCorner::None) theme = picks.screwCorners[(int)corner].colorOr(theme);
+        const hi::ui::PanelColor group = pickedColor(themeBuilder.screws, theme);
         return corner == ScrewCorner::None ? group : pickedColor(themeBuilder.screwCorners[(int)corner], group);
     }
 
@@ -259,13 +276,13 @@ namespace hi { namespace ui { namespace layout {
     }
     int bandOf(const BandPlace& place, const rack::widget::Widget* w) { return bandOf(place, setPlaceOf(w)); }
 
-    NVGcolor panelColor(hi::ui::Theme pick, int band) { return colorOf(panelLook(pick).panel.at(band)); }
-    NVGcolor silkscreenColor(hi::ui::Theme pick, int band) { return colorOf(panelLook(pick).silkscreen.at(band)); }
-    hi::ui::Paint frameFill(const Item& frame, hi::ui::Theme pick) {
+    NVGcolor panelColor(const hi::ui::Theme& pick, int band) { return colorOf(panelLook(pick).panel.at(band)); }
+    NVGcolor silkscreenColor(const hi::ui::Theme& pick, int band) { return colorOf(panelLook(pick).silkscreen.at(band)); }
+    hi::ui::Paint frameFill(const Item& frame, const hi::ui::Theme& pick) {
         const hi::ui::PanelLook look = panelLook(pick);
         return frame.frameKind == FrameKind::Outputs ? look.silkscreen : look.panel;
     }
-    hi::ui::Paint printPaint(const Table& t, const Item& item, hi::ui::Theme pick) {
+    hi::ui::Paint printPaint(const Table& t, const Item& item, const hi::ui::Theme& pick) {
         const hi::ui::PanelLook look = panelLook(pick);
         const bool onOutputs = item.frame >= 0 && t[(size_t)item.frame].frameKind == FrameKind::Outputs;
         return onOutputs ? look.panel : look.silkscreen;
@@ -637,7 +654,7 @@ namespace hi { namespace ui { namespace layout {
         bool inPass(PrintPass pass, PrintPass own) { return pass == PrintPass::All || pass == own; }
     }
 
-    void drawBorders(NVGcontext* vg, const Table& t, hi::ui::Theme pick, SetPlace set, PrintPass pass, const NVGcolor* banded) {
+    void drawBorders(NVGcontext* vg, const Table& t, const hi::ui::Theme& pick, SetPlace set, PrintPass pass, const NVGcolor* banded) {
         const float border = rack::mm2px(kBorderMM);
         for (const Item& it : t) {
             if (!hasBorder(it)) continue;

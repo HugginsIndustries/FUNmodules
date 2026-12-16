@@ -1,0 +1,6 @@
+{
+  "name": "Indigo",
+  "light": {"panel": "indigo", "silkscreen": "black"},
+  "dark": {"panel": "black", "silkscreen": "indigo"},
+  "match": "indigo"
+}

@@ -8,37 +8,27 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 ### M3m - Theme Files
 
-- **Status**: ⏳ Planned
-- **Goal**: Users build themes in a theme builder in every module and save and share them as files, and the plugin's own themes ship as files, so a new theme needs no code change.
-- **Design**: **Themes users build**, **Dev-build tools**, **Panel theme**, **Rainbow theme**, **Component art**, **Lit displays** and **Joined panels** in `docs/design.md`.
+- **Status**: 🚧 In Progress
+- **Goal**: The plugin's own themes ship as theme files and users' theme files list beside them, so anyone ships and shares a theme without a code change.
+- **Design**: **Themes users build**, **Panel theme**, **Rainbow theme**, **Component art** and **Lit displays** in `docs/design.md`.
 
 #### Decisions
 
-- Users build their own themes in the theme builder and save and load them as theme files, and the plugin's own themes ship as files too, so the developer and anyone else build, share and ship themes without touching code (**Themes users build**; the developer's: "b, we'll have to settle the final UI for building themes. the existing builder is close, but needs some work. and definitely the ability to save themes as files. so both me and anyone else could build their own themes and share/ship them without touching any code."). The builder stays a dev-build tool until then (**Dev-build tools**).
-- This milestone builds the proposal in `artifacts/scratch/panel-design/theme-files/proposal.md` as the developer's answers below change it, in three slices in its order, then the README's image (the developer's: "a, but in it's own milestone").
+- The plugin's own themes ship as theme files, and users load theirs as theme files too, so the developer and anyone else share and ship themes without touching code (**Themes users build**; the developer's: "definitely the ability to save themes as files. so both me and anyone else could build their own themes and share/ship them without touching any code.").
+- Theme files are a milestone of their own, apart from Panel Design (the developer's: "a, but in it's own milestone"). It builds the proposal in `artifacts/scratch/panel-design/theme-files/proposal.md` as the developer's answers below change it, the shipped theme files and users' themes, and Theme Builder builds its builder, split from it (the developer's: "1 is fine for now, the theme files will likely change with the builder milestone but that's fine.").
 - A theme file names its colors by the nine panel colors' words, never by hex values, since every component color is shaded SVG art (**Themes users build**; the developer's: "a").
 - A theme file's picks for single parts are keyed by the module's slug and the part's label, as the builder lists them (**Themes users build**; the developer's: "a is probably fine for now. it might change once there are a few modules.").
+- A theme file's picks for single parts are read, checked and written here, and drawn once Theme Builder settles how its parts are labelled (the developer's: "1 is fine for now, the theme files will likely change with the builder milestone but that's fine.").
 - Nothing reads older theme files' formats until the full release, so the format can change while it settles (the developer's: "we don't have to worry about supporting old theme files yet.").
 - A theme file is JSON, with `.json` as its extension (**Themes users build**; the developer's: "a").
 - A module whose theme file is missing shows the plugin default's color, and its menu marks the theme missing, rather than a patch holding a copy of each theme (**Themes users build**; the developer's: "a").
-- The theme builder is in every module's "Theme ▸" (**Themes users build**; the developer's: "a").
-- The builder edits either a module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch (**Themes users build**; the developer's: "it has to support both. just like changing one modules theme vs changing the default. you'd want the ability to design themes on an entire patch at once.").
-- Everything a theme file holds is picked in the builder, its arch's bands and its Match theme color included, and it gains group picks for knobs, such as every even or odd channel's, and picks for single knobs (**Themes users build**; the developer's: "a, nothing should require editing the file.", and "setting all even/odd channels knobs at once. and also the ability to recolor specific knobs instead of just a whole channel or all of them at once.").
-- The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake, so it waits for the slices before it.
-
-#### Open questions
-
-- What "Save" and "Save as…" do in each of the builder's scopes, the module's theme and the draft on every panel in the patch, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
-- The full list of the builder's group picks, every even and odd channel's knobs and single knobs among them, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
 
 #### Slices
 
 | Slice | Status | Delivers |
 | --- | --- | --- |
-| Shipped theme files | ⏳ Planned | The plugin's nine themes as theme files in `res/themes/`, read at its start in place of the themes in code, each looking as it does now |
+| Shipped theme files | ✅ Complete | The plugin's nine themes as theme files in `res/themes/`, read at its start in place of the themes in code, each looking as it does now |
 | User themes | ⏳ Planned | Users' theme files in Rack's user folder, listed in "Color ▸", "Import theme file…", and a missing theme's fallback |
-| Theme builder | ⏳ Planned | The theme builder in every module's "Theme ▸" in release builds, editing a module's theme or a draft on every panel, saved as theme files |
-| README image | ⏳ Planned | The README's panel image retaken in the final look |
 
 #### Shipped theme files slice
 
@@ -74,13 +64,36 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - "Color ▸" and "Default color ▸" list the shipped themes in the index's order: `module-check`.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
 
+**Evidence**
+
+- Measured 2026-12-16 on the CachyOS desktop. The developer doesn't test this slice, since users see no change, so the version stays as it was.
+- `testShippedThemes` in `tests/ThemeFilesTests.cpp` locks each shipped file to a table in the test: its id and name in `index.json`'s order, its Light and Dark looks, its components' colors by role, no picks, and Match theme's color over every band.
+  - Before the themes in code went, a second test compared each file with them, and both passed. With Orange's Dark look, Blue's Match theme and Rainbow's bands changed in their files, both failed, 13 checks in all (`artifacts/scratch/shipped-theme-files/lock-test-fails-on-wrong-files.txt`), and passed again with the files restored. The comparison then went with the code it read.
+- `testRefusals` refuses each kind of file the reader turns away, with its reason, among them a file that isn't JSON, one without a look, and one naming an unknown color, and leaves a key it doesn't know out. `testRoundTrip` and `testLoading` check the writer and the index's loading.
+- `testPanelTheme` and `testDefaultTheme` in `tests/PatchJsonTests.cpp` load "default" and each of the nine ids, with each mode, from a patch and from Rack's settings, and save each again as the same words; "purple", an empty word and the old capitalized words keep the pick.
+  - With `themeFromWord` taking any word and `themeWord` saving Default's empty id, they failed in 10 checks of each build (`artifacts/scratch/shipped-theme-files/break-theme-words.txt`).
+- `checkThemePicks` in `module_check` checks "Color ▸" and "Default color ▸" list `index.json`'s nine themes by their files' names, in its order, and that the plugin's start read all nine. With `init` reading a missing folder, `module-check` failed (`artifacts/scratch/shipped-theme-files/break-init-load.txt`).
+- Users see no change: `make -C tests/harness preview`, run on this branch and on a copy of main, drew all 22 panel SVGs and their PNGs byte-identical (`artifacts/scratch/shipped-theme-files/notes.md`), and `patch_goldens.txt` is unchanged.
+- Differences from the Scope:
+  - `themePaint` went rather than reading the loaded themes, since `themeLook` gives a theme's two paints from its file, and `ArchColors` and `kRainbowArch` went from `PanelArch`, which keeps the shape alone; a `Paint` holds an arch's bands by value, so nothing points into a theme read.
+  - `ScrewCorner` moved into `src/core/PanelScrews.hpp`, so a theme file's `screwCorners` and the panel share one order.
+  - A theme file's group picks are drawn, under the theme builder's picks. Its picks for single parts, under `modules`, are read, checked and written, and drawn in Theme Builder, which settles how a module's parts are labelled.
+  - `checkThemeFilePicks` in `module_check` checks a theme file's group picks color the knobs, jacks and screws in their look, a corner's screw over every screw's, under the builder's picks, and a single part's pick isn't drawn. With the panel ignoring the theme's picks, it failed in 3 checks (`artifacts/scratch/shipped-theme-files/break-theme-picks.txt`).
+- The review's fixes:
+  - The plugin reads and writes every file through Rack, `src/core/ui/RackFiles.*`, which takes a path as UTF-8 on Windows too, where jansson's file functions and the standard library's take Windows's code page: the theme files, the PRESET box's recall and save, and the layout export, and the Scala import and the export's art read, which called Rack's own function, share it. `checkFilesOpenThroughRack` in `module_check` failed on the eight places before the fix (`artifacts/scratch/shipped-theme-files/files-scan-before-fix.txt`) and passes after, and it catches `freopen` and `filebuf` too, failing on each in a planted comment (`artifacts/scratch/shipped-theme-files/scan-widened-before-fix.txt`).
+  - `make -C tests/harness presets` writes the 15 shipped presets identical to `presets/PolyQuanta/` but for each one's plugin version line (`artifacts/scratch/shipped-theme-files/notes.md`), so a save through Rack writes the same bytes.
+  - `ThemeLibrary` holds the themes read and every lookup of them, and `ThemeFiles` the format alone, reading and writing text. `DisplayColors` moved out of `LitColors`, since it resolves Match theme through the library, so `PanelTheme` and `LitColors` depend on neither.
+  - `shipped_presets` starts the plugin with its folder the repo, so it reads the shipped themes, as `module_check` and `panel_preview` do.
+- `make quick` with no warnings, `make core_tests`, `make -C tests/harness golden-check`, `module-check`, `check-docs.ps1` and the milestone checker pass. No benchmark: no `process()` changed.
+- Docs updated: `docs/architecture.md`, `docs/design.md`, `docs/dev-setup.md`, `src/core/ui/README.md`, `tests/README.md` and `template/README.md`.
+
 #### User themes slice
 
 **Scope**
 
 - Users' theme files in `<Rack user folder>/FUNmodules/themes/`, through Rack's `asset::user`, beside the layout export's `FUNmodules/overlays/` (**Themes users build**).
 - "Color ▸" and "Default color ▸" list them after the shipped themes, by name, reading the folder again each time the menu opens, as Rack's Preset menu reads its folders. A file that doesn't parse, lacks a look or names an unknown color isn't listed.
-- A shipped theme's id is reserved: a user theme saved or imported under one is refused, with a warning that names it.
+- A shipped theme's id is reserved, and so is `default`, the word a patch saves for a module following the plugin's default: a user theme saved or imported under one is refused, with a warning that names it.
 - "Import theme file…" in "Theme ▸" opens the system file dialog, copies the file chosen into the themes folder and picks it for the module as one undo step. It asks before replacing a user theme of the same name, and a file it refuses shows a warning naming the file and why.
 - A module whose theme file is missing shows the plugin default's color in its own mode, keeps the theme's id and saves it back, so the theme shows again once its file is there.
   - "Color ▸" lists the missing theme ticked and greyed, with "Missing" as its right-hand text, and "Theme ▸"'s right-hand text marks it, such as "Sunset (missing), Dark".
@@ -91,14 +104,46 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 - The module harness opens no dialogs, and builds the module menu without the layout export's file writing (`appendPanelMenu`'s `exportLayout`).
 - The PRESET box's "Save as…" already opens the system dialog in a folder of Rack's user folder, `saveAsStart` in `src/core/ui/PresetMenus.*`, and the Scala import opens one through `osdialog`.
+- `themeFromWord` takes only the id of a theme read, and Rack calls `settingsFromJson` at its start, before any menu opens, so a user theme picked as the default, or named by a patch, would be dropped at Rack's start and saved over unless the user themes are read by then. The plan names the cases of `"purple"` keeping the pick in `tests/PatchJsonTests.cpp`'s `testPanelTheme` and `testDefaultTheme` that change.
+- `ThemedPanel::step` and `LayoutDrawing::step` in `src/core/ui/PanelLayout.cpp` draw again only when the shown theme's id or mode changes, so a theme read again or saved again under the same id keeps its old colors in the banded print and the module browser's preview.
+- Core can't list a folder, since `core_tests` builds it without Rack, so the ui layer lists the user's themes folder, reads each file through `RackFiles` and hands `ThemeLibrary` the themes it parses. A re-read replaces the themes read, so nothing may keep a `findTheme` pointer or a `themeOf` reference across one.
 
 **Acceptance**
 
 - User themes show after the shipped ones, by name, and a file added since the menu last opened shows: `module-check`.
-- Import copies a file and picks it as one undo step, and refuses a shipped theme's name and a bad file: `module-check`.
+- Import copies a file and picks it as one undo step, and refuses a shipped theme's name, `default`, and a bad file: `module-check`.
 - A missing theme shows the plugin default's color, its rows in "Color ▸" and "Theme ▸", and its id saved back, and a default naming one shows Orange: `module-check`, and the fallback's rule in `make core_tests`.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
 - Spot check: in VCV Rack, the developer imports a theme file the session made and picks it on PolyQuanta, then moves the file out of the themes folder and reopens the patch.
+
+### M3n - Theme Builder
+
+- **Status**: ⏳ Planned
+- **Goal**: Users build themes in a theme builder in every module and save them as theme files.
+- **Depends on**: Theme Files, which reads and writes the theme files the builder saves and lists users' themes.
+- **Design**: **Themes users build**, **Dev-build tools**, **Panel theme**, **Rainbow theme**, **Component art**, **Lit displays** and **Joined panels** in `docs/design.md`.
+
+#### Decisions
+
+- Users build their own themes in the theme builder and save them as theme files (**Themes users build**; the developer's: "b, we'll have to settle the final UI for building themes. the existing builder is close, but needs some work."). The builder stays a dev-build tool until then (**Dev-build tools**).
+- This milestone builds the builder from the proposal in `artifacts/scratch/panel-design/theme-files/proposal.md` as the developer's answers below change it, changing the theme file's format where the builder needs it (the developer's: "1 is fine for now, the theme files will likely change with the builder milestone but that's fine.").
+- Nothing reads older theme files' formats until the full release, so the format can change while it settles (the developer's: "we don't have to worry about supporting old theme files yet.").
+- The theme builder is in every module's "Theme ▸" (**Themes users build**; the developer's: "a").
+- The builder edits either a module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch (**Themes users build**; the developer's: "it has to support both. just like changing one modules theme vs changing the default. you'd want the ability to design themes on an entire patch at once.").
+- Everything a theme file holds is picked in the builder, its arch's bands and its Match theme color included, and it gains group picks for knobs, such as every even or odd channel's, and picks for single knobs (**Themes users build**; the developer's: "a, nothing should require editing the file.", and "setting all even/odd channels knobs at once. and also the ability to recolor specific knobs instead of just a whole channel or all of them at once.").
+- The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake, so it waits for the builder before it.
+
+#### Open questions
+
+- What "Save" and "Save as…" do in each of the builder's scopes, the module's theme and the draft on every panel in the patch, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
+- The full list of the builder's group picks, every even and odd channel's knobs and single knobs among them, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
+
+#### Slices
+
+| Slice | Status | Delivers |
+| --- | --- | --- |
+| Theme builder | ⏳ Planned | The theme builder in every module's "Theme ▸" in release builds, editing a module's theme or a draft on every panel, saved as theme files |
+| README image | ⏳ Planned | The README's panel image retaken in the final look |
 
 #### Theme builder slice
 
@@ -106,10 +151,16 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 
 - "Theme builder ▸" moves into every module's "Theme ▸", in release builds too, each module listing its own parts, so a Blank's lists its screws (**Themes users build**, **Dev-build tools**).
 - It edits either the module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch, and a pick edits the look of the mode the panel shows.
-- "Clear picks" becomes "Discard changes", and "Save" and "Save as…" write theme files into the user's themes folder, as the Open questions settle for each scope.
-- Everything a theme file holds is picked in it: the panel and silkscreen paints, the arch's bands ("Arch bands ▸"), Match theme's color ("Match color ▸"), and the components' group picks, as the Open questions settle them, beside today's single picks for a channel's knobs, a jack and a screw, with picks for single knobs.
+- "Clear picks" becomes "Discard changes", and "Save" and "Save as…" write theme files into the user's themes folder, as **Theme builder UI** in `docs/design.md`'s Open questions settles for each scope, the module's theme and the draft on every panel in the patch.
+- Everything a theme file holds is picked in it: the panel and silkscreen paints, the arch's bands ("Arch bands ▸"), Match theme's color ("Match color ▸"), and the components' group picks, as **Theme builder UI** settles their full list, every even and odd channel's knobs among them, beside today's single picks for a channel's knobs, a jack and a screw, with picks for single knobs.
 - Picks record no undo step and aren't saved in the patch, as today's aren't, and "Save as…" picking the theme it saved for the module is one undo step.
+- A theme file's picks for single parts, under `modules`, which the theme files read and write already, are drawn on the panels, keyed by the labels the builder lists.
 - The switches' and buttons' looks stay in dev builds only (**Dev-build tools**).
+
+**Traps**
+
+- `ThemedPanel::step` and `LayoutDrawing::step` in `src/core/ui/PanelLayout.cpp` draw again only when the shown theme's id or mode changes, so a theme saved again under the same id keeps its old colors in the banded print and the module browser's preview.
+- `DisplayColors` resolves Match theme and the arch's bands in core, through `ThemeLibrary`, and never sees the builder's picks, `themeBuilder`, which only the ui layer draws. So the builder's draft is held in the theme library, which `themeOf` returns for the scope the draft covers, and the displays' Match theme and band picks follow it.
 
 **Acceptance**
 

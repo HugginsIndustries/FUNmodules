@@ -20,7 +20,8 @@
 #include "../PanelTheme.hpp"
 #include "../PanelArch.hpp"
 #include "../LightStrip.hpp"
-#include "../LitColors.hpp"
+#include "../DisplayColors.hpp"
+#include "../ThemeLibrary.hpp"
 #include <functional>
 #include <string>
 #include <vector>
@@ -173,10 +174,6 @@ namespace hi { namespace ui { namespace layout {
     // The most channels whose knobs, and the most inputs and outputs, the builder colors each one of, more than
     // PolyQuanta's
     const int kBuilderChannels = 16, kBuilderJacks = 32;
-    // A screw's corner of its panel, by its row and by which side of its own panel's middle it sits on, or None for a
-    // screw of no panel, a dev build's Blank's sample
-    enum class ScrewCorner { TopLeft, TopRight, BottomLeft, BottomRight, None };
-    const int kScrewCornerCount = 4;
     enum class ComponentLook { Rack, SvgLight, SvgDark };
     struct ThemeBuilder {
         int panel = kFromTheme, silkscreen = kFromTheme;
@@ -201,13 +198,15 @@ namespace hi { namespace ui { namespace layout {
     NVGcolor colorOf(hi::ui::PanelColor color);
     // The look of a panel whose module's pick is `pick`: its theme's look (hi::ui::themeLook), with the builder's panel
     // and silkscreen picks, each a color in place of the theme's paint.
-    hi::ui::PanelLook panelLook(hi::ui::Theme pick);
+    hi::ui::PanelLook panelLook(const hi::ui::Theme& pick);
     // The color each component takes on a panel whose module's pick is `pick`, over band `band` of an arch, the band
-    // behind its centre (bandOf): its own builder pick, its group's, or its role's in the panel's look
-    // (hi::ui::roleColor). A knob of no channel, -1, and a jack whose id is past the builder's, take their group's.
-    hi::ui::PanelColor knobColor(hi::ui::Theme pick, int channel, int band);
-    hi::ui::PanelColor jackColor(hi::ui::Theme pick, bool output, int id, int band);
-    hi::ui::PanelColor screwColor(hi::ui::Theme pick, ScrewCorner corner, int band);
+    // behind its centre (bandOf): its own builder pick, its group's, its theme's pick (hi::ui::ComponentPicks), a
+    // screw's corner's before all the screws', or its role's in the panel's look (hi::ui::roleColor). A knob of no
+    // channel, -1, and a jack whose id is past the builder's, take their group's, and a screw of no corner all the
+    // screws'. A theme's picks for single parts, by module and label, aren't drawn.
+    hi::ui::PanelColor knobColor(const hi::ui::Theme& pick, int channel, int band);
+    hi::ui::PanelColor jackColor(const hi::ui::Theme& pick, bool output, int id, int band);
+    hi::ui::PanelColor screwColor(const hi::ui::Theme& pick, ScrewCorner corner, int band);
 
     // A panel's place in the set it's joined into (Joined panels in docs/design.md): from the set's left edge to its
     // own, and the set's width, in HP, which an arch spans (Rainbow theme in docs/design.md). A panel standing alone is
@@ -317,21 +316,21 @@ namespace hi { namespace ui { namespace layout {
     // it's off. Both are read at each call, so a panel that asks each
     // frame follows a change of either at once, as Rack's ThemedSvgPanel follows Rack's setting (the SDK's
     // app/SvgPanel.hpp). UI thread only.
-    hi::ui::Theme shownTheme(hi::ui::Theme pick);
+    hi::ui::Theme shownTheme(const hi::ui::Theme& pick);
     // A panel whose module's pick is `pick` draws in its look's two paints (panelLook, Panel theme in docs/design.md):
     // its background, its sections and its input strips in the panel paint, and everything printed on it in the
     // silkscreen paint, at full strength, since a silkscreen prints no tints. Each is a part's color over band `band` of
     // an arch (bandOf).
-    NVGcolor panelColor(hi::ui::Theme pick, int band);
-    NVGcolor silkscreenColor(hi::ui::Theme pick, int band);
+    NVGcolor panelColor(const hi::ui::Theme& pick, int band);
+    NVGcolor silkscreenColor(const hi::ui::Theme& pick, int band);
     // Section `frame`'s fill on a panel whose pick is `pick`: the panel paint for a section or an input strip, and the
     // silkscreen paint for an output strip, the inverted background Rack's panel guide asks for behind output ports
     // (https://vcvrack.com/manual/Panel). Every frame's outline is the silkscreen paint, kOutlineMM thick. A section on an
     // arch panel draws no fill, so the panel's bands show through it (Rainbow theme in docs/design.md).
-    hi::ui::Paint frameFill(const Item& frame, hi::ui::Theme pick);
+    hi::ui::Paint frameFill(const Item& frame, const hi::ui::Theme& pick);
     // The paint of label or divider `item` of table `t` on a panel whose pick is `pick`: the panel paint inside an
     // output strip, which it's printed on, and the silkscreen paint everywhere else.
-    hi::ui::Paint printPaint(const Table& t, const Item& item, hi::ui::Theme pick);
+    hi::ui::Paint printPaint(const Table& t, const Item& item, const hi::ui::Theme& pick);
     // A strip arrow's light (Global strip in docs/design.md): its box's display color, `color`, at `level`, one of
     // kGreyedArrowLevel, kRestArrowLevel or kHoverArrowLevel, which arrowLevel gives for its state.
     NVGcolor arrowColor(hi::ui::LitColor color, float level);
@@ -372,7 +371,7 @@ namespace hi { namespace ui { namespace layout {
     // which the ring's track covers. So each display and ring is a dark slot while the light layer draws nothing over
     // it, as while its module is bypassed (Bypass in docs/design.md). The display's black is in Under and its border
     // in Banded, and a ring's and a light's border, in one paint, its control's band's, and the ring's black in Over.
-    void drawBorders(NVGcontext* vg, const Table& t, hi::ui::Theme pick, SetPlace set, PrintPass pass, const NVGcolor* banded);
+    void drawBorders(NVGcontext* vg, const Table& t, const hi::ui::Theme& pick, SetPlace set, PrintPass pass, const NVGcolor* banded);
     // The bands inside the outermost of the arch of paint `paint`'s colors across the set of a panel at `set`, over its
     // outermost band, which the caller fills first: each band a real ellipse over the band outside it, whose edge
     // nanovg smooths, so the panels of a set meet exactly (Rainbow theme in docs/design.md).
@@ -433,7 +432,7 @@ namespace hi { namespace ui { namespace layout {
         int setHp;                              // its set's width in HP, its own while it stands alone
         std::vector<rack::widget::Widget*> screws;   // its screws, among its children
         ThemedPanel(int hp, hi::ui::ThemePick* module, hi::ui::PanelJoin join);
-        hi::ui::Theme pick() const { return hi::ui::themePickOf(module); }
+        const hi::ui::Theme& pick() const { return hi::ui::themePickOf(module); }
         SetPlace setPlace() const { SetPlace p; p.offsetHp = offsetHp; p.setHp = setHp; return p; }
         // Whether its set goes on past its left side, or its right, so it leaves out that side's border
         bool joinedLeft() const { return offsetHp > 0; }
@@ -486,7 +485,7 @@ namespace hi { namespace ui { namespace layout {
         bool artLoaded = false;
         BandedPrint* banded;                         // its child
         LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module);
-        hi::ui::Theme pick() const { return hi::ui::themePickOf(module); }
+        const hi::ui::Theme& pick() const { return hi::ui::themePickOf(module); }
         // Its print's pass `pass` (PrintPass), each part of the banded print in `*banded`, if any, or in the silkscreen
         // paint over its band
         void drawPass(const DrawArgs& args, PrintPass pass, const NVGcolor* banded);

@@ -9,7 +9,7 @@
 // lacks its key, so settings loaded into new ones keep their defaults (Old patches in docs/design.md). Booleans,
 // integers and names load only from their own JSON type, and reals from any number.
 #include "ChannelNames.hpp"
-#include "LitColors.hpp"
+#include "DisplayColors.hpp"
 #include "OutputUnits.hpp"
 #include "PresetList.hpp"
 #include "QuantaSettings.hpp"
@@ -64,13 +64,14 @@ void tuningFromJson(const json_t* root, TuningSettings& t) noexcept;
 void presetToJson(json_t* root, const PresetPick& pick) noexcept;
 void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
 
-// The module's own pick of its panel's theme (Panel theme in docs/design.md), its color under "themeColor" as its word,
-// "default" or a color's, such as "orange" (hi::ui::themeColorWord), and its mode under "themeMode", "default", "light",
-// "dark" or "auto" (hi::ui::themeModeWord), each saved whatever the pick. A load takes only one of each one's words, and
-// otherwise keeps that part as it was, rather than loading a new module's, so a preset the PRESET box saved, which
-// leaves them out (dropNonPresetKeys), keeps the module's own pick when it's recalled, as the module keeps its bypass
-// (Presets of its own), while a patch without them, loaded into a new module, keeps the new module's Default.
-void panelThemeToJson(json_t* root, hi::ui::Theme pick) noexcept;
+// The module's own pick of its panel's theme (Panel theme in docs/design.md), its theme under "themeColor" as its word,
+// "default" or a theme's id, such as "orange" (hi::ui::themeWord), and its mode under "themeMode", "default", "light",
+// "dark" or "auto" (hi::ui::themeModeWord), each saved whatever the pick. A load takes only "default", the id of a
+// theme read (hi::ui::themeFromWord) and a mode's word, and otherwise keeps that part as it was, rather than loading a
+// new module's, so a preset the PRESET box saved, which leaves them out (dropNonPresetKeys), keeps the module's own
+// pick when it's recalled, as the module keeps its bypass (Presets of its own), while a patch without them, loaded into
+// a new module, keeps the new module's Default.
+void panelThemeToJson(json_t* root, const hi::ui::Theme& pick) noexcept;
 void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept;
 
 // The global display colors, "Display color ▸"'s (Lit displays in docs/design.md), each as its word, saved whatever it
@@ -96,11 +97,12 @@ void panelWidthFromJson(const json_t* root, int& hp) noexcept;
 
 // The plugin's default theme (Panel theme in docs/design.md) in the plugin's own settings, which Rack keeps in
 // settings["pluginSettings"]["FUNmodules"] through the plugin's settingsToJson and settingsFromJson callbacks (the SDK's
-// include/plugin/callbacks.hpp), its color under "defaultThemeColor" and its mode under "defaultThemeMode", as their
-// words, such as {"defaultThemeColor": "orange", "defaultThemeMode": "auto"}. A load takes only a color's word and
-// "light", "dark" or "auto", and otherwise keeps that part as it was, so it stays Orange in Auto until a user's settings
-// hold one, since Rack calls settingsFromJson only once they hold the plugin's settings.
-void defaultThemeToJson(json_t* settings, hi::ui::Theme theme) noexcept;
+// include/plugin/callbacks.hpp), its theme under "defaultThemeColor" and its mode under "defaultThemeMode", as their
+// words, such as {"defaultThemeColor": "orange", "defaultThemeMode": "auto"}. A load takes only the id of a theme read
+// and "light", "dark" or "auto", and otherwise keeps that part as it was, so it stays Orange in Auto until a user's
+// settings hold one, since Rack calls settingsFromJson only once they hold the plugin's settings, after the plugin's
+// init has read its themes.
+void defaultThemeToJson(json_t* settings, const hi::ui::Theme& theme) noexcept;
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;
 
 // Removes from `data`, a module's data as dataToJson gives it, what a preset the PRESET box saves never holds: the

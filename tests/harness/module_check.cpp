@@ -14,7 +14,7 @@
 // every key in patch_keys.hpp by name and value, a patch lacking keys loading their defaults, Initialize returning the
 // module to a new one's, each menu change as one step in Rack's undo history, named after its item, which Undo and Redo
 // load, with the Root and Scale submenus following the tuning an undo puts back, a menu's items doing nothing once the
-// engine no longer has their module, each module's panel theme's color and mode picked from its Theme menu and the
+// engine no longer has their module, each module's panel theme and mode picked from its Theme menu and the
 // plugin's default kept through its Rack settings callbacks, and Blank: its menu, its patch, its Initialize, and its resize in Rack's own
 // rack, as one undo step, with its screws and handles following its width.
 // `make -C tests/harness module-check` builds and runs it, and it prints "Module checks passed." or each failed check.
@@ -30,6 +30,8 @@
 #include <type_traits>
 #include "../../src/core/ScaleDefs.hpp"
 #include "../../src/core/ScaleMask.hpp"
+#include "../../src/core/ThemeLibrary.hpp"
+#include "../../src/core/ui/RackFiles.hpp"
 #include "../../src/core/TuningPresets.hpp"
 #include "patch_keys.hpp"
 #include "patch_saves.hpp"
@@ -56,17 +58,42 @@ using pqtests::builtIn;
 using pqtests::nonOctavePreset;
 using pqtests::sameTable;
 
-using hi::ui::ThemeColor;
 using hi::ui::ThemeMode;
+using hi::ui::ScrewCorner;
+using hi::ui::kScrewCornerCount;
+
+// Rainbow's arch's bands, Red outermost to Violet innermost, and each band's display color, the display color of its
+// name (Rainbow theme in docs/design.md)
+const hi::ui::PanelColor kRainbowBands[hi::ui::kArchBands] = {
+    hi::ui::PanelColor::Red, hi::ui::PanelColor::Orange, hi::ui::PanelColor::Yellow, hi::ui::PanelColor::Green,
+    hi::ui::PanelColor::Blue, hi::ui::PanelColor::Indigo, hi::ui::PanelColor::Violet};
+const hi::ui::LitColor kRainbowLit[hi::ui::kArchBands] = {
+    hi::ui::LitColor::Red, hi::ui::LitColor::Orange, hi::ui::LitColor::Yellow, hi::ui::LitColor::Green,
+    hi::ui::LitColor::Blue, hi::ui::LitColor::Indigo, hi::ui::LitColor::Violet};
 
 // A theme's name, such as "Orange Dark", for a check's message
-std::string themeName(hi::ui::Theme t) { return std::string(hi::ui::themeColorName(t.color)) + " " + hi::ui::themeModeName(t.mode); }
+std::string themeName(const hi::ui::Theme& t) { return hi::ui::themeName(t.id) + " " + hi::ui::themeModeName(t.mode); }
 
-// The sixteen themes a panel shows, each color in Light and in Dark
+// The names of the themes res/themes/index.json lists, in its order, each as its theme file names it, or its id for one
+// not read
+std::vector<std::string> indexThemeNames() {
+    std::vector<std::string> names;
+    json_t* index = json_load_file((std::string(PQ_REPO) + "/res/themes/index.json").c_str(), 0, nullptr);
+    const json_t* ids = json_object_get(index, "themes");
+    for (size_t i = 0; i < json_array_size(ids); ++i) {
+        const char* id = json_string_value(json_array_get(ids, i));
+        const hi::ui::ThemeFile* theme = id ? hi::ui::findTheme(id) : nullptr;
+        names.push_back(theme ? theme->name : id ? id : "");
+    }
+    if (index) json_decref(index);
+    return names;
+}
+
+// The eighteen themes a panel shows, each of the plugin's themes in Light and in Dark
 std::vector<hi::ui::Theme> shownThemes() {
     std::vector<hi::ui::Theme> out;
-    for (ThemeColor c : hi::ui::kThemeColors)
-        for (ThemeMode mode : {ThemeMode::Light, ThemeMode::Dark}) out.push_back(hi::ui::Theme(c, mode));
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes())
+        for (ThemeMode mode : {ThemeMode::Light, ThemeMode::Dark}) out.push_back(hi::ui::Theme(t.id, mode));
     return out;
 }
 
@@ -3946,20 +3973,20 @@ void checkPanelMenu() {
 
     const bool preferDark = rack::settings::preferDarkPanels;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
     // Each pick under Rack's dark panel setting off and on, with the plugin's default Orange in Auto, the theme it
     // shows, and that theme's panel and print colors
     using hi::ui::PanelColor;
     const struct { Theme pick; bool rackDark; Theme shown; PanelColor panel, print; } picks[] = {
-        {Theme(), false, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black},
-        {Theme(), true, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
-        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), false, hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
-        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), true, hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
-        {hi::ui::Theme(ThemeColor::White, ThemeMode::Light), true, hi::ui::Theme(ThemeColor::White, ThemeMode::Light), PanelColor::White, PanelColor::Black},
-        {hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), false, hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), PanelColor::Blue, PanelColor::Black},
-        {hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), true, hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), PanelColor::Black, PanelColor::Blue},
-        {hi::ui::Theme(ThemeColor::Violet, ThemeMode::Default), true, hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
-        {hi::ui::Theme(ThemeColor::Default, ThemeMode::Light), true, hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
+        {Theme(), false, hi::ui::Theme("orange", ThemeMode::Light), PanelColor::Orange, PanelColor::Black},
+        {Theme(), true, hi::ui::Theme("orange", ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
+        {hi::ui::Theme("red", ThemeMode::Dark), false, hi::ui::Theme("red", ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
+        {hi::ui::Theme("red", ThemeMode::Dark), true, hi::ui::Theme("red", ThemeMode::Dark), PanelColor::Black, PanelColor::Red},
+        {hi::ui::Theme("white", ThemeMode::Light), true, hi::ui::Theme("white", ThemeMode::Light), PanelColor::White, PanelColor::Black},
+        {hi::ui::Theme("blue", ThemeMode::Auto), false, hi::ui::Theme("blue", ThemeMode::Light), PanelColor::Blue, PanelColor::Black},
+        {hi::ui::Theme("blue", ThemeMode::Auto), true, hi::ui::Theme("blue", ThemeMode::Dark), PanelColor::Black, PanelColor::Blue},
+        {hi::ui::Theme("violet", ThemeMode::Default), true, hi::ui::Theme("violet", ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
+        {hi::ui::Theme("", ThemeMode::Light), true, hi::ui::Theme("orange", ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
     auto name = [](PanelColor c) { return std::string(hi::ui::panelColorName(c)); };
     for (const auto& p : picks) {
         m->panelTheme = p.pick;
@@ -4247,6 +4274,85 @@ void checkComponentSvgsDrawable() {
     check(files > 0, "res/components/ holds the plugin's component SVGs to check");
 }
 
+// The plugin's code and the module template open files only through Rack (src/core/ui/RackFiles.hpp), whose file
+// functions take a path as UTF-8 on every system, as Rack's own folders and the user's are. Jansson's file functions
+// and the C and C++ libraries' own take a narrow path in Windows's code page, so a folder with a character outside it,
+// such as an accented letter in the user's name, can't be read or written through them. It matches comments too, on
+// purpose, so a comment naming one of them is reworded rather than the scan taught to skip comments.
+void checkFilesOpenThroughRack() {
+    const char* const opens[] = {"json_load_file", "json_dump_file", "json_loadf", "json_dumpf",
+                                 "fopen", "freopen", "fstream", "filebuf"};
+    std::string found;
+    int sources = 0;
+    for (const char* folder : {"src", "template"})
+        for (const std::string& path : rack::system::getEntries(rack::system::join(PQ_REPO, folder), -1)) {
+            const std::string extension = rack::system::getExtension(path);
+            if (extension != ".cpp" && extension != ".hpp") continue;
+            ++sources;
+            std::ifstream in(path, std::ios::binary);
+            std::string line;
+            for (int number = 1; std::getline(in, line); ++number)
+                for (const char* open : opens)
+                    if (line.find(open) != std::string::npos)
+                        found += " " + path.substr(std::string(PQ_REPO).size() + 1) + ":" + std::to_string(number) + " " + open + ",";
+        }
+    check(sources > 0 && found.empty(), "the plugin's code opens files only through Rack's file functions" +
+                                            (found.empty() ? std::string() : ", not" + found.substr(0, found.size() - 1)));
+}
+
+// A theme file's component picks, every knob's, input jack's, output jack's and screw's, and a corner's screws', color
+// those parts in the look that holds them, over their role's color, a corner's over every screw's, and under the theme
+// builder's picks, while the other look, with none, colors each by its role (Themes users build and Component art in
+// docs/design.md). Its picks for single parts aren't drawn. The check reads a theme of its own from a test folder of
+// the build's in place of the shipped themes, and reads those again after.
+void checkThemeFilePicks() {
+    using namespace hi::ui::layout;
+    using hi::ui::ComponentRole;
+    using hi::ui::PanelColor;
+    using hi::ui::ScrewCorner;
+    using hi::ui::ThemeMode;
+    const std::string folder = std::string(PQ_REPO) + "/build/harness/theme-picks-check";
+    rack::system::removeRecursively(folder);
+    rack::system::createDirectories(folder);
+    hi::ui::ThemeFile theme = *hi::ui::findTheme("orange");
+    theme.id = "picked";
+    theme.name = "Picked";
+    theme.light.picks.knobs = PanelColor::Blue;
+    theme.light.picks.inputs = PanelColor::Green;
+    theme.light.picks.outputs = PanelColor::Violet;
+    theme.light.picks.screws = PanelColor::Red;
+    theme.light.picks.screwCorners[(int)ScrewCorner::TopLeft] = PanelColor::Yellow;
+    theme.light.picks.modules["PolyQuanta"]["Channel 1"] = PanelColor::White;
+    const bool written = hi::ui::writeText(folder + "/picked.json", hi::ui::themeToText(theme)) &&
+                         hi::ui::writeText(folder + "/index.json", "{\"themes\": [\"picked\"]}");
+    const std::vector<std::string> reasons = hi::ui::loadShippedThemes(folder, hi::ui::readText);
+    check(written && reasons.empty() && hi::ui::shippedThemes().size() == 1, "a theme file with component picks reads");
+
+    const hi::ui::Theme light("picked", ThemeMode::Light), dark("picked", ThemeMode::Dark);
+    check(knobColor(light, 0, 0) == PanelColor::Blue && knobColor(light, -1, 0) == PanelColor::Blue,
+          "the theme's Light look colors every knob in its knobs' pick, channel 1's knobs too, whose single pick isn't drawn");
+    check(jackColor(light, false, 0, 0) == PanelColor::Green && jackColor(light, true, 0, 0) == PanelColor::Violet,
+          "the theme's Light look colors every input jack and every output jack in its pick for each");
+    check(screwColor(light, ScrewCorner::TopLeft, 0) == PanelColor::Yellow && screwColor(light, ScrewCorner::TopRight, 0) == PanelColor::Red &&
+              screwColor(light, ScrewCorner::BottomRight, 0) == PanelColor::Red && screwColor(light, ScrewCorner::None, 0) == PanelColor::Red,
+          "the theme's Light look colors the top left screw in its corner's pick and every other screw in its screws' pick");
+    const hi::ui::PanelLook darkLook = panelLook(dark);
+    check(knobColor(dark, 0, 0) == hi::ui::roleColor(darkLook, ComponentRole::Knob).at(0) &&
+              jackColor(dark, false, 0, 0) == hi::ui::roleColor(darkLook, ComponentRole::InputJack).at(0) &&
+              jackColor(dark, true, 0, 0) == hi::ui::roleColor(darkLook, ComponentRole::OutputJack).at(0) &&
+              screwColor(dark, ScrewCorner::TopLeft, 0) == hi::ui::roleColor(darkLook, ComponentRole::Screw).at(0),
+          "the theme's Dark look, with no picks, colors every component by its role");
+
+    themeBuilder.knobs = themeBuilder.screws = builderPick(PanelColor::Indigo);
+    check(knobColor(light, 0, 0) == PanelColor::Indigo && screwColor(light, ScrewCorner::TopLeft, 0) == PanelColor::Indigo,
+          "the theme builder's knobs' and screws' picks color over the theme's, a corner's screw too");
+    themeBuilder = ThemeBuilder();
+
+    const std::vector<std::string> shipped = hi::ui::loadShippedThemes(std::string(PQ_REPO) + "/res/themes", hi::ui::readText);
+    check(shipped.empty() && hi::ui::shippedThemes().size() == 9, "the shipped themes read again after the check");
+    rack::system::removeRecursively(folder);
+}
+
 // PolyQuanta's knobs, jacks and screws are the plugin's own SVGs (PanelComponents.hpp), each in the color its panel's
 // look gives it by the rule, its knobs and input jacks in the silkscreen color and its output jacks and screws in the
 // panel color (Panel theme in docs/design.md), or the theme builder's pick for it, from its next step on, its
@@ -4261,7 +4367,7 @@ void checkComponentColors() {
     WidgetScene widgetScene;
     PluginInRepo inRepo;
     PolyQuanta* m = addedModule();
-    m->panelTheme = hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light);
+    m->panelTheme = hi::ui::Theme("orange", ThemeMode::Light);
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
     std::vector<PanelScrew*> screws;
     if (rack::widget::Widget* panel = w->getPanel())
@@ -4321,11 +4427,11 @@ void checkComponentColors() {
     for (Shown& c : all) c.w->step();
     // Some themes' looks, by the rule, Orange Light's last
     const struct { hi::ui::Theme theme; PanelColor panel, print; } themes[] = {
-        {hi::ui::Theme(ThemeColor::White, ThemeMode::Dark), PanelColor::Black, PanelColor::White},
-        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
-        {hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
-        {hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), PanelColor::Red, PanelColor::Black},
-        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
+        {hi::ui::Theme("white", ThemeMode::Dark), PanelColor::Black, PanelColor::White},
+        {hi::ui::Theme("orange", ThemeMode::Dark), PanelColor::Black, PanelColor::Orange},
+        {hi::ui::Theme("violet", ThemeMode::Dark), PanelColor::Black, PanelColor::Violet},
+        {hi::ui::Theme("red", ThemeMode::Light), PanelColor::Red, PanelColor::Black},
+        {hi::ui::Theme("orange", ThemeMode::Light), PanelColor::Orange, PanelColor::Black}};
     for (const auto& t : themes) {
         m->panelTheme = t.theme;
         const bool redraws = stepAll();
@@ -4516,10 +4622,10 @@ void checkSilkscreenDrawing() {
     auto near = [](float a, float b) { return std::fabs(a - b) < 1e-2f; };   // within a hundredth of a pixel
     const float outline = rack::mm2px(kOutlineMM), border = rack::mm2px(kBorderMM);
     const struct { Theme theme; int silkscreen; const char* name; } cases[] = {
-        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), kFromTheme, "Orange Light"},
-        {hi::ui::Theme(ThemeColor::White, ThemeMode::Dark), kFromTheme, "White Dark"},
-        {hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark), kFromTheme, "Green Dark"},
-        {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), builderPick(hi::ui::PanelColor::Violet), "Orange Light with a violet silkscreen picked"}};
+        {hi::ui::Theme("orange", ThemeMode::Light), kFromTheme, "Orange Light"},
+        {hi::ui::Theme("white", ThemeMode::Dark), kFromTheme, "White Dark"},
+        {hi::ui::Theme("green", ThemeMode::Dark), kFromTheme, "Green Dark"},
+        {hi::ui::Theme("orange", ThemeMode::Light), builderPick(hi::ui::PanelColor::Violet), "Orange Light with a violet silkscreen picked"}};
     for (const auto& c : cases) {
         themeBuilder.silkscreen = c.silkscreen;
         RecordingContext recording;
@@ -4719,7 +4825,7 @@ void checkGoneDevMenus() {
     using namespace hi::ui;
     layout::clearBuilderPicks();
     PolyQuanta* m = addedModule();
-    m->panelTheme = Theme(ThemeColor::Red, ThemeMode::Dark);
+    m->panelTheme = Theme("red", ThemeMode::Dark);
     int exports = 0;
     rack::ui::Menu* menu = new rack::ui::Menu;
     {
@@ -4748,7 +4854,7 @@ void checkGoneDevMenus() {
         const std::string shown = test->rightText;
         APP->engine->removeModule(m);
         APP->engine->removeModule(b);
-        m->panelTheme = Theme(ThemeColor::Violet, ThemeMode::Dark);      // what the module's memory might hold once freed
+        m->panelTheme = Theme("violet", ThemeMode::Dark);      // what the module's memory might hold once freed
         b->width = needed - 1;
         bool greyed = false;
         for (menu::StayOpenItem* row : rows) {
@@ -4774,29 +4880,28 @@ void checkGoneDevMenus() {
 
 // The plugin's default theme is kept in Rack's settings through the plugin's own settingsToJson and settingsFromJson
 // (src/plugin.cpp), which Rack calls with settings["pluginSettings"]["FUNmodules"] (Panel theme in docs/design.md): it's
-// Orange in Auto until Rack reads them, each default's color and mode saved come back, and settings without them keep
+// Orange in Auto until Rack reads them, each default's theme and mode saved come back, and settings without them keep
 // the default. Runs before any check that changes the default.
 void checkPluginSettings() {
     using hi::ui::Theme;
-    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto),
+    check(hi::ui::defaultTheme() == hi::ui::Theme("orange", ThemeMode::Auto),
           "the plugin's default theme is Orange in Auto until Rack's settings are read");
-    for (ThemeColor color : hi::ui::kThemeColors)
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes())
         for (ThemeMode mode : hi::ui::kThemeModes) {
-            const Theme theme = hi::ui::Theme(color, mode);
+            const Theme theme = hi::ui::Theme(t.id, mode);
             hi::ui::setDefaultTheme(theme);
             json_t* saved = settingsToJson();
-            hi::ui::setDefaultTheme(hi::ui::Theme(color == ThemeColor::Red ? ThemeColor::Blue : ThemeColor::Red,
-                                            mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark));
+            hi::ui::setDefaultTheme(hi::ui::Theme(t.id == "red" ? "blue" : "red", mode == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark));
             settingsFromJson(saved);
             check(hi::ui::defaultTheme() == theme, "the plugin's default " + themeName(theme) + ", saved in Rack's settings, comes back");
             json_decref(saved);
         }
     json_t* none = json_object();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark));
+    hi::ui::setDefaultTheme(hi::ui::Theme("green", ThemeMode::Dark));
     settingsFromJson(none);
-    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark), "Rack's settings without the plugin's default keep it");
+    check(hi::ui::defaultTheme() == hi::ui::Theme("green", ThemeMode::Dark), "Rack's settings without the plugin's default keep it");
     json_decref(none);
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
 }
 
 // "Theme ▸"'s part named `part`, such as "Color" or "Default mode", in `rows`, Theme ▸'s submenu, opened: its item and
@@ -4817,11 +4922,11 @@ struct ThemePart {
 // `pick`, its menu built by `buildMenu`, naming the module `name`, with the plugin's default Orange in Auto: a new
 // module is on Default for its color and its mode, which the item shows as "Default Orange, Default Auto". It lists
 // "Color ▸" and "Mode ▸", a separator, then "Default color ▸" and "Default mode ▸", each showing its value. "Color ▸"
-// lists Default, a separator, the eight colors and Rainbow, and "Mode ▸" Default, a separator, Light, Dark and Auto, the
+// lists Default, a separator, and the plugin's themes by name in res/themes/index.json's order, and "Mode ▸" Default, a separator, Light, Dark and Auto, the
 // module's own pick ticked alone. Each pick is one step, named after its path and row, such as "Theme Color Red",
 // which Undo and Redo take back and forth, and the item shows each part as picked, or "Default" and the default's,
 // and the panel shows it: a color in either mode, Light and Dark as picked, Auto Dark while Rack's dark panel setting
-// is on and Light while it's off, and a part on Default the default's. "Default color ▸" lists the eight colors and Rainbow, and
+// is on and Light while it's off, and a part on Default the default's. "Default color ▸" lists the plugin's themes as "Color ▸" does, and
 // "Default mode ▸" Light, Dark and Auto, the default's ticked; a pick of one changes nothing in the module, so it
 // records no step, and the module, on Default, shows it at once.
 void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::function<rack::ui::Menu*()>& buildMenu, const std::string& name) {
@@ -4829,7 +4934,7 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
     using hi::ui::layout::shownTheme;
     const bool preferDark = rack::settings::preferDarkPanels;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
     check(*pick == Theme(), "a new " + name + " is on Default for its color and its mode");
     rack::ui::Menu* menu = buildMenu();
     hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
@@ -4844,7 +4949,9 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
           name + "'s Theme shows Default Orange, Default Auto at first, not " + themeItem->getRightText());
     check(layoutOf(rows) == std::vector<std::string>({"Color", "Mode", "—", "Default color", "Default mode"}),
           name + "'s Theme lists Color and Mode, a separator, then Default color and Default mode");
-    const std::vector<std::string> colors = {"White", "Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Violet", "Rainbow"};
+    const std::vector<std::string> colors = indexThemeNames();
+    check(colors.size() == 9 && hi::ui::shippedThemes().size() == 9,
+          "res/themes/index.json lists the plugin's nine themes, and the plugin's start read each");
     std::vector<std::string> colorRows = {"Default", "—"};
     colorRows.insert(colorRows.end(), colors.begin(), colors.end());
     ThemePart color(rows, "Color"), mode(rows, "Mode"), defaultColor(rows, "Default color"), defaultMode(rows, "Default mode");
@@ -4887,20 +4994,20 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
     // Each pick in turn, its part's row, the pick it leaves, Theme's text then, and what the panel shows, the last two
     // back on Default
     const struct { const ThemePart* part; const char* title; const char* row; Theme picked; const char* text; Theme light, dark; } picks[] = {
-        {&color, "Color", "Rainbow", hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Default), "Rainbow, Default Auto",
-         hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Light), hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Dark)},
-        {&color, "Color", "Red", hi::ui::Theme(ThemeColor::Red, ThemeMode::Default), "Red, Default Auto",
-         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
-        {&mode, "Mode", "Dark", hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), "Red, Dark",
-         hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
-        {&mode, "Mode", "Light", hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), "Red, Light",
-         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Light)},
-        {&mode, "Mode", "Auto", hi::ui::Theme(ThemeColor::Red, ThemeMode::Auto), "Red, Auto",
-         hi::ui::Theme(ThemeColor::Red, ThemeMode::Light), hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark)},
-        {&color, "Color", "Default", hi::ui::Theme(ThemeColor::Default, ThemeMode::Auto), "Default Orange, Auto",
-         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)},
+        {&color, "Color", "Rainbow", hi::ui::Theme("rainbow", ThemeMode::Default), "Rainbow, Default Auto",
+         hi::ui::Theme("rainbow", ThemeMode::Light), hi::ui::Theme("rainbow", ThemeMode::Dark)},
+        {&color, "Color", "Red", hi::ui::Theme("red", ThemeMode::Default), "Red, Default Auto",
+         hi::ui::Theme("red", ThemeMode::Light), hi::ui::Theme("red", ThemeMode::Dark)},
+        {&mode, "Mode", "Dark", hi::ui::Theme("red", ThemeMode::Dark), "Red, Dark",
+         hi::ui::Theme("red", ThemeMode::Dark), hi::ui::Theme("red", ThemeMode::Dark)},
+        {&mode, "Mode", "Light", hi::ui::Theme("red", ThemeMode::Light), "Red, Light",
+         hi::ui::Theme("red", ThemeMode::Light), hi::ui::Theme("red", ThemeMode::Light)},
+        {&mode, "Mode", "Auto", hi::ui::Theme("red", ThemeMode::Auto), "Red, Auto",
+         hi::ui::Theme("red", ThemeMode::Light), hi::ui::Theme("red", ThemeMode::Dark)},
+        {&color, "Color", "Default", hi::ui::Theme("", ThemeMode::Auto), "Default Orange, Auto",
+         hi::ui::Theme("orange", ThemeMode::Light), hi::ui::Theme("orange", ThemeMode::Dark)},
         {&mode, "Mode", "Default", Theme(), "Default Orange, Default Auto",
-         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)}};
+         hi::ui::Theme("orange", ThemeMode::Light), hi::ui::Theme("orange", ThemeMode::Dark)}};
     for (const auto& p : picks) {
         hi::ui::menu::StayOpenItem* row = itemNamed(p.part->sub, p.row);
         const std::string what = std::string("picking ") + p.title + " " + p.row + " on " + name;
@@ -4915,18 +5022,18 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
     // The plugin's default, each part picked in turn with the module on Default, Theme's text then, and what the
     // module shows, the last two back on Orange in Auto
     const struct { const ThemePart* part; const char* title; const char* row; Theme pluginDefault; const char* text; Theme light, dark; } defaults[] = {
-        {&defaultColor, "Default color", "Rainbow", hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Auto), "Default Rainbow, Default Auto",
-         hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Light), hi::ui::Theme(ThemeColor::Rainbow, ThemeMode::Dark)},
-        {&defaultColor, "Default color", "Blue", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Auto), "Default Blue, Default Auto",
-         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark)},
-        {&defaultMode, "Default mode", "Dark", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), "Default Blue, Default Dark",
-         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark)},
-        {&defaultMode, "Default mode", "Light", hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), "Default Blue, Default Light",
-         hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light)},
-        {&defaultColor, "Default color", "Orange", hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), "Default Orange, Default Light",
-         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light)},
-        {&defaultMode, "Default mode", "Auto", hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto), "Default Orange, Default Auto",
-         hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::Theme(ThemeColor::Orange, ThemeMode::Dark)}};
+        {&defaultColor, "Default color", "Rainbow", hi::ui::Theme("rainbow", ThemeMode::Auto), "Default Rainbow, Default Auto",
+         hi::ui::Theme("rainbow", ThemeMode::Light), hi::ui::Theme("rainbow", ThemeMode::Dark)},
+        {&defaultColor, "Default color", "Blue", hi::ui::Theme("blue", ThemeMode::Auto), "Default Blue, Default Auto",
+         hi::ui::Theme("blue", ThemeMode::Light), hi::ui::Theme("blue", ThemeMode::Dark)},
+        {&defaultMode, "Default mode", "Dark", hi::ui::Theme("blue", ThemeMode::Dark), "Default Blue, Default Dark",
+         hi::ui::Theme("blue", ThemeMode::Dark), hi::ui::Theme("blue", ThemeMode::Dark)},
+        {&defaultMode, "Default mode", "Light", hi::ui::Theme("blue", ThemeMode::Light), "Default Blue, Default Light",
+         hi::ui::Theme("blue", ThemeMode::Light), hi::ui::Theme("blue", ThemeMode::Light)},
+        {&defaultColor, "Default color", "Orange", hi::ui::Theme("orange", ThemeMode::Light), "Default Orange, Default Light",
+         hi::ui::Theme("orange", ThemeMode::Light), hi::ui::Theme("orange", ThemeMode::Light)},
+        {&defaultMode, "Default mode", "Auto", hi::ui::Theme("orange", ThemeMode::Auto), "Default Orange, Default Auto",
+         hi::ui::Theme("orange", ThemeMode::Light), hi::ui::Theme("orange", ThemeMode::Dark)}};
     for (const auto& d : defaults) {
         hi::ui::menu::StayOpenItem* row = itemNamed(d.part->sub, d.row);
         const std::string what = std::string(d.title) + " " + d.row + " on " + name;
@@ -4965,13 +5072,13 @@ void checkThemes() {
     checkThemePicks(b, &b->panelTheme, [b]{ return blankMenu(b); }, "Blank");
     PolyQuanta* other = addedModule();
     PolyQuanta* own = addedModule();
-    own->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Default);
+    own->panelTheme = hi::ui::Theme("violet", ThemeMode::Default);
     PolyQuanta* light = addedModule();
-    light->panelTheme = hi::ui::Theme(ThemeColor::Default, ThemeMode::Light);
+    light->panelTheme = hi::ui::Theme("", ThemeMode::Light);
     const bool preferDark = rack::settings::preferDarkPanels;
     rack::settings::preferDarkPanels = false;
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
     auto pickDefault = [](rack::ui::Menu* menu, const std::string& part, const std::string& row) {
         hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
         rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
@@ -4985,22 +5092,22 @@ void checkThemes() {
         delete menu;
     };
     pickDefault(polyQuantaMenu(m), "Default color", "Red");
-    check(shownTheme(b->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light) &&
-              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light),
+    check(shownTheme(b->panelTheme) == hi::ui::Theme("red", ThemeMode::Light) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme("red", ThemeMode::Light),
           "Default color Red picked on a PolyQuanta shows Red on a Blank and another PolyQuanta on Default");
-    check(shownTheme(own->panelTheme) == hi::ui::Theme(ThemeColor::Violet, ThemeMode::Light),
+    check(shownTheme(own->panelTheme) == hi::ui::Theme("violet", ThemeMode::Light),
           "Default color Red leaves a module that picked Violet on Violet");
     pickDefault(blankMenu(b), "Default mode", "Dark");
-    check(shownTheme(m->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark) &&
-              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark) &&
-              shownTheme(own->panelTheme) == hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark),
+    check(shownTheme(m->panelTheme) == hi::ui::Theme("red", ThemeMode::Dark) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme("red", ThemeMode::Dark) &&
+              shownTheme(own->panelTheme) == hi::ui::Theme("violet", ThemeMode::Dark),
           "Default mode Dark picked on a Blank shows Dark on the PolyQuantas on Default's mode, Violet's included");
-    check(shownTheme(light->panelTheme) == hi::ui::Theme(ThemeColor::Red, ThemeMode::Light),
+    check(shownTheme(light->panelTheme) == hi::ui::Theme("red", ThemeMode::Light),
           "Default mode Dark leaves a module that picked Light on Light, in the default's color");
     pickDefault(blankMenu(b), "Default color", "Orange");
     pickDefault(polyQuantaMenu(m), "Default mode", "Auto");
-    check(hi::ui::defaultTheme() == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto) &&
-              shownTheme(other->panelTheme) == hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light),
+    check(hi::ui::defaultTheme() == hi::ui::Theme("orange", ThemeMode::Auto) &&
+              shownTheme(other->panelTheme) == hi::ui::Theme("orange", ThemeMode::Light),
           "Default color Orange and Default mode Auto put the default back, and a module on Default shows Orange Light");
     rack::settings::preferDarkPanels = preferDark;
     hi::ui::setDefaultTheme(pluginDefault);
@@ -5101,8 +5208,8 @@ void checkTestComponents() {
             if (auto* sc = dynamic_cast<PanelScrew*>(s)) sampleScrew = sc;
         }
         const struct { hi::ui::Theme theme; hi::ui::PanelColor print, panel; } looks[] = {
-            {hi::ui::Theme(ThemeColor::Yellow, ThemeMode::Dark), hi::ui::PanelColor::Yellow, hi::ui::PanelColor::Black},
-            {hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light), hi::ui::PanelColor::Black, hi::ui::PanelColor::Orange}};
+            {hi::ui::Theme("yellow", ThemeMode::Dark), hi::ui::PanelColor::Yellow, hi::ui::PanelColor::Black},
+            {hi::ui::Theme("orange", ThemeMode::Light), hi::ui::PanelColor::Black, hi::ui::PanelColor::Orange}};
         for (const auto& look : looks) {
             b->panelTheme = look.theme;
             w->step();
@@ -5135,12 +5242,12 @@ void checkBlankPatch() {
     using hi::ui::Theme;
     Blank* saved = addedBlank();
     saved->width = 7;
-    saved->panelTheme = hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark);
+    saved->panelTheme = hi::ui::Theme("green", ThemeMode::Dark);
     json_t* patch = saved->dataToJson();
     Blank* loaded = addedBlank();
     loaded->dataFromJson(patch);
-    check(loaded->width == 7 && loaded->panelTheme == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark),
-          "a Blank's patch brings back its width and its theme's color and mode");
+    check(loaded->width == 7 && loaded->panelTheme == hi::ui::Theme("green", ThemeMode::Dark),
+          "a Blank's patch brings back its width and its theme and mode");
     json_t* empty = json_object();
     Blank* bare = addedBlank();
     bare->dataFromJson(empty);
@@ -5159,7 +5266,7 @@ void checkBlankPatch() {
     APP->history->push(h);
     check(saved->panelTheme == Theme() && saved->width == 7, "Initialize returns a Blank's theme to Default and keeps its width");
     APP->history->undo();
-    check(saved->panelTheme == hi::ui::Theme(ThemeColor::Green, ThemeMode::Dark) && saved->width == 7, "Undo of Initialize brings a Blank's theme back");
+    check(saved->panelTheme == hi::ui::Theme("green", ThemeMode::Dark) && saved->width == 7, "Undo of Initialize brings a Blank's theme back");
     json_decref(before);
     for (Blank* b : {saved, loaded, bare}) removeBlank(b);
 }
@@ -5419,7 +5526,7 @@ void checkPanelWidgets() {
     const hi::ui::ThemePick* pick = m;
     check(panel && panel->module == pick, "PolyQuanta's panel shows its module's pick");
     check(drawing && drawing->module == pick, "PolyQuanta's sections and labels are drawn in its module's pick");
-    m->panelTheme = hi::ui::Theme(ThemeColor::Indigo, ThemeMode::Dark);
+    m->panelTheme = hi::ui::Theme("indigo", ThemeMode::Dark);
     check(panel && drawing && panel->pick() == m->panelTheme && drawing->pick() == m->panelTheme, "PolyQuanta's panel and drawing follow a new pick at once");
 
     // Its screws sit over the rail's holes, centred on a half HP and 7.5 px from the panel's top or bottom edge, the rows
@@ -5452,16 +5559,16 @@ void checkPanelWidgets() {
     check(panel && !panel->joinedLeft() && !panel->joinedRight() && panel->screws.size() == 4,
           "in the module browser, PolyQuanta keeps its whole border and its four screws");
     const Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Light));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Light));
     browser->step();
     preview->dirty = false;
     browser->step();
     check(!preview->dirty, "a preview isn't drawn again while its theme stays");
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Blue, ThemeMode::Default));
+    hi::ui::setDefaultTheme(hi::ui::Theme("blue", ThemeMode::Default));
     browser->step();
     check(preview->dirty, "a preview is drawn again once a new default color changes its theme");
     preview->dirty = false;
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Default, ThemeMode::Dark));
+    hi::ui::setDefaultTheme(hi::ui::Theme("", ThemeMode::Dark));
     browser->step();
     check(preview->dirty, "a preview is drawn again once a new default mode changes its theme");
     preview->dirty = false;
@@ -5692,19 +5799,19 @@ void checkColors() {
     // Every display in color `c`
     auto all = [](LitColor c) { return std::function<LitColor(int)>([c](int) { return c; }); };
     const hi::ui::Theme pluginDefault = hi::ui::defaultTheme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
     rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
     checkLit(w, all(LitColor::Orange), all(LitColor::Orange), LitColor::Orange, "in a new module, on the plugin's default Orange");
-    m->panelTheme = hi::ui::Theme(ThemeColor::Blue, ThemeMode::Dark);
+    m->panelTheme = hi::ui::Theme("blue", ThemeMode::Dark);
     checkLit(w, all(LitColor::Blue), all(LitColor::Blue), LitColor::Blue, "in a new module once its theme is Blue Dark");
-    m->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Light);
+    m->panelTheme = hi::ui::Theme("violet", ThemeMode::Light);
     checkLit(w, all(LitColor::Violet), all(LitColor::Violet), LitColor::Violet, "in a new module once its theme is Violet Light");
-    m->panelTheme = hi::ui::Theme(ThemeColor::Default, ThemeMode::Dark);
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Green, ThemeMode::Default));
+    m->panelTheme = hi::ui::Theme("", ThemeMode::Dark);
+    hi::ui::setDefaultTheme(hi::ui::Theme("green", ThemeMode::Default));
     checkLit(w, all(LitColor::Green), all(LitColor::Green), LitColor::Green,
              "in a new module on the default color once the plugin's default is Green");
     m->panelTheme = hi::ui::Theme();
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Orange, ThemeMode::Auto));
+    hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
     distinctColors(m);
     m->displayColors.global.display = hi::ui::pickOf(LitColor::Red);
     auto ownColor = [](int c) { return hi::ui::kLitColors[c]; };
@@ -5719,7 +5826,7 @@ void checkColors() {
     delete w;   // and its module, which Rack's ModuleWidget removes from the engine and deletes
     rack::app::ModuleWidget* browser = modelPolyQuanta->createModuleWidget(nullptr);
     checkLit(browser, all(LitColor::Orange), all(LitColor::Orange), LitColor::Orange, "in the module browser, on the plugin's default Orange");
-    hi::ui::setDefaultTheme(hi::ui::Theme(ThemeColor::Indigo, ThemeMode::Dark));
+    hi::ui::setDefaultTheme(hi::ui::Theme("indigo", ThemeMode::Dark));
     checkLit(browser, all(LitColor::Indigo), all(LitColor::Indigo), LitColor::Indigo, "in the module browser once the plugin's default is Indigo");
     delete browser;
     hi::ui::setDefaultTheme(pluginDefault);
@@ -6106,7 +6213,7 @@ void checkJoinedThemes() {
         rackW->step();
         rackW->step();
     };
-    const Theme red = Theme(ThemeColor::Red, ThemeMode::Dark), green = Theme(ThemeColor::Green, ThemeMode::Light);
+    const Theme red = Theme("red", ThemeMode::Dark), green = Theme("green", ThemeMode::Light);
     // Whether Blank widget `w`'s module, its panel and its screws show `theme`, after a frame for the screws
     auto shows = [&frames](BlankWidget* w, Theme theme) {
         const ThemedPanel* panel = dynamic_cast<ThemedPanel*>(w->getPanel());
@@ -6134,7 +6241,7 @@ void checkJoinedThemes() {
     frames();
     check(shows(bw, red), "a 2 HP Blank on Green Light joined to PolyQuanta on Red Dark shows Red Dark, on its panel and its screws");
     check(b->panelTheme == green && saved(b) == green, "a joined Blank keeps its own Green Light, which its patch saves");
-    pq->panelTheme = Theme(ThemeColor::Blue, ThemeMode::Light);
+    pq->panelTheme = Theme("blue", ThemeMode::Light);
     check(hi::ui::themePickOf(b) == pq->panelTheme, "a joined Blank follows PolyQuanta's change to Blue Light at once");
     check(shows(bw, pq->panelTheme), "a joined Blank's panel and screws follow PolyQuanta's change to Blue Light");
 
@@ -6196,7 +6303,7 @@ void checkJoinedThemes() {
     // A Blank between two PolyQuantas joins the left one's set, and follows it
     rack::app::ModuleWidget* leftPq = polyQuantaAt(100.f, red);
     BlankWidget* between = blankAt(100.f + W, 1, green);
-    rack::app::ModuleWidget* rightPq = polyQuantaAt(101.f + W, Theme(ThemeColor::Violet, ThemeMode::Light));
+    rack::app::ModuleWidget* rightPq = polyQuantaAt(101.f + W, Theme("violet", ThemeMode::Light));
     frames();
     check(hi::ui::themePickOf(dynamic_cast<Blank*>(between->module)) == red, "a Blank between two PolyQuantas follows the left one's Red Dark");
 
@@ -6223,14 +6330,13 @@ void checkRainbowPanels() {
     const float hp = rack::app::RACK_GRID_WIDTH;
     const int W = pqlayout::kWidthHp, blankHp = 9;
     const Table t = polyQuantaLayout();
-    const hi::ui::ArchColors& arch = hi::ui::kRainbowArch;
     auto frames = [rackW]() {
         rackW->step();
         rackW->step();
     };
     PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
     APP->engine->addModule(m);
-    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Light);
+    m->panelTheme = Theme("rainbow", ThemeMode::Light);
     rack::app::ModuleWidget* pqW = modelPolyQuanta->createModuleWidget(m);
     pqW->box.pos = rack::math::Vec(20.f * hp, 0.f);
     rackW->addModule(pqW);
@@ -6263,7 +6369,7 @@ void checkRainbowPanels() {
     // The band a display widget `d` of PolyQuanta shows now, and whether its color is its band's on Match theme
     auto displayBand = [](const DisplayBackground* d, bool& colored) {
         const int band = bandOf(d->place, d);
-        colored = d->color && d->color(band) == hi::ui::kRainbowArch.display[band];
+        colored = d->color && d->color(band) == kRainbowLit[band];
         return band;
     };
     // Whether PolyQuanta's displays, jacks and screws take the rule's bands, in Light: the displays lit in their band's
@@ -6294,14 +6400,14 @@ void checkRainbowPanels() {
             const Bands want = id == P::CHANGES_OUTPUT ? rule.allChanges : id == P::POLY_OUTPUT ? rule.polyOut
                                : id < P::CHANGE_OUTPUT + 8 ? rule.changes[id - P::CHANGE_OUTPUT] : rule.outs[id - P::CH_OUTPUT];
             bool ok = false;
-            for (int band : {want.one, want.other}) ok = ok || (jack && jack->shownColor() == (light ? arch.paint[band] : hi::ui::PanelColor::Black));
+            for (int band : {want.one, want.other}) ok = ok || (jack && jack->shownColor() == (light ? kRainbowBands[band] : hi::ui::PanelColor::Black));
             check(ok, labelUnderJack(t, Kind::Output, id) + (light ? " is in band " + std::to_string(want.one) + "'s paint" : " is black") + on);
         }
         for (rack::widget::Widget* w : panel->screws) {
             const PanelScrew* screw = dynamic_cast<PanelScrew*>(w);
             const bool top = screw && (screw->corner == ScrewCorner::TopLeft || screw->corner == ScrewCorner::TopRight);
             const int band = top ? rule.topScrews : rule.footScrews;
-            check(screw && screw->shownColor() == (light ? arch.paint[band] : hi::ui::PanelColor::Black),
+            check(screw && screw->shownColor() == (light ? kRainbowBands[band] : hi::ui::PanelColor::Black),
                   std::string(top ? "a top" : "a bottom") + " screw is " + (light ? "in band " + std::to_string(band) + "'s paint" : "black") + on);
         }
     };
@@ -6426,7 +6532,7 @@ void checkRainbowPanels() {
     moveBlank(80.f, "away in Light");
     check(pickedByCentre(own), "apart again in Light, each knob, jack and screw takes its band on its own arch again");
     followsRule(alone, true);
-    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Dark);
+    m->panelTheme = Theme("rainbow", ThemeMode::Dark);
     frames();
     check(pickedByCentre(own), "on Rainbow Dark apart, each knob, jack and screw takes its look's color over its band");
     followsRule(alone, false);
@@ -6435,7 +6541,7 @@ void checkRainbowPanels() {
     followsRule(joined, false);
     moveBlank(80.f, "away in Dark");
     check(pickedByCentre(own), "apart again in Dark, each knob, jack and screw takes its band on its own arch again");
-    m->panelTheme = Theme(ThemeColor::Rainbow, ThemeMode::Light);
+    m->panelTheme = Theme("rainbow", ThemeMode::Light);
     frames();
     moveBlank(20.f + (float)W, "to join PolyQuanta in Light");
     check(pickedByCentre(whole), "joined again in Light, each knob, jack and screw takes its band on the set's arch again");
@@ -6471,19 +6577,18 @@ void checkBandedPrint() {
         delete w;
         return;
     }
-    const Theme rainbowDark(ThemeColor::Rainbow, ThemeMode::Dark);
-    for (const Theme theme : {Theme(ThemeColor::Rainbow, ThemeMode::Light), Theme(ThemeColor::Orange, ThemeMode::Dark), rainbowDark}) {
+    const Theme rainbowDark("rainbow", ThemeMode::Dark);
+    for (const Theme theme : {Theme("rainbow", ThemeMode::Light), Theme("orange", ThemeMode::Dark), rainbowDark}) {
         m->panelTheme = theme;
         drawing->step();
         check(drawing->banded->visible == (theme == rainbowDark),
               theme == rainbowDark ? std::string("the banded print shows on Rainbow Dark") : "the banded print is hidden on " + themeName(theme));
     }
     rack::widget::Widget* print = drawing->banded->children.front();
-    const hi::ui::ArchColors& arch = hi::ui::kRainbowArch;
     // Whether `p` is in one of the arch's colors, its band's, `band`, if given
-    auto inArch = [&arch](const RecordingContext::Paint& p, int band) {
+    auto inArch = [](const RecordingContext::Paint& p, int band) {
         for (int b = 0; b < hi::ui::kArchBands; ++b)
-            if ((band < 0 || b == band) && closeColors(p.color, colorOf(arch.paint[b])) && p.color.a == 1.f) return true;
+            if ((band < 0 || b == band) && closeColors(p.color, colorOf(kRainbowBands[b])) && p.color.a == 1.f) return true;
         return false;
     };
     auto blendIs = [](const RecordingContext::Paint& p, int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {
@@ -6561,7 +6666,7 @@ void checkBandedPrint() {
             ++displays;
             continue;
         }
-        const NVGcolor band = colorOf(arch.paint[bandOf(bandPlace(t, it), alone)]);
+        const NVGcolor band = colorOf(kRainbowBands[bandOf(bandPlace(t, it), alone)]);
         solid = solid && overAt < over.paints.size() && over.paints[overAt].stroke && closeColors(over.paints[overAt].color, band);
         overAt += it.kind == Kind::Ring ? 2 : 1;
     }
@@ -7745,7 +7850,7 @@ void checkPresets() {
     first->params[(size_t)stepKnob].setValue(0.25f);
     first->settings.quantizer.stickinessCents = 12.5f;
     first->renameChannel(0, "LEAD");
-    first->panelTheme = hi::ui::Theme(ThemeColor::Red, ThemeMode::Dark);
+    first->panelTheme = hi::ui::Theme("red", ThemeMode::Dark);
     first->displayColors.colors[2] = hi::ui::pickOf(hi::ui::LitColor::Green);
     first->displayColors.cvColors[2] = hi::ui::ColorPick::MatchChannel;
     first->displayColors.global = globalColors(hi::ui::pickOf(hi::ui::LitColor::Red), hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
@@ -7780,7 +7885,7 @@ void checkPresets() {
     rack::ui::Menu* groupMenu = group ? group->createChildMenu() : nullptr;
     check(groupMenu && textsOf(groupMenu) == std::vector<std::string>{"First"}, "the factory preset lists in its group without its number, and template doesn't");
     hi::ui::menu::StayOpenItem* firstRow = groupMenu ? itemNamed(groupMenu, "First") : nullptr;
-    m->panelTheme = hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light);
+    m->panelTheme = hi::ui::Theme("blue", ThemeMode::Light);
     m->outputUnits = hi::ui::OutputUnits::CentsFromA4;      // and First's a new module's Hertz
     const hi::ui::GlobalColors ownGlobal = globalColors(hi::ui::pickOf(hi::ui::LitColor::White), hi::ui::pickOf(hi::ui::LitColor::Blue), hi::ui::pickOf(hi::ui::LitColor::Yellow));
     m->displayColors.global = ownGlobal;
@@ -7790,7 +7895,7 @@ void checkPresets() {
     check(m->tuning.settings().reference == scientific && m->tuning.latest().shiftCents == hi::dsp::referenceShiftCents(scientific),
           "a recall sets the reference pitch the preset holds, and plays it");
     check(!m->isBypassed(), "a recall doesn't bypass the module");
-    check(m->panelTheme == hi::ui::Theme(ThemeColor::Blue, ThemeMode::Light), "a recall keeps the module's own theme");
+    check(m->panelTheme == hi::ui::Theme("blue", ThemeMode::Light), "a recall keeps the module's own theme");
     check(m->outputUnits == hi::ui::OutputUnits::CentsFromA4, "a recall keeps the module's own readouts' units");
     check(m->displayColors.colors[2] == hi::ui::pickOf(hi::ui::LitColor::Green) && m->displayColors.colors[0] == hi::ui::ColorPick::MatchGlobal &&
               m->displayColors.cvColors[2] == hi::ui::ColorPick::MatchChannel && m->displayColors.cvColors[0] == hi::ui::ColorPick::MatchGlobal,
@@ -7801,7 +7906,7 @@ void checkPresets() {
     if (firstRow) firstRow->refresh();
     check(firstRow && firstRow->rightText.find(CHECKMARK_STRING) != std::string::npos, "the picked preset's row is ticked");
     check(boxText() == "First", "the PRESET box shows the picked preset's name, not " + boxText());
-    m->panelTheme = hi::ui::Theme(ThemeColor::Violet, ThemeMode::Dark);
+    m->panelTheme = hi::ui::Theme("violet", ThemeMode::Dark);
     check(boxText() == "First", "a theme picked doesn't mark the preset changed, as \"" + boxText() + "\" does");
     m->displayColors.global = globalColors(hi::ui::pickOf(hi::ui::LitColor::Green), hi::ui::ColorPick::MatchGlobal, hi::ui::ColorPick::Reverse);
     check(boxText() == "First", "the display colors picked don't mark the preset changed, as \"" + boxText() + "\" does");
@@ -8777,6 +8882,9 @@ int main() {
     rack::plugin::Plugin* plugin = new rack::plugin::Plugin;
     plugin->slug = "FUNmodules";
     plugin->version = "harness";
+    // The plugin's folder is the repo while it starts, so it reads its themes from res/themes/, as Rack's does from its
+    // package
+    plugin->path = PQ_REPO;
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
     // Rack's user folder and the plugin's folder, where the user's and the factory's presets are, in a test folder of
@@ -8865,6 +8973,8 @@ int main() {
     checkPanelMenu();
     checkComponentSvgsDrawable();
     checkComponentColors();
+    checkThemeFilePicks();
+    checkFilesOpenThroughRack();
     checkPanelSwitches();
     checkLitArcsOverTrack();
     checkSilkscreenDrawing();

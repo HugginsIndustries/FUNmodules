@@ -1,0 +1,7 @@
+{
+  "name": "Rainbow",
+  "light": {"panel": "arch", "silkscreen": "black"},
+  "dark": {"panel": "black", "silkscreen": "arch"},
+  "arch": {"shape": "arch", "bands": ["red", "orange", "yellow", "green", "blue", "indigo", "violet"]},
+  "match": "arch"
+}

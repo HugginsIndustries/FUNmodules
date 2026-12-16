@@ -46,7 +46,7 @@ The widget class contains:
 - **Constructor** - UI layout and component placement
   - The jacks are the plugin's own, `PanelJack`, as the screws the panel places are. The knob, the button and the light are still Rack's own, `RoundBlackKnob`, `LEDButton` and `MediumLight`: the plugin's knob is trimpot-sized, its lights are Rack's (**Component art** in `docs/design.md`), and its button's look isn't settled (**Switches and buttons**).
 - **Coordinate System** - Millimeter-based positioning for scalability
-- **Context Menu** - Right-click menu for advanced controls, ending with the Panel section's shared "Theme ▸", the module's pick of its theme's color and mode, which its patch saves, and the plugin's default's
+- **Context Menu** - Right-click menu for advanced controls, ending with the Panel section's shared "Theme ▸", the module's pick of its theme and mode, which its patch saves, and the plugin's default's
 
 ### Key Features
 
@@ -160,7 +160,7 @@ addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(cxMM, yLEDMM)), mo
 
 ### 6. State Persistence
 
-Add your module state to the JSON methods, beside the panel's theme, `panelTheme`, its color and mode, which the module has from `hi::ui::ThemePick` and every module saves through `src/core/SettingsJson.hpp`, and return each setting to a new module's in `onReset`, Rack's Initialize, the theme to Default included, as **Initialize** in `docs/design.md` says:
+Add your module state to the JSON methods, beside the panel's theme, `panelTheme`, its theme and mode, which the module has from `hi::ui::ThemePick` and every module saves through `src/core/SettingsJson.hpp`, and return each setting to a new module's in `onReset`, Rack's Initialize, the theme to Default included, as **Initialize** in `docs/design.md` says:
 
 ```cpp
 json_t* dataToJson() override {

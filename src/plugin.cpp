@@ -18,6 +18,8 @@
 #include "plugin.hpp"
 #include "core/PanelTheme.hpp"
 #include "core/SettingsJson.hpp"
+#include "core/ThemeLibrary.hpp"
+#include "core/ui/RackFiles.hpp"
 
 
 Plugin* pluginInstance;
@@ -25,6 +27,13 @@ Plugin* pluginInstance;
 
 void init(Plugin* p) {
 	pluginInstance = p;
+
+	// The shipped themes, res/themes's files in its index.json's order, read before Rack loads the plugin's settings
+	// and any module, so the default theme and every module's pick find their files (Themes users build in
+	// docs/design.md), through Rack, which reads a plugin folder whose path isn't in Windows's code page too. A file
+	// that can't be read is left out of the menus and logged, and a pick of it shows the default's look.
+	for (const std::string& reason : hi::ui::loadShippedThemes(asset::plugin(p, "res/themes"), hi::ui::readText))
+		WARN("FUNmodules theme files: %s", reason.c_str());
 
 	// Add modules here
 	// p->addModel(modelMyModule);

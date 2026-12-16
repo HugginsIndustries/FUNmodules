@@ -1,6 +1,7 @@
 #include "PanelExport.hpp"
 #include "../../plugin.hpp" // for pluginInstance and Rack core symbols
 #include "PanelLayout.hpp"
+#include "RackFiles.hpp"
 #include <rack.hpp>
 #include <app/ModuleWidget.hpp>
 #include <app/ParamWidget.hpp>
@@ -8,7 +9,7 @@
 #include <app/LightWidget.hpp>
 #include <algorithm>
 #include <cmath>
-#include <fstream>
+#include <sstream>
 #include <typeinfo>
 #include <vector>
 
@@ -87,7 +88,7 @@ std::string archSvg(const hi::ui::Paint& paint, hi::ui::layout::SetPlace set, fl
     return out;
 }
 
-std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, hi::ui::layout::SetPlace set, float widthMM, bool layoutBoxes,
+std::string layoutSvg(const hi::ui::layout::Table& t, const hi::ui::Theme& pick, hi::ui::layout::SetPlace set, float widthMM, bool layoutBoxes,
                       const std::function<hi::ui::LitColor(const hi::ui::layout::Item&)>& ringColor) {
     using namespace hi::ui::layout;
     const hi::ui::PanelLook look = panelLook(pick);
@@ -153,9 +154,11 @@ std::string layoutSvg(const hi::ui::layout::Table& t, hi::ui::Theme pick, hi::ui
         if (!in(PrintPass::Over)) return svg;
         for (const Item& it : t)
             if (it.kind == Kind::Art) {
-                // Its SVG inlined as an image filling its box, in its colours as the panel draws them
-                const std::vector<uint8_t> file = rack::system::readFile(rack::asset::plugin(pluginInstance, it.text));
-                const std::string art = recoloredArtSvg(std::string(file.begin(), file.end()), it, color(look.silkscreen, it));
+                // Its SVG inlined as an image filling its box, in its colours as the panel draws them, left out if its
+                // file can't be read
+                std::string file;
+                if (!hi::ui::readText(rack::asset::plugin(pluginInstance, it.text), file)) continue;
+                const std::string art = recoloredArtSvg(file, it, color(look.silkscreen, it));
                 svg += rack::string::f("<image x=\"%.4f\" y=\"%.4f\" width=\"%.4f\" height=\"%.4f\" preserveAspectRatio=\"none\" "
                                        "href=\"data:image/svg+xml;base64,%s\"/>\n",
                                        it.left(), it.top(), it.w, it.h, rack::string::toBase64((const uint8_t*)art.data(), art.size()).c_str());
@@ -202,8 +205,7 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
     std::string dir = ::rack::asset::user(::rack::string::f("%s/overlays", ::pluginInstance->slug.c_str()));
     ::rack::system::createDirectories(dir);
     std::string finalPath = dir + "/" + moduleName + "-panel-snapshot.svg";
-    std::ofstream out(finalPath, std::ios::binary);
-    if (!out) { WARN("Couldn't export the layout SVG: can't write %s", finalPath.c_str()); return; }
+    std::ostringstream out;
 
 
     // The SVG's header and its styles
@@ -317,7 +319,7 @@ void exportPanelSnapshot(rack::app::ModuleWidget* mw, const std::string& moduleN
     }
     out << "  </g>\n";
     out << "</svg>\n";
-    if (!out) { WARN("Couldn't export the layout SVG: writing %s failed", finalPath.c_str()); return; }
+    if (!hi::ui::writeText(finalPath, out.str())) { WARN("Couldn't export the layout SVG: can't write %s", finalPath.c_str()); return; }
     INFO("Exported the layout SVG to %s", finalPath.c_str());
 }
 

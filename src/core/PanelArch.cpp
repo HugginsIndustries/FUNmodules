@@ -4,10 +4,6 @@
 #include <cstdlib>
 
 namespace hi { namespace ui {
-    const ArchColors kRainbowArch = {
-        {PanelColor::Red, PanelColor::Orange, PanelColor::Yellow, PanelColor::Green, PanelColor::Blue, PanelColor::Indigo, PanelColor::Violet},
-        {LitColor::Red, LitColor::Orange, LitColor::Yellow, LitColor::Green, LitColor::Blue, LitColor::Indigo, LitColor::Violet}};
-
     ArchShape archShape(float setWidth) {
         ArchShape arch;
         const float w = std::min(setWidth, kArchWidest);

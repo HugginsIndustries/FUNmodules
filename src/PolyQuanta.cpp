@@ -105,7 +105,7 @@
  *   publishes the quantizer's table, `names`, a `hi::dsp::ChannelNames` (src/core/ChannelNames.hpp), each channel's
  *   name, `preset`, a `hi::dsp::PresetPick` (src/core/PresetList.hpp), the preset picked, and `panelTheme`, its
  *   `hi::ui::ThemePick`'s (src/core/PanelTheme.hpp), the panel's theme, `displayColors`, a `hi::ui::DisplayColors`
- *   (src/core/LitColors.hpp), the global display colors and each channel's color and CV color picks, and
+ *   (src/core/DisplayColors.hpp), the global display colors and each channel's color and CV color picks, and
  *   `outputUnits`, a `hi::ui::OutputUnits` (src/core/OutputUnits.hpp), the readouts' units.
  * - dataToJson() and dataFromJson() save and load them through src/core/SettingsJson.hpp, which names each key.
  * - Rack's Initialize (onReset) returns every one of them, and every knob, to a new module's.
@@ -127,7 +127,7 @@
  *   box's arrows by its own filler, which polyQuantaArrow picks.
  * - **Per-knob menus**: each knob that plays has its own "Apply to ▸", and each TIME knob its direction's slew
  *   options, Every note and Constant time, with theirs. Built in core (src/core/ui/ChannelMenus.hpp).
- * - **Panel**: the shared "Theme ▸", the module's pick of its panel's color and mode, which a patch saves, and the
+ * - **Panel**: the shared "Theme ▸", the module's pick of its panel's theme and mode, which a patch saves, and the
  *   plugin's default's, "Display color ▸", the global display colors, "Output units ▸", the readouts' units, and in a dev build
  *   "Theme builder ▸", which picks the panel and silkscreen colors and the components' colors to try themes, and the
  *   panel layout export
@@ -189,7 +189,6 @@
 // Standard C++ library includes for various functionality:
 #include <cstdio>        // For C-style I/O functions like snprintf
 #include <limits>        // For numeric limits (std::numeric_limits)
-#include <fstream>       // For file stream operations (not used in current code)
 #include <unordered_set> // For hash-based set containers
 #include <set>           // For ordered set containers
 #include <map>           // For associative containers (key-value pairs)
@@ -202,6 +201,7 @@
 #include <cstdint>       // For fixed-width integer types like uint32_t
 #include <cstdlib>       // For std::free, which releases osdialog's path
 #include <osdialog.h>    // The Rack SDK's system file and message dialogs, for the Scala import
+#include "core/ui/RackFiles.hpp" // Reads the Scala file through Rack, which takes its path as UTF-8
 
 // -----------------------------------------------------------------------------
 // Inline helpers
@@ -439,12 +439,7 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
     std::string importScala(const std::string& path) {
         const std::string fileName = rack::system::getFilename(path);
         std::string text;
-        try {
-            const std::vector<uint8_t> bytes = rack::system::readFile(path);
-            text.assign(bytes.begin(), bytes.end());
-        } catch (const std::exception&) {
-            return "Couldn't read " + fileName + ".";
-        }
+        if (!hi::ui::readText(path, text)) return "Couldn't read " + fileName + ".";
         const std::string reason = tuning.playScala(text, rack::system::getStem(path));
         return reason.empty() ? "" : "Couldn't import " + fileName + ": " + reason;
     }
@@ -1361,7 +1356,7 @@ static hi::ui::menu::StayOpenItem* createThemeBuilderItem(PolyQuanta* m) {
         sub->addChild(hi::ui::menu::createSubmenuItem("Screws", [](rack::ui::Menu* screws) {
             screws->addChild(createColorItem("All", &themeBuilder.screws, "Theme's"));
             const char* corners[] = {"Top left", "Top right", "Bottom left", "Bottom right"};
-            for (int c = 0; c < kScrewCornerCount; ++c) screws->addChild(createColorItem(corners[c], &themeBuilder.screwCorners[c], "All's"));
+            for (int c = 0; c < hi::ui::kScrewCornerCount; ++c) screws->addChild(createColorItem(corners[c], &themeBuilder.screwCorners[c], "All's"));
         }));
         sub->addChild(createLookItem("Switches", &b.switches));
         sub->addChild(createLookItem("Buttons", &b.buttons));

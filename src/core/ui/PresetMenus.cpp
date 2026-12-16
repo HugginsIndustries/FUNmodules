@@ -1,6 +1,8 @@
 #include "PresetMenus.hpp"
+#include "RackFiles.hpp"
 #include "../SettingsJson.hpp"
 #include <algorithm>
+#include <cstdlib>
 
 namespace hi { namespace ui {
 
@@ -62,8 +64,9 @@ std::vector<hi::dsp::PresetEntry> readPresetMenu(rack::plugin::Model* model, int
 std::string recallPreset(rack::engine::Module* module, hi::dsp::PresetPick& pick, int folder, const std::string& file) {
     const std::string path = rack::system::join(presetFolderPath(module->model, folder), file);
     const std::string name = rack::system::getFilename(path);
+    std::string text;
     json_error_t error;
-    json_t* moduleJ = json_load_file(path.c_str(), 0, &error);
+    json_t* moduleJ = readText(path, text) ? json_loads(text.c_str(), 0, &error) : nullptr;
     if (!moduleJ) return "Couldn't read " + name + ".";
     std::string failure;
     const char* pluginSlug = json_string_value(json_object_get(moduleJ, "plugin"));
@@ -97,9 +100,11 @@ std::string savePreset(rack::engine::Module* module, hi::dsp::PresetPick& pick, 
     } catch (const rack::Exception&) {
         // The write below fails and says so
     }
-    const int written = json_dump_file(moduleJ, path.c_str(), JSON_INDENT(2));
+    char* dumped = json_dumps(moduleJ, JSON_INDENT(2));
     json_decref(moduleJ);
-    if (written != 0) return "Couldn't save " + rack::system::getFilename(path) + ".";
+    const bool written = dumped && writeText(path, dumped);
+    std::free(dumped);
+    if (!written) return "Couldn't save " + rack::system::getFilename(path) + ".";
     const std::string within = fileWithin(presetFolderPath(module->model, hi::dsp::kUserPresets), path);
     if (!within.empty()) {
         pick.folder = hi::dsp::kUserPresets;

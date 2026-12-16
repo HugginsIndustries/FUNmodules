@@ -18,6 +18,11 @@ namespace hi { namespace ui {
         bool top;
     };
 
+    // A screw's corner of its panel, by its row and by which side of its own panel's middle it sits on, which a theme
+    // and the theme builder pick a screw's color by, or None for a screw of no panel, a dev build's Blank's sample
+    enum class ScrewCorner { TopLeft, TopRight, BottomLeft, BottomRight, None };
+    const int kScrewCornerCount = 4;
+
     // The screws of a panel `hp` HP wide, at least 1, the top row's first, each row's from the left: 1 HP, one at the
     // top and one at the bottom, in line; 2 to 8 HP, one at the top left and one at the bottom right; 9 to 13 HP, one in
     // each corner; and 14 HP and wider, four, each 1 HP in from the side edges, where Rack's own module template puts

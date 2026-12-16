@@ -1,27 +1,11 @@
 #include "PanelTheme.hpp"
-#include "PanelArch.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace hi { namespace ui {
     namespace {
         // The plugin's default, which starts as Orange in Auto (Panel theme in docs/design.md)
-        Theme pluginDefault(ThemeColor::Orange, ThemeMode::Auto);
-    }
-
-    const char* themeColorName(ThemeColor color) {
-        switch (color) {
-            case ThemeColor::Default: return "Default";
-            case ThemeColor::White: return "White";
-            case ThemeColor::Red: return "Red";
-            case ThemeColor::Orange: return "Orange";
-            case ThemeColor::Yellow: return "Yellow";
-            case ThemeColor::Green: return "Green";
-            case ThemeColor::Blue: return "Blue";
-            case ThemeColor::Indigo: return "Indigo";
-            case ThemeColor::Violet: return "Violet";
-            case ThemeColor::Rainbow: return "Rainbow";
-        }
-        return "";
+        Theme pluginDefault("orange", ThemeMode::Auto);
     }
 
     const char* themeModeName(ThemeMode mode) {
@@ -30,22 +14,6 @@ namespace hi { namespace ui {
             case ThemeMode::Light: return "Light";
             case ThemeMode::Dark: return "Dark";
             case ThemeMode::Auto: return "Auto";
-        }
-        return "";
-    }
-
-    const char* themeColorWord(ThemeColor color) {
-        switch (color) {
-            case ThemeColor::Default: return "default";
-            case ThemeColor::White: return "white";
-            case ThemeColor::Red: return "red";
-            case ThemeColor::Orange: return "orange";
-            case ThemeColor::Yellow: return "yellow";
-            case ThemeColor::Green: return "green";
-            case ThemeColor::Blue: return "blue";
-            case ThemeColor::Indigo: return "indigo";
-            case ThemeColor::Violet: return "violet";
-            case ThemeColor::Rainbow: return "rainbow";
         }
         return "";
     }
@@ -60,16 +28,6 @@ namespace hi { namespace ui {
         return "";
     }
 
-    bool themeColorFromWord(const char* word, ThemeColor& color) {
-        if (!word) return false;
-        for (ThemeColor c : kThemeColorPicks) {
-            if (std::strcmp(word, themeColorWord(c)) != 0) continue;
-            color = c;
-            return true;
-        }
-        return false;
-    }
-
     bool themeModeFromWord(const char* word, ThemeMode& mode) {
         if (!word) return false;
         for (ThemeMode m : kThemeModePicks) {
@@ -80,26 +38,18 @@ namespace hi { namespace ui {
         return false;
     }
 
-    Theme shownTheme(Theme pick, Theme pluginDefault, bool preferDark) {
+    Theme shownTheme(const Theme& pick, const Theme& pluginDefault, bool preferDark) {
         Theme shown;
-        shown.color = pick.color == ThemeColor::Default ? pluginDefault.color : pick.color;
+        shown.id = pick.id.empty() ? pluginDefault.id : pick.id;
         shown.mode = pick.mode == ThemeMode::Default ? pluginDefault.mode : pick.mode;
         if (shown.mode == ThemeMode::Auto) shown.mode = preferDark ? ThemeMode::Dark : ThemeMode::Light;
         return shown;
     }
 
-    std::string themeText(Theme pick, Theme pluginDefault) {
-        const std::string color = pick.color == ThemeColor::Default
-            ? std::string("Default ") + themeColorName(pluginDefault.color) : std::string(themeColorName(pick.color));
-        const std::string mode = pick.mode == ThemeMode::Default
-            ? std::string("Default ") + themeModeName(pluginDefault.mode) : std::string(themeModeName(pick.mode));
-        return color + ", " + mode;
-    }
-
     Theme defaultTheme() { return pluginDefault; }
 
-    void setDefaultTheme(Theme theme) {
-        if (theme.color != ThemeColor::Default) pluginDefault.color = theme.color;
+    void setDefaultTheme(const Theme& theme) {
+        if (!theme.id.empty()) pluginDefault.id = theme.id;
         if (theme.mode != ThemeMode::Default) pluginDefault.mode = theme.mode;
     }
 
@@ -133,6 +83,16 @@ namespace hi { namespace ui {
         return "";
     }
 
+    bool panelColorFromWord(const char* word, PanelColor& color) {
+        if (!word) return false;
+        for (PanelColor c : kPanelColors) {
+            if (std::strcmp(word, panelColorWord(c)) != 0) continue;
+            color = c;
+            return true;
+        }
+        return false;
+    }
+
     unsigned panelColorRgb(PanelColor color) {
         switch (color) {
             case PanelColor::White: return 0xF2F2F2;
@@ -148,27 +108,16 @@ namespace hi { namespace ui {
         return 0;
     }
 
+    Paint::Paint(const PanelColor (&archBands)[kArchBands]) : arch(true) {
+        std::copy(archBands, archBands + kArchBands, bands);
+    }
+
     PanelColor Paint::at(int band) const {
-        return arch ? arch->paint[band < 0 ? 0 : band >= kArchBands ? kArchBands - 1 : band] : color;
+        return arch ? bands[band < 0 ? 0 : band >= kArchBands ? kArchBands - 1 : band] : color;
     }
 
-    Paint themePaint(ThemeColor color) {
-        switch (color == ThemeColor::Default ? pluginDefault.color : color) {
-            case ThemeColor::White: return PanelColor::White;
-            case ThemeColor::Red: return PanelColor::Red;
-            case ThemeColor::Yellow: return PanelColor::Yellow;
-            case ThemeColor::Green: return PanelColor::Green;
-            case ThemeColor::Blue: return PanelColor::Blue;
-            case ThemeColor::Indigo: return PanelColor::Indigo;
-            case ThemeColor::Violet: return PanelColor::Violet;
-            case ThemeColor::Rainbow: return Paint(&kRainbowArch);
-            default: return PanelColor::Orange;
-        }
-    }
-
-    PanelLook themeLook(Theme shown) {
-        const Paint paint = themePaint(shown.color);
-        return shown.mode == ThemeMode::Dark ? PanelLook{PanelColor::Black, paint} : PanelLook{paint, PanelColor::Black};
+    bool Paint::operator==(const Paint& o) const {
+        return arch == o.arch && (arch ? std::equal(bands, bands + kArchBands, o.bands) : color == o.color);
     }
 
     Paint roleColor(const PanelLook& look, ComponentRole role) {

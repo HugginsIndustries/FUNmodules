@@ -182,6 +182,9 @@ int main() {
     }
     plugin->version = version;
     json_decref(manifest);
+    // The plugin's folder is the repo while it starts, so it reads its themes from res/themes/, as Rack's does from its
+    // package
+    plugin->path = PQ_REPO;
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
     const std::string folder = std::string(PQ_OUT) + "/presets";

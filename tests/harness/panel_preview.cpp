@@ -35,6 +35,7 @@
 // PolyQuanta-Joined-Rainbow-Light.svg and PolyQuanta-Joined-Rainbow-Dark.svg, PolyQuanta-looks.svg, the sheet of them all, Parts.svg and, as Rack draws it, Parts-rack.png
 // into the folder, which must exist, and prints each file's path. The looks' sheet draws at half the panels' scale, so
 // it converts to half their pixels, and the parts sheet at its own, the 8 px per mm Parts-rack.png is drawn at.
+#include "../../src/core/ThemeLibrary.hpp"
 #include "harness_common.hpp"
 #include "rack_raster.hpp"
 #include "core/ui/PanelExport.hpp"
@@ -48,6 +49,7 @@
 
 namespace {
 using namespace hi::ui::layout;
+using hi::ui::ScrewCorner;
 using PanelExport::svgPaint;
 
 // `text` cut short with "…" so it draws within `widthMM` at `px`, whole UTF-8 characters at a time, or as it is when
@@ -187,7 +189,7 @@ struct OnPanel {
 
 // The screws of a panel `ownHp` HP wide at `set` in its set, whose module's pick is `pick`, placed and coloured as its
 // ThemedPanel places and colours them, each over the band behind its centre
-std::string screwsSvg(hi::ui::Theme pick, SetPlace set, int ownHp) {
+std::string screwsSvg(const hi::ui::Theme& pick, SetPlace set, int ownHp) {
     std::string out;
     const float middle = (float)ownHp * kHpMM * 0.5f;
     for (const Item& it : screwItems(hi::ui::joinedScrewPlaces(set.setHp, set.offsetHp, ownHp))) {
@@ -327,9 +329,10 @@ int main(int argc, char** argv) {
     rack::plugin::Plugin* plugin = new rack::plugin::Plugin;
     plugin->slug = "FUNmodules";
     plugin->version = "harness";
+    // The plugin's folder is the repo, so it reads its themes from res/themes/ as it starts, and its panel's art from res/
+    plugin->path = PQ_REPO;
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
-    plugin->path = PQ_REPO;
     const std::string user = std::string(PQ_REPO) + "/build/harness/preview-user";
     rack::system::removeRecursively(user);
     rack::asset::userDir = user;
@@ -340,16 +343,15 @@ int main(int argc, char** argv) {
     args.sampleTime = 1.f / 48000.f;
     args.frame = 0;
     for (int i = 0; i < 4800; ++i, ++args.frame) m->process(args);
-    // Each theme, the module's own pick of a color and a mode, with the builder's picks cleared, its file's name and
-    // its caption, and the sheet, four looks a row, each color's Light then its Dark, each under its caption, on a mid
+    // Each theme, the module's own pick of a theme and a mode, with the builder's picks cleared, its file's name and
+    // its caption, and the sheet, four looks a row, each theme's Light then its Dark, each under its caption, on a mid
     // grey
     struct Look { hi::ui::Theme theme; std::string file, caption; };
     std::vector<Look> looks;
-    for (hi::ui::ThemeColor color : hi::ui::kThemeColors)
+    for (const hi::ui::ThemeFile& t : hi::ui::shippedThemes())
         for (hi::ui::ThemeMode mode : {hi::ui::ThemeMode::Light, hi::ui::ThemeMode::Dark}) {
-            const hi::ui::Theme theme(color, mode);
-            const std::string name = std::string(hi::ui::themeColorName(color)) + "-" + hi::ui::themeModeName(mode);
-            looks.push_back({theme, "Theme-" + name, std::string(hi::ui::themeColorName(color)) + " " + hi::ui::themeModeName(mode)});
+            const hi::ui::Theme theme(t.id, mode);
+            looks.push_back({theme, "Theme-" + t.name + "-" + hi::ui::themeModeName(mode), t.name + " " + hi::ui::themeModeName(mode)});
         }
     clearBuilderPicks();
     const int perRow = 4, count = (int)looks.size(), rows = (count + perRow - 1) / perRow;
@@ -380,7 +382,7 @@ int main(int argc, char** argv) {
         main.setHp = blank.setHp = setHp;
         blank.offsetHp = pqlayout::kWidthHp;
         for (hi::ui::ThemeMode mode : {hi::ui::ThemeMode::Light, hi::ui::ThemeMode::Dark}) {
-            m->panelTheme = hi::ui::Theme(hi::ui::ThemeColor::Rainbow, mode);
+            m->panelTheme = hi::ui::Theme("rainbow", mode);
             // Each panel in an SVG of its own, which clips it at its edges, as Rack clips each module at its box
             const float blankW = (float)blankHp * kHpMM;
             const std::string body = rack::string::f("<svg width=\"%.4f\" height=\"%.4f\" viewBox=\"0 0 %.4f %.4f\">\n", kPanelW, kPanelH, kPanelW, kPanelH) +

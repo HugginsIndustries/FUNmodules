@@ -9,7 +9,7 @@
  */
 #include "MenuHelpers.hpp"
 #include "../QuantaSettings.hpp"
-#include "../LitColors.hpp"
+#include "../DisplayColors.hpp"
 #include <functional>
 #include <string>
 
