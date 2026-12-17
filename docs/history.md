@@ -4,6 +4,15 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-16
 
+### M3m - Theme Files
+
+- Theme Files is complete: the plugin's nine themes ship as theme files, and users' own theme files in the plugin's themes folder in Rack's user folder list beside them in "Color ▸" and "Default color ▸", with "Import theme file…" in "Theme ▸", so anyone shares a theme by sending its file.
+- A patch or the plugin's default naming a theme whose file has gone keeps its name and saves it back, showing the default's color, or Orange for the default itself, with its menu marking it missing, so the theme shows again once its file returns.
+- The folder is read again as a patch opens, a module is added or the module menu opens, not only when "Theme ▸" opens as planned, since a file copied in with a patch open would otherwise show missing until the menu opened and then recolor the panel.
+- The review's fixes moved the Scala import's, the presets' and the theme import's system dialogs into one shared set, and made every test compare a reason with the code's own rather than retyped text; a re-import whose file name differs only in letter case on Windows or macOS was left, since it doesn't come up in normal use.
+- The spot-check theme, Citrus Grove, reproduces a look the developer built in the theme builder, all but its knobs alternating by channel, which only Theme Builder's per-channel picks can draw (the developer's: "have it make the spot check theme file reproduce this theme").
+- The developer tested `v2.3.0-dev.37` on the CachyOS desktop on 2026-12-16, importing Citrus Grove and seeing it on PolyQuanta and a joined Blank: "the test theme loaded fine." The missing-file case rests on `module-check`.
+
 ### Docs: Plan channel display colors in theme files in M3n
 
 - Theme Builder gains theme files that name each channel display's color, with a "Match theme" pick as a new module's default, so a theme whose look uses the display colors carries them (the developer's: "channel displays should be able to be specified in the theme as well. with a "Match theme" setting as the new default. it'll be needed for themes that use the colors in the displays. otherwise you couldn't recreate the rainbow theme for example. but that can come in the next milestone."); where the pick sits stays an open question for the milestone (the developer's: "we'll decide in the milestone. leave it open.").

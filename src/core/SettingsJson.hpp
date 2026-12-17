@@ -66,11 +66,13 @@ void presetFromJson(const json_t* root, PresetPick& pick) noexcept;
 
 // The module's own pick of its panel's theme (Panel theme in docs/design.md), its theme under "themeColor" as its word,
 // "default" or a theme's id, such as "orange" (hi::ui::themeWord), and its mode under "themeMode", "default", "light",
-// "dark" or "auto" (hi::ui::themeModeWord), each saved whatever the pick. A load takes only "default", the id of a
-// theme read (hi::ui::themeFromWord) and a mode's word, and otherwise keeps that part as it was, rather than loading a
-// new module's, so a preset the PRESET box saved, which leaves them out (dropNonPresetKeys), keeps the module's own
-// pick when it's recalled, as the module keeps its bypass (Presets of its own), while a patch without them, loaded into
-// a new module, keeps the new module's Default.
+// "dark" or "auto" (hi::ui::themeModeWord), each saved whatever the pick. A load takes "default" and any other word
+// as a theme's id (hi::ui::themeFromWord), whether a theme read has it or not, so a theme whose file has gone is kept
+// and saved again, its panel showing the plugin default's color until its file is back (Themes users build in
+// docs/design.md), and a mode's word, and otherwise keeps that part as it was, rather than loading a new module's, so a
+// preset the PRESET box saved, which leaves them out (dropNonPresetKeys), keeps the module's own pick when it's
+// recalled, as the module keeps its bypass (Presets of its own), while a patch without them, loaded into a new module,
+// keeps the new module's Default.
 void panelThemeToJson(json_t* root, const hi::ui::Theme& pick) noexcept;
 void panelThemeFromJson(const json_t* root, hi::ui::Theme& pick) noexcept;
 
@@ -98,10 +100,12 @@ void panelWidthFromJson(const json_t* root, int& hp) noexcept;
 // The plugin's default theme (Panel theme in docs/design.md) in the plugin's own settings, which Rack keeps in
 // settings["pluginSettings"]["FUNmodules"] through the plugin's settingsToJson and settingsFromJson callbacks (the SDK's
 // include/plugin/callbacks.hpp), its theme under "defaultThemeColor" and its mode under "defaultThemeMode", as their
-// words, such as {"defaultThemeColor": "orange", "defaultThemeMode": "auto"}. A load takes only the id of a theme read
-// and "light", "dark" or "auto", and otherwise keeps that part as it was, so it stays Orange in Auto until a user's
-// settings hold one, since Rack calls settingsFromJson only once they hold the plugin's settings, after the plugin's
-// init has read its themes.
+// words, such as {"defaultThemeColor": "orange", "defaultThemeMode": "auto"}. A load takes any word but "default" as a
+// theme's id, whether a theme read has it or not, so a default whose file has gone is kept and saved again, panels on
+// it showing Orange until its file is back (Themes users build in docs/design.md), and "light", "dark" or "auto", and
+// otherwise keeps that part as it was, so it stays Orange in Auto until a user's settings hold one, since Rack calls
+// settingsFromJson only once they hold the plugin's settings, after the plugin's init has read the plugin's themes and
+// the user's.
 void defaultThemeToJson(json_t* settings, const hi::ui::Theme& theme) noexcept;
 void defaultThemeFromJson(const json_t* settings, hi::ui::Theme& theme) noexcept;
 

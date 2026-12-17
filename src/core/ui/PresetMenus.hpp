@@ -20,9 +20,6 @@ namespace hi { namespace ui {
     // The Preset item's title, with which its rows' undo step names start, as presetStepName's do.
     constexpr const char* kPresetTitle = "Preset";
 
-    // Shows why a recall or a save failed, in words naming the file.
-    using ShowFailure = std::function<void(const std::string& failure)>;
-
     // The folder of `model`'s presets that `folder` names: the user's, Rack's own preset folder for the module in its
     // user folder, or the factory's, the plugin's presets/<module slug>/ (Model::getUserPresetDirectory and
     // getFactoryPresetDirectory in the SDK's plugin/Model.hpp).
@@ -72,11 +69,12 @@ namespace hi { namespace ui {
     // - "User presets", the user's presets, or "(None)", then "Factory presets", the plugin's, each folder's in Rack's
     //   order, a subfolder as a submenu (hi::dsp::presetMenu), read from the disk each time it opens. Each preset is a
     //   stay-open row, ticked while picked, that recalls it as one undo step named as its row (presetStepName), so
-    //   presets can be heard one after another, and `showFailure` shows why one failed.
-    // - "Save", which writes over the user preset picked, greyed while none is, "Save as…", which runs `saveAs`, the
-    //   module's save dialog, both closing items whose pick change is the undo step, and "Open presets folder", Rack's
-    //   own item, since it changes nothing in the module, which opens the user's folder, making it first if it's missing.
-    menu::StayOpenItem* createPresetItem(rack::engine::Module* module, hi::dsp::PresetPick& pick, ShowFailure showFailure,
+    //   presets can be heard one after another, and a warning dialog shows why one failed (hi::ui::systemDialogs).
+    // - "Save", which writes over the user preset picked, greyed while none is, showing why a save failed as a recall
+    //   does, "Save as…", which runs `saveAs`, the module's save dialog, both closing items whose pick change is the
+    //   undo step, and "Open presets folder", Rack's own item, since it changes nothing in the module, which opens the
+    //   user's folder, making it first if it's missing.
+    menu::StayOpenItem* createPresetItem(rack::engine::Module* module, hi::dsp::PresetPick& pick,
                                          std::function<void(const menu::RecordStep&)> saveAs);
 
     // What a module's PRESET box and its arrows show, read again by update() at most every kPresetReadSec, and at once
@@ -101,8 +99,9 @@ namespace hi { namespace ui {
         // preset picked, or the one picked while it's changed, which a step recalls again.
         bool canStep(int direction) const;
         // The arrow pointing `direction`'s click: the folders read again, then the preset hi::dsp::stepPreset goes to
-        // recalled as one undo step named as its row, as picking its row does, and `showFailure` showing why it failed.
-        void step(int direction, const ShowFailure& showFailure);
+        // recalled as one undo step named as its row, as picking its row does, and a warning dialog showing why it
+        // failed (hi::ui::systemDialogs).
+        void step(int direction);
     private:
         double readAt = -1.0;                        // when it last read, or never
         hi::dsp::PresetPick seen;                    // the pick it last read with
@@ -110,6 +109,6 @@ namespace hi { namespace ui {
 
     // Fill `arrow`, the PRESET box's ◀ or ▶, whose box shares `view` (Strip arrows in docs/design.md): greyed while
     // view->canStep says there's no other preset to step to, its reason "No other preset", and its click view->step,
-    // with `showFailure` showing why a recall failed.
-    void fillPresetArrow(layout::ArrowButton& arrow, const std::shared_ptr<PresetView>& view, ShowFailure showFailure);
+    // showing why a recall failed as the menu's rows do.
+    void fillPresetArrow(layout::ArrowButton& arrow, const std::shared_ptr<PresetView>& view);
 }} // namespace hi::ui

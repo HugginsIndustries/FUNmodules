@@ -329,13 +329,15 @@ int main(int argc, char** argv) {
     rack::plugin::Plugin* plugin = new rack::plugin::Plugin;
     plugin->slug = "FUNmodules";
     plugin->version = "harness";
+    // Rack's user folder in a test folder of the build's, emptied first, set before the plugin starts, since its start
+    // reads the user's themes folder
+    const std::string user = std::string(PQ_REPO) + "/build/harness/preview-user";
+    rack::system::removeRecursively(user);
+    rack::asset::userDir = user;
     // The plugin's folder is the repo, so it reads its themes from res/themes/ as it starts, and its panel's art from res/
     plugin->path = PQ_REPO;
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
-    const std::string user = std::string(PQ_REPO) + "/build/harness/preview-user";
-    rack::system::removeRecursively(user);
-    rack::asset::userDir = user;
     const Table t = polyQuantaLayout();
     PolyQuanta* m = dynamic_cast<PolyQuanta*>(modelPolyQuanta->createModule());
     rack::engine::Module::ProcessArgs args;

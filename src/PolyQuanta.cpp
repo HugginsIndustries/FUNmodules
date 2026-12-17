@@ -199,9 +199,8 @@
 #include <utility>       // For std::pair, the theme builder's rows
 #include <algorithm>     // For algorithms like min_element, sort, unique
 #include <cstdint>       // For fixed-width integer types like uint32_t
-#include <cstdlib>       // For std::free, which releases osdialog's path
-#include <osdialog.h>    // The Rack SDK's system file and message dialogs, for the Scala import
 #include "core/ui/RackFiles.hpp" // Reads the Scala file through Rack, which takes its path as UTF-8
+#include "core/ui/SystemDialogs.hpp" // The system's file and message dialogs, for the Scala import and the presets
 
 // -----------------------------------------------------------------------------
 // Inline helpers
@@ -724,45 +723,33 @@ struct PolyQuanta : Module, hi::ui::ThemePick {
 // tuning, not a file path.
 static std::string lastScalaFolder;
 
-// The Tuning menu's import: the system's file dialog for a .scl file, from the Rack SDK's osdialog as Rack's own
-// Open dialog is, then the file played, through `record` as the menu's undo step, or why it failed in a warning
-// dialog, as Rack shows its own load errors. Only the import is the step, not the dialog's wait, during which
-// process() runs on.
+// The Tuning menu's import: the system's file dialog for a .scl file (hi::ui::systemDialogs), then the file played,
+// through `record` as the menu's undo step, or why it failed in a warning dialog, as Rack shows its own load errors.
+// Only the import is the step, not the dialog's wait, during which process() runs on.
 static void importScalaFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& record) {
-    osdialog_filters* filters = osdialog_filters_parse("Scala scale (.scl):scl");
-    char* chosen = osdialog_file(OSDIALOG_OPEN, lastScalaFolder.empty() ? nullptr : lastScalaFolder.c_str(), nullptr, filters);
-    osdialog_filters_free(filters);
-    if (!chosen) return;           // cancelled
-    const std::string path = chosen;
-    std::free(chosen);
+    hi::ui::SystemDialogs& dialogs = hi::ui::systemDialogs();
+    const std::string path = dialogs.openFile(lastScalaFolder, "Scala scale (.scl):scl");
+    if (path.empty()) return;      // cancelled
     lastScalaFolder = rack::system::getDirectory(path);
     std::string failure;
     record([m, &path, &failure]{ failure = m->importScala(path); });
-    if (!failure.empty()) osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
+    if (!failure.empty()) dialogs.warn(failure);
 }
 
-// Shows why a preset's recall or save failed in a warning dialog, as Rack shows its own load errors. The module harness
-// swaps it for one that keeps the words, since a dialog opens a window.
-static hi::ui::ShowFailure showPresetFailure = [](const std::string& failure) {
-    osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, failure.c_str());
-};
-
-// The PRESET menu's "Save as…" (Presets of its own in docs/design.md): the system's save dialog, from the Rack SDK's
-// osdialog as Rack's own Save as is, with Rack's preset filter, opening where hi::ui::saveAsStart says, and saving to
-// hi::ui::presetSavePath of the path picked. The file is then written and picked through `record`, as the menu's undo
-// step, or why it failed shows in a warning dialog. The dialog asks before replacing a file, and its wait is no part of
-// the step.
+// The PRESET menu's "Save as…" (Presets of its own in docs/design.md): the system's save dialog
+// (hi::ui::systemDialogs), as Rack's own Save as is, with Rack's preset filter, opening where hi::ui::saveAsStart says,
+// and saving to hi::ui::presetSavePath of the path picked. The file is then written and picked through `record`, as the
+// menu's undo step, or why it failed shows in a warning dialog. The dialog asks before replacing a file, and its wait is
+// no part of the step.
 static void savePresetFromDialog(PolyQuanta* m, const hi::ui::menu::RecordStep& record) {
     const hi::ui::SaveAsStart start = hi::ui::saveAsStart(m, m->preset);
-    osdialog_filters* filters = osdialog_filters_parse("VCV Rack module preset (.vcvm):vcvm");
-    char* chosen = osdialog_file(OSDIALOG_SAVE, start.folder.c_str(), start.name.c_str(), filters);
-    osdialog_filters_free(filters);
-    if (!chosen) return;           // cancelled
+    hi::ui::SystemDialogs& dialogs = hi::ui::systemDialogs();
+    const std::string chosen = dialogs.saveFile(start.folder, start.name, "VCV Rack module preset (.vcvm):vcvm");
+    if (chosen.empty()) return;    // cancelled
     const std::string path = hi::ui::presetSavePath(chosen);
-    std::free(chosen);
     std::string failure;
     record([m, &path, &failure]{ failure = hi::ui::savePreset(m, m->preset, path); });
-    if (!failure.empty()) showPresetFailure(failure);
+    if (!failure.empty()) dialogs.warn(failure);
 }
 
 // Each knob's own menu items, after Rack's (Channel menu sections in docs/design.md): its "Apply to ▸", which gives its
@@ -843,8 +830,7 @@ static hi::ui::menu::StayOpenItem* globalStripItem(int box, hi::dsp::TuningModel
     switch (box) {
         case kPresetBox:
             if (!m) return nullptr;
-            return hi::ui::createPresetItem(m, m->preset, showPresetFailure,
-                                            [m](const hi::ui::menu::RecordStep& record){ savePresetFromDialog(m, record); });
+            return hi::ui::createPresetItem(m, m->preset, [m](const hi::ui::menu::RecordStep& record){ savePresetFromDialog(m, record); });
         case kTuningBox:
             return hi::ui::createTuningItem(tuning, [m](const hi::ui::menu::RecordStep& record){ if (m) importScalaFromDialog(m, record); });
         case kRootBox: return hi::ui::createRootItem(tuning);
@@ -1255,7 +1241,7 @@ static hi::ui::layout::MenuBox* polyQuantaStripBox(const hi::ui::layout::Item& i
 // Global strip arrow `it` of module `m`, if any (Strip arrows in docs/design.md), lit in the display color, as its box
 // is: its box's own filler, by it.box, makes its click step the box to its menu's next or previous row as one undo
 // step, and greys it while there's no other row, with its reason as its tooltip. PRESET's share `presets` with its box, and a failed recall shows in a warning dialog
-// (showPresetFailure, read at the click). In the module browser, which has no module, a click does nothing. A free
+// (hi::ui::systemDialogs). In the module browser, which has no module, a click does nothing. A free
 // function, so the module harness builds each arrow from the table and clicks it.
 static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& it, const hi::ui::layout::BandPlace& place, PolyQuanta* m,
                                                     const std::shared_ptr<hi::ui::PresetView>& presets) {
@@ -1265,7 +1251,7 @@ static hi::ui::layout::ArrowButton* polyQuantaArrow(const hi::ui::layout::Item& 
     hi::ui::menu::ModuleScope owner(m);
     switch (it.box) {
         case kPresetBox:
-            hi::ui::fillPresetArrow(*arrow, presets, [](const std::string& failure) { showPresetFailure(failure); });
+            hi::ui::fillPresetArrow(*arrow, presets);
             break;
         case kTuningBox: hi::ui::fillTuningArrow(*arrow, m->tuning); break;
         case kRootBox: hi::ui::fillRootArrow(*arrow, m->tuning); break;
@@ -1314,6 +1300,9 @@ static hi::ui::menu::StayOpenItem* createLookItem(const std::string& title, hi::
     });
 }
 
+// Why "Clear picks" is greyed: no color is picked.
+static const char* const kNoBuilderPicksReason = "Nothing picked";
+
 // The theme builder, "Theme builder ▸" (hi::ui::layout::ThemeBuilder), from module `m`'s menu: "Clear picks", which
 // clears every color picked (hi::ui::layout::clearBuilderPicks), greyed while none is, so each panel shows its own
 // theme, which "Theme ▸"'s defaults set for every module on Default at once; then the panel color and the silkscreen
@@ -1330,7 +1319,7 @@ static hi::ui::menu::StayOpenItem* createThemeBuilderItem(PolyQuanta* m) {
     return hi::ui::menu::createSubmenuItem("Theme builder", [m, owner](rack::ui::Menu* sub) {
         ThemeBuilder& b = themeBuilder;
         sub->addChild(hi::ui::menu::createItem("Clear picks", "", clearBuilderPicks)
-                          ->enabledWhen([]{ return !builderPicksClear(); }, "Nothing picked"));
+                          ->enabledWhen([]{ return !builderPicksClear(); }, kNoBuilderPicksReason));
         hi::ui::menu::addSection(sub, "Panel");
         const hi::ui::ThemePick* pick = m;
         sub->addChild(createColorItem("Panel color", &b.panel, "Theme's",

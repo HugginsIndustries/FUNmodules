@@ -88,6 +88,10 @@ namespace hi { namespace ui {
         bool operator!=(const ThemeFile& o) const { return !(*this == o); }
     };
 
+    // The file's name in `path`, after its last folder, by either kind of slash, so a Windows path's too.
+    std::string fileNameOf(const std::string& path);
+    // Whether `path` names a theme file: whether its file's name ends ".json", after a name of its own.
+    bool isThemeFile(const std::string& path);
     // The id of the theme file at `path`: its file's name without ".json", such as "orange" for res/themes/orange.json.
     std::string themeIdOf(const std::string& path);
     // Reads the theme whose JSON is `root` and whose id is `id` into `theme`, or, for JSON that isn't a theme, leaves

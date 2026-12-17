@@ -34,7 +34,7 @@ void appendSlewOptionItems(Menu* menu, hi::dsp::ChannelSettings* channels, int c
     hi::ui::menu::addSection(menu, "Slew options");
     // Every note glides through the quantizer, so it needs the slew before it
     menu->addChild(hi::ui::menu::createBoolPtrItem("Every note", &ch->everyNote[d])->enabledWhen(
-        [q]{ return q->position == hi::dsp::QuantizerSettings::Post; }, "Needs Slew → Quantize")->withStepName(way + " Every note"));
+        [q]{ return q->position == hi::dsp::QuantizerSettings::Post; }, kEveryNoteReason)->withStepName(way + " Every note"));
     menu->addChild(hi::ui::menu::createBoolPtrItem("Constant time", &ch->constantTime[d])->withStepName(way + " Constant time"));
     menu->addChild(applyToItem("Apply to", count, c, [channels, c, d](int other){
         channels[other].everyNote[d] = channels[c].everyNote[d];
@@ -49,7 +49,7 @@ void appendDepthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int c, std
         ch->depthInSteps = !ch->depthInSteps;
     }));
     menu->addChild(hi::ui::menu::createBoolPtrItem("Steps stay in scale", &ch->stepsInScale)->enabledWhen(
-        [ch]{ return ch->depthInSteps; }, "Needs Depth in steps"));
+        [ch]{ return ch->depthInSteps; }, kStepsInScaleReason));
 }
 
 void appendChangeGateItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c) {

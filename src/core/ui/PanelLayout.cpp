@@ -1,6 +1,7 @@
 #include "PanelLayout.hpp"
 #include "../PanelScrews.hpp"
 #include "../PanelSets.hpp"
+#include "UserThemes.hpp"
 #include "../ThemeLibrary.hpp"
 #include <algorithm>
 #include <cctype>
@@ -144,6 +145,14 @@ namespace hi { namespace ui { namespace layout {
 
     hi::ui::Theme shownTheme(const hi::ui::Theme& pick) {
         return hi::ui::shownTheme(pick, hi::ui::defaultTheme(), rack::settings::preferDarkPanels);
+    }
+
+    DrawnTheme drawnTheme(const hi::ui::Theme& pick) {
+        const hi::ui::Theme shown = shownTheme(pick);
+        DrawnTheme drawn;
+        drawn.theme = hi::ui::Theme(hi::ui::themeOf(shown.id).id, shown.mode);
+        drawn.revision = hi::ui::themesRevision();
+        return drawn;
     }
 
     ThemeBuilder::ThemeBuilder() {
@@ -394,9 +403,10 @@ namespace hi { namespace ui { namespace layout {
     } // namespace
 
     ThemedPanel::ThemedPanel(int hp, hi::ui::ThemePick* module, hi::ui::PanelJoin join)
-        : module(module), join(join), lastShown(shownTheme(pick())), lastBuilder(themeBuilder), ownHp(hp), setHp(hp) {
+        : module(module), join(join), lastDrawn(drawnTheme(pick())), lastBuilder(themeBuilder), ownHp(hp), setHp(hp) {
         box.size = rack::math::Vec((float)hp * rack::app::RACK_GRID_WIDTH, rack::app::RACK_GRID_HEIGHT);
         placeScrews();
+        if (module) hi::ui::askToReadUserThemes();
     }
 
     void ThemedPanel::followSet() {
@@ -471,9 +481,10 @@ namespace hi { namespace ui { namespace layout {
 
     void ThemedPanel::step() {
         followSet();
-        const hi::ui::Theme shown = shownTheme(pick());
-        if (shown != lastShown || themeBuilder != lastBuilder) {
-            lastShown = shown;
+        hi::ui::readUserThemesIfAsked();
+        const DrawnTheme drawn = drawnTheme(pick());
+        if (drawn != lastDrawn || themeBuilder != lastBuilder) {
+            lastDrawn = drawn;
             lastBuilder = themeBuilder;
             if (auto* preview = getAncestorOfType<rack::widget::FramebufferWidget>()) preview->setDirty();
         }
@@ -795,7 +806,7 @@ namespace hi { namespace ui { namespace layout {
     }
 
     LayoutDrawing::LayoutDrawing(const Table* table, rack::math::Vec panelSize, const hi::ui::ThemePick* module)
-        : table(table), module(module), lastShown(shownTheme(pick())), lastBuilder(themeBuilder) {
+        : table(table), module(module), lastDrawn(drawnTheme(pick())), lastBuilder(themeBuilder) {
         box.size = panelSize;
         banded = new BandedPrint(this);
         banded->visible = bandedPrint(panelLook(pick()));
@@ -803,10 +814,11 @@ namespace hi { namespace ui { namespace layout {
     }
 
     void LayoutDrawing::step() {
-        const hi::ui::Theme shown = shownTheme(pick());
+        hi::ui::readUserThemesIfAsked();
+        const DrawnTheme drawn = drawnTheme(pick());
         const SetPlace place = setPlaceOf(this);
-        if (shown != lastShown || themeBuilder != lastBuilder || place != lastPlace) {
-            lastShown = shown;
+        if (drawn != lastDrawn || themeBuilder != lastBuilder || place != lastPlace) {
+            lastDrawn = drawn;
             lastBuilder = themeBuilder;
             lastPlace = place;
             banded->setDirty();

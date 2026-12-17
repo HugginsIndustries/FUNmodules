@@ -5,7 +5,7 @@
 namespace hi { namespace ui {
     namespace {
         // The plugin's default, which starts as Orange in Auto (Panel theme in docs/design.md)
-        Theme pluginDefault("orange", ThemeMode::Auto);
+        Theme pluginDefault(kFirstDefaultTheme, ThemeMode::Auto);
     }
 
     const char* themeModeName(ThemeMode mode) {

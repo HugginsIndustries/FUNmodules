@@ -317,6 +317,17 @@ namespace hi { namespace ui { namespace layout {
     // frame follows a change of either at once, as Rack's ThemedSvgPanel follows Rack's setting (the SDK's
     // app/SvgPanel.hpp). UI thread only.
     hi::ui::Theme shownTheme(const hi::ui::Theme& pick);
+    // What a panel whose module's pick is `pick` draws, which it draws again once it changes: the theme it shows
+    // (shownTheme), a missing theme's by the theme drawn in its place (hi::ui::themeOf), so it follows a change of the
+    // plugin's default, and the themes read's revision (hi::ui::themesRevision), so it follows a theme read again under
+    // the same id.
+    struct DrawnTheme {
+        hi::ui::Theme theme;
+        unsigned revision = 0;
+        bool operator==(const DrawnTheme& o) const { return theme == o.theme && revision == o.revision; }
+        bool operator!=(const DrawnTheme& o) const { return !(*this == o); }
+    };
+    DrawnTheme drawnTheme(const hi::ui::Theme& pick);
     // A panel whose module's pick is `pick` draws in its look's two paints (panelLook, Panel theme in docs/design.md):
     // its background, its sections and its input strips in the panel paint, and everything printed on it in the
     // silkscreen paint, at full strength, since a silkscreen prints no tints. Each is a part's color over band `band` of
@@ -395,11 +406,15 @@ namespace hi { namespace ui { namespace layout {
     // resizable panel's widget sets, and its module's pick at each frame, so a change of the pick, the plugin's default
     // or Rack's dark panel setting shows at once.
     // - `module` is null in the module browser, where it shows Default, the plugin's default.
+    // - Made for a module, as a module is added or a patch opens, it asks for the user's themes folder to be read again
+    //   (hi::ui::askToReadUserThemes), and its step, as LayoutDrawing's, reads it first if anything asked
+    //   (hi::ui::readUserThemesIfAsked), so a theme file put in the folder or taken out shows without a menu opening, and
+    //   a patch's modules share one read.
     // - Rack's module browser draws each module's preview once into a framebuffer and draws it again only when the zoom
     //   or Rack's dark panel setting changes (Rack 2.6.6's https://github.com/VCVRack/Rack/blob/v2.6.6/src/app/Browser.cpp),
-    //   so when the theme shown or any of the theme builder's picks (themeBuilder) changes, its step marks the
-    //   framebuffer around it, if any, to draw again, and a preview follows a change of the plugin's default or a pick
-    //   too.
+    //   so when the theme it draws (drawnTheme) or any of the theme builder's picks (themeBuilder) changes, its step
+    //   marks the framebuffer around it, if any, to draw again, and a preview follows a change of the plugin's default,
+    //   a pick or a theme read again too.
     // - Its set is the FUNmodules modules side by side with its module in its row that join it into one panel, by
     //   `join`, its module's part in a set (hi::ui::panelSets, Joined panels in docs/design.md): it leaves out the
     //   border on a side where its set goes on, and shows the set's screws on its own HPs (hi::ui::joinedScrewPlaces).
@@ -425,7 +440,7 @@ namespace hi { namespace ui { namespace layout {
     struct ThemedPanel : rack::widget::Widget {
         hi::ui::ThemePick* module;
         const hi::ui::PanelJoin join;           // its module's part in a set
-        hi::ui::Theme lastShown;                // the theme shown at the last step
+        DrawnTheme lastDrawn;                   // the theme drawn at the last step
         ThemeBuilder lastBuilder;               // the theme builder's picks at the last step
         int ownHp;                             // its width in whole HP
         int offsetHp = 0;                       // from its set's left edge to its own, in HP
@@ -492,7 +507,7 @@ namespace hi { namespace ui { namespace layout {
         void step() override;
         void draw(const DrawArgs& args) override;
     private:
-        hi::ui::Theme lastShown;
+        DrawnTheme lastDrawn;
         ThemeBuilder lastBuilder;
         SetPlace lastPlace;
     };

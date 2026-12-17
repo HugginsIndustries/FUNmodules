@@ -29,8 +29,9 @@
  *   past the graphics card's largest texture.
  * - Its screws follow its width by the shared rule, joined with those of the main module's set it joins
  *   (hi::ui::layout::ThemedPanel, Panel screws and Joined panels).
- * - Joined into a main module's set, it shows the main module's theme, and its menu greys its own "Color ▸" and
- *   "Mode ▸", while its own pick stays saved for when it leaves the set (hi::ui::ThemePick::joinedMain, Joined panels).
+ * - Joined into a main module's set, it shows the main module's theme, and its menu greys its own "Color ▸", "Mode ▸"
+ *   and "Import theme file…", while its own pick stays saved for when it leaves the set (hi::ui::ThemePick::joinedMain,
+ *   Joined panels).
  * - Its widget is the shared one (hi::ui::SharedModuleWidget), so it doesn't fade while it's bypassed (Bypass).
  * - A resize handle on each edge, drawn as nothing, takes the left button's drag, and every other click goes on to the
  *   module, so a right click opens its menu.

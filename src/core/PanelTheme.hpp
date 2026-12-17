@@ -20,8 +20,9 @@ namespace hi { namespace ui {
     enum class ThemeMode { Default, Light, Dark, Auto };
 
     // A theme: a module's pick, each part its own or Default, apart from each other; the plugin's default, neither
-    // part Default; or the theme a panel shows, its mode Light or Dark. Its theme is the id of a theme read from a theme
-    // file, such as "orange" or "rainbow" (ThemeFiles.hpp), or empty, Default.
+    // part Default; or the theme a panel shows, its mode Light or Dark. Its theme is the id of a theme file, such as
+    // "orange" or "rainbow" (ThemeFiles.hpp), whether a theme read has it or it's a missing theme's, whose file has
+    // gone, or empty, Default.
     struct Theme {
         std::string id;
         ThemeMode mode = ThemeMode::Default;
@@ -78,7 +79,11 @@ namespace hi { namespace ui {
     // while `preferDark`, Rack's dark panels setting, is on and Light while it's off.
     Theme shownTheme(const Theme& pick, const Theme& pluginDefault, bool preferDark);
 
-    // The plugin's default, one for every module of the plugin, Orange, "orange", and Auto until set. UI thread only.
+    // The theme the plugin's default starts on, Orange, the plugin's signature look, which a panel also shows while the
+    // default names a missing theme (Panel theme and Themes users build in docs/design.md).
+    constexpr const char* kFirstDefaultTheme = "orange";
+    // The plugin's default, one for every module of the plugin, Orange (kFirstDefaultTheme) and Auto until set. UI
+    // thread only.
     Theme defaultTheme();
     // Sets each part of the plugin's default that isn't Default, since Default isn't a default.
     void setDefaultTheme(const Theme& theme);

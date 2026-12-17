@@ -182,6 +182,11 @@ int main() {
     }
     plugin->version = version;
     json_decref(manifest);
+    // Rack's user folder in a test folder of the build's, emptied first, set before the plugin starts, since its start
+    // reads the user's themes folder
+    const std::string user = std::string(PQ_OUT) + "/presets-user";
+    rack::system::removeRecursively(user);
+    rack::asset::userDir = user;
     // The plugin's folder is the repo while it starts, so it reads its themes from res/themes/, as Rack's does from its
     // package
     plugin->path = PQ_REPO;

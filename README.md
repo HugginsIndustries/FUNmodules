@@ -114,11 +114,14 @@ Every FUNmodules module's panel has the same themes, each a silkscreen print ove
   * In Light the panel shows the bands under black print, with the output jacks and screws each in the band behind it.
   * In Dark the panel is black, its outlines and output strips show the bands, and the title, labels, knobs and input jacks each take the band behind them, with the output jacks and screws black.
   * One arch spans a set of joined modules, and on "Match theme" each display lights in its band's color.
+* Themes of your own are theme files, JSON files ending `.json`, in the `FUNmodules/themes` folder of Rack's user folder. "Color" and "Default color" list them after the plugin's own, by name, reading the folder again as a patch opens, a module is added or a module's menu opens, so a file put there shows without restarting Rack.
+  * "Import theme file…", last in "Theme", copies a theme file you pick into that folder and picks it for the module, as one undo step, so a theme is shared by sending its file. It asks before replacing a theme file of the same name, and refuses a file that isn't a theme, or one named after one of the plugin's own themes, such as `orange.json`, or `default.json`, saying why.
+  * A module whose theme file has gone shows the plugin default's color in its own mode and keeps its theme, which comes back once the file is there again. "Theme" marks it, such as "sunset (missing), Dark", and "Color" lists it greyed, with "Missing" beside it. A default whose file has gone shows Orange.
 * Every panel places its screws by its width, each over a hole of the rack's rail.
 * FUNmodules modules side by side in a row join into sets that read as one panel: no border line shows between them, and their screws sit where one panel of the set's width would have them, so a 1 HP Blank each side of PolyQuanta puts the screws in PolyQuanta's corners.
   * A set has one main module, such as PolyQuanta, and any Blanks beside it. A Blank never joins another Blank, two main modules never join, and a Blank between two main modules joins the one on its left.
   * A Blank that joins no main module, and a module of another brand, keep their own borders.
-  * A set shows its main module's theme: a Blank joined to PolyQuanta takes PolyQuanta's, following a change of it at once, and goes back to its own once it leaves the set. While it's joined, its own "Color" and "Mode" are greyed, with "Follows PolyQuanta" beside them.
+  * A set shows its main module's theme: a Blank joined to PolyQuanta takes PolyQuanta's, following a change of it at once, and goes back to its own once it leaves the set. While it's joined, its own "Color", "Mode" and "Import theme file…" are greyed, with "Follows PolyQuanta" beside them.
 * A bypassed module looks switched off: its panel stays as it is, and its displays, knob strips and lights go dark.
 
 ## Changelog

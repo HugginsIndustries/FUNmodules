@@ -7,6 +7,7 @@
 // module_check checks every key the module's patch holds.
 #include "../src/core/ReferencePitch.hpp"
 #include "../src/core/SettingsJson.hpp"
+#include "../src/core/ThemeLibrary.hpp"
 #include "../src/core/TuningPresets.hpp"
 #include "TableCompare.hpp"
 #include "TuningLookups.hpp"
@@ -346,10 +347,11 @@ const char* const kThemeWords[] = {"default", "white", "red", "orange", "yellow"
 std::string themeIdOfWord(const std::string& word) { return word == "default" ? std::string() : word; }
 
 // The panel's theme saves its theme and its mode as their words, whatever the pick, Default included, and each word
-// saved loads back as its theme and saves again the same, apart from the other part; a patch without one, or with a
-// value that isn't "default", a theme read's id or a mode's word, keeps that part of the pick the module had, so a
-// preset the PRESET box saved, which leaves them out, keeps the module's own when it's recalled (Presets of its own in
-// docs/design.md).
+// saved loads back as its theme and saves again the same, apart from the other part; a word no theme read has, such as
+// a user's theme whose file has gone, loads as that missing theme and saves again the same (Themes users build in
+// docs/design.md); a patch without one, or with an empty word or a value that isn't a string, or a mode that isn't a
+// mode's word, keeps that part of the pick the module had, so a preset the PRESET box saved, which leaves them out,
+// keeps the module's own when it's recalled (Presets of its own).
 void testPanelTheme() {
     using hi::ui::Theme;
     using hi::ui::ThemeMode;
@@ -376,13 +378,28 @@ void testPanelTheme() {
     hi::dsp::panelThemeFromJson(half, halfLoaded);
     json_decref(half);
     check(halfLoaded == Theme("violet", ThemeMode::Light), "the patch {\"themeColor\": \"violet\"} loads Violet and keeps the module's mode");
-    for (const char* kept : {"{}", "{\"themeColor\": \"Red\", \"themeMode\": \"Dark\"}", "{\"themeColor\": \"black\", \"themeMode\": \"orange\"}",
-                             "{\"themeColor\": \"purple\"}", "{\"themeColor\": \"\"}", "{\"themeColor\": 2, \"themeMode\": null}"}) {
+    for (const char* kept : {"{}", "{\"themeColor\": \"\"}", "{\"themeColor\": 2, \"themeMode\": null}"}) {
         json_t* j = moduleJson(kept);
         Theme loaded("green", ThemeMode::Auto);
         hi::dsp::panelThemeFromJson(j, loaded);
         json_decref(j);
         check(loaded == Theme("green", ThemeMode::Auto), std::string("the patch ") + kept + " keeps the module's pick");
+    }
+    const struct { const char* patch; const char* id; } missing[] = {
+        {"{\"themeColor\": \"Red\", \"themeMode\": \"Dark\"}", "Red"},
+        {"{\"themeColor\": \"black\", \"themeMode\": \"orange\"}", "black"},
+        {"{\"themeColor\": \"purple\"}", "purple"}};
+    for (const auto& m : missing) {
+        json_t* j = moduleJson(m.patch);
+        Theme loaded("green", ThemeMode::Auto);
+        hi::dsp::panelThemeFromJson(j, loaded);
+        json_decref(j);
+        json_t* saved = json_object();
+        hi::dsp::panelThemeToJson(saved, loaded);
+        const char* themeWord = json_string_value(json_object_get(saved, "themeColor"));
+        check(loaded == Theme(m.id, ThemeMode::Auto) && hi::ui::themeMissing(m.id) && themeWord && std::string(themeWord) == m.id,
+              std::string("the patch ") + m.patch + " loads the missing theme " + m.id + ", keeping the module's mode, and saves it again");
+        json_decref(saved);
     }
 }
 
@@ -550,9 +567,10 @@ void testDisplayColors() {
 }
 
 // The plugin's default theme saves in the plugin's settings as its theme's and its mode's words, and each theme's
-// word saved loads back as its theme and saves again the same, apart from the mode; settings without one, or with
-// anything but a theme read's id or "light", "dark" or "auto", keep that part of the default as it was, so Default,
-// which isn't a default, never loads.
+// word saved loads back as its theme and saves again the same, apart from the mode; a word no theme read has loads as
+// that missing theme and saves again the same (Themes users build in docs/design.md); settings without one, or with
+// "default", an empty word, a value that isn't a string, or a mode but "light", "dark" or "auto", keep that part of the
+// default as it was, so Default, which isn't a default, never loads.
 void testDefaultTheme() {
     using hi::ui::Theme;
     using hi::ui::ThemeMode;
@@ -577,12 +595,27 @@ void testDefaultTheme() {
         }
     }
     for (const char* kept : {"{}", "{\"defaultThemeColor\": \"default\", \"defaultThemeMode\": \"default\"}",
-                             "{\"defaultThemeColor\": \"purple\"}", "{\"defaultThemeColor\": \"Purple\", \"defaultThemeMode\": 2}"}) {
+                             "{\"defaultThemeColor\": \"\", \"defaultThemeMode\": 2}"}) {
         json_t* j = moduleJson(kept);
         Theme loaded("green", ThemeMode::Dark);
         hi::dsp::defaultThemeFromJson(j, loaded);
         json_decref(j);
         check(loaded == Theme("green", ThemeMode::Dark), std::string("the settings ") + kept + " keep the default");
+    }
+    const struct { const char* settings; const char* id; } missing[] = {
+        {"{\"defaultThemeColor\": \"purple\"}", "purple"},
+        {"{\"defaultThemeColor\": \"Purple\", \"defaultThemeMode\": 2}", "Purple"}};
+    for (const auto& m : missing) {
+        json_t* j = moduleJson(m.settings);
+        Theme loaded("green", ThemeMode::Dark);
+        hi::dsp::defaultThemeFromJson(j, loaded);
+        json_decref(j);
+        json_t* saved = json_object();
+        hi::dsp::defaultThemeToJson(saved, loaded);
+        const char* themeWord = json_string_value(json_object_get(saved, "defaultThemeColor"));
+        check(loaded == Theme(m.id, ThemeMode::Dark) && hi::ui::themeMissing(m.id) && themeWord && std::string(themeWord) == m.id,
+              std::string("the settings ") + m.settings + " load the missing theme " + m.id + " as the default, keeping its mode, and save it again");
+        json_decref(saved);
     }
 }
 

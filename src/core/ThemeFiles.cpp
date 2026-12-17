@@ -10,6 +10,8 @@ namespace hi { namespace ui {
         // Each corner's key under "screwCorners", in ScrewCorner's order, and its name in a reason
         const char* const kCornerKeys[kScrewCornerCount] = {"topLeft", "topRight", "bottomLeft", "bottomRight"};
         const char* const kCornerNames[kScrewCornerCount] = {"top left", "top right", "bottom left", "bottom right"};
+        // A theme file's extension, which its id leaves out
+        const std::string kThemeExtension = ".json";
 
         // `word` in quotes, for a reason
         std::string quoted(const char* word) { return std::string("\"") + word + "\""; }
@@ -204,13 +206,20 @@ namespace hi { namespace ui {
                (!hasArch || std::equal(archBands, archBands + kArchBands, o.archBands)) && match == o.match;
     }
 
-    std::string themeIdOf(const std::string& path) {
+    std::string fileNameOf(const std::string& path) {
         const size_t slash = path.find_last_of("/\\");
-        std::string file = slash == std::string::npos ? path : path.substr(slash + 1);
-        const std::string extension = ".json";
-        if (file.size() > extension.size() && file.compare(file.size() - extension.size(), extension.size(), extension) == 0)
-            file.erase(file.size() - extension.size());
-        return file;
+        return slash == std::string::npos ? path : path.substr(slash + 1);
+    }
+
+    bool isThemeFile(const std::string& path) {
+        const std::string file = fileNameOf(path);
+        const size_t n = kThemeExtension.size();
+        return file.size() > n && file.compare(file.size() - n, n, kThemeExtension) == 0;
+    }
+
+    std::string themeIdOf(const std::string& path) {
+        const std::string file = fileNameOf(path);
+        return isThemeFile(file) ? file.substr(0, file.size() - kThemeExtension.size()) : file;
     }
 
     bool themeFromJson(const json_t* root, const std::string& id, ThemeFile& theme, std::string& reason) {

@@ -50,6 +50,7 @@ These need a person, real devices, or a VM.
 - [ ] In VCV Rack, PolyQuanta's new panel shows its title, the global strip's preset, tuning, root and scale boxes, each channel's block with its knobs, rings and labels, its readout in Hertz, and IN 1–8, MOD 1–8, CHANGE 1–8 and OUT 1–8 with their poly jacks.
 - [ ] In VCV Rack, 31-EDO's Scale ▸ MOS scales ▸ MOS 7 offers meantone's 5L 2s with its seven modes.
 - [ ] In VCV Rack, a 12-EDO PolyQuanta at A4 = 415 Hz playing A reads 415.00 Hz.
+- [ ] In the Windows VM, "Import theme file…" opens the system's file dialog, imports a theme file, and "Color ▸" lists it.
 
 ## Release Flow
 

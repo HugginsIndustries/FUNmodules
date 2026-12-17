@@ -26,16 +26,23 @@ namespace hi { namespace ui {
     // docs/design.md).
     hi::ui::menu::StayOpenItem* createDepthApplyToItem(const std::string& words, hi::dsp::ChannelSettings* channels,
                                                        int count, int c, std::function<void(int)> give);
+    // Why "Every note" is greyed outside Slew → Quantize: every note glides through the quantizer, so it needs the slew
+    // before it.
+    constexpr const char* kEveryNoteReason = "Needs Slew → Quantize";
+    // Why "Steps stay in scale" is greyed while Depth in steps is off.
+    constexpr const char* kStepsInScaleReason = "Needs Depth in steps";
+
     // Channel `c`'s slew options in its `direction` TIME knob's menu, of `count` channels: a "Slew options" section with
-    // the direction's "Every note", greyed with its reason outside Slew → Quantize, which `quantizer` sets, and its
-    // "Constant time", then "Apply to ▸", which gives both to the channels of the set or the channel picked. Each
-    // undo step takes the direction, such as "Rise Constant time" or "Apply rise slew options to Odd" (Slew options in
-    // docs/design.md).
+    // the direction's "Every note", greyed with its reason (kEveryNoteReason) outside Slew → Quantize, which
+    // `quantizer` sets, and its "Constant time", then "Apply to ▸", which gives both to the channels of the set or the
+    // channel picked. Each undo step takes the direction, such as "Rise Constant time" or "Apply rise slew options to
+    // Odd" (Slew options in docs/design.md).
     void appendSlewOptionItems(Menu* menu, hi::dsp::ChannelSettings* channels, int count, int c,
                                hi::dsp::SlewDirection direction, const hi::dsp::QuantizerSettings& quantizer);
     // Channel `c`'s depth items in its DEPTH knob's menu, under its "Apply to ▸": "Depth in steps", whose switch calls
     // convertKnob(toSteps) first, which converts the knob's depth to the other range, so both are one undo step, and
-    // "Steps stay in scale", greyed with its reason while Depth in steps is off (Vibrato in docs/design.md).
+    // "Steps stay in scale", greyed with its reason (kStepsInScaleReason) while Depth in steps is off (Vibrato in
+    // docs/design.md).
     void appendDepthItems(Menu* menu, hi::dsp::ChannelSettings* channels, int c, std::function<void(bool)> convertKnob);
     // Channel `c`'s Change gate section in its display's menu, of `count` channels: the "Length" slider of the gate its
     // CHANGE sends, 1 ms to 2 s on a log taper (LogTimeMenuQuantity), each drag one undo step, "Change gate length",

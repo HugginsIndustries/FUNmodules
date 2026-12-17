@@ -1,5 +1,6 @@
 #include "PresetMenus.hpp"
 #include "RackFiles.hpp"
+#include "SystemDialogs.hpp"
 #include "../SettingsJson.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -153,7 +154,7 @@ std::string presetStepName(const std::string& file) {
 // Adds to `into` the rows of `entries`, the presets of `folder` in one level of its menu: each preset a row that recalls
 // it, each subfolder a submenu of its own rows, or "(None)" when there are none, as Rack's Preset menu lists a folder.
 static void appendPresetRows(Menu* into, rack::engine::Module* module, hi::dsp::PresetPick* pick, int folder,
-                             const std::vector<hi::dsp::PresetEntry>& entries, const ShowFailure& showFailure) {
+                             const std::vector<hi::dsp::PresetEntry>& entries) {
     if (entries.empty()) {
         into->addChild(rack::createMenuLabel("(None)"));
         return;
@@ -161,37 +162,37 @@ static void appendPresetRows(Menu* into, rack::engine::Module* module, hi::dsp::
     for (const hi::dsp::PresetEntry& e : entries) {
         if (e.folder) {
             const std::vector<hi::dsp::PresetEntry> inner = e.entries;
-            into->addChild(menu::createSubmenuItem(e.name, [module, pick, folder, inner, showFailure](Menu* sub) {
-                appendPresetRows(sub, module, pick, folder, inner, showFailure);
+            into->addChild(menu::createSubmenuItem(e.name, [module, pick, folder, inner](Menu* sub) {
+                appendPresetRows(sub, module, pick, folder, inner);
             }));
             continue;
         }
         const std::string file = e.path;
         into->addChild(menu::createCheckItem(e.name, "",
             [pick, folder, file]{ return pick->folder == folder && pick->file == file; },
-            [module, pick, folder, file, showFailure]{
+            [module, pick, folder, file]{
                 // A failure changes nothing, so its step records nothing, dialog and all
                 const std::string failure = recallPreset(module, *pick, folder, file);
-                if (!failure.empty() && showFailure) showFailure(failure);
+                if (!failure.empty()) systemDialogs().warn(failure);
             }));
     }
 }
 
-menu::StayOpenItem* createPresetItem(rack::engine::Module* module, hi::dsp::PresetPick& pick, ShowFailure showFailure,
+menu::StayOpenItem* createPresetItem(rack::engine::Module* module, hi::dsp::PresetPick& pick,
                                      std::function<void(const menu::RecordStep&)> saveAs) {
     hi::dsp::PresetPick* p = &pick;
-    return menu::createSubmenuItem(kPresetTitle, [module, p, showFailure, saveAs](Menu* sub) {
+    return menu::createSubmenuItem(kPresetTitle, [module, p, saveAs](Menu* sub) {
         rack::plugin::Model* model = module->model;
         sub->addChild(rack::createMenuLabel("User presets"));
-        appendPresetRows(sub, module, p, hi::dsp::kUserPresets, readPresetMenu(model, hi::dsp::kUserPresets), showFailure);
+        appendPresetRows(sub, module, p, hi::dsp::kUserPresets, readPresetMenu(model, hi::dsp::kUserPresets));
         menu::addSection(sub, "Factory presets");
-        appendPresetRows(sub, module, p, hi::dsp::kFactoryPresets, readPresetMenu(model, hi::dsp::kFactoryPresets), showFailure);
+        appendPresetRows(sub, module, p, hi::dsp::kFactoryPresets, readPresetMenu(model, hi::dsp::kFactoryPresets));
         sub->addChild(new rack::ui::MenuSeparator);
-        sub->addChild(menu::createClosingItem("Save", "", [module, p, showFailure](const menu::RecordStep& record) {
+        sub->addChild(menu::createClosingItem("Save", "", [module, p](const menu::RecordStep& record) {
             const std::string path = rack::system::join(presetFolderPath(module->model, hi::dsp::kUserPresets), p->file);
             std::string failure;
             record([module, p, &path, &failure]{ failure = savePreset(module, *p, path); });
-            if (!failure.empty() && showFailure) showFailure(failure);
+            if (!failure.empty()) systemDialogs().warn(failure);
         })->enabledWhen([p]{ return p->folder == hi::dsp::kUserPresets; }, "Needs a user preset"));
         sub->addChild(menu::createClosingItem("Save as…", "", saveAs));
         sub->addChild(rack::createMenuItem("Open presets folder", "", [model]{
@@ -232,7 +233,7 @@ bool PresetView::canStep(int direction) const {
     return to.picked() && (changed || to.folder != pick->folder || to.file != pick->file);
 }
 
-void PresetView::step(int direction, const ShowFailure& showFailure) {
+void PresetView::step(int direction) {
     if (!module || !pick) return;
     read();
     const hi::dsp::PresetPick to = hi::dsp::stepPreset(user, factory, *pick, direction);
@@ -243,17 +244,17 @@ void PresetView::step(int direction, const ShowFailure& showFailure) {
     menu::recordChange(menu::MenuModule(m), presetStepName(to.file), [m, p, &to, &failure]{
         failure = recallPreset(m, *p, to.folder, to.file);
     });
-    if (!failure.empty() && showFailure) showFailure(failure);
+    if (!failure.empty()) systemDialogs().warn(failure);
 }
 
-void fillPresetArrow(layout::ArrowButton& arrow, const std::shared_ptr<PresetView>& view, ShowFailure showFailure) {
+void fillPresetArrow(layout::ArrowButton& arrow, const std::shared_ptr<PresetView>& view) {
     const int direction = arrow.stepDirection();
     arrow.enabled = [view, direction]{
         view->update(rack::system::getTime());
         return view->canStep(direction);
     };
     arrow.reason = []{ return std::string("No other preset"); };
-    arrow.stepBox = [view, direction, showFailure]{ view->step(direction, showFailure); };
+    arrow.stepBox = [view, direction]{ view->step(direction); };
 }
 
 }} // namespace hi::ui

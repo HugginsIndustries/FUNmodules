@@ -1,8 +1,9 @@
 // Theme files, without Rack (Themes users build in docs/design.md): the plugin's own themes in res/themes/, each locked to
 // the look its theme gives, Light and Dark, the components' colors and Match theme's, in index.json's order; a theme
-// file's id; the files the reader refuses; a theme written and read back the same; and the theme library's loading,
-// which leaves out a file it can't read and names it. PanelTests checks the looks the panel draws from the themes, and
-// LitDisplaysTests Match theme's colors.
+// file's id; the files the reader refuses; a theme written and read back the same; the theme library's loading, which
+// leaves out a file it can't read and names it; the user's themes, listed by name, a reserved id refused; and a missing
+// theme's fallback. PanelTests checks the looks the panel draws from the themes, and LitDisplaysTests Match theme's
+// colors.
 #include "../src/core/LitColors.hpp"
 #include "../src/core/PanelArch.hpp"
 #include "../src/core/PanelTheme.hpp"
@@ -107,11 +108,14 @@ void testShippedThemes() {
     }
 }
 
-// A theme file's id is its file's name without ".json".
+// A theme file is a file whose name ends ".json", and its id is its file's name without it.
 void testThemeIds() {
     check(hi::ui::themeIdOf("/plugins/FUNmodules/res/themes/orange.json") == "orange", "a theme's id is its file's name");
     check(hi::ui::themeIdOf("C:\\Rack\\FUNmodules\\themes\\Sunset.json") == "Sunset", "a Windows path's theme takes its file's name");
     check(hi::ui::themeIdOf("rainbow.json") == "rainbow", "a bare file's theme takes its name");
+    check(hi::ui::isThemeFile("C:\\Rack\\FUNmodules\\themes\\Sunset.json") && !hi::ui::isThemeFile("themes/notes.txt") &&
+              !hi::ui::isThemeFile("themes/.json"),
+          "a theme file's name ends .json after a name of its own");
 }
 
 // A theme with every field: an arch, its Dark look printed in it, both looks' every group pick, two corners' and two
@@ -259,7 +263,11 @@ void testLoading() {
     const std::vector<std::string> reasons = hi::ui::loadShippedThemes("themes", readFakeFile);
     const std::vector<ThemeFile>& themes = hi::ui::shippedThemes();
     check(themes.size() == 2 && themes[0].id == "moss" && themes[1].id == "fern", "the themes read keep the index's order, without those refused");
-    check(reasons.size() == 2 && reasons[0].find("broken.json: it isn't JSON") == 0 && reasons[1] == "gone.json: it can't be read",
+    ThemeFile notRead;
+    std::string brokenReason;
+    hi::ui::themeFromText(fakeFiles["themes/broken.json"], "broken", notRead, brokenReason);
+    check(reasons.size() == 2 && !brokenReason.empty() && reasons[0] == "broken.json: " + brokenReason &&
+              reasons[1] == std::string("gone.json: ") + hi::ui::kUnreadableThemeReason,
           "each theme left out is named, with its reason: one that isn't JSON and one that isn't there");
     check(hi::ui::findTheme("orange") == nullptr && hi::ui::findTheme("moss") == &themes[0], "the themes read take the place of those read before");
     fakeFiles = {{"themes/index.json", "{\"list\": []}"}};
@@ -268,6 +276,93 @@ void testLoading() {
     check(hi::ui::loadShippedThemes("themes", readFakeFile).size() == 1 && hi::ui::shippedThemes().empty(), "a folder with no index reads no themes");
     // The shipped themes again, for the tests after these
     hi::ui::loadShippedThemes(PQ_THEME_FILES, pqtests::readTestFile);
+}
+
+// A theme file's text named `name`, its Light look a `color` panel with black print and its Dark look the reverse
+std::string userThemeText(const std::string& name, const std::string& color) {
+    return "{\"name\": \"" + name + "\", \"light\": {\"panel\": \"" + color + "\", \"silkscreen\": \"black\"}, " +
+           "\"dark\": {\"panel\": \"black\", \"silkscreen\": \"" + color + "\"}, \"match\": \"" + color + "\"}";
+}
+
+// The ids of the user's themes read, in their order
+std::vector<std::string> userIds() {
+    std::vector<std::string> ids;
+    for (const ThemeFile& theme : hi::ui::userThemes()) ids.push_back(theme.id);
+    return ids;
+}
+
+// The user's themes, read from their folder's files (Themes users build in docs/design.md): each ".json" file that's a
+// theme, by name, then by id, after the plugin's own, which keep their ids, so a file taking a shipped theme's id or
+// "default" is left out, with its reason, as is one that isn't a theme or can't be read, and a file of another kind is
+// passed over. A read takes the place of the one before, and the revision goes up only when the themes read change.
+void testUserThemes() {
+    fakeFiles = {{"user/zest.json", userThemeText("Zest", "yellow")},
+                 {"user/banana.json", userThemeText("Banana", "yellow")},
+                 {"user/apple.json", userThemeText("apple", "green")},
+                 {"user/Orange.json", userThemeText("My Orange", "red")},
+                 {"user/broken.json", "{\"name\": "},
+                 {"user/orange.json", userThemeText("Fake Orange", "blue")},
+                 {"user/default.json", userThemeText("Default", "blue")},
+                 {"user/notes.txt", "not a theme"}};
+    std::vector<std::string> paths;
+    for (const auto& file : fakeFiles) paths.push_back(file.first);
+    paths.push_back("user/gone.json");
+    const unsigned before = hi::ui::themesRevision();
+    const std::vector<std::string> reasons = hi::ui::loadUserThemes(paths, readFakeFile);
+    check(userIds() == std::vector<std::string>({"apple", "banana", "Orange", "zest"}),
+          "the user's themes read are listed by name, as a reader reads them, apple, Banana, My Orange and Zest");
+    auto reasonFor = [&reasons](const std::string& file) {
+        for (const std::string& r : reasons)
+            if (r.compare(0, file.size() + 2, file + ": ") == 0) return r.substr(file.size() + 2);
+        return std::string();
+    };
+    ThemeFile notRead;
+    std::string brokenReason;
+    hi::ui::themeFromText(fakeFiles["user/broken.json"], "broken", notRead, brokenReason);
+    check(reasons.size() == 4 && !brokenReason.empty() && reasonFor("broken.json") == brokenReason &&
+              reasonFor("orange.json") == hi::ui::reservedThemeReason("orange") &&
+              reasonFor("default.json") == hi::ui::reservedThemeReason("default") &&
+              reasonFor("gone.json") == hi::ui::kUnreadableThemeReason,
+          "a file that isn't a theme, takes a shipped theme's id or \"default\", or can't be read is left out with its reason, "
+          "and a file of another kind passed over");
+    const ThemeFile* shippedOrange = hi::ui::findTheme("orange");
+    const ThemeFile* userOrange = hi::ui::findTheme("Orange");
+    check(shippedOrange && shippedOrange->name == "Orange" && userOrange && userOrange->name == "My Orange" &&
+              hi::ui::reservedThemeReason("Orange").empty(),
+          "a shipped theme's id keeps naming it, and a user's \"Orange\" is a theme of its own");
+    check(hi::ui::themesRevision() != before, "reading the user's themes moves the revision on");
+    const unsigned read = hi::ui::themesRevision();
+    hi::ui::loadUserThemes(paths, readFakeFile);
+    check(hi::ui::themesRevision() == read, "reading the same themes again leaves the revision as it was");
+    fakeFiles["user/zest.json"] = userThemeText("Zest", "violet");
+    hi::ui::loadUserThemes(paths, readFakeFile);
+    const ThemeFile* zest = hi::ui::findTheme("zest");
+    check(hi::ui::themesRevision() != read && zest && zest->light.paints.panel == Paint(PanelColor::Violet),
+          "a theme read again with other colors under the same id moves the revision on and shows its new colors");
+    hi::ui::loadUserThemes(std::vector<std::string>(), readFakeFile);
+    check(hi::ui::userThemes().empty() && !hi::ui::findTheme("zest"), "a read of an empty folder takes the place of the themes read before");
+}
+
+// A missing theme, one no theme read has, such as a user's whose file has gone (Themes users build in
+// docs/design.md): a panel shows the plugin default's theme in its place, or Orange, the plugin's first default, while
+// the default is missing too; its name is its id, and "Theme ▸" marks it missing.
+void testMissingThemes() {
+    using hi::ui::Theme;
+    using hi::ui::ThemeMode;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme("blue", ThemeMode::Auto));
+    check(hi::ui::themeMissing("sunset") && !hi::ui::themeMissing("orange") && !hi::ui::themeMissing(""),
+          "a theme no theme read has is missing, a shipped one and Default's never");
+    check(hi::ui::themeOf("sunset").id == "blue" && hi::ui::themeDisplayColor("sunset", 0) == hi::ui::themeDisplayColor("blue", 0),
+          "a missing theme shows the plugin default's, its looks and its Match theme color");
+    check(hi::ui::themeName("sunset") == "sunset" && hi::ui::themeText(Theme("sunset", ThemeMode::Dark), hi::ui::defaultTheme()) == "sunset (missing), Dark",
+          "a missing theme is named by its id, and Theme ▸ marks it missing");
+    hi::ui::setDefaultTheme(Theme("gone", ThemeMode::Default));
+    check(hi::ui::themeOf("sunset").id == "orange" && hi::ui::themeOf("").id == "orange",
+          "while the plugin's default is missing too, a missing theme and Default show Orange");
+    check(hi::ui::themeText(Theme(), hi::ui::defaultTheme()) == "Default gone (missing), Default Auto",
+          "Theme ▸ marks a missing default missing");
+    hi::ui::setDefaultTheme(pluginDefault);
 }
 
 } // namespace
@@ -281,6 +376,8 @@ int run_theme_files_tests() {
     testRefusals();
     testRoundTrip();
     testLoading();
+    testUserThemes();
+    testMissingThemes();
     if (failures) std::fprintf(stderr, "Theme files tests: %d failed\n", failures);
     return failures ? 1 : 0;
 }

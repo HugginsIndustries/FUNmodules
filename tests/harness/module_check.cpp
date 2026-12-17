@@ -28,10 +28,13 @@
 #include <map>
 #include <set>
 #include <type_traits>
+#include "../../src/core/ScalaParser.hpp"
 #include "../../src/core/ScaleDefs.hpp"
 #include "../../src/core/ScaleMask.hpp"
 #include "../../src/core/ThemeLibrary.hpp"
 #include "../../src/core/ui/RackFiles.hpp"
+#include "../../src/core/ui/SystemDialogs.hpp"
+#include "../../src/core/ui/UserThemes.hpp"
 #include "../../src/core/TuningPresets.hpp"
 #include "patch_keys.hpp"
 #include "patch_saves.hpp"
@@ -1660,7 +1663,12 @@ void checkImport() {
               m->tuning.settings().unequal.name == tuningBefore.name && m->tuning.settings().mask == maskBefore && m->tuning.settings().rootNote == 2,
               std::string(file) + " leaves the tuning, scale and table as they were");
     }
-    check(m->importScala(folder + "/descending.scl").find("Line 7") != std::string::npos, "a malformed file's failure names its line");
+    std::string descending;
+    hi::ui::readText(folder + "/descending.scl", descending);
+    const hi::dsp::ScalaParse malformed = hi::dsp::parseScala(descending);
+    check(malformed.line == 7 && !malformed.reason.empty() &&
+              m->importScala(folder + "/descending.scl").find(malformed.reason) != std::string::npos,
+          "a malformed file's failure gives the parser's reason, on its line, 7");
 
     // An empty description names the tuning after the file, and one that isn't UTF-8 is read as Latin-1
     check(m->importScala(folder + "/no-description.scl").empty() && tuningHeader(m) == "no-description",
@@ -2451,7 +2459,7 @@ void checkSlewOptionItems() {
         hi::ui::menu::StayOpenItem* constant = itemInSection(menu, "Slew options", "Constant time");
         if (every && constant) {
             every->refresh(); constant->refresh();
-            check(every->disabled && every->rightText == "Needs Slew → Quantize", "in Quantize → Slew, " + knob + "'s Every note is greyed with its reason");
+            check(every->disabled && every->rightText == hi::ui::kEveryNoteReason, "in Quantize → Slew, " + knob + "'s Every note is greyed with its reason");
             check(!constant->disabled, "in Quantize → Slew, " + knob + "'s Constant time is not greyed");
             m->settings.quantizer.position = hi::dsp::QuantizerSettings::Post;
             every->refresh();
@@ -2540,7 +2548,7 @@ void checkDepthItems() {
     if (steps && scale) {
         steps->refresh(); scale->refresh();
         check(!steps->isChecked() && !steps->disabled, "Depth in steps shows unticked");
-        check(scale->disabled && scale->rightText == "Needs Depth in steps" && !scale->isChecked(),
+        check(scale->disabled && scale->rightText == hi::ui::kStepsInScaleReason && !scale->isChecked(),
               "Steps stay in scale is greyed with its reason while Depth in steps is off");
         rack::engine::ParamQuantity* q = m->paramQuantities[(size_t)id];
         const std::vector<float> knobsBefore = knobValues(m);
@@ -3885,7 +3893,7 @@ void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout
     // switches' and buttons' looks, so the panel draws its theme's look again, changing nothing in the module and
     // recording no step
     hi::ui::menu::StayOpenItem* clear = itemNamed(rows, "Clear picks");
-    check(clear && greyed(rows, "Clear picks", "Nothing picked"), "Clear picks is greyed, with Nothing picked as its right-hand text, at first");
+    check(clear && greyed(rows, "Clear picks", kNoBuilderPicksReason), "Clear picks is greyed, with its reason as its right-hand text, at first");
     if (clear) {
         themeBuilder.panel = builderPick(PanelColor::Red);
         themeBuilder.silkscreen = builderPick(PanelColor::White);
@@ -3901,7 +3909,7 @@ void checkThemeBuilder(rack::ui::Menu* menu, PolyQuanta* m, const hi::ui::layout
         json_decref(before);
         json_decref(after);
         check(draws(start.panel, start.silkscreen) && componentsByRule() && themeBuilder.switches == ComponentLook::SvgDark &&
-                  themeBuilder.buttons == ComponentLook::SvgLight && greyed(rows, "Clear picks", "Nothing picked"),
+                  themeBuilder.buttons == ComponentLook::SvgLight && greyed(rows, "Clear picks", kNoBuilderPicksReason),
               "Clear picks draws the theme's look again, every component by the rule, keeps the switches' and buttons' looks, "
               "and is greyed again");
         themeBuilder.switches = themeBuilder.buttons = ComponentLook::Rack;
@@ -4878,10 +4886,36 @@ void checkGoneDevMenus() {
     delete m; delete b;
 }
 
+// A theme file's text named `name`, its Light look a `color` panel with black print, its Dark look a black panel
+// printed in `color`, and Match theme in `color`
+std::string userThemeFile(const std::string& name, const std::string& color) {
+    return "{\"name\": \"" + name + "\", \"light\": {\"panel\": \"" + color + "\", \"silkscreen\": \"black\"}, " +
+           "\"dark\": {\"panel\": \"black\", \"silkscreen\": \"" + color + "\"}, \"match\": \"" + color + "\"}";
+}
+
+// The user's themes folder (hi::ui::userThemesFolder), in the harness's test user folder, emptied, then holding
+// `files`, each a file's name and its text, and read again, as the module menu reads it as it opens
+void setUserThemeFiles(const std::map<std::string, std::string>& files) {
+    const std::string folder = hi::ui::userThemesFolder();
+    rack::system::removeRecursively(folder);
+    rack::system::createDirectories(folder);
+    for (const auto& file : files) hi::ui::writeText(rack::system::join(folder, file.first), file.second);
+    hi::ui::readUserThemes();
+}
+
+// The plugin's start reads the user's themes folder after its own themes, before Rack loads its settings and any
+// module, so a default or a patch naming a user's theme draws it from the first frame (Themes users build in
+// docs/design.md): a theme in the folder as Rack starts is read, and the folder is emptied after.
+void checkUserThemesAtStart() {
+    const hi::ui::ThemeFile* dawn = hi::ui::findTheme("dawn");
+    check(dawn && dawn->name == "Dawn" && hi::ui::userThemes().size() == 1, "the plugin's start reads a theme in the user's themes folder");
+    setUserThemeFiles({});
+}
+
 // The plugin's default theme is kept in Rack's settings through the plugin's own settingsToJson and settingsFromJson
 // (src/plugin.cpp), which Rack calls with settings["pluginSettings"]["FUNmodules"] (Panel theme in docs/design.md): it's
-// Orange in Auto until Rack reads them, each default's theme and mode saved come back, and settings without them keep
-// the default. Runs before any check that changes the default.
+// Orange in Auto until Rack reads them, each default's theme and mode saved come back, a user's theme and a missing one
+// included, and settings without them keep the default. Runs before any check that changes the default.
 void checkPluginSettings() {
     using hi::ui::Theme;
     check(hi::ui::defaultTheme() == hi::ui::Theme("orange", ThemeMode::Auto),
@@ -4901,6 +4935,21 @@ void checkPluginSettings() {
     settingsFromJson(none);
     check(hi::ui::defaultTheme() == hi::ui::Theme("green", ThemeMode::Dark), "Rack's settings without the plugin's default keep it");
     json_decref(none);
+    // A user's theme, and one whose file has gone, which Rack's settings keep and give back the same (Themes users
+    // build in docs/design.md)
+    hi::ui::writeText(rack::system::join(hi::ui::userThemesFolder(), "sunset.json"), userThemeFile("Sunset", "yellow"));
+    hi::ui::readUserThemes();
+    for (const char* id : {"sunset", "gone"}) {
+        const Theme theme(id, ThemeMode::Light);
+        hi::ui::setDefaultTheme(theme);
+        json_t* saved = settingsToJson();
+        hi::ui::setDefaultTheme(hi::ui::Theme("red", ThemeMode::Dark));
+        settingsFromJson(saved);
+        check(hi::ui::defaultTheme() == theme, std::string("the plugin's default ") + id + (hi::ui::themeMissing(id) ? ", a missing theme," : ", a user's theme,") +
+                                                   " saved in Rack's settings, comes back");
+        json_decref(saved);
+    }
+    setUserThemeFiles({});
     hi::ui::setDefaultTheme(hi::ui::Theme("orange", ThemeMode::Auto));
 }
 
@@ -4921,7 +4970,8 @@ struct ThemePart {
 // A module's "Theme ▸", in its module menu's Panel section (Panel theme in docs/design.md), for module `m` whose pick is
 // `pick`, its menu built by `buildMenu`, naming the module `name`, with the plugin's default Orange in Auto: a new
 // module is on Default for its color and its mode, which the item shows as "Default Orange, Default Auto". It lists
-// "Color ▸" and "Mode ▸", a separator, then "Default color ▸" and "Default mode ▸", each showing its value. "Color ▸"
+// "Color ▸" and "Mode ▸", a separator, "Default color ▸" and "Default mode ▸", each showing its value, then a separator
+// and "Import theme file…" (checkImportThemeFile). "Color ▸"
 // lists Default, a separator, and the plugin's themes by name in res/themes/index.json's order, and "Mode ▸" Default, a separator, Light, Dark and Auto, the
 // module's own pick ticked alone. Each pick is one step, named after its path and row, such as "Theme Color Red",
 // which Undo and Redo take back and forth, and the item shows each part as picked, or "Default" and the default's,
@@ -4947,8 +4997,8 @@ void checkThemePicks(rack::engine::Module* m, hi::ui::Theme* pick, const std::fu
     }
     check(themeItem->getRightText() == "Default Orange, Default Auto",
           name + "'s Theme shows Default Orange, Default Auto at first, not " + themeItem->getRightText());
-    check(layoutOf(rows) == std::vector<std::string>({"Color", "Mode", "—", "Default color", "Default mode"}),
-          name + "'s Theme lists Color and Mode, a separator, then Default color and Default mode");
+    check(layoutOf(rows) == std::vector<std::string>({"Color", "Mode", "—", "Default color", "Default mode", "—", "Import theme file…"}),
+          name + "'s Theme lists Color and Mode, a separator, Default color and Default mode, a separator, then Import theme file…");
     const std::vector<std::string> colors = indexThemeNames();
     check(colors.size() == 9 && hi::ui::shippedThemes().size() == 9,
           "res/themes/index.json lists the plugin's nine themes, and the plugin's start read each");
@@ -5113,6 +5163,391 @@ void checkThemes() {
     hi::ui::setDefaultTheme(pluginDefault);
     for (PolyQuanta* p : {m, other, own, light}) removeModule(p);
     removeBlank(b);
+}
+
+// The rows of "Theme ▸"'s submenu `part`, such as "Color", in a module menu `buildMenu` builds, opened as a click opens
+// them, the module menu reading the user's themes folder again as it's built
+std::vector<std::string> themePartRows(const std::function<rack::ui::Menu*()>& buildMenu, const std::string& part) {
+    rack::ui::Menu* menu = buildMenu();
+    hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+    std::vector<std::string> out;
+    {
+        ThemePart opened(rows, part);
+        if (opened.sub) out = layoutOf(opened.sub);
+    }
+    delete rows;
+    delete menu;
+    return out;
+}
+
+// "Color ▸"'s rows with the user's themes `user`, by name, after the plugin's own and a separator, while there are any
+std::vector<std::string> colorRowsWith(const std::vector<std::string>& user) {
+    std::vector<std::string> rows = {"Default", "—"};
+    const std::vector<std::string> shipped = indexThemeNames();
+    rows.insert(rows.end(), shipped.begin(), shipped.end());
+    if (!user.empty()) rows.push_back("—");
+    rows.insert(rows.end(), user.begin(), user.end());
+    return rows;
+}
+
+// The users' themes (Themes users build in docs/design.md), theme files in their themes folder in Rack's user folder:
+// "Color ▸" and "Default color ▸" list them after the plugin's own and a separator, by name, reading the folder again
+// each time the module menu opens, so a file put there since shows. A file that isn't a theme, one taking a shipped theme's
+// id and a file of another kind aren't listed. A pick of one is one step, its panel shows its look, and a panel showing
+// it, inside the framebuffer the module browser draws its preview into, draws again once its file is read again with
+// other colors.
+void checkUserThemes() {
+    using hi::ui::Theme;
+    using hi::ui::Paint;
+    using hi::ui::PanelColor;
+    using hi::ui::layout::panelLook;
+    WidgetScene widgetScene;
+    freshHistory();
+    const bool preferDark = rack::settings::preferDarkPanels;
+    rack::settings::preferDarkPanels = false;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme("orange", ThemeMode::Auto));
+    setUserThemeFiles({{"zest.json", userThemeFile("Zest", "yellow")}, {"apple.json", userThemeFile("apple", "green")},
+                       {"broken.json", "{\"name\": "}, {"orange.json", userThemeFile("Fake Orange", "blue")},
+                       {"notes.txt", "not a theme"}});
+    PolyQuanta* m = addedModule();
+    const std::function<rack::ui::Menu*()> menuOf = [m]{ return polyQuantaMenu(m); };
+    const std::vector<std::string> colorRows = colorRowsWith({"apple", "Zest"});
+    check(themePartRows(menuOf, "Color") == colorRows,
+          "Color ▸ lists the user's themes after the plugin's own and a separator, by name, apple then Zest, leaving out the "
+          "file that isn't a theme, the one taking Orange's id and the text file");
+    check(themePartRows(menuOf, "Default color") == std::vector<std::string>(colorRows.begin() + 2, colorRows.end()),
+          "Default color ▸ lists the user's themes after the plugin's own the same way");
+    hi::ui::writeText(rack::system::join(hi::ui::userThemesFolder(), "banana.json"), userThemeFile("Banana", "violet"));
+    check(themePartRows(menuOf, "Color") == colorRowsWith({"apple", "Banana", "Zest"}),
+          "a theme file put in the folder since the module menu last opened shows the next time it opens, in its place by name");
+
+    rack::ui::Menu* menu = polyQuantaMenu(m);
+    hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+    {
+        ThemePart color(rows, "Color");
+        hi::ui::menu::StayOpenItem* zest = color.sub ? itemNamed(color.sub, "Zest") : nullptr;
+        check(zest != nullptr, "Color ▸ has Zest");
+        if (zest) checkOneStep(m, "Theme Color Zest", [zest]{ click(zest); }, "picking Color Zest");
+        check(m->panelTheme.id == "zest" && panelLook(m->panelTheme).panel == Paint(PanelColor::Yellow),
+              "picking Zest shows its Light look, a Yellow panel, under Default's Auto with Rack's dark panels off");
+    }
+    delete rows;
+    delete menu;
+
+    PolyQuanta* shown = addedModule();
+    shown->panelTheme = Theme("zest", ThemeMode::Light);
+    rack::widget::FramebufferWidget* preview = new rack::widget::FramebufferWidget;
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(shown);
+    preview->addChild(w);
+    w->step();
+    preview->dirty = false;
+    w->step();
+    check(!preview->dirty, "a panel showing a user theme isn't drawn again while its theme stays");
+    hi::ui::writeText(rack::system::join(hi::ui::userThemesFolder(), "zest.json"), userThemeFile("Zest", "red"));
+    hi::ui::readUserThemes();
+    w->step();
+    check(preview->dirty && panelLook(shown->panelTheme).panel == Paint(PanelColor::Red),
+          "a panel showing a user theme draws again in its new colors once its file is read again with other colors");
+    delete preview;      // deleting the module's widget removes its module from the engine and deletes it
+
+    removeModule(m);
+    setUserThemeFiles({});
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
+}
+
+// "Import theme file…", last in "Theme ▸" after a separator (Themes users build in docs/design.md): it closes the menu,
+// and the file picked in the system's file dialog, which opens in the folder of the last file picked for import, is
+// copied as it is into the user's themes folder and picked for the module as one undo step named "Theme Import theme
+// file", which Undo takes back, leaving the file. A file taking a shipped theme's id or "default", or that isn't a
+// theme, is refused with a warning naming it and why, copying and picking nothing. A file of a user theme's name
+// replaces it only once the user answers OK, and the panel then draws its new colors, and the folder's own file picks
+// its theme without asking. A cancelled dialog does nothing. While the module follows a set's main module, the item is
+// greyed, "Follows PolyQuanta".
+void checkImportThemeFile() {
+    using hi::ui::Theme;
+    using hi::ui::Paint;
+    using hi::ui::PanelColor;
+    using hi::ui::layout::panelLook;
+    freshHistory();
+    setUserThemeFiles({});
+    const std::string source = std::string(PQ_REPO) + "/build/harness/theme-import-source";
+    rack::system::removeRecursively(source);
+    rack::system::createDirectories(source);
+    const std::string yellowSunset = userThemeFile("Sunset", "yellow"), violetSunset = userThemeFile("Sunset", "violet");
+    const std::string broken = "{\"name\": \"Broken\", \"light\": {\"panel\": \"orange\"}}";
+    hi::ui::writeText(source + "/sunset.json", yellowSunset);
+    hi::ui::writeText(source + "/orange.json", userThemeFile("Fake Orange", "blue"));
+    hi::ui::writeText(source + "/default.json", userThemeFile("Fake Default", "blue"));
+    hi::ui::writeText(source + "/broken.json", broken);
+    const std::string imported = rack::system::join(hi::ui::userThemesFolder(), "sunset.json");
+    auto folderText = [](const std::string& path) {
+        std::string text;
+        return hi::ui::readText(path, text) ? text : std::string("(none)");
+    };
+
+    // The dialogs the harness answers in place of the system's: the file `chosen`, "" for a cancel, and `answer` to the
+    // replace question, each call kept
+    hi::ui::SystemDialogs& dialogs = hi::ui::systemDialogs();
+    const hi::ui::SystemDialogs unexpected = dialogs;
+    std::string chosen;
+    bool answer = false;
+    std::vector<std::string> starts, questions, warnings;
+    dialogs.openFile = [&chosen, &starts](const std::string& start, const std::string&) { starts.push_back(start); return chosen; };
+    dialogs.confirm = [&answer, &questions](const std::string& question) { questions.push_back(question); return answer; };
+    dialogs.warn = [&warnings](const std::string& failure) { warnings.push_back(failure); };
+
+    // Clicks the module menu's Theme ▸ Import theme file… for `module`, with `path` picked, and whether it closes the
+    // menu, as Rack's own items do
+    auto clickImport = [&chosen](const std::function<rack::ui::Menu*()>& buildMenu, const std::string& path) {
+        chosen = path;
+        rack::ui::Menu* menu = buildMenu();
+        hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+        rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* item = rows ? itemNamed(rows, "Import theme file…") : nullptr;
+        check(item != nullptr, "Theme ▸ has Import theme file…");
+        const bool closes = item && clickCloses(item);
+        delete rows;
+        delete menu;
+        return closes;
+    };
+    PolyQuanta* m = addedModule();
+    const std::function<rack::ui::Menu*()> menuOf = [m]{ return polyQuantaMenu(m); };
+
+    bool closes = false;
+    checkOneStep(m, "Theme Import theme file", [&]{ closes = clickImport(menuOf, source + "/sunset.json"); }, "importing sunset.json");
+    check(closes, "Import theme file… closes the menu");
+    check(folderText(imported) == yellowSunset && m->panelTheme.id == "sunset" && warnings.empty() && questions.empty(),
+          "importing sunset.json copies it into the themes folder as it is and picks Sunset");
+    check(themePartRows(menuOf, "Color") == colorRowsWith({"Sunset"}), "Color ▸ then lists Sunset among the user's themes");
+    APP->history->undo();
+    check(m->panelTheme.id.empty() && folderText(imported) == yellowSunset, "Undo takes the pick back and leaves the file");
+    APP->history->redo();
+
+    // Refusals
+    const struct { const char* file; std::string reason; } refused[] = {
+        {"orange.json", hi::ui::reservedThemeReason("orange")},
+        {"default.json", hi::ui::reservedThemeReason("default")},
+        {"broken.json", [&broken]{ hi::ui::ThemeFile t; std::string reason; hi::ui::themeFromText(broken, "broken", t, reason); return reason; }()}};
+    for (const auto& r : refused) {
+        warnings.clear();
+        checkNoStep([&]{ clickImport(menuOf, source + "/" + r.file); }, std::string("importing ") + r.file);
+        check(warnings.size() == 1 && !r.reason.empty() && warnings[0].find(r.file) != std::string::npos &&
+                  warnings[0].find(r.reason) != std::string::npos,
+              std::string("importing ") + r.file + " warns, naming the file and why, not: " + (warnings.empty() ? "" : warnings[0]));
+        check(!rack::system::exists(rack::system::join(hi::ui::userThemesFolder(), r.file)) && m->panelTheme.id == "sunset",
+              std::string("importing ") + r.file + " copies nothing and keeps the module's pick");
+    }
+    check(!starts.empty() && starts.back() == source, "the import's dialog opens in the folder of the file last picked for import");
+
+    // Replacing a user theme of the same name, declined, then accepted
+    hi::ui::writeText(source + "/sunset.json", violetSunset);
+    m->panelTheme = Theme("red", ThemeMode::Light);
+    warnings.clear();
+    answer = false;
+    checkNoStep([&]{ clickImport(menuOf, source + "/sunset.json"); }, "importing sunset.json over the user's, declined");
+    check(questions.size() == 1 && questions[0].find("sunset.json") != std::string::npos && folderText(imported) == yellowSunset &&
+              m->panelTheme.id == "red" && warnings.empty(),
+          "importing sunset.json over the user's asks first, naming it, and a declined replace copies and picks nothing");
+    answer = true;
+    checkOneStep(m, "Theme Import theme file", [&]{ clickImport(menuOf, source + "/sunset.json"); }, "importing sunset.json over the user's");
+    check(questions.size() == 2 && folderText(imported) == violetSunset && m->panelTheme.id == "sunset" &&
+              panelLook(m->panelTheme).panel == Paint(PanelColor::Violet),
+          "a replace answered OK copies the new file over the user's, picks it, and the panel draws its new colors");
+    m->panelTheme = Theme("red", ThemeMode::Light);
+    checkOneStep(m, "Theme Import theme file", [&]{ clickImport(menuOf, imported); }, "importing the themes folder's own sunset.json");
+    check(questions.size() == 2 && m->panelTheme.id == "sunset" && folderText(imported) == violetSunset,
+          "importing the themes folder's own file picks its theme without asking to replace it");
+
+    // A cancelled dialog
+    const size_t asked = starts.size();
+    checkNoStep([&]{ clickImport(menuOf, ""); }, "a cancelled import");
+    check(starts.size() == asked + 1 && questions.size() == 2 && warnings.empty(), "a cancelled import asks and warns nothing");
+
+    // While the module follows a set's main module
+    Blank* b = addedBlank();
+    b->joinedMain = [m]{ return static_cast<const hi::ui::ThemePick*>(m); };
+    b->joinedName = "PolyQuanta";
+    {
+        rack::ui::Menu* menu = blankMenu(b);
+        hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+        rack::ui::Menu* rows = themeItem ? themeItem->createChildMenu() : nullptr;
+        hi::ui::menu::StayOpenItem* item = rows ? itemNamed(rows, "Import theme file…") : nullptr;
+        if (item) item->refresh();
+        check(item && item->disabled && item->rightText == hi::ui::followsText(b),
+              "a joined Blank's Import theme file… is greyed, Follows PolyQuanta");
+        delete rows;
+        delete menu;
+    }
+    removeBlank(b);
+
+    dialogs = unexpected;
+    removeModule(m);
+    rack::system::removeRecursively(source);
+    setUserThemeFiles({});
+}
+
+// A missing theme, one whose file has gone (Themes users build in docs/design.md): a module whose pick names one shows
+// the plugin default's color in its own mode, "Theme ▸" reads "sunset (missing), Dark", "Color ▸" lists it last,
+// ticked and greyed with "Missing", and the patch saves its id again, so the theme shows once its file is back, read as
+// the module menu next opens, Theme ▸'s value naming it before Theme ▸ opens. Picking another theme drops its row from the open submenu, and Undo brings it back. A plugin
+// default naming a missing theme shows Orange, "Default color ▸" listing it the same way, and a panel showing a missing
+// theme draws again when the plugin's default changes, since it draws the default's.
+void checkMissingTheme() {
+    using hi::ui::Theme;
+    using hi::ui::layout::panelLook;
+    WidgetScene widgetScene;
+    freshHistory();
+    setUserThemeFiles({});
+    const bool preferDark = rack::settings::preferDarkPanels;
+    rack::settings::preferDarkPanels = false;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme("blue", ThemeMode::Auto));
+    PolyQuanta* m = addedModule();
+    m->panelTheme = Theme("sunset", ThemeMode::Dark);
+    check(panelLook(m->panelTheme) == hi::ui::themeLook(Theme("blue", ThemeMode::Dark)),
+          "a module on a missing theme shows the plugin default's color, Blue, in its own mode, Dark");
+    json_t* saved = APP->engine->moduleToJson(m);
+    const json_t* data = json_object_get(saved, "data");
+    const char* color = json_string_value(json_object_get(data, "themeColor"));
+    const char* mode = json_string_value(json_object_get(data, "themeMode"));
+    check(color && mode && std::string(color) == "sunset" && std::string(mode) == "dark", "the patch saves a missing theme's id again");
+    json_decref(saved);
+
+    // Missing rows, which an open submenu drops and brings back as picks and undos leave and come back to the theme
+    // Whether `sub`'s last row is the missing theme `id`, ticked and greyed with "Missing" as its right-hand text
+    auto missingRowLast = [](rack::ui::Menu* sub, const std::string& id) {
+        const std::vector<hi::ui::menu::StayOpenItem*> items = sub ? itemsOf(sub) : std::vector<hi::ui::menu::StayOpenItem*>();
+        hi::ui::menu::StayOpenItem* row = items.empty() ? nullptr : items.back();
+        if (row) row->refresh();
+        return row && row->getText() == id && row->disabled && row->isChecked() && row->rightText.find(hi::ui::kMissingThemeReason) == 0;
+    };
+    rack::widget::Widget* overlay = new rack::widget::Widget;    // what Rack's menu overlay is to its menus
+    rack::ui::Menu* menu = polyQuantaMenu(m);
+    overlay->addChild(menu);
+    hi::ui::menu::StayOpenItem* themeItem = itemInSection(menu, "Panel", "Theme");
+    check(themeItem && themeItem->getRightText() == "sunset (missing), Dark",
+          "Theme ▸ marks a missing theme missing, by its id, not " + (themeItem ? themeItem->getRightText() : std::string()));
+    rack::ui::Menu* rows = themeItem ? openSubmenu(menu, themeItem) : nullptr;
+    hi::ui::menu::StayOpenItem* colorItem = rows ? itemNamed(rows, "Color") : nullptr;
+    rack::ui::Menu* colorSub = colorItem ? openSubmenu(rows, colorItem) : nullptr;
+    std::vector<std::string> withMissing = colorRowsWith({});
+    withMissing.push_back("sunset");
+    check(colorSub && layoutOf(colorSub) == withMissing && missingRowLast(colorSub, "sunset") && colorItem->getRightText() == "sunset",
+          "Color ▸ lists a missing theme last, by its id, ticked and greyed with Missing beside it");
+    hi::ui::menu::StayOpenItem* red = colorSub ? itemNamed(colorSub, "Red") : nullptr;
+    if (red) click(red);
+    if (colorItem) colorItem->followRows();
+    colorSub = rows ? rows->childMenu : nullptr;
+    check(colorSub && layoutOf(colorSub) == colorRowsWith({}), "picking Red drops the missing theme's row from the open Color ▸");
+    APP->history->undo();
+    if (colorItem) colorItem->followRows();
+    colorSub = rows ? rows->childMenu : nullptr;
+    check(m->panelTheme.id == "sunset" && missingRowLast(colorSub, "sunset"), "Undo brings the missing theme back, and its row");
+    delete overlay;
+
+    // Its file back, read as the module menu next opens
+    hi::ui::writeText(rack::system::join(hi::ui::userThemesFolder(), "sunset.json"), userThemeFile("Sunset", "yellow"));
+    menu = polyQuantaMenu(m);
+    themeItem = itemInSection(menu, "Panel", "Theme");
+    check(themeItem && themeItem->getRightText() == "Sunset, Dark",
+          "once its file is back, the module menu's Theme ▸ names the theme by its file's name as the menu opens, before "
+          "Theme ▸ opens, not " + (themeItem ? themeItem->getRightText() : std::string()));
+    delete menu;
+    const std::function<rack::ui::Menu*()> menuOf = [m]{ return polyQuantaMenu(m); };
+    check(themePartRows(menuOf, "Color") == colorRowsWith({"Sunset"}) &&
+              panelLook(m->panelTheme) == hi::ui::themeLook(Theme("sunset", ThemeMode::Dark)),
+          "then Color ▸ lists Sunset among the user's themes and the module shows its Dark look");
+
+    // A missing default
+    setUserThemeFiles({});
+    hi::ui::setDefaultTheme(Theme("gone", ThemeMode::Default));
+    PolyQuanta* onDefault = addedModule();
+    check(panelLook(onDefault->panelTheme) == hi::ui::themeLook(Theme("orange", ThemeMode::Light)) &&
+              panelLook(m->panelTheme) == hi::ui::themeLook(Theme("orange", ThemeMode::Dark)),
+          "while the plugin's default names a missing theme, a module on Default and one on a missing theme show Orange");
+    menu = polyQuantaMenu(onDefault);
+    themeItem = itemInSection(menu, "Panel", "Theme");
+    check(themeItem && themeItem->getRightText() == "Default gone (missing), Default Auto",
+          "Theme ▸ marks a missing default missing, not " + (themeItem ? themeItem->getRightText() : std::string()));
+    rows = themeItem ? themeItem->createChildMenu() : nullptr;
+    {
+        ThemePart defaultColor(rows, "Default color");
+        check(missingRowLast(defaultColor.sub, "gone"), "Default color ▸ lists a missing default last, ticked and greyed with Missing beside it");
+    }
+    delete rows;
+    delete menu;
+
+    // A panel on a missing theme draws again once the default it shows in its place changes
+    hi::ui::setDefaultTheme(Theme("blue", ThemeMode::Default));
+    PolyQuanta* shown = addedModule();
+    shown->panelTheme = Theme("sunset", ThemeMode::Light);
+    rack::widget::FramebufferWidget* preview = new rack::widget::FramebufferWidget;
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(shown);
+    preview->addChild(w);
+    w->step();
+    preview->dirty = false;
+    hi::ui::setDefaultTheme(Theme("red", ThemeMode::Default));
+    w->step();
+    check(preview->dirty, "a panel on a missing theme draws again once the plugin's default it shows in its place changes");
+    delete preview;      // deleting the module's widget removes its module from the engine and deletes it
+
+    for (PolyQuanta* p : {m, onDefault}) removeModule(p);
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
+}
+
+// A module's panel asks for the user's themes folder to be read again as it's made, for a module added or each module
+// of a patch opened, and the next panel step reads it, so a theme file put in the folder or taken out since it was last
+// read shows on the panels without a menu opening (Themes users build in docs/design.md), and a step reads nothing while
+// nothing asks.
+void checkUserThemesReadAsModulesAdd() {
+    using hi::ui::Theme;
+    using hi::ui::Paint;
+    using hi::ui::PanelColor;
+    using hi::ui::layout::panelLook;
+    WidgetScene widgetScene;
+    setUserThemeFiles({});
+    const bool preferDark = rack::settings::preferDarkPanels;
+    rack::settings::preferDarkPanels = false;
+    const Theme pluginDefault = hi::ui::defaultTheme();
+    hi::ui::setDefaultTheme(Theme("blue", ThemeMode::Auto));
+    const std::string dusk = rack::system::join(hi::ui::userThemesFolder(), "dusk.json");
+
+    // A module of a patch naming a theme whose file was put in the folder since it was last read: its data loads before
+    // its widget is made, as Rack 2.6.6's Engine::fromJson loads a module before RackWidget::fromJson makes its widget
+    hi::ui::writeText(dusk, userThemeFile("Dusk", "violet"));
+    PolyQuanta* m = addedModule();
+    m->panelTheme = Theme("dusk", ThemeMode::Light);
+    rack::widget::FramebufferWidget* frame = new rack::widget::FramebufferWidget;
+    rack::app::ModuleWidget* w = modelPolyQuanta->createModuleWidget(m);
+    frame->addChild(w);
+    w->step();
+    check(!hi::ui::themeMissing("dusk") && panelLook(m->panelTheme).panel == Paint(PanelColor::Violet),
+          "a module added naming a theme file put in the folder since it was last read shows its theme from its first step, "
+          "no menu opening");
+
+    // No module added: a step reads nothing
+    rack::system::remove(dusk);
+    w->step();
+    check(!hi::ui::themeMissing("dusk"), "a panel's step reads the folder again only once a module is added, not at each frame");
+
+    // Another module added: the next panel step finds the file gone, and the panel on it draws the default's color
+    frame->dirty = false;
+    rack::app::ModuleWidget* other = modelBlank->createModuleWidget(addedBlank());
+    w->step();
+    check(hi::ui::themeMissing("dusk") && frame->dirty && panelLook(m->panelTheme).panel == Paint(PanelColor::Blue),
+          "once another module is added, a theme file taken out of the folder shows missing at the next panel step, and the "
+          "panel on it draws again in the default's Blue");
+    delete other;        // deleting a module's widget removes its module from the engine and deletes it
+    delete frame;
+
+    setUserThemeFiles({});
+    rack::settings::preferDarkPanels = preferDark;
+    hi::ui::setDefaultTheme(pluginDefault);
 }
 
 // Blank's module menu has only its Panel section, with Theme ▸ (Blank panel in docs/design.md).
@@ -7821,8 +8256,9 @@ void checkPresets() {
     using hi::dsp::kUserPresets;
     using hi::dsp::kFactoryPresets;
     std::vector<std::string> failures;
-    const hi::ui::ShowFailure dialog = showPresetFailure;
-    showPresetFailure = [&failures](const std::string& failure) { failures.push_back(failure); };
+    hi::ui::SystemDialogs& dialogs = hi::ui::systemDialogs();
+    const hi::ui::SystemDialogs unexpected = dialogs;
+    dialogs.warn = [&failures](const std::string& failure) { failures.push_back(failure); };
     const std::string userFolder = hi::ui::presetFolderPath(modelPolyQuanta, kUserPresets);
     const std::string factoryFolder = hi::ui::presetFolderPath(modelPolyQuanta, kFactoryPresets);
     const int stepKnob = knobId(2, K::Step);
@@ -8087,7 +8523,7 @@ void checkPresets() {
     check(reloaded->tuning.latest().offsets.size() == 31, "a patch saved after a recall reloads playing the recalled tuning, 31-EDO");
     removeModule(reloaded);
 
-    showPresetFailure = dialog;
+    dialogs = unexpected;
     removeModule(first);
     removeModule(second);
     removeModule(m);
@@ -8882,17 +9318,32 @@ int main() {
     rack::plugin::Plugin* plugin = new rack::plugin::Plugin;
     plugin->slug = "FUNmodules";
     plugin->version = "harness";
+    // Rack's user folder, where the user's presets and themes are, in a test folder of the build's, emptied first, set
+    // before the plugin starts, since its start reads the user's themes folder
+    const std::string presetTest = std::string(PQ_REPO) + "/build/harness/preset-check";
+    rack::system::removeRecursively(presetTest);
+    rack::asset::userDir = presetTest + "/user";
+    // A theme in the user's themes folder as Rack starts, which the plugin's start reads (checkUserThemesAtStart)
+    rack::system::createDirectories(presetTest + "/user/FUNmodules/themes");
+    hi::ui::writeText(presetTest + "/user/FUNmodules/themes/dawn.json", userThemeFile("Dawn", "red"));
     // The plugin's folder is the repo while it starts, so it reads its themes from res/themes/, as Rack's does from its
     // package
     plugin->path = PQ_REPO;
     init(plugin);
     rack::plugin::plugins.push_back(plugin);
-    // Rack's user folder and the plugin's folder, where the user's and the factory's presets are, in a test folder of
-    // the build's, emptied first
-    const std::string presetTest = std::string(PQ_REPO) + "/build/harness/preset-check";
-    rack::system::removeRecursively(presetTest);
-    rack::asset::userDir = presetTest + "/user";
+    // The system's dialogs, each failing the checks if it opens, since a dialog opens a window: a check that expects one
+    // swaps in its own (checkImportThemeFile, checkPresets)
+    hi::ui::SystemDialogs& dialogs = hi::ui::systemDialogs();
+    dialogs.openFile = [](const std::string&, const std::string&) { check(false, "no file dialog opens unless a check answers it"); return std::string(); };
+    dialogs.saveFile = [](const std::string&, const std::string&, const std::string&) {
+        check(false, "no save dialog opens unless a check answers it");
+        return std::string();
+    };
+    dialogs.confirm = [](const std::string&) { check(false, "no question opens unless a check answers it"); return false; };
+    dialogs.warn = [](const std::string&) { check(false, "no warning opens unless a check answers it"); };
+    // The plugin's folder, where the factory's presets are, in the test folder too
     plugin->path = presetTest + "/plugin";
+    checkUserThemesAtStart();
     checkNonOctaveToEdo();
     checkUnequalTuningsCarryTheScale();
     checkScalePresetsFollowTheTuning();
@@ -8980,6 +9431,10 @@ int main() {
     checkSilkscreenDrawing();
     checkLitLightsOverBody();
     checkThemes();
+    checkUserThemes();
+    checkImportThemeFile();
+    checkMissingTheme();
+    checkUserThemesReadAsModulesAdd();
     checkBlankMenu();
     checkTestComponents();
     checkBlankPatch();
