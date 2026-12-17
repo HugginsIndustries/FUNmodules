@@ -131,12 +131,14 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - The theme builder is in every module's "Theme ▸" (**Themes users build**; the developer's: "a").
 - The builder edits either a module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch (**Themes users build**; the developer's: "it has to support both. just like changing one modules theme vs changing the default. you'd want the ability to design themes on an entire patch at once.").
 - Everything a theme file holds is picked in the builder, its arch's bands and its Match theme color included, and it gains group picks for knobs, such as every even or odd channel's, and picks for single knobs (**Themes users build**; the developer's: "a, nothing should require editing the file.", and "setting all even/odd channels knobs at once. and also the ability to recolor specific knobs instead of just a whole channel or all of them at once.").
+- A theme file names each channel display's color, and a "Match theme" pick, a new module's default, lights each channel in its theme's color (**Themes users build**; the developer's: "channel displays should be able to be specified in the theme as well. with a "Match theme" setting as the new default. it'll be needed for themes that use the colors in the displays. otherwise you couldn't recreate the rainbow theme for example. but that can come in the next milestone.").
 - The README's image is retaken last, once the panel's look is final, in place of Reference Pitch's retake, so it waits for the builder before it.
 
 #### Open questions
 
 - What "Save" and "Save as…" do in each of the builder's scopes, the module's theme and the draft on every panel in the patch, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
 - The full list of the builder's group picks, every even and odd channel's knobs and single knobs among them, for the Theme builder slice's plan (**Theme builder UI** in `docs/design.md`'s Open questions).
+- Where the channels' "Match theme" pick sits, in "Display color ▸ Channels ▸" or in each channel's own "Color ▸", and how a theme file keys a channel's display, for the Theme builder slice's plan (**Theme channel colors** in `docs/design.md`'s Open questions).
 
 #### Slices
 
@@ -153,6 +155,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - It edits either the module's theme, shown on the module and its joined set, or a draft shown on every panel in the patch, and a pick edits the look of the mode the panel shows.
 - "Clear picks" becomes "Discard changes", and "Save" and "Save as…" write theme files into the user's themes folder, as **Theme builder UI** in `docs/design.md`'s Open questions settles for each scope, the module's theme and the draft on every panel in the patch.
 - Everything a theme file holds is picked in it: the panel and silkscreen paints, the arch's bands ("Arch bands ▸"), Match theme's color ("Match color ▸"), and the components' group picks, as **Theme builder UI** settles their full list, every even and odd channel's knobs among them, beside today's single picks for a channel's knobs, a jack and a screw, with picks for single knobs.
+- A theme file names each channel display's color, picked in the builder, and a channel on "Match theme", a new module's default, lights in its theme's color for it, or in Match theme's color where the theme names none, so the plugin's own themes look as they do, with the pick where **Theme channel colors** in `docs/design.md`'s Open questions settles it.
 - Picks record no undo step and aren't saved in the patch, as today's aren't, and "Save as…" picking the theme it saved for the module is one undo step.
 - A theme file's picks for single parts, under `modules`, which the theme files read and write already, are drawn on the panels, keyed by the labels the builder lists.
 - The switches' and buttons' looks stay in dev builds only (**Dev-build tools**).
@@ -168,6 +171,7 @@ PolyQuanta's new 8-channel panel, with knobs, CV, colors and a change gate for e
 - A pick in the module's scope shows on the module and its joined set only, and one in the patch's scope on every panel: `module-check`.
 - "Save as…" writes every pick into a file that reads back the same, and picks it as one undo step: `module-check`, `make core_tests`.
 - "Discard changes" shows each panel's own theme again: `module-check`.
+- A channel on "Match theme" lights in the color its theme names for it, and in Match theme's color where the theme names none: `module-check`.
 - `make quick`, `make core_tests`, `make -C tests/harness golden-check`, `module-check` and `check-docs.ps1` pass.
 - Spot check: in VCV Rack, the developer builds a theme in PolyQuanta's builder, saves it, and picks it on a second PolyQuanta.
 

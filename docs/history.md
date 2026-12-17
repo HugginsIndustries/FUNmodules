@@ -4,6 +4,10 @@ What landed on main, by date, newest first: what changed and why, the decisions 
 
 ## 2026-12-16
 
+### Docs: Plan channel display colors in theme files in M3n
+
+- Theme Builder gains theme files that name each channel display's color, with a "Match theme" pick as a new module's default, so a theme whose look uses the display colors carries them (the developer's: "channel displays should be able to be specified in the theme as well. with a "Match theme" setting as the new default. it'll be needed for themes that use the colors in the displays. otherwise you couldn't recreate the rainbow theme for example. but that can come in the next milestone."); where the pick sits stays an open question for the milestone (the developer's: "we'll decide in the milestone. leave it open.").
+
 ### M3m: The plugin's nine themes ship as theme files, read at its start
 
 - The nine themes moved from code into JSON theme files in `res/themes/`, read at the plugin's start, so a new theme is a file and a line in the index, the first part of letting users build and share themes without code; panels render byte-identical to main's, and patches and Rack's settings save the same theme words.
