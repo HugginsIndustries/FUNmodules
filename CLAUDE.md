@@ -51,7 +51,7 @@ Checks for a change:
 ## Data safety
 
 - VCV Rack's user folder, `~/.local/share/Rack2`, holds the developer's patches, autosave, settings, and installed plugins. Never read it, write to it, or run anything against it.
-- Never run `make install`. It copies the package into that folder through the SDK's `plugin.mk`, so the path never shows in the command and the real-data guard doesn't ask. Installing is the developer's step when testing a branch.
+- Never run `make install`. It copies the package into that folder through the SDK's `plugin.mk`. Installing is the developer's step when testing a branch.
 
 ## Testing a branch
 
